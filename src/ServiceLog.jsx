@@ -52,12 +52,25 @@ const shortStatus = (s) =>
     'Estimate only': 'Estimate',
     'Quote only': 'Quote',
   })[s] || s
-const sortValue = (r, k) => (k === 'title' ? titleOf(r) : r[k])
+const sortValue = (r, k) =>
+  k === 'title' ? titleOf(r) : k === 'amount' ? (r.amount ?? r.approvedAmount) : r[k]
 function compare(a, b, k, dir) {
   const x = sortValue(a, k),
     y = sortValue(b, k)
   if (x == null || y == null) return x == null && y == null ? 0 : x == null ? 1 : -1
   return dir * (typeof x === 'number' ? x - y : x.localeCompare(y))
+}
+const showCost = (r) => r.custom || r.type !== 'Purchase'
+function Amount({ r }) {
+  if (!showCost(r)) return null
+  if (r.approvedAmount != null)
+    return (
+      <span className="approx">
+        {money(r.approvedAmount)}
+        <small>Pre-approved</small>
+      </span>
+    )
+  return money(r.amount)
 }
 function Mileage({ r }) {
   if (r.odo != null)
@@ -107,7 +120,15 @@ function RecordDetails({ r, remove }) {
                   : 'Unknown',
             ],
             ...(detail.breakdown || []),
-            [detail.costLabel || 'Amount', money(r.amount)],
+            ...(r.approvedAmount != null ? [['Pre-approved', money(r.approvedAmount)]] : []),
+            ...(showCost(r)
+              ? [
+                  [
+                    detail.costLabel || (r.custom ? 'Amount' : 'Final payment'),
+                    r.amount == null && !r.custom ? 'Unverified' : money(r.amount),
+                  ],
+                ]
+              : []),
           ]}
         />
       </div>
@@ -160,6 +181,7 @@ export function ServiceLog({ records, remove, download, open, initialId }) {
         r.odo,
         r.odo != null ? fmt(r.odo) : '',
         r.amount,
+        r.approvedAmount,
         ...r.items,
         JSON.stringify(detailOf(r)),
       ]
@@ -328,8 +350,12 @@ export function ServiceLog({ records, remove, download, open, initialId }) {
                   <td className="col-odo">
                     <Mileage r={r} />
                   </td>
-                  <td className={'col-amount' + (r.amount == null ? ' unknown' : '')}>
-                    {money(r.amount)}
+                  <td
+                    className={
+                      'col-amount' + (r.amount == null && r.approvedAmount == null ? ' unknown' : '')
+                    }
+                  >
+                    <Amount r={r} />
                   </td>
                   <td className="col-status">
                     <span className={'table-status ' + (flag ? 'warning' : '')}>

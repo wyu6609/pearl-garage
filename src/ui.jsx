@@ -61,7 +61,7 @@ export function Facts({ items }) {
     </dl>
   )
 }
-export function Modal({ title, close, children }) {
+export function Modal({ title, close, children, className }) {
   const ref = useRef(null)
   useEffect(() => {
     const dialog = ref.current
@@ -76,6 +76,7 @@ export function Modal({ title, close, children }) {
   return (
     <dialog
       ref={ref}
+      className={className}
       onCancel={close}
       aria-labelledby="modal-heading"
       onClick={(e) => {

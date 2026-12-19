@@ -70,7 +70,9 @@ export const details = {
   '2024-12-19': {
     summary: 'A post-service survey confirms this visit.',
     work: ['The available records do not itemize the work or show a mileage reading.'],
-    notes: ['A separate cancellation applied to a duplicate appointment.'],
+    notes: [
+      'A cancellation applied to a duplicate appointment. The survey confirms the visit but gives no final amount.',
+    ],
   },
   '2024-09-19': {
     summary: 'The card charge and timing suggest a tire installation.',
@@ -87,12 +89,13 @@ export const details = {
   '2024-08-02': {
     summary: 'Toyota confirmed the visit in a post-service survey.',
     work: ['The survey did not list the work performed.'],
-    notes: ['No final invoice or odometer reading is available.'],
+    notes: ['The survey contains no mileage or charges. No matching payment receipt was found.'],
   },
   '2024-03-14': {
     summary: 'Toyota confirmed a visit shortly after the plan purchase.',
     work: ['The post-service survey did not list the individual services.'],
     notes: [
+      'The receipt forwarded March 14 was for the March 12 service plan. No separate payment is confirmed.',
       'A November 2025 invoice shows 31,668 mi as delivery mileage for this date. It may refer to plan registration. No direct service reading is available.',
     ],
   },
@@ -110,7 +113,7 @@ export const details = {
     ],
     notes: [
       'The 25,000-mile label identifies the service interval. No odometer reading was recorded.',
-      'The pre-approved total was $126.84. Final payment and completion of the recommended replacements remain unconfirmed.',
+      'The inspection was complimentary. The approved amount does not confirm what was paid or which recommendations were completed.',
     ],
   },
   '2023-10-20': {
@@ -127,7 +130,7 @@ export const details = {
     summary: 'A separate visit on this date remains unconfirmed.',
     work: ['An appointment was scheduled for an oil and filter change.'],
     notes: [
-      'The July 15 follow-up could refer to July 8 or July 14. Only July 8 counts toward confirmed visits.',
+      'An appointment was booked for July 14. The July 15 follow-up does not identify a second completed visit or confirm a payment.',
     ],
   },
   '2023-07-08': {
@@ -136,23 +139,23 @@ export const details = {
       'The report lists a tire rotation for the 15,000-mile service. It does not list an oil change.',
       'Checks included tire tread and pressure, brakes, brake and transmission fluids, coolant, battery, filters, steering and suspension.',
     ],
-    notes: ['The 15,000-mile label is the service interval. The actual odometer reading is unknown.'],
-    costLabel: 'Pre-approved total',
+    notes: [
+      'The inspection was complimentary. The 15,000-mile label is the service interval. The service report lists an approved total, with no final payment receipt.',
+    ],
   },
   '2023-04-25': {
     summary: 'Toyota confirmed the visit after a ToyotaCare request.',
     work: ['The completion notice did not specify an oil change, rotation or replacement parts.'],
-    notes: ['No odometer reading is available.'],
+    notes: ['The follow-up confirms a visit but lists neither a payment nor an odometer reading.'],
   },
   '2023-01-27': {
     summary: 'A Toyota survey confirms the first documented service visit.',
     work: ['The appointment record did not list individual services.'],
-    notes: ['No odometer reading or service interval is available.'],
+    notes: ['The survey shows no mileage, amount paid or service interval.'],
   },
   '2022-09-20': {
     summary: 'The original bill of sale lists a new vehicle with zero miles.',
     work: ['Pearl white 2022 Toyota RAV4 Hybrid SE AWD.'],
     notes: ['This is the bill of sale date. The exact handover date is unknown.'],
-    costLabel: 'Purchase price',
   },
 }

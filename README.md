@@ -17,3 +17,13 @@ Historical entries come from service documents and owner records. Each entry ind
 The repository and published history are public. Keep personal identifiers, original invoices and private links out of source files. Mileage edits and added services stay in the current browser on this device. A new service with a higher odometer reading on or after the last reading date also updates the local odometer. Use **Export** in the service log to keep a JSON backup.
 
 The vehicle image was supplied by the owner. Workshop images are illustrations. This independent project is unaffiliated with Toyota.
+
+## Exterior viewer
+
+Click Pearl on the overview to open the interactive 3D view. Drag or swipe to orbit, use the scroll wheel or pinch to zoom, or turn on auto-spin. Keyboard controls include the arrow keys, plus, minus and Home. The info button still opens vehicle details.
+
+This is a custom approximate model drawn in Three.js, not a factory CAD file. The renderer loads on demand and falls back to the original vehicle photo when WebGL 2 is unavailable. The Three.js license is included in the public folder.
+
+## Amounts
+
+For an approved service without a final payment receipt, the log labels the approved estimate separately and exports it as `approvedAmount`. Missing charges do not imply free service. The initial purchase entry retains the date and mileage only, with no purchase amount.

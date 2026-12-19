@@ -1,0 +1,157 @@
+// Dimensions are in metres. The nose points down -X, with Y up.
+import * as T from 'three'
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+
+export const mix = (a, b, t) => a + (b - a) * t
+export function at(x, points) {
+  if (x <= points[0][0]) return points[0][1]
+  for (let i = 1; i < points.length; i++) {
+    const [end, b] = points[i],
+      [start, a] = points[i - 1]
+    if (x <= end) return mix(a, b, (x - start) / (end - start))
+  }
+  return points.at(-1)[1]
+}
+export const samples = (n, f) => Array.from({ length: n + 1 }, (_, i) => f(i / n))
+const standard = (color, metalness = 0.1, roughness = 0.36, extra = {}) =>
+  new T.MeshStandardMaterial({ color, metalness, roughness, side: T.DoubleSide, ...extra })
+export function makeKit() {
+  const body = new T.Group()
+  const m = {
+    paint: standard(0xf4f4f2, 0.29, 0.235),
+    gloss: standard(0x111318, 0.44, 0.18),
+    dark: standard(0x212328, 0.18, 0.47),
+    black: standard(0x090a0e, 0.05, 0.64),
+    smoke: standard(0x191d24, 0.35, 0.21),
+    glass: standard(0x111721, 0.36, 0.235, { envMapIntensity: 0.52 }),
+    window: standard(0x202631, 0.36, 0.265, { envMapIntensity: 0.58 }),
+    metal: standard(0xc2c4c7, 0.85, 0.225),
+    gunmetal: standard(0x585d65, 0.76, 0.29),
+    led: standard(0xedfaff, 0.25, 0.12, { emissive: 0xcfe6ff, emissiveIntensity: 0.65 }),
+    red: standard(0xc20e1b, 0.32, 0.2, { emissive: 0x720304 }),
+    ruby: standard(0x630817, 0.26, 0.21),
+    blue: standard(0x1452a2, 0.6, 0.2),
+    amber: standard(0xf4770c, 0.25, 0.25),
+    seam: standard(0x383b40, 0.13, 0.49),
+  }
+  const add = (geometry, material) => {
+    const mesh = new T.Mesh(geometry, material)
+    body.add(mesh)
+    return mesh
+  }
+  const mesh = (mat, points, indices) => {
+    const geo = new T.BufferGeometry()
+    geo.setAttribute('position', new T.Float32BufferAttribute(points.flat(), 3))
+    geo.setIndex(indices)
+    geo.computeVertexNormals()
+    return add(geo, mat)
+  }
+  const patch = (mat, pts) => {
+    const normal = new T.Vector3()
+    const points = pts.map((p) => new T.Vector3(...p))
+    for (let i = 0; i < points.length; i++)
+      normal.add(new T.Vector3().crossVectors(points[i], points[(i + 1) % points.length]))
+    const abs = normal.toArray().map(Math.abs),
+      axis = abs.indexOf(Math.max(...abs))
+    const polygon = pts.map((p) => new T.Vector2(p[(axis + 1) % 3], p[(axis + 2) % 3]))
+    return mesh(mat, pts, T.ShapeUtils.triangulateShape(polygon, []).flat())
+  }
+  const strip = (mat, a, b) => {
+    const n = a.length,
+      idx = []
+    for (let i = 0; i < n - 1; i++) idx.push(i, i + n, i + 1, i + 1, i + n, i + n + 1)
+    return mesh(mat, [...a, ...b], idx)
+  }
+  const grid = (mat, n, k, f) => {
+    const pts = [],
+      ids = []
+    for (let j = 0; j <= k; j++)
+      for (let i = 0; i <= n; i++) {
+        pts.push(f(i / n, j / k))
+        const l = j * (n + 1) + i
+        if (i < n && j < k) ids.push(l, l + 1, l + n + 1, l + n + 1, l + 1, l + n + 2)
+      }
+    return mesh(mat, pts, ids)
+  }
+  // Keep creases intentional by separating bands along the stamped panel edges.
+  const bands = (mat, rows, n, fn) => {
+    for (let i = 1; i < rows.length; i++)
+      strip(
+        mat,
+        samples(n, (t) => fn(rows[i - 1], t)),
+        samples(n, (t) => fn(rows[i], t)),
+      )
+  }
+  const line = (mat, pts, r = 0.004) => {
+    const curve = new T.CurvePath()
+    for (let i = 1; i < pts.length; i++)
+      curve.add(new T.LineCurve3(new T.Vector3(...pts[i - 1]), new T.Vector3(...pts[i])))
+    return add(
+      new T.TubeGeometry(
+        curve,
+        Math.max(6, Math.min(128, Math.ceil(curve.getLength() / 0.013))),
+        r,
+        6,
+        false,
+      ),
+      mat,
+    )
+  }
+  const box = (mat, xyz, dims, bevel = 0.002) => {
+    const unit = add(bevel ? new RoundedBoxGeometry(...dims, 2, bevel) : new T.BoxGeometry(...dims), mat)
+    unit.position.set(...xyz)
+    return unit
+  }
+  const oval = (mat, xyz, radii) => {
+    const unit = add(new T.SphereGeometry(1, 32, 16), mat)
+    unit.scale.set(...radii)
+    unit.position.set(...xyz)
+    return unit
+  }
+  const emblem = (x, y, k = 1, s = -1) => {
+    oval(m.black, [x, y, 0], [0.017 * k, 0.062 * k, 0.09 * k])
+    oval(m.blue, [x + s * 0.01 * k, y, 0], [0.011 * k, 0.055 * k, 0.084 * k])
+    oval(m.gloss, [x + s * 0.015 * k, y, 0], [0.008 * k, 0.045 * k, 0.074 * k])
+    for (const [r, h, dy] of [
+      [0.081, 0.054, 0],
+      [0.023, 0.043, 0],
+      [0.06, 0.021, 0.022],
+    ]) {
+      const pts = samples(46, (t) => [
+        x + s * 0.024 * k,
+        y + k * (dy + h * Math.sin(t * Math.PI * 2)),
+        r * k * Math.cos(t * Math.PI * 2),
+      ])
+      line(m.metal, pts, 0.0052 * k)
+    }
+  }
+  return { m, body, mesh, patch, strip, grid, bands, line, oval, box, emblem }
+}
+
+// Batch rigid trim pieces once. This keeps GPU work proportional to the
+// number of finishes, even for the mesh grille and light assemblies.
+export function batchParts(body) {
+  const groups = new Map()
+  body.updateMatrixWorld(true)
+  for (const obj of body.children) {
+    if (!obj.isMesh || obj.material.map) continue
+    const geo = obj.geometry.index ? obj.geometry.toNonIndexed() : obj.geometry
+    geo.deleteAttribute('uv')
+    geo.applyMatrix4(obj.matrixWorld)
+    if (!groups.has(obj.material)) groups.set(obj.material, [])
+    groups.get(obj.material).push(geo)
+  }
+  for (const obj of [...body.children]) {
+    if (obj.isMesh && !obj.material.map) {
+      body.remove(obj)
+      obj.geometry.dispose()
+    }
+  }
+  for (const [mat, batch] of groups) {
+    const finalGeometry = mergeGeometries(batch)
+    body.add(new T.Mesh(finalGeometry, mat))
+    for (const geom of batch) geom.dispose()
+  }
+  return body
+}

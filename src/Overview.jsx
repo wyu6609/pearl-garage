@@ -1,5 +1,5 @@
 import React from 'react'
-import { CalendarDays, ChevronRight, Info, Gauge, Pencil } from 'lucide-react'
+import { CalendarDays, ChevronRight, Info, Gauge, Pencil, Rotate3D } from 'lucide-react'
 import { date, fmt, Photo, Facts } from './ui'
 import { INTERVAL } from './data'
 
@@ -22,14 +22,19 @@ export function Overview({ plan, odo, edit, open }) {
       </div>
       <button
         className="car-stage"
-        aria-label="View Pearl’s vehicle details"
-        onClick={() => open('vehicle')}
+        aria-label="Open Pearl’s 360° view"
+        aria-haspopup="dialog"
+        onClick={() => open('viewer')}
       >
         <Photo
           name="pearl"
           alt="Pearl, a white Toyota RAV4 Hybrid with black wheels"
           className="hero-car"
         />
+        <span className="orbit-hint" aria-hidden="true">
+          <Rotate3D size={16} />
+          360°
+        </span>
       </button>
       <button
         className="odometer"

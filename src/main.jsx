@@ -7,6 +7,7 @@ import { Overview, ServicePlan, VehicleInfo } from './Overview'
 import { ServiceLog } from './ServiceLog'
 import { Health, Coverage } from './Archive'
 import './style.css'
+import { PearlViewer } from './PearlViewer'
 
 const sections = [
   ['overview', 'Overview', 'Pearl', CarFront],
@@ -65,6 +66,7 @@ function Header({ section, add }) {
 }
 const modalTitles = {
   vehicle: 'Vehicle details',
+  viewer: 'Pearl in 3D',
   next: 'Next service',
   entry: 'Log service',
   mileage: 'Update mileage',
@@ -206,7 +208,13 @@ function App() {
         </div>
       )}
       {modal && (
-        <Modal key={modal} title={modalTitles[modal]} close={close}>
+        <Modal
+          key={modal}
+          title={modalTitles[modal]}
+          close={close}
+          className={modal === 'viewer' ? 'viewer-dialog' : undefined}
+        >
+          {modal === 'viewer' && <PearlViewer />}
           {modal === 'vehicle' && <VehicleInfo odo={odo} edit={edit} />}
           {modal === 'next' && <ServicePlan plan={plan} odo={odo} edit={edit} openRecord={openRecord} />}
           {modal === 'visits' && (
