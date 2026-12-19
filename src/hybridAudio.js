@@ -1,6 +1,8 @@
 // Created only from a direct tap or key press. All recordings are local,
 // with their provenance and edits recorded in public/audio/CREDITS.txt.
 const clips = ['ready', 'start', 'idle', 'stop', 'off']
+// These two clips share the same 220 ms of settled engine sound.
+const overlap = 0.22
 export function hybridAudio() {
   const Context = window.AudioContext || window.webkitAudioContext
   const ctx = new Context()
@@ -15,7 +17,7 @@ export function hybridAudio() {
   const loaded = Promise.all([
     ctx.resume(),
     ...clips.map(async (name) => {
-      const file = await fetch(import.meta.env.BASE_URL + 'audio/' + name + '.mp3', {
+      const file = await fetch(import.meta.env.BASE_URL + 'audio/' + name + '.mp3?mix=2', {
         signal: controller.signal,
       })
       if (!file.ok) throw Error('Audio file unavailable')
@@ -24,17 +26,22 @@ export function hybridAudio() {
     }),
   ])
 
-  function play(name, delay = 0, fade = 0) {
+  function play(name, t = ctx.currentTime, fade = 0, release = 0) {
     const buffer = buffers[name]
     if (!buffer || disposed) return
     const sample = ctx.createBufferSource()
     const level = ctx.createGain()
-    const t = ctx.currentTime + delay
+    const volume = name === 'ready' || name === 'off' ? 0.44 : 1
+    const gain = level.gain
     sample.buffer = buffer
     sample.loop = name === 'idle'
     if (fade > 0) {
-      level.gain.setValueAtTime(0, t)
-      level.gain.linearRampToValueAtTime(1, t + fade)
+      gain.setValueAtTime(0, t)
+      gain.linearRampToValueAtTime(volume, t + fade)
+    } else gain.setValueAtTime(volume, t)
+    if (release > 0) {
+      gain.setValueAtTime(volume, t + buffer.duration - release)
+      gain.linearRampToValueAtTime(0, t + buffer.duration)
     }
     sample.connect(level).connect(output)
     const item = { sample, level, t }
@@ -50,8 +57,9 @@ export function hybridAudio() {
     const now = ctx.currentTime
     for (const { sample, level, t } of sources) {
       const gain = level.gain
+      const current = t > now ? 0 : gain.value
       gain.cancelScheduledValues(now)
-      gain.setValueAtTime(t > now ? 0 : gain.value, now)
+      gain.setValueAtTime(current, now)
       gain.linearRampToValueAtTime(0, now + duration)
       sample.stop(now + duration + 0.01)
     }
@@ -60,15 +68,17 @@ export function hybridAudio() {
     if (disposed) return
     if (event === 'start') {
       fadeOut(0.06)
-      play('start')
-      play('idle', Math.max(0.01, buffers.start.duration - 0.14), 0.14)
+      // Use one audio clock instant so the matching pulses stay in phase.
+      const begin = ctx.currentTime + 0.015
+      play('start', begin, 0, overlap)
+      play('idle', begin + buffers.start.duration - overlap, overlap)
     } else if (event === 'stop') {
-      fadeOut(0.11)
+      fadeOut(0.16)
       play('stop')
     } else if (event === 'off') {
       fadeOut(0.12)
-      play('off', 0.06)
-    } else play(event, 0, event === 'idle' ? 0.18 : 0)
+      play('off', ctx.currentTime + 0.06)
+    } else play(event, ctx.currentTime, event === 'idle' ? 0.18 : 0)
   }
   function close() {
     if (disposed) return

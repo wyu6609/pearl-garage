@@ -194,7 +194,13 @@ export function PearlViewer() {
             {audioError ? (
               <span>Sound unavailable</span>
             ) : (
-              mode !== 'off' && <span>{sound ? 'Prius C audio' : 'Simulated idle'}</span>
+              mode !== 'off' && (
+                <span
+                  title={sound ? 'Four-cylinder simulation with Toyota Prius C recordings' : undefined}
+                >
+                  {sound ? '2.5L simulation' : 'Simulated idle'}
+                </span>
+              )
             )}
           </div>
         )}

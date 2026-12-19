@@ -30,7 +30,7 @@ Pearl’s custom Three.js model approximates the RAV4 Hybrid SE exterior with gl
 - **Hybrid** starts a silent simulation. A short electric interval leads to 10 to 17 seconds of gasoline engine operation and 7 to 14 seconds of electric standby. Timing varies for demonstration purposes. Both exhaust outlets release condensation while the engine runs. Reduced-motion mode disables body vibration.
 - **Sound** starts the simulation with audio or toggles sound during an active cycle. The viewer fetches five small local audio clips only after you opt in. Hiding the page or closing the viewer stops the simulation.
 
-Audio uses [CC0 Toyota Prius C recordings by buddhafish](public/audio/CREDITS.txt), edited into startup, engine, idle and shutdown cues. The viewer has no connection to the actual car or its remote controls.
+The 2.5 L idle simulation blends [CC0 Toyota Prius C recordings by buddhafish](public/audio/CREDITS.txt) with a synthesized inline-four rhythm around 1,110 rpm. The tuning reference is the [RAV4 Hybrid warm inspection-mode range](https://estimateca.mymitchell.com/t3Portal/document/rm/RM3510U/xhtml/RM1000000020BFF.html?hashId=RM1000000020BFF&linkId=d1347e1621). Actual running speed varies. The viewer has no connection to the car or its remote controls.
 
 ## Amounts
 
