@@ -1,0 +1,14 @@
+Pearl Garage | Hybrid sound
+
+Toyota Prius C field recordings by buddhafish, edited for this simulation.
+The sound is illustrative. These recordings were made on a different Toyota hybrid.
+All four originals are offered under CC0 1.0.
+https://creativecommons.org/publicdomain/zero/1.0/
+
+https://freesound.org/people/buddhafish/sounds/327708/  System ready and power off
+https://freesound.org/people/buddhafish/sounds/327703/  Engine pickup and low-speed sound
+https://freesound.org/people/buddhafish/sounds/327701/  Idle segments and automatic engine stop
+https://freesound.org/people/buddhafish/sounds/327702/  Low-speed sound
+
+The clips are trimmed, equalized and crossfaded. A brief engine pickup leads into a loop
+built from stationary and near-stop excerpts. Engine timing is simulated for the viewer.

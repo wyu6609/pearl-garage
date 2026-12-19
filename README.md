@@ -24,6 +24,14 @@ Click Pearl on the overview to open the interactive 3D view. Drag or swipe to or
 
 Pearl’s custom Three.js model approximates the RAV4 Hybrid SE exterior with gloss black mirrors, black wheels and a rear hitch. The renderer loads on demand and falls back to the original vehicle photo when WebGL 2 is unavailable. The Three.js license is included in the public folder.
 
+### Lights and hybrid idle
+
+- **DRLs** switches the daytime running lights. They start on when you open the viewer.
+- **Hybrid** starts a silent simulation. A short electric interval leads to 10 to 17 seconds of gasoline engine operation and 7 to 14 seconds of electric standby. Timing varies for demonstration purposes. Both exhaust outlets release condensation while the engine runs. Reduced-motion mode disables body vibration.
+- **Sound** starts the simulation with audio or toggles sound during an active cycle. The viewer fetches five small local audio clips only after you opt in. Hiding the page or closing the viewer stops the simulation.
+
+Audio uses [CC0 Toyota Prius C recordings by buddhafish](public/audio/CREDITS.txt), edited into startup, engine, idle and shutdown cues. The viewer has no connection to the actual car or its remote controls.
+
 ## Amounts
 
 For an approved service without a final payment receipt, the log labels the approved estimate separately and exports it as `approvedAmount`. Missing charges do not imply free service. The initial purchase entry retains the date and mileage only, with no purchase amount.

@@ -1,5 +1,6 @@
 // Dimensions are in metres. The nose points down -X, with Y up.
 import * as T from 'three'
+import { finishSurface } from './surface'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
@@ -19,13 +20,13 @@ const standard = (color, metalness = 0.1, roughness = 0.36, extra = {}) =>
 export function makeKit() {
   const body = new T.Group()
   const m = {
-    paint: standard(0xe8e8e6, 0.26, 0.242),
-    gloss: standard(0x111216, 0.32, 0.155),
+    paint: standard(0xeae9e4, 0.34, 0.265, { name: 'pearl-paint', vertexColors: true }),
+    gloss: standard(0x151617, 0.31, 0.135),
     dark: standard(0x212328, 0.18, 0.47),
     black: standard(0x090a0e, 0.05, 0.64),
     smoke: standard(0x191d24, 0.35, 0.21),
-    glass: standard(0x18191d, 0.24, 0.165, { envMapIntensity: 0.82 }),
-    window: standard(0x2b2c30, 0.18, 0.178, { envMapIntensity: 0.98 }),
+    glass: standard(0x222328, 0.27, 0.14, { envMapIntensity: 1.38 }),
+    window: standard(0x303136, 0.24, 0.17, { envMapIntensity: 1.47 }),
     chrome: standard(0xe3e4e5, 0.56, 0.18),
     mirror: standard(0x737881, 0.77, 0.12),
     metal: standard(0xc2c4c7, 0.85, 0.225),
@@ -33,7 +34,7 @@ export function makeKit() {
     led: standard(0xedfaff, 0.25, 0.12, { emissive: 0xcfe6ff, emissiveIntensity: 0.65 }),
     red: standard(0xc20e1b, 0.32, 0.2, { emissive: 0x720304 }),
     ruby: standard(0x630817, 0.26, 0.21),
-    blue: standard(0x1452a2, 0.6, 0.2),
+    blue: standard(0x2277dc, 0.37, 0.16),
     amber: standard(0xf4770c, 0.25, 0.25),
     seam: standard(0x383b40, 0.13, 0.49),
   }
@@ -115,7 +116,7 @@ export function makeKit() {
     // Curved hybrid enamel and three bevelled, interlocking chrome ovals.
     oval(m.black, [x, y, 0], [0.018 * k, 0.063 * k, 0.093 * k])
     oval(m.blue, [x + s * 0.009 * k, y, 0], [0.013 * k, 0.057 * k, 0.086 * k])
-    oval(m.gloss, [x + s * 0.014 * k, y, 0], [0.009 * k, 0.049 * k, 0.074 * k])
+    oval(m.gloss, [x + s * 0.014 * k, y, 0], [0.009 * k, 0.044 * k, 0.069 * k])
     for (const [r, h, dy, innerR, innerH, offset] of [
       [0.088, 0.059, 0, 0.08, 0.051, 0.001],
       [0.023, 0.051, -0.001, 0.014, 0.037, 0],
@@ -149,9 +150,10 @@ export function batchParts(body) {
   body.updateMatrixWorld(true)
   for (const obj of body.children) {
     if (!obj.isMesh || obj.material.map) continue
+    obj.geometry.applyMatrix4(obj.matrixWorld)
+    finishSurface(obj.geometry, obj.material)
     const geo = obj.geometry.index ? obj.geometry.toNonIndexed() : obj.geometry
     geo.deleteAttribute('uv')
-    geo.applyMatrix4(obj.matrixWorld)
     if (!groups.has(obj.material)) groups.set(obj.material, [])
     groups.get(obj.material).push(geo)
   }

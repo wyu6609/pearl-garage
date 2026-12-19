@@ -1,5 +1,8 @@
 import * as THREE from 'three'
 import { makePearl } from './model/body'
+import { createVapor } from './model/vapor'
+import { runningLights } from './model/runningLights'
+import { makeWheels } from './pearlWheels'
 
 // A neutral cyclorama with broad strip lights. Reflections travel across the
 // paint and glazing as the camera moves. The small HDR map is generated once.
@@ -14,7 +17,7 @@ function studioMap() {
   for (let j = 0; j < h; j++) {
     const y = Math.sin(Math.PI * ((j + 0.5) / h - 0.5))
     const sky = soft(y, -0.04, 0.66)
-    const wall = 0.115 + 0.25 * sky + 0.28 * soft(-y, 0.18, 0.98)
+    const wall = 0.16 + 0.18 * sky + 0.42 * soft(-y, 0.18, 0.98)
     for (let i = 0; i < w; i++) {
       const theta = 2 * Math.PI * ((i + 0.5) / w - 0.5)
       const x = Math.cos(theta),
@@ -26,7 +29,10 @@ function studioMap() {
       const rim = panel(y - 0.047, 0.021, 0.062) * (0.2 + 0.5 * panel(z, 0.4, 0.95))
       const floor = panel(y + 0.29, 0.09, 0.24) * panel(x, 0.36, 0.76) * 0.52
       const n = (j * w + i) * 4
-      const power = wall + side + back + top + rim + floor
+      const strip = panel(y - 0.19 - 0.09 * z, 0.009, 0.066) * (1.75 + 1.6 * panel(x, 0.56, 0.91))
+      const long = panel(y - 0.58 + 0.15 * x, 0.04, 0.21) * panel(x - 0.38, 0.39, 0.78) * 1.44
+      const screen = panel(y - 0.875 + 0.055 * z, 0.031, 0.08) * panel(x - 0.19, 0.2, 0.77) * 1.63
+      const power = wall + side * 0.61 + back * 0.87 + top * 0.55 + rim + floor + strip + long + screen
       data[n] = power * (1.01 - 0.045 * sky)
       data[n + 1] = power
       data[n + 2] = power * (0.995 + 0.04 * sky)
@@ -52,19 +58,19 @@ function groundShadow() {
     ctx.translate(x, z)
     ctx.scale(w, h)
     const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 1)
-    g.addColorStop(0, 'rgba(9,12,17,' + alpha + ')')
-    g.addColorStop(0.57, 'rgba(11,13,19,' + alpha * 0.72 + ')')
-    g.addColorStop(1, 'rgba(17,20,27,0)')
+    g.addColorStop(0, 'rgba(10,11,13,' + alpha + ')')
+    g.addColorStop(0.57, 'rgba(15,15,17,' + alpha * 0.72 + ')')
+    g.addColorStop(1, 'rgba(21,21,23,0)')
     ctx.fillStyle = g
     ctx.fillRect(-1, -1, 2, 2)
     ctx.restore()
   }
-  spot(0, 0, 2.96, 1.31, 0.57)
+  spot(0, 0, 2.78, 1.33, 0.66)
   for (const s of [-1, 1]) {
-    spot(s * 0.95, 0, 1.77, 1.19, 0.69)
+    spot(s * 0.95, 0, 1.69, 1.13, 0.85)
     for (const z of [-0.805, 0.805]) {
-      spot(1.345 * s, z, 0.56, 0.38, 0.67)
-      spot(1.345 * s, z, 0.25, 0.17, 0.95)
+      spot(1.345 * s, z, 0.56, 0.369, 0.87)
+      spot(1.345 * s, z, 0.31, 0.214, 0.99)
     }
   }
   const plane = new THREE.Mesh(
@@ -84,15 +90,16 @@ export function createScene(canvas) {
   if (!gl) throw new Error('WebGL 2 unavailable')
   const renderer = new THREE.WebGLRenderer({ canvas, context: gl, alpha: true, antialias: true })
   renderer.toneMapping = THREE.NeutralToneMapping
-  renderer.toneMappingExposure = 0.92
+  renderer.toneMappingExposure = 0.93
   const scene = new THREE.Scene()
-  const camera = new THREE.PerspectiveCamera(23, 1, 0.075, 60)
-  let lighting
+  const camera = new THREE.PerspectiveCamera(17.7, 1, 0.075, 60)
+  let lighting, body, lights, vapor
   const dispose = () => {
+    vapor?.dispose()
     const geometries = new Set(),
       materials = new Set()
     scene.traverse((obj) => {
-      if (obj.isMesh) {
+      if (obj.isMesh || obj.isPoints) {
         geometries.add(obj.geometry)
         materials.add(obj.material)
       }
@@ -111,22 +118,25 @@ export function createScene(canvas) {
     const pmrem = new THREE.PMREMGenerator(renderer)
     lighting = pmrem.fromEquirectangular(environment)
     scene.environment = lighting.texture
-    scene.environmentIntensity = 0.86
+    scene.environmentIntensity = 0.81
     environment.dispose()
     pmrem.dispose()
-    scene.add(makePearl(), groundShadow())
-    const key = new THREE.DirectionalLight(0xfffcf8, 0.71)
+    body = makePearl()
+    lights = runningLights(body)
+    scene.add(body, makeWheels(), groundShadow())
+    vapor = createVapor(scene)
+    const key = new THREE.DirectionalLight(0xfffcf8, 0.89)
     key.position.set(-4, 4.2, 9)
-    const rim = new THREE.DirectionalLight(0xf7f9ff, 0.74)
+    const rim = new THREE.DirectionalLight(0xf7f9ff, 0.82)
     rim.position.set(4, 4.55, -9)
-    scene.add(key, rim, new THREE.HemisphereLight(0xf3f7ff, 0xd1cfc9, 0.61))
+    scene.add(key, rim, new THREE.HemisphereLight(0xf4f6ff, 0xd5d1cb, 0.51))
     renderer.setPixelRatio(Math.min(2, Math.max(1.35, window.devicePixelRatio || 1)))
   } catch (error) {
     dispose()
     throw error
   }
   let width, height
-  function draw(a, e, zoom) {
+  function draw(a, e, zoom, { drl = true, dt = 0, engine = 0, shake = 0, phase = 0 } = {}) {
     if (width !== canvas.clientWidth || height !== canvas.clientHeight) {
       width = canvas.clientWidth
       height = canvas.clientHeight
@@ -134,9 +144,15 @@ export function createScene(canvas) {
       camera.aspect = width / height
       camera.updateProjectionMatrix()
     }
-    const span = Math.max(5.75 / camera.aspect, 2.65 + Math.max(0, Math.sin(e) - 0.15) * 3.9)
+    const broadside = Math.abs(Math.sin(a))
+    // A longer lens and a smooth change of framing keep the tires in
+    // view head-on, while leaving room for the full silhouette in profile.
+    const span = Math.max(
+      (4.28 + 1.21 * (1 - (1 - broadside) ** 2)) / camera.aspect,
+      2.63 + Math.max(0, Math.sin(e) - 0.105) * 3.94,
+    )
     const radius = span / (2 * Math.tan((camera.fov * Math.PI) / 360) * zoom)
-    const heightAtCenter = 0.85
+    const heightAtCenter = 0.806
     const ground = radius * Math.cos(e)
     camera.position.set(
       -ground * Math.cos(a),
@@ -144,7 +160,14 @@ export function createScene(canvas) {
       ground * Math.sin(a),
     )
     camera.lookAt(0, heightAtCenter, 0)
+    // Only the sprung mass reacts to engine torque. The wheels stay on the ground.
+    body.rotation.x = shake * (0.0027 * Math.sin(phase * 4.5) + 0.00041 * Math.sin(phase * 37))
+    body.rotation.z = shake * (0.00036 * Math.sin(phase * 56) + 0.00145 * Math.sin(phase * 8))
+    body.position.y = shake * (0.00062 * Math.sin(phase * 53) + 0.00047 * Math.cos(phase * 31))
+    lights(drl, a, canvas.height)
+    const dissipating = vapor.update(dt, engine)
     renderer.render(scene, camera)
+    return dissipating
   }
   return { draw, dispose }
 }

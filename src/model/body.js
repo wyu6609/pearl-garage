@@ -1,6 +1,5 @@
 import { addMirror } from './mirrors'
 import { at, batchParts, makeKit, mix, samples } from './parts'
-import { makeWheels } from '../pearlWheels'
 import { addRear } from '../pearlRear'
 import { addCabin } from './cabin'
 import { addNose } from './nose'
@@ -168,7 +167,7 @@ function shell(k) {
     // Shoulder panels rise gradually towards the rear lamp.
     grid(m.paint, 144, 9, (u, v) => {
       const x = mix(nose, 2.152, u)
-      const y = mix(1.047, belt(x), v)
+      const y = mix(1.047 - 0.004 * clamp((x - nose) / 0.15), belt(x), v)
       return panel(x + (rear(y, 0.87) - 2.152) * clamp((x - 1.89) / 0.262), y)
     })
     for (const cx of centers) {
@@ -344,7 +343,7 @@ function shell(k) {
     line(m.gunmetal, [panel(1.903, 1.109, 0.014), panel(2.087, 1.119, 0.014)], 0.002)
     // Small rear mudguards and the return of the bumper skirt.
     grid(m.gloss, 14, 7, (u, v) => {
-      const y = mix(0.325, 0.521, v)
+      const y = mix(0.325, 0.522, v)
       return panel(mix(1.829, rear(y, 0.87), u), y, 0.001 + 0.013 * Math.sin(u * Math.PI))
     })
     strip(
@@ -372,10 +371,10 @@ function shell(k) {
     const z = sill(along) * u
     const ridge = at(w, [
       [0, 0],
-      [0.38 + 0.11 * t, -0.007],
-      [0.435 + 0.11 * t, 0.0],
-      [0.51 + 0.11 * t, 0.041],
-      [0.55 + 0.11 * t, 0.043],
+      [0.36 + 0.12 * t, -0.008],
+      [0.417 + 0.09 * t, 0.003],
+      [0.515 + 0.11 * t, 0.046],
+      [0.554 + 0.11 * t, 0.049],
       [0.74 + 0.065 * t, 0.047],
       [0.852 + 0.054 * t, 0.033],
       [0.94, 0.023],
@@ -390,13 +389,13 @@ function shell(k) {
   grid(m.paint, 108, 24, (i, t) => hood(i * 2 - 1, t))
   line(
     m.seam,
-    samples(60, (t) => hood(t * 2 - 1, 0)),
+    samples(60, (t) => hood((t * 2 - 1) * 0.765, 0)),
     0.003,
   )
   for (const s of [-1, 1])
     line(
       m.seam,
-      samples(32, (t) => hood(s * (0.78 + 0.16 * t), t)),
+      samples(48, (t) => hood(s * (0.742 + 0.228 * t), t)),
       0.003,
     )
 }
@@ -406,7 +405,5 @@ export function makePearl() {
   addCabin(kit)
   addNose(kit)
   addRear(kit)
-  const model = batchParts(kit.body)
-  model.add(makeWheels())
-  return model
+  return batchParts(kit.body)
 }

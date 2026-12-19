@@ -1,9 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { Minus, Pause, Play, Plus, RotateCcw } from 'lucide-react'
+import { Minus, Pause, Play, Plus, RotateCcw, Volume2, VolumeX, Power } from 'lucide-react'
 import { Photo } from './ui'
+import { createHybrid } from './hybrid'
 import './viewer.css'
 
-const initial = { azimuth: 0.59, elevation: 0.117, zoom: 1 }
+const initial = { azimuth: 0.64, elevation: 0.082, zoom: 1 }
 const minZoom = 0.76
 const maxZoom = 1.9
 const clamp = (x, low, high) => Math.max(low, Math.min(high, x))
@@ -18,31 +19,41 @@ function connectViewer(canvas, scene, update, fail) {
     spinning = false,
     ready = false
 
+  const hybrid = createHybrid(() => {
+    publish()
+    requestDraw()
+  })
+  function publish() {
+    update({ ready, spinning, zoom: camera.zoom, ...hybrid.state() })
+  }
   function requestDraw() {
     if (!frame) frame = requestAnimationFrame(draw)
   }
   function draw(time) {
     frame = null
     if (!canvas.clientWidth || !canvas.clientHeight) return
-    if (spinning && lastTime) camera.azimuth += Math.min(time - lastTime, 100) * 0.00038
+    const elapsed = lastTime ? Math.max(0, (time - lastTime) * 0.001) : 0
+    const dt = Math.min(0.15, elapsed)
+    if (spinning) camera.azimuth += Math.min(0.1, dt) * 0.38
     lastTime = time
+    let exhaust = false
     try {
-      scene.draw(camera.azimuth, camera.elevation, camera.zoom)
+      exhaust = scene.draw(camera.azimuth, camera.elevation, camera.zoom, hybrid.frame(time, dt))
     } catch {
       fail()
       return
     }
     if (!ready) {
       ready = true
-      update({ ready, spinning, zoom: camera.zoom })
+      publish()
     }
-    if (spinning) requestDraw()
+    if (spinning || exhaust || hybrid.state().mode === 'gas') requestDraw()
   }
   function spin(value) {
     if (spinning === value) return
     spinning = value
     lastTime = null
-    update({ ready, spinning, zoom: camera.zoom })
+    publish()
     if (spinning) requestDraw()
   }
   function adjust(horizontal, vertical, zoomFactor = 1) {
@@ -52,14 +63,14 @@ function connectViewer(canvas, scene, update, fail) {
     const zoom = clamp(camera.zoom * zoomFactor, minZoom, maxZoom)
     if (zoom !== camera.zoom) {
       camera.zoom = zoom
-      update({ ready, spinning, zoom })
+      publish()
     }
     requestDraw()
   }
   function reset() {
     spin(false)
     Object.assign(camera, initial)
-    update({ ready, spinning, zoom: camera.zoom })
+    publish()
     requestDraw()
   }
 
@@ -121,12 +132,14 @@ function connectViewer(canvas, scene, update, fail) {
   return {
     reset,
     toggle: () => spin(!spinning),
+    hybrid,
     zoomIn: shortcuts['+'],
     zoomOut: shortcuts['-'],
     dispose() {
       events.abort()
       resize.disconnect()
       cancelAnimationFrame(frame)
+      hybrid.dispose()
       scene.dispose()
     },
   }
@@ -135,7 +148,7 @@ function connectViewer(canvas, scene, update, fail) {
 export function PearlViewer() {
   const canvas = useRef(null)
   const controls = useRef(null)
-  const [{ ready, spinning, zoom, unavailable }, setState] = useState({})
+  const [{ ready, spinning, zoom, unavailable, drl, mode, sound, audioError }, setState] = useState({})
   useEffect(() => {
     let closed = false
     function disconnect() {
@@ -170,6 +183,21 @@ export function PearlViewer() {
             aria-describedby="orbit-help"
           />
         )}
+        {ready && (
+          <div className="engine-status" data-mode={mode} role="status" aria-atomic="true">
+            {mode !== 'off' && (
+              <span className="drive-mode">
+                <i />
+                {mode === 'gas' ? 'Engine running' : 'EV · Engine off'}
+              </span>
+            )}
+            {audioError ? (
+              <span>Sound unavailable</span>
+            ) : (
+              mode !== 'off' && <span>{sound ? 'Prius C audio' : 'Simulated idle'}</span>
+            )}
+          </div>
+        )}
         {!ready && (
           <div className="orbit-photo">
             <Photo name="pearl" alt="Pearl, a white RAV4 Hybrid with black trim" />
@@ -191,44 +219,90 @@ export function PearlViewer() {
               Arrow keys rotate and tilt. Plus and minus zoom. Home resets the view.
             </span>
           </p>
-          <div className="orbit-tools" role="group" aria-label="3D view controls">
-            <button className="primary" onClick={() => controls.current?.toggle()}>
-              {spinning ? (
-                <Pause size={15} fill="currentColor" />
-              ) : (
-                <Play size={15} fill="currentColor" />
-              )}
-              {spinning ? 'Pause' : 'Auto-spin'}
-            </button>
-            <div className="orbit-zoom">
+          <div className="viewer-controls">
+            <div className="hybrid-tools" role="group" aria-label="Simulated vehicle controls">
               <button
-                className="icon-btn"
-                aria-label="Zoom out"
-                title="Zoom out"
-                disabled={zoom <= minZoom}
-                onClick={() => controls.current?.zoomOut()}
+                type="button"
+                className="drl-switch"
+                aria-label="Daytime running lights"
+                aria-pressed={drl}
+                title="Daytime running lights"
+                onClick={() => controls.current?.hybrid.toggleDrl()}
               >
-                <Minus size={18} />
+                <svg
+                  width="19"
+                  height="19"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M12 4c6.3.4 10 3.1 10 8s-3.7 7.6-10 8c-2.7-4.7-2.7-11.3 0-16Z M2 6h5 M1 10h5 M1 14h5 M2 18h5" />
+                </svg>
+                DRLs
               </button>
               <button
-                className="icon-btn"
-                aria-label="Zoom in"
-                title="Zoom in"
-                disabled={zoom >= maxZoom}
-                onClick={() => controls.current?.zoomIn()}
+                type="button"
+                className="engine-switch"
+                aria-label="Simulate hybrid idle"
+                aria-pressed={mode !== 'off'}
+                title="Simulate hybrid idle"
+                onClick={() => controls.current?.hybrid.togglePower()}
               >
-                <Plus size={18} />
+                <Power size={17} /> Hybrid
+              </button>
+              <button
+                type="button"
+                className="sound-switch"
+                aria-label="Hybrid sound"
+                aria-pressed={sound}
+                title={sound ? 'Mute' : 'Play hybrid sound'}
+                onClick={() => controls.current?.hybrid.toggleSound()}
+              >
+                {sound ? <Volume2 size={18} /> : <VolumeX size={18} />} Sound
               </button>
             </div>
-            <button
-              className="secondary"
-              title="Reset view"
-              aria-label="Reset view"
-              onClick={() => controls.current?.reset()}
-            >
-              <RotateCcw size={17} />
-              <span>Reset</span>
-            </button>
+            <div className="orbit-tools" role="group" aria-label="3D view controls">
+              <button className="primary" onClick={() => controls.current?.toggle()}>
+                {spinning ? (
+                  <Pause size={15} fill="currentColor" />
+                ) : (
+                  <Play size={15} fill="currentColor" />
+                )}
+                {spinning ? 'Pause' : 'Auto-spin'}
+              </button>
+              <div className="orbit-zoom">
+                <button
+                  className="icon-btn"
+                  aria-label="Zoom out"
+                  title="Zoom out"
+                  disabled={zoom <= minZoom}
+                  onClick={() => controls.current?.zoomOut()}
+                >
+                  <Minus size={18} />
+                </button>
+                <button
+                  className="icon-btn"
+                  aria-label="Zoom in"
+                  title="Zoom in"
+                  disabled={zoom >= maxZoom}
+                  onClick={() => controls.current?.zoomIn()}
+                >
+                  <Plus size={18} />
+                </button>
+              </div>
+              <button
+                className="secondary"
+                title="Reset view"
+                aria-label="Reset view"
+                onClick={() => controls.current?.reset()}
+              >
+                <RotateCcw size={17} />
+                <span>Reset</span>
+              </button>
+            </div>
           </div>
         </>
       )}

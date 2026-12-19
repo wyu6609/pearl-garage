@@ -71,7 +71,7 @@ export function addCabin(kit) {
   function windshield(surface, material, low, high, edge) {
     const pane = material.clone()
     pane.transparent = true
-    pane.opacity = 0.72
+    pane.opacity = surface === wind ? 0.64 : 0.76
     pane.depthWrite = false
     pane.forceSinglePass = true
     grid(pane, 36, 18, (u, v) => surface(2 * u - 1, v, 0.002))
@@ -86,7 +86,10 @@ export function addCabin(kit) {
   windshield(wind, m.window, 0.053, 0.966, (v) => 0.97 - 0.037 * v ** 12)
   // Dark headliner, dash pad and seating, seen only through the glazing.
   const { box, oval } = kit
-  box(m.black, [0.54, 1.256, 0], [0.08, 0.67, 1.39], 0.035)
+  grid(m.black, 24, 10, (u, v) => {
+    const z = (2 * u - 1) * (0.815 - 0.145 * v)
+    return [0.56 - 0.12 * z * z, mix(1.052, 1.64, v), z]
+  })
   box(m.dark, [-0.758, 1.111, 0], [0.645, 0.102, 1.58], 0.042)
   box(m.black, [1.813, 1.213, 0], [0.775, 0.129, 1.615], 0.035)
   for (const s of [-1, 1]) {
@@ -296,17 +299,23 @@ export function addCabin(kit) {
 
   // Liftgate spoiler, end caps and recessed high-level stop lamp.
   function wing(u, v, dy = 0) {
-    const z = (0.715 + 0.014 * Math.sin(Math.PI * v) - 0.007 * v) * u,
+    const z = (0.73 + 0.014 * Math.sin(Math.PI * v) - 0.007 * v) * u,
       outer = rear(1.57, z)
     return [
-      mix(outer - 0.064, outer + 0.133 - 0.033 * u ** 10, v),
-      1.623 - 0.019 * u * u - 0.009 * u ** 8 - 0.021 * v * v + dy,
+      mix(outer - 0.064, outer + 0.147 - 0.044 * u ** 10, v),
+      1.628 - 0.019 * u * u - 0.012 * u ** 8 - 0.018 * v * v + dy,
       z,
     ]
   }
   grid(m.gloss, 24, 6, (a, b) => wing(a * 2 - 1, b))
   grid(m.black, 24, 6, (a, b) => wing(a * 2 - 1, b, -0.038))
   for (const s of [-1, 1]) {
+    // Black spoiler buttresses blend into the side mouldings.
+    grid(m.gloss, 12, 8, (u, v) => {
+      const p = wing(s * 0.98, u, -0.031)
+      const low = glass(s * 0.986, 0.77 + 0.13 * u, 0.004)
+      return p.map((coord, i) => mix(coord, low[i], v))
+    })
     strip(
       m.gloss,
       samples(6, (v) => wing(s, v)),
