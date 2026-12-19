@@ -1,75 +1,339 @@
-import React,{useState,useEffect} from 'react';
-import {createRoot} from 'react-dom/client';
-import {CarFront,LayoutDashboard,ClipboardList,Activity,ShieldCheck,CalendarDays,Gauge,Fuel,ChevronRight,ChevronDown,ArrowUpRight,Clock3,Wrench,CheckCircle2,AlertCircle,Settings2,Download,Search,Plus,X,Menu,History,Info,MapPin,SlidersHorizontal,ArrowLeft,Check, Zap, Droplets} from 'lucide-react';
-import {BASE_ODO,BASE_DATE,LAST_ODO,LAST_SERVICE,INTERVAL,ANNUAL_MILES,records,checks} from './data';
-import './style.css';
+import React, { useState, useEffect } from 'react'
+import { createRoot } from 'react-dom/client'
+import { CarFront, ClipboardList, HeartPulse, ShieldCheck, Plus, Check, AlertCircle } from 'lucide-react'
+import { BASE_ODO, BASE_DATE, ANNUAL_MILES, records } from './data'
+import { forecast, Modal, Facts } from './ui'
+import { Overview, ServicePlan, VehicleInfo } from './Overview'
+import { ServiceLog } from './ServiceLog'
+import { Health, Coverage } from './Archive'
+import './style.css'
 
-const fmt=n=>Math.round(n).toLocaleString('en-US');
-const money=n=>n==null?'Not recorded':new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(n);
-const date=d=>new Date(d+'T12:00:00').toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'});
-const img=n=>import.meta.env.BASE_URL+'images/'+n+'.webp';
-const persist=(key,value)=>{try{localStorage.setItem(key,JSON.stringify(value));return true}catch{return false}};
-const safeRead=(key,fallback)=>{try{return JSON.parse(localStorage.getItem(key))??fallback}catch{return fallback}};
-const sections=[['overview','Overview',LayoutDashboard],['maintenance','Maintenance log',ClipboardList],['health','Vehicle health',Activity],['recall','Recall & coverage',ShieldCheck]];
-const tone=s=>['Verified','Logged','Completed','Confirmed visit'].includes(s)?'green':['Inferred','Follow up','Estimate only','Quote only'].includes(s)?'amber':'gray';
-function Badge({status}){return <span className={'badge '+tone(status)}><span/>{status}</span>}
-function Photo({name,alt='',className=''}){return <img className={className} src={img(name)} alt={alt} onError={e=>{if(name!=='pearl')e.currentTarget.src=img('pearl')}}/>}
-function App(){
- const [section,setSection]=useState(location.hash.slice(1)||'overview');
- const [odo,setOdo]=useState(()=>safeRead('pearl-odo-v1',{miles:BASE_ODO,date:BASE_DATE,annual:ANNUAL_MILES}));
- const [custom,setCustom]=useState(()=>safeRead('pearl-records-v1',[]));
- const [modal,setModal]=useState(null),[search,setSearch]=useState(''),[filter,setFilter]=useState('All'),[year,setYear]=useState('All years'),[expanded,setExpanded]=useState(null),[mobile,setMobile]=useState(false),[banner,setBanner]=useState(true),[toast,setToast]=useState('');
- const [draft,setDraft]=useState({}),[entry,setEntry]=useState({});
- const all=[...custom,...records].sort((a,b)=>b.date.localeCompare(a.date));
- const lastCustom=custom.filter(x=>x.type==='Maintenance'&&Number.isFinite(x.odo)).sort((a,b)=>b.date.localeCompare(a.date))[0];
- const last=lastCustom&&lastCustom.date>LAST_SERVICE?{odo:lastCustom.odo,date:lastCustom.date}:{odo:LAST_ODO,date:LAST_SERVICE};
- const target=last.odo+INTERVAL, remaining=Math.max(0,target-odo.miles),used=Math.max(0,odo.miles-last.odo),progress=Math.min(100,Math.max(0,used/INTERVAL*100));
- const projection=new Date(odo.date+'T12:00:00');projection.setDate(projection.getDate()+Math.ceil(remaining/Math.max(1,odo.annual)*365));const estimated=projection.toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'});
- const checkpoint=new Date(last.date+'T12:00:00');checkpoint.setMonth(checkpoint.getMonth()+6);
- const checkpointLabel=checkpoint.toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'});
- const filtered=all.filter(r=>(filter==='All'||r.type===filter)&&(year==='All years'||r.date.startsWith(year))&&[r.title,r.shop,r.status,r.items.join(' ')].join(' ').toLowerCase().includes(search.toLowerCase()));
- useEffect(()=>{if(!persist('pearl-odo-v1',odo))setToast('Storage unavailable. Mileage will only last for this session.')},[odo]);
- useEffect(()=>{if(!persist('pearl-records-v1',custom))setToast('Storage unavailable. Export new records before closing.')},[custom]);
- useEffect(()=>{const onHash=()=>setSection(location.hash.slice(1)||'overview');window.addEventListener('hashchange',onHash);return()=>window.removeEventListener('hashchange',onHash)},[]);
- useEffect(()=>{if(toast){const t=setTimeout(()=>setToast(''),3500);return()=>clearTimeout(t)}},[toast]);
- useEffect(()=>{if(!modal)return;const handle=e=>{if(e.key==='Escape')setModal(null)};document.addEventListener('keydown',handle);return()=>document.removeEventListener('keydown',handle)},[modal]);
- function nav(s){setSection(s);location.hash=s;setMobile(false);window.scrollTo({top:0,behavior:'instant'})}
- function edit(){setDraft({...odo});setModal('mileage')}
- function newEntry(){setEntry({date:new Date().toISOString().slice(0,10),odo:odo.miles,title:'',shop:'',type:'Maintenance',amount:'',notes:''});setModal('entry')}
- function saveMileage(e){e.preventDefault();const miles=Number(draft.miles),annual=Number(draft.annual);if(!Number.isFinite(miles)||miles<0||annual<=0)return;setOdo({miles,date:draft.date,annual});setModal(null);setToast('Mileage snapshot updated on this device');setBanner(true)}
- function saveEntry(e){e.preventDefault();const r={date:entry.date,odo:entry.odo===''?null:Number(entry.odo),title:entry.title,shop:entry.shop,place:'',type:entry.type,status:'Owner logged',amount:entry.amount===''?null:Number(entry.amount),items:entry.notes.split('\n').filter(Boolean),note:'Manually entered on this device; not independently verified.',image:entry.type==='Tires'?'tire':entry.type==='Recall'?'hybrid':'oil',custom:true,id:Date.now()};setCustom([...custom,r]);setModal(null);nav('maintenance');setToast('Service entry saved on this device')}
- function exportLog(){const blob=new Blob([JSON.stringify({vehicle:'Pearl • 2022 RAV4 Hybrid SE',mileage:odo,records:all},null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='pearl-maintenance.json';a.click();URL.revokeObjectURL(a.href);setToast('Maintenance data exported')}
- const stats=<div className="stats"><div className="stat"><span className="stat-icon"><Gauge size={19}/></span><div><small>ODOMETER</small><strong>{fmt(odo.miles)} <em>mi</em></strong><span>Owner-reported · {date(odo.date)}</span></div><button className="icon-btn stat-edit" aria-label="Edit odometer" onClick={edit}><Settings2 size={17}/></button></div><div className="stat"><span className="stat-icon"><Wrench size={19}/></span><div><small>SINCE LAST SERVICE</small><strong>{fmt(used)} <em>mi</em></strong><span>{date(last.date)} · {fmt(last.odo)} mi</span></div></div><div className="stat"><span className="stat-icon"><ClipboardList size={19}/></span><div><small>DEALER VISITS</small><strong>11</strong><span>9 Glen Mills · 2 Hudson</span></div></div></div>;
- const next=<div className="next-card"><div className="next-top"><span className="stat-icon red"><CalendarDays size={21}/></span><Badge status={remaining===0?'Follow up':'Logged'}/></div><p className="eyebrow">NEXT 5,000-MILE SERVICE</p><h2>{fmt(target)} <small>mi</small></h2><div className="meter"><div style={{width:progress+'%'}}/></div><div className="between progress-caption"><span>{Math.round(progress)}% of interval</span><strong>{fmt(remaining)} mi left</strong></div><div className="next-date"><CalendarDays size={17}/><div><small>Estimated mileage return</small><strong>{estimated}</strong></div><button className="icon-btn" aria-label="Change mileage forecast" onClick={edit}><Settings2 size={16}/></button></div><p className="fine">Based on {fmt(odo.annual)} mi/year. 6-month check-in: {checkpointLabel}. Not an appointment booking.</p></div>;
- const recallCard=<div className="recall-card"><div className="recall-photo"><Photo name="hybrid" alt="Hybrid wiring and drivetrain workshop illustration"/><span className="image-chip"><Zap size={14}/> HYBRID SYSTEM</span></div><div className="recall-content"><Badge status="Completed"/><h3>Cablegate campaign</h3><p>25TD01 · Rear traction motor cable</p><div className="recall-info"><div><small>COMPLETED</small><strong>Oct 15, 2025</strong></div><div><small>ODOMETER</small><strong>52,825 mi</strong></div><div><small>WARRANTY COST</small><strong>$0</strong></div></div><button className="text-btn" onClick={()=>nav('recall')}>View repair details <ArrowUpRight size={15}/></button></div></div>;
- function rows(list,mini=false){return <div className="record-list">{list.map((r,i)=>{let key=r.id||r.date+r.title;let open=expanded===key;return <article className={'record '+(open?'open':'')} key={key}><button className="record-head" onClick={()=>setExpanded(open?null:key)} aria-expanded={open}><div className="record-thumb"><Photo name={r.image} alt=""/></div><div className="record-main"><div className="record-title">{r.title}</div><div className="record-sub">{date(r.date)} <span>·</span> {r.shop}</div></div><div className="record-right"><Badge status={r.status}/><strong>{r.odo!=null?fmt(r.odo)+' mi':r.range||'Mileage unknown'}</strong></div><ChevronDown className="chev" size={18}/></button>{open&&<div className="record-details"><div className="detail-top"><span><MapPin size={15}/>{r.place||r.shop}</span><span><Wrench size={15}/>{r.type}</span><span>{money(r.amount)}</span></div><ul>{r.items.map((x,j)=><li key={j}>{x}</li>)}</ul><p className="record-note"><Info size={15}/>{r.note}</p>{r.custom&&<button className="text-btn danger" onClick={()=>{setCustom(custom.filter(x=>x.id!==r.id));setToast('Local record removed')}}>Remove local entry</button>}</div>}</article>})}{!list.length&&<div className="empty">No records match your filters.</div>}</div>}
- return <div className="app"><aside className={'sidebar '+(mobile?'mobile-open':'')}><div className="brand" onClick={()=>nav('overview')}><span className="brand-icon"><CarFront size={26}/></span><span><strong>PEARL<span className="brand-dot">.</span></strong><small>PERSONAL GARAGE</small></span></div><div className="sidebar-body"><p className="menu-label">GARAGE</p>{sections.map(([id,label,Icon])=><button key={id} className={'nav '+(section===id?'active':'')} onClick={()=>nav(id)}><Icon size={19}/><span>{label}</span>{section===id&&<span className="active-bar"/>}</button>)}<p className="menu-label tools-label">TOOLS</p><button className="nav" onClick={edit}><Settings2 size={19}/> Update mileage</button><button className="nav" onClick={newEntry}><Plus size={19}/> Log a service</button><button className="nav" onClick={exportLog}><Download size={19}/> Export records</button></div><div className="sidebar-bottom"><div className="vehicle-mini"><div className="mini-car"><Photo name="pearl" alt="Pearl"/></div><div><strong>2022 RAV4</strong><small>Hybrid SE AWD</small></div></div><span className="data-note"><span/> Personal records · not live telemetry</span></div></aside>
- <div className="main"><header className="header"><div className="header-left"><button className="icon-btn mobile-toggle" onClick={()=>setMobile(!mobile)} aria-label="Toggle menu"><Menu/></button><div className="breadcrumb">My garage <ChevronRight size={15}/> <strong>{sections.find(x=>x[0]===section)?.[1]||'Overview'}</strong></div></div><div className="header-right"><span className="snapshot"><span/> Snapshot · {date(odo.date)}</span><button className="outline-btn header-button" onClick={edit}><Settings2 size={16}/> Update mileage</button><button className="primary-btn" onClick={newEntry}><Plus size={18}/> <span>Log service</span></button></div></header>
- <main className="content">
- {section==='overview'&&<>
- <div className="page-heading"><div><p className="eyebrow">MY VEHICLE</p><h1>Pearl<span className="brand-dot">.</span></h1><p>2022 Toyota RAV4 Hybrid SE AWD</p></div><div className="vehicle-tag"><span className="paint-swatch"/> Pearl white <span className="tag-divider"/> Chrome deleted</div></div>
- {banner&&<div className="appointment-banner" role="status"><div className="banner-icon"><CalendarDays size={22}/></div><div><strong>Next maintenance <span>·</span> {fmt(target)} miles</strong><p>{remaining?fmt(remaining)+' miles remaining · Estimated return '+estimated:'Mileage threshold reached · review maintenance'} <span className="banner-extra"> · Not booked</span></p></div><button className="banner-link" onClick={()=>setModal('next')}>Details <ChevronRight size={16}/></button><button className="icon-btn banner-close" onClick={()=>setBanner(false)} aria-label="Dismiss maintenance banner"><X size={18}/></button></div>}
- <div className="hero-grid"><div className="hero"><div className="hero-top"><span className="hero-label"><span/> HYBRID AWD</span><span className="hero-label secondary">SE · 2022</span></div><div className="car-stage"><div className="hero-word">PEARL</div><Photo name="pearl" alt="Pearl, the white Toyota RAV4 Hybrid SE from the supplied vehicle image" className="hero-car"/></div><div className="hero-bottom"><div><span className="hero-spec">BLIZZARD PEARL</span><span>Black alloy wheels · Falken A/T Trail</span></div><button className="outline-btn" onClick={()=>setModal('vehicle')}><Info size={16}/> Vehicle info</button></div></div>{next}</div>
- {stats}
- <div className="section-heading"><div><h2>Vehicle health</h2><p>Latest documented maintenance, not live diagnostics.</p></div><button className="text-btn" onClick={()=>nav('health')}>View all <ArrowUpRight size={16}/></button></div>
- <div className="health-grid">{checks.slice(0,3).map(c=><button key={c.title} className="health-preview" onClick={()=>{nav('health')}}><Photo name={c.image} alt=""/><div><div className="between"><Badge status={c.status}/><ArrowUpRight size={15}/></div><h3>{c.title}</h3><p>{c.desc}</p><small>{c.last} · {fmt(c.odo)} mi</small></div></button>)}</div>
- <div className="section-heading"><div><h2>Recall & protection</h2><p>Documented hybrid system campaign.</p></div></div>{recallCard}
- <div className="section-heading"><div><h2>Recent service history</h2><p>From the original service records.</p></div><button className="text-btn" onClick={()=>nav('maintenance')}>Full maintenance log <ArrowUpRight size={16}/></button></div>{rows(all.slice(0,4),true)}
- </>}
- {section==='maintenance'&&<><div className="page-heading"><div><p className="eyebrow">SERVICE HISTORY</p><h1>Maintenance log<span className="brand-dot">.</span></h1><p>Every documented visit, estimate and service since September 2022.</p></div><button className="outline-btn" onClick={exportLog}><Download size={17}/> Export log</button></div><div className="log-kpis"><div><strong>11</strong><span>Confirmed dealer visits</span></div><div><strong>9</strong><span>Glen Mills</span></div><div><strong>2</strong><span>Hudson Toyota</span></div><div><strong>{custom.length}</strong><span>Personal entries</span></div></div>
- <div className="filter-bar"><div className="search"><Search size={19}/><input aria-label="Search records" placeholder="Search service, shop, part…" value={search} onChange={e=>setSearch(e.target.value)}/>{search&&<button className="icon-btn" onClick={()=>setSearch('')} aria-label="Clear search"><X size={16}/></button>}</div><select aria-label="Service category" value={filter} onChange={e=>setFilter(e.target.value)}>{['All','Maintenance','Tires','Recall','Bodywork','Plan','Purchase'].map(v=><option key={v}>{v}</option>)}</select><select aria-label="Filter year" value={year} onChange={e=>setYear(e.target.value)}>{['All years',...Array.from(new Set(all.map(r=>r.date.slice(0,4))))].map(v=><option key={v}>{v}</option>)}</select></div><div className="section-heading compact"><p>{filtered.length} records · Click any entry for details</p><button className="text-btn" onClick={()=>{setFilter('All');setYear('All years');setSearch('')}}>Reset filters</button></div>{rows(filtered)}</>}
- {section==='health'&&<><div className="page-heading"><div><p className="eyebrow">MAINTENANCE TRACKER</p><h1>Vehicle health<span className="brand-dot">.</span></h1><p>Records-based status, not a diagnostic assessment.</p></div></div><div className="health-layout"><div className="health-full">{checks.map(c=><article className="health-row" key={c.title}><Photo name={c.image} alt=""/><div><h3>{c.title}</h3><p>{c.desc}</p><small>{c.last}{c.odo!=null?' · '+fmt(c.odo)+' mi':''}</small></div><Badge status={c.status}/></article>)}</div><div>{next}<div className="tire-panel"><Photo name="tire" alt="All-terrain tire and black wheel"/><h3>Falken Wildpeak A/T Trail</h3><p>225/60R18 · Installed likely Sep 19, 2024</p><strong>{fmt(Math.max(0,odo.miles-38600))}–{fmt(Math.max(0,odo.miles-32000))} mi</strong><small>Estimated mileage on this set. Actual tread depth unknown. Inspect before replacing.</small></div></div></div></>}
- {section==='recall'&&<><div className="page-heading"><div><p className="eyebrow">HYBRID SYSTEM</p><h1>Recall & coverage<span className="brand-dot">.</span></h1><p>Confirmed service campaign and prepaid maintenance records.</p></div></div>{recallCard}<div className="detail-card"><h2>25TD01R2 · Final invoice details</h2><div className="detail-grid"><div><small>DEALERSHIP</small><strong>Hudson Toyota</strong></div><div><small>REPAIR DATE</small><strong>Oct 15, 2025</strong></div><div><small>MILEAGE</small><strong>52,825 mi</strong></div></div><ul>{records.find(r=>r.type==='Recall').items.map(i=><li key={i}>{i}</li>)}</ul><p className="record-note"><Info size={16}/> The invoice confirms inspection and seal installation, not replacement of the entire cable assembly.</p></div><div className="section-heading"><h2>Prepaid care</h2></div><div className="coverage-grid"><div className="detail-card"><Badge status="Verified"/><h3>ToyotaCare Plus</h3><strong className="big-number">$325</strong><p>Purchased Oct 14, 2026 · Hudson Toyota</p><p>Future visit count and contract terms not documented.</p></div><div className="detail-card"><Badge status="Verified"/><h3>Previous maintenance package</h3><strong className="big-number">$339.20</strong><p>Purchased Mar 12, 2024 · Glen Mills</p><p>Last prepaid service recorded Nov 24, 2025.</p></div></div></>}
- <footer>PEARL. <span>Personal maintenance archive · Data from owner records · Images illustrative except the supplied vehicle image.</span></footer></main></div>
- <nav className="bottom-nav">{sections.map(([id,label,Icon])=><button key={id} onClick={()=>nav(id)} className={section===id?'selected':''}><Icon size={22}/><span>{id==='maintenance'?'Service log':id==='recall'?'Recall':id==='health'?'Health':'Overview'}</span></button>)}</nav>
- {mobile&&<div className="mobile-scrim" onClick={()=>setMobile(false)}/>}
- {toast&&<div className="toast" role="status"><CheckCircle2 size={20}/>{toast}</div>}
- {modal&&<div className="modal-backdrop" onClick={()=>setModal(null)}><section className="modal" role="dialog" aria-modal="true" aria-label={modal} onClick={e=>e.stopPropagation()}><button className="icon-btn modal-close" onClick={()=>setModal(null)} aria-label="Close"><X size={21}/></button>
- {modal==='mileage'&&<><h2>Update Pearl’s mileage</h2><p>This updates your local snapshot and mileage projection.</p><form onSubmit={saveMileage}><label>Odometer (mi)<input required type="number" min="0" value={draft.miles} onChange={e=>setDraft({...draft,miles:e.target.value})}/></label><label>Reading date<input required type="date" value={draft.date} onChange={e=>setDraft({...draft,date:e.target.value})}/></label><label>Annual driving estimate (mi)<input required type="number" min="1" value={draft.annual} onChange={e=>setDraft({...draft,annual:e.target.value})}/></label><button type="submit" className="primary-btn wide">Save mileage</button></form></>}
- {modal==='entry'&&<><h2>Log a service</h2><p>New entries stay on this device and are marked owner logged.</p><form onSubmit={saveEntry}><label>Service title<input required value={entry.title} onChange={e=>setEntry({...entry,title:e.target.value})}/></label><label>Shop / dealership<input required value={entry.shop} onChange={e=>setEntry({...entry,shop:e.target.value})}/></label><div className="form-grid"><label>Date<input required type="date" value={entry.date} onChange={e=>setEntry({...entry,date:e.target.value})}/></label><label>Odometer<input type="number" min="0" value={entry.odo} onChange={e=>setEntry({...entry,odo:e.target.value})}/></label></div><div className="form-grid"><label>Category<select value={entry.type} onChange={e=>setEntry({...entry,type:e.target.value})}>{['Maintenance','Tires','Recall','Bodywork','Plan'].map(x=><option key={x}>{x}</option>)}</select></label><label>Cost ($)<input type="number" min="0" step=".01" value={entry.amount} onChange={e=>setEntry({...entry,amount:e.target.value})}/></label></div><label>Work completed<textarea rows="3" value={entry.notes} onChange={e=>setEntry({...entry,notes:e.target.value})}/></label><button type="submit" className="primary-btn wide">Save record</button></form></>}
- {modal==='vehicle'&&<><h2>Meet Pearl</h2><Photo name="pearl" className="modal-car" alt="Pearl RAV4"/><div className="spec-list">{[['Model','2022 Toyota RAV4 Hybrid SE AWD'],['Color','Blizzard Pearl white'],['Trim','Chrome delete · gloss-black accents'],['Tires','Falken Wildpeak A/T Trail · 225/60R18'],['Odometer',fmt(odo.miles)+' miles'],['Purchase date','Sep 20, 2022 (bill of sale)'],['Fuel range snapshot','466 mi (provided screenshot; not live)']].map(([k,v])=><div key={k}><span>{k}</span><strong>{v}</strong></div>)}</div></>}
- {modal==='next'&&<><h2>Next maintenance</h2>{next}<p className="fine">The return date is a mileage forecast, not a confirmed appointment. Verify the applicable time-based service interval with your dealer.</p><button className="primary-btn wide" onClick={edit}>Adjust forecast</button></>}
- </section></div>}
- </div>
+const sections = [
+  ['overview', 'Overview', 'Pearl', CarFront],
+  ['maintenance', 'Service log', 'Service log', ClipboardList],
+  ['health', 'Vehicle health', 'Health', HeartPulse],
+  ['recall', 'Recall & coverage', 'Recall', ShieldCheck],
+]
+const readRoute = () => sections.find((s) => s[0] === location.hash.slice(1))?.[0] || 'overview'
+const keys = { odo: 'pearl-odo-v1', custom: 'pearl-records-v1' }
+function read(key, fallback) {
+  try {
+    return JSON.parse(localStorage.getItem(keys[key])) ?? fallback
+  } catch {
+    return fallback
+  }
 }
-createRoot(document.getElementById('root')).render(<App/>)
+function persist(key, value) {
+  try {
+    localStorage.setItem(keys[key], JSON.stringify(value))
+    return true
+  } catch {
+    return false
+  }
+}
+function today() {
+  const d = new Date()
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10)
+}
+
+function Header({ section, add }) {
+  return (
+    <header>
+      <div className="header-inner">
+        <a className="brand" href="#overview">
+          <span>
+            <CarFront size={25} strokeWidth={2.2} />
+          </span>
+          My Garage
+        </a>
+        <nav aria-label="Garage">
+          {sections.map(([id, full, short, Icon]) => (
+            <a key={id} href={'#' + id} aria-current={section === id ? 'page' : undefined}>
+              <Icon size={22} />
+              <span className="full">{full}</span>
+              <span className="short">{short}</span>
+            </a>
+          ))}
+        </nav>
+        <button className="primary add" onClick={add}>
+          <Plus size={18} strokeWidth={2.1} />
+          Log service
+        </button>
+      </div>
+    </header>
+  )
+}
+const modalTitles = {
+  vehicle: 'Vehicle details',
+  next: 'Next service',
+  entry: 'Log service',
+  mileage: 'Update mileage',
+  visits: 'Dealer visits',
+  remove: 'Remove entry?',
+}
+function App() {
+  const [section, setSection] = useState(readRoute)
+  const [odo, setOdo] = useState(() =>
+    read('odo', { miles: BASE_ODO, date: BASE_DATE, annual: ANNUAL_MILES }),
+  )
+  const [custom, setCustom] = useState(() => read('custom', []))
+  const [modal, open] = useState(null)
+  const [toast, message] = useState('')
+  const [initialId, focusRow] = useState(null)
+  const [removal, selectRemoval] = useState(null)
+  const [revision, refresh] = useState(0)
+  const all = [...custom, ...records].sort((a, b) => b.date.localeCompare(a.date))
+  const plan = forecast(odo, custom)
+  const close = () => open(null)
+  useEffect(() => {
+    const onHash = () => {
+      setSection(readRoute())
+      close()
+      window.scrollTo(0, 0)
+    }
+    window.addEventListener('hashchange', onHash)
+    return () => window.removeEventListener('hashchange', onHash)
+  }, [])
+  useEffect(() => {
+    if (section !== 'maintenance') focusRow(null)
+  }, [section])
+  useEffect(() => {
+    if (toast) {
+      const t = setTimeout(() => message(''), 3800)
+      return () => clearTimeout(t)
+    }
+  }, [toast])
+  function openRecord(id) {
+    close()
+    focusRow(id)
+    refresh((v) => v + 1)
+    if (location.hash !== '#maintenance') location.hash = 'maintenance'
+  }
+  function saveMileage(e) {
+    e.preventDefault()
+    const data = new FormData(e.currentTarget)
+    const miles = Number(data.get('miles')),
+      annual = Number(data.get('annual'))
+    const next = { miles, annual, date: data.get('date') }
+    const saved = persist('odo', next)
+    setOdo(next)
+    close()
+    message(
+      saved
+        ? 'Mileage updated on this device'
+        : 'Storage unavailable. Changes will only last for this session.',
+    )
+  }
+  function saveEntry(e) {
+    e.preventDefault()
+    const fields = Object.fromEntries(new FormData(e.currentTarget))
+    const { type, date, title, shop, notes } = fields
+    const odoValue = fields.odo === '' ? null : Number(fields.odo)
+    const entry = {
+      id: Date.now(),
+      custom: true,
+      status: 'Owner logged',
+      title: title.trim(),
+      shop: shop.trim(),
+      place: '',
+      type,
+      date,
+      odo: odoValue,
+      amount: fields.amount === '' ? null : Number(fields.amount),
+      items: notes.trim().split('\n').filter(Boolean),
+      note: 'Manually entered on this device.',
+      image: type === 'Tires' ? 'tire' : type === 'Recall' ? 'hybrid' : 'oil',
+    }
+    const next = [entry, ...custom]
+    let saved = persist('custom', next)
+    setCustom(next)
+    if (odoValue != null && odoValue > odo.miles && date >= odo.date) {
+      const updated = { ...odo, miles: odoValue, date }
+      saved = persist('odo', updated) && saved
+      setOdo(updated)
+    }
+    openRecord(entry.id)
+    message(
+      saved ? 'Service saved on this device' : 'Storage unavailable. Export new records before closing.',
+    )
+  }
+  function deleteEntry() {
+    const next = custom.filter((r) => r.id !== removal)
+    const saved = persist('custom', next)
+    setCustom(next)
+    close()
+    message(
+      saved ? 'Personal entry removed' : 'Storage unavailable. Change only applies to this session.',
+    )
+  }
+  function exportLog() {
+    const blob = new Blob(
+      [JSON.stringify({ vehicle: 'Pearl · 2022 RAV4 Hybrid SE', mileage: odo, records: all }, null, 2)],
+      { type: 'application/json' },
+    )
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(blob)
+    a.download = 'pearl-maintenance.json'
+    a.click()
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000)
+  }
+  const edit = () => open('mileage')
+  return (
+    <>
+      <Header section={section} add={() => open('entry')} />
+      <main key={section}>
+        {section === 'overview' && <Overview plan={plan} odo={odo} open={open} edit={edit} />}
+        {section === 'maintenance' && (
+          <ServiceLog
+            key={revision}
+            records={all}
+            download={exportLog}
+            open={open}
+            initialId={initialId}
+            remove={(id) => {
+              selectRemoval(id)
+              open('remove')
+            }}
+          />
+        )}
+        {section === 'health' && <Health odo={odo} openRecord={openRecord} />}
+        {section === 'recall' && <Coverage openRecord={openRecord} />}
+      </main>
+      {toast && (
+        <div role="status" className="toast">
+          {toast.startsWith('Storage') ? <AlertCircle size={18} /> : <Check size={18} />}
+          {toast}
+        </div>
+      )}
+      {modal && (
+        <Modal key={modal} title={modalTitles[modal]} close={close}>
+          {modal === 'vehicle' && <VehicleInfo odo={odo} edit={edit} />}
+          {modal === 'next' && <ServicePlan plan={plan} odo={odo} edit={edit} openRecord={openRecord} />}
+          {modal === 'visits' && (
+            <>
+              <Facts
+                items={[
+                  ['Team Toyota of Glen Mills, PA', '9'],
+                  ['Hudson Toyota, NJ', '2'],
+                  ['Confirmed dealer visits', '11'],
+                  ['Personal entries', custom.length],
+                ]}
+              />
+              <p className="muted">
+                The visit count includes documented dealer service and the cable campaign. Purchases,
+                quotes, independent work and unconfirmed appointments are separate records.
+              </p>
+            </>
+          )}
+          {modal === 'mileage' && (
+            <form onSubmit={saveMileage}>
+              <label>
+                Odometer (mi)
+                <input
+                  name="miles"
+                  type="number"
+                  inputMode="numeric"
+                  required
+                  min="0"
+                  max="9999999"
+                  defaultValue={odo.miles}
+                />
+              </label>
+              <label>
+                Reading date
+                <input name="date" type="date" required defaultValue={odo.date} />
+              </label>
+              <label>
+                Estimated miles per year
+                <input
+                  name="annual"
+                  required
+                  type="number"
+                  inputMode="numeric"
+                  min="1"
+                  max="999999"
+                  defaultValue={odo.annual}
+                />
+              </label>
+              <p className="muted">This reading updates the service forecast in this browser.</p>
+              <button className="primary wide" type="submit">
+                Save mileage
+              </button>
+            </form>
+          )}
+          {modal === 'entry' && (
+            <form onSubmit={saveEntry}>
+              <label>
+                Service title
+                <input name="title" required pattern=".*\S.*" maxLength={90} />
+              </label>
+              <label>
+                Shop or dealership
+                <input name="shop" required pattern=".*\S.*" maxLength={90} />
+              </label>
+              <div className="fields">
+                <label>
+                  Date
+                  <input name="date" required type="date" defaultValue={today()} />
+                </label>
+                <label>
+                  Odometer (mi)
+                  <input
+                    type="number"
+                    name="odo"
+                    inputMode="numeric"
+                    min="0"
+                    max="9999999"
+                    defaultValue={odo.miles}
+                  />
+                </label>
+              </div>
+              <div className="fields">
+                <label>
+                  Category
+                  <select name="type">
+                    {['Maintenance', 'Tires', 'Recall', 'Bodywork', 'Plan'].map((t) => (
+                      <option key={t}>{t}</option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Cost ($)
+                  <input type="number" name="amount" min="0" step="0.01" inputMode="decimal" />
+                </label>
+              </div>
+              <label>
+                Work completed
+                <textarea name="notes" rows={3} />
+              </label>
+              <p className="muted">
+                Saved in this browser only. A newer, higher reading updates your odometer. A maintenance
+                entry with mileage starts a new service interval.
+              </p>
+              <button className="primary wide" type="submit">
+                Save record
+              </button>
+            </form>
+          )}
+          {modal === 'remove' && (
+            <>
+              <p>
+                Remove “{custom.find((x) => x.id === removal)?.title}” from this browser? Your odometer
+                will stay the same.
+              </p>
+              <div className="actions">
+                <button className="secondary" onClick={close}>
+                  Cancel
+                </button>
+                <button className="primary remove" onClick={deleteEntry}>
+                  Remove entry
+                </button>
+              </div>
+            </>
+          )}
+        </Modal>
+      )}
+    </>
+  )
+}
+createRoot(document.getElementById('root')).render(<App />)
