@@ -66,8 +66,53 @@ export function addCabin(kit) {
     const z = u * width(dPillar(y), y)
     return [rear(y, z) + d, y, z]
   }
-  grid(m.black, 26, 16, (u, v) => wind(2 * u - 1, v))
-  grid(m.window, 26, 16, (u, v) => wind((2 * u - 1) * 0.972, mix(0.05, 0.965, v), 0.002))
+  // Thin ceramic border around the windscreen and rear glass. Leave actual
+  // openings here so parallax reveals the seats behind the tinted glass.
+  function windshield(surface, material, low, high, edge) {
+    const pane = material.clone()
+    pane.transparent = true
+    pane.opacity = 0.72
+    pane.depthWrite = false
+    pane.forceSinglePass = true
+    grid(pane, 36, 18, (u, v) => surface(2 * u - 1, v, 0.002))
+    for (const [start, end] of [
+      [0, low],
+      [high, 1],
+    ]) {
+      grid(m.black, 36, 2, (u, v) => surface(2 * u - 1, mix(start, end, v), 0.003))
+    }
+    for (const s of [-1, 1]) grid(m.black, 5, 18, (u, v) => surface(s * mix(edge(v), 1, u), v, 0.003))
+  }
+  windshield(wind, m.window, 0.053, 0.966, (v) => 0.97 - 0.037 * v ** 12)
+  // Dark headliner, dash pad and seating, seen only through the glazing.
+  const { box, oval } = kit
+  box(m.black, [0.54, 1.256, 0], [0.08, 0.67, 1.39], 0.035)
+  box(m.dark, [-0.758, 1.111, 0], [0.645, 0.102, 1.58], 0.042)
+  box(m.black, [1.813, 1.213, 0], [0.775, 0.129, 1.615], 0.035)
+  for (const s of [-1, 1]) {
+    const z = s * 0.38
+    for (const [x, h, w] of [
+      [-0.021, 1.33, 0.24],
+      [1.055, 1.335, 0.215],
+    ]) {
+      const seat = box(m.dark, [x - 0.025, h - 0.209, z], [0.143, 0.295, w + 0.205], 0.066)
+      seat.rotation.z = -0.18
+      for (const offset of [-0.064, 0.064])
+        box(m.gunmetal, [x, h - 0.06, z + offset], [0.013, 0.112, 0.013])
+      const rest = box(m.dark, [x, h, z], [0.136, 0.192, w], 0.051)
+      rest.rotation.z = -0.102
+    }
+  }
+  line(
+    m.black,
+    samples(42, (u) => {
+      const a = u * Math.PI * 2
+      return [-0.513 + 0.052 * Math.sin(a), 1.09 + 0.169 * Math.sin(a), 0.401 + 0.178 * Math.cos(a)]
+    }),
+    0.018,
+  )
+  oval(m.black, [-0.501, 1.094, 0.401], [0.063, 0.074, 0.068])
+  box(m.dark, [-0.45, 1.46, 0], [0.043, 0.074, 0.236], 0.019)
   // Camera housing behind the windscreen and parked blades along the cowl.
   grid(m.black, 6, 5, (u, v) => wind((2 * u - 1) * (0.107 - 0.03 * v), mix(0.821, 0.977, v), 0.005))
   grid(m.smoke, 4, 3, (u, v) => wind((2 * u - 1) * 0.039, mix(0.877, 0.939, v), 0.007))
@@ -81,10 +126,7 @@ export function addCabin(kit) {
       0.006,
     )
   }
-  grid(m.black, 24, 12, (u, v) => glass(2 * u - 1, v))
-  grid(m.glass, 24, 16, (u, v) =>
-    glass((2 * u - 1) * (0.902 + 0.041 * v - 0.04 * v ** 9), mix(0.042, 0.962, v), 0.003),
-  )
+  windshield(glass, m.glass, 0.042, 0.951, (v) => 0.906 + 0.043 * v - 0.061 * v ** 9)
 
   for (const s of [-1, 1]) {
     const frontEdge = samples(20, (t) => mix(start, nose, t))
@@ -96,8 +138,9 @@ export function addCabin(kit) {
       ...tailEdge.map((y) => side(dPillar(y), y, s)),
     ]
     for (let j = 0; j < 8; j++) {
-      const section = (k) => upper.map(([x, y]) => side(x, mix(belt(x), y, k / 8), s))
+      const section = (k, depth = 0) => upper.map(([x, y]) => side(x, mix(belt(x), y, k / 8), s, depth))
       strip(m.paint, section(j), section(j + 1))
+      strip(m.dark, section(j, -0.016), section(j + 1, -0.016))
     }
     line(
       m.black,
@@ -213,12 +256,11 @@ export function addCabin(kit) {
       [1.678, 1.522, 1.563],
       [end, 1.538, 1.569],
     ])
-    panel(m.gloss, 0.004, [
-      [end, 1.526, 1.569],
-      [1.881, 1.471, 1.518],
-      [1.973, 1.402, 1.438],
-      [2.119, 1.3, 1.309],
-    ])
+    grid(m.gloss, 8, 18, (u, v) => {
+      const y = mix(1.29, 1.57, v)
+      const x = dPillar(y) - u * (0.024 + 0.082 * v * v)
+      return side(x, y, s, 0.007)
+    })
 
     // Rounded flush rails taper into the painted roof at each end.
     grid(m.gloss, 40, 12, (t, v) => {
@@ -254,9 +296,13 @@ export function addCabin(kit) {
 
   // Liftgate spoiler, end caps and recessed high-level stop lamp.
   function wing(u, v, dy = 0) {
-    const z = (0.713 + 0.009 * v) * u,
+    const z = (0.715 + 0.014 * Math.sin(Math.PI * v) - 0.007 * v) * u,
       outer = rear(1.57, z)
-    return [mix(outer - 0.054, outer + 0.139, v), 1.621 - 0.019 * u * u - 0.023 * v * v + dy, z]
+    return [
+      mix(outer - 0.064, outer + 0.133 - 0.033 * u ** 10, v),
+      1.623 - 0.019 * u * u - 0.009 * u ** 8 - 0.021 * v * v + dy,
+      z,
+    ]
   }
   grid(m.gloss, 24, 6, (a, b) => wing(a * 2 - 1, b))
   grid(m.black, 24, 6, (a, b) => wing(a * 2 - 1, b, -0.038))

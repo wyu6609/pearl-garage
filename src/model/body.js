@@ -1,3 +1,4 @@
+import { addMirror } from './mirrors'
 import { at, batchParts, makeKit, mix, samples } from './parts'
 import { makeWheels } from '../pearlWheels'
 import { addRear } from '../pearlRear'
@@ -29,7 +30,8 @@ const rear = (y, z) =>
     [1.29, 2.225],
     [1.57, 1.8666],
   ]) -
-  0.073 * (Math.abs(z) / 0.87) ** 3
+  0.036 * (Math.abs(z) / 0.87) ** 2 -
+  0.037 * (Math.abs(z) / 0.87) ** 12
 const nose = front(1.047, 0.82)
 const belt = (x) =>
   at(x, [
@@ -58,18 +60,30 @@ function side(x, y) {
   const shoulder = at(y, [
     [0.27, 0.848],
     [0.31, 0.873],
-    [0.418, 0.898],
-    [0.442, 0.889],
-    [0.456, 0.87],
-    [0.53, 0.875],
-    [0.635, 0.896],
-    [0.675, 0.904],
-    [0.93, 0.906],
-    [1.045, 0.892],
+    [0.405, 0.892],
+    [0.444, 0.89],
+    [0.535, 0.878],
+    [0.685, 0.893],
+    [0.844, 0.901],
+    [0.926, 0.906],
+    [0.98, 0.902],
+    [1.047, 0.889],
   ])
   const f = clamp((x - front(y, 0.82)) / 0.266),
     b = clamp((rear(y, 0.87) - x) / 0.265)
-  const z = mix(0.87, mix(0.82, shoulder + 0.022 * fender, 1 - (1 - f) ** 2), 1 - (1 - b) ** 2)
+  // The lower door crease rises sharply towards the rear wheel.
+  const door = clamp((0.85 - Math.abs(x)) / 0.27)
+  const dy = y - (0.598 + 0.115 * x)
+  const fold = at(dy, [
+    [-0.11, 0],
+    [-0.047, -0.012],
+    [-0.016, -0.016],
+    [0.016, 0.003],
+    [0.072, 0.006],
+    [0.21, 0],
+  ])
+  const flank = shoulder + 0.024 * fender + (door > 0 ? door * fold : 0)
+  const z = mix(0.87, mix(0.82, flank, 1 - (1 - f) ** 2), 1 - (1 - b) ** 3)
   return mix(z, sill(x), clamp((y - 0.98) / (belt(x) - 0.98)) ** 1.65)
 }
 const openArch = [
@@ -89,12 +103,14 @@ const levels = [
   0.42,
   0.444,
   0.459,
+  0.5,
   0.522,
   0.535,
+  0.58,
   0.63,
   0.667,
   0.685,
-  0.73,
+  0.74,
   0.785,
   0.819,
   0.841,
@@ -128,13 +144,26 @@ function shell(k) {
       ]
     }
     for (let n = 0; n < 3; n++) {
-      for (let j = 1; j < levels.length; j++) {
-        const y = levels[j],
-          a = levels[j - 1]
-        const skin = n === 0 ? 0.405 : n === 1 ? 0.444 : 0.522
-        const edge = (h) => samples(n === 1 ? 68 : 18, (u) => panel(mix(...edges(h)[n], u), h))
-        strip(y <= skin ? m.gloss : m.paint, edge(a), edge(y))
+      const skin = [0.405, 0.405, 0.522][n]
+      const joints = levels.indexOf(skin)
+      const part = (mat, heights) => {
+        const count = heights.length - 1
+        grid(mat, n === 1 ? 88 : 20, count, (u, v) => {
+          const y = heights[Math.round(v * count)]
+          const x = mix(...edges(y)[n], u)
+          return panel(x, y)
+        })
       }
+      part(m.gloss, levels.slice(0, joints + 1))
+      const heights = levels.slice(joints)
+      if (n === 1) {
+        // Resolve the diagonal fold without adding vertices to the bumpers.
+        for (let j = 0; j < 25; j++) heights.push(0.462 + j * 0.013)
+        heights.sort((a, b) => a - b)
+        for (let i = heights.length - 1; i > 0; i--)
+          if (heights[i] - heights[i - 1] < 0.0001) heights.splice(i, 1)
+      }
+      part(m.paint, heights)
     }
     // Shoulder panels rise gradually towards the rear lamp.
     grid(m.paint, 144, 9, (u, v) => {
@@ -143,13 +172,13 @@ function shell(k) {
       return panel(x + (rear(y, 0.87) - 2.152) * clamp((x - 1.89) / 0.262), y)
     })
     for (const cx of centers) {
-      const contour = openArch
-        .slice(0, -1)
+      const lip = levels.filter((y) => y < 0.844).map((y) => [y, at(y, openArch)])
+      const contour = lip
         .map(([h, w]) => [cx - w, h])
         .concat(
           [[cx, 0.844]],
-          openArch
-            .slice(0, -1)
+          lip
+            .slice()
             .reverse()
             .map(([h, w]) => [cx + w, h]),
         )
@@ -163,36 +192,33 @@ function shell(k) {
       patch(m.black, inner)
       strip(m.gloss, ring(0, 0.009), ring(0.022, 0.021))
       strip(m.gloss, ring(0.022, 0.021), ring(0.068, 0.011))
-      strip(m.dark, ring(0.068, 0.011), ring(0.077, -0.01))
+      strip(m.dark, ring(0.068, 0.011), ring(0.077, 0.001))
+      strip(m.paint, ring(0.077, 0.001), ring(0.109, -0.003))
       strip(m.dark, ring(0, 0.009), ring(-0.004, -0.018))
       line(m.dark, ring(0.073, 0.009), 0.003)
     }
     // Lower scuff guards and the rising crease across the two doors.
     const crease = [
-      [-0.92, 0.4],
-      [-0.81, 0.43],
-      [-0.675, 0.46],
-      [-0.35, 0.469],
-      [0.52, 0.493],
-      [0.635, 0.485],
-      [0.77, 0.449],
-      [0.9, 0.438],
+      [-0.885, 0.416],
+      [-0.826, 0.419],
+      [-0.765, 0.439],
+      [-0.651, 0.473],
+      [-0.532, 0.481],
+      [0.427, 0.502],
+      [0.522, 0.502],
+      [0.577, 0.493],
+      [0.684, 0.451],
+      [0.836, 0.435],
+      [0.887, 0.422],
     ]
-    strip(
-      m.gloss,
-      crease.map(([x, y]) => panel(x, y, 0.014)),
-      crease.map(([x]) => panel(x, 0.346, 0.017)),
-    )
-    strip(
-      m.dark,
-      crease.map(([x]) => panel(x, 0.346, 0.017)),
-      crease.map(([x]) => panel(x, 0.287, 0.007)),
-    )
-    strip(
-      m.paint,
-      crease.map(([x, y]) => panel(x, y + 0.009, 0.016)),
-      crease.map(([x, y]) => panel(x, y + 0.034, 0.004)),
-    )
+    const edge = (dy, d, fixed = false) => crease.map(([x, y]) => panel(x, (fixed ? 0 : y) + dy, d))
+    strip(m.paint, edge(0.032, -0.002), edge(0.01, 0.008))
+    strip(m.seam, edge(0.01, 0.008), edge(0.005, 0.009))
+    strip(m.gloss, edge(0.005, 0.009), edge(-0.005, 0.019))
+    strip(m.gloss, edge(-0.005, 0.019), edge(0.39, 0.018, true))
+    strip(m.gloss, edge(0.39, 0.018, true), edge(0.351, 0.023, true))
+    strip(m.dark, edge(0.351, 0.023, true), edge(0.282, 0.011, true))
+    strip(m.black, edge(0.282, 0.011, true), edge(0.27, -0.002, true))
     for (const path of [
       [
         [-0.96, 1.16],
@@ -244,66 +270,87 @@ function shell(k) {
       grip.rotation.z = 0.06
       box(m.gloss, [x + 0.066, y + 0.009, s * (z + 0.037)], [0.013, 0.005, 0.002], 0.001)
     }
-    // Body-colour mirrors on gloss black plinths.
-    line(
-      m.gloss,
-      [
-        [-0.71, 1.105, s * 0.849],
-        [-0.686, 1.16, s * 0.923],
-        [-0.656, 1.181, s * 0.971],
-      ],
-      0.032,
-    )
-    k.oval(m.gloss, [-0.669, 1.198, s * 0.979], [0.091, 0.069, 0.122])
-    k.oval(m.paint, [-0.678, 1.225, s * 0.979], [0.086, 0.053, 0.116])
-    k.oval(m.gloss, [-0.612, 1.209, s * 0.981], [0.028, 0.06, 0.106])
-    k.oval(m.metal, [-0.604, 1.211, s * 0.981], [0.04, 0.053, 0.097])
-    line(
-      m.metal,
-      samples(15, (t) => [
-        -0.669 - 0.094 * Math.cos(t * 1.34),
-        1.196 + 0.006 * t,
-        s * (0.977 + 0.121 * Math.sin(t * 1.34)),
-      ]),
-      0.006,
-    )
-    // Smoked wrap-around lamps.
-    const band = (mat, rows, d) => {
-      const points = (i) => rows.map(([x, a, b]) => panel(x, i === 1 ? a : b, d))
-      strip(mat, points(1), points(2))
+    addMirror(k, s)
+    // The smoked lenses turn the rear corner, including the clear outer
+    // seam between the lamp and painted quarter panel.
+    const lamp = (mat, d, rows, top, bottom) => {
+      const arc = (y) =>
+        samples(7, (t) => [
+          rear(y, 0.87) + d * Math.sin((t * Math.PI) / 2),
+          y,
+          s * (0.87 + d * Math.cos((t * Math.PI) / 2)),
+        ])
+      const edge = (i, y) => rows.map((row) => panel(row[0], row[i], d)).concat(arc(y))
+      strip(mat, edge(1, top), edge(2, bottom))
     }
-    band(
+    lamp(
       m.black,
-      [
-        [1.811, 1.078, 1.078],
-        [1.919, 1.19, 1.083],
-        [1.982, 1.24, 1.087],
-        [2.05, 1.251, 1.092],
-        [2.116, 1.251, 1.098],
-        [2.164, 1.25, 1.1],
-      ],
       0.008,
+      [
+        [1.766, 1.083, 1.082],
+        [1.878, 1.197, 1.086],
+        [1.922, 1.232, 1.088],
+        [1.967, 1.247, 1.09],
+        [2.04, 1.253, 1.093],
+        [2.12, 1.251, 1.097],
+      ],
+      1.25,
+      1.1,
     )
-    band(
+    lamp(
+      m.smoke,
+      0.011,
+      [
+        [1.803, 1.095, 1.095],
+        [1.899, 1.197, 1.098],
+        [1.96, 1.236, 1.1],
+        [2.028, 1.242, 1.103],
+        [2.12, 1.242, 1.107],
+      ],
+      1.24,
+      1.11,
+    )
+    lamp(
       m.ruby,
-      [
-        [1.906, 1.116, 1.112],
-        [1.987, 1.218, 1.121],
-        [2.067, 1.23, 1.132],
-        [2.125, 1.234, 1.13],
-        [2.166, 1.23, 1.147],
-      ],
       0.014,
-    )
-    band(
-      m.red,
       [
-        [1.966, 1.187, 1.18],
-        [2.034, 1.212, 1.184],
-        [2.122, 1.214, 1.178],
-        [2.17, 1.214, 1.175],
+        [1.924, 1.137, 1.137],
+        [1.989, 1.212, 1.142],
+        [2.014, 1.228, 1.145],
+        [2.053, 1.23, 1.144],
+        [2.13, 1.23, 1.144],
       ],
-      0.02,
+      1.23,
+      1.143,
+    )
+    lamp(
+      m.red,
+      0.019,
+      [
+        [1.947, 1.153, 1.153],
+        [2.006, 1.206, 1.159],
+        [2.033, 1.214, 1.163],
+        [2.08, 1.214, 1.17],
+        [2.123, 1.214, 1.174],
+      ],
+      1.214,
+      1.175,
+    )
+    strip(
+      m.ruby,
+      [panel(2.045, 1.216, 0.021), panel(2.085, 1.216, 0.021)],
+      [panel(2.109, 1.126, 0.022), panel(2.145, 1.126, 0.021)],
+    )
+    line(m.gunmetal, [panel(1.903, 1.109, 0.014), panel(2.087, 1.119, 0.014)], 0.002)
+    // Small rear mudguards and the return of the bumper skirt.
+    grid(m.gloss, 14, 7, (u, v) => {
+      const y = mix(0.325, 0.521, v)
+      return panel(mix(1.829, rear(y, 0.87), u), y, 0.001 + 0.013 * Math.sin(u * Math.PI))
+    })
+    strip(
+      m.dark,
+      [panel(1.805, 0.39, 0.018), panel(1.867, 0.355, 0.011)],
+      [panel(1.795, 0.22, 0.001), panel(1.871, 0.232, 0.001)],
     )
     if (s === -1)
       line(
@@ -325,18 +372,22 @@ function shell(k) {
     const z = sill(along) * u
     const ridge = at(w, [
       [0, 0],
-      [0.45, 0],
-      [0.57, 0.028],
-      [0.75, 0.036],
-      [0.85, 0.032],
-      [0.93, 0.024],
+      [0.38 + 0.11 * t, -0.007],
+      [0.435 + 0.11 * t, 0.0],
+      [0.51 + 0.11 * t, 0.041],
+      [0.55 + 0.11 * t, 0.043],
+      [0.74 + 0.065 * t, 0.047],
+      [0.852 + 0.054 * t, 0.033],
+      [0.94, 0.023],
       [1, 0],
     ])
     const y =
-      belt(along) + 0.021 * t * (1 - u * u) + Math.sin(t * Math.PI) * (0.019 * (1 - u * u) + ridge)
+      belt(along) +
+      0.021 * t * (1 - u * u) +
+      Math.sin(t * Math.PI) ** 0.78 * (0.014 * (1 - u * u) + ridge)
     return [x, y, z]
   }
-  grid(m.paint, 72, 22, (i, t) => hood(i * 2 - 1, t))
+  grid(m.paint, 108, 24, (i, t) => hood(i * 2 - 1, t))
   line(
     m.seam,
     samples(60, (t) => hood(t * 2 - 1, 0)),
@@ -345,7 +396,7 @@ function shell(k) {
   for (const s of [-1, 1])
     line(
       m.seam,
-      samples(32, (t) => hood(s * 0.93, t)),
+      samples(32, (t) => hood(s * (0.78 + 0.16 * t), t)),
       0.003,
     )
 }

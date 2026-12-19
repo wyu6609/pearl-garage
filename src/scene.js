@@ -1,6 +1,43 @@
 import * as THREE from 'three'
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { makePearl } from './model/body'
+
+// A neutral cyclorama with broad strip lights. Reflections travel across the
+// paint and glazing as the camera moves. The small HDR map is generated once.
+function studioMap() {
+  const w = 512,
+    h = w / 2
+  const data = new Float32Array(w * h * 4)
+  const soft = (x, a, b) => {
+    const t = Math.max(0, Math.min(1, (x - a) / (b - a)))
+    return t * t * (3 - 2 * t)
+  }
+  for (let j = 0; j < h; j++) {
+    const y = Math.sin(Math.PI * ((j + 0.5) / h - 0.5))
+    const sky = soft(y, -0.04, 0.66)
+    const wall = 0.115 + 0.25 * sky + 0.28 * soft(-y, 0.18, 0.98)
+    for (let i = 0; i < w; i++) {
+      const theta = 2 * Math.PI * ((i + 0.5) / w - 0.5)
+      const x = Math.cos(theta),
+        z = Math.sin(theta)
+      const panel = (distance, start, end) => 1 - soft(Math.abs(distance), start, end)
+      const side = panel(y - 0.36 + 0.12 * x, 0.06, 0.235) * (0.2 + 2.95 * panel(x + 0.12, 0.42, 0.81))
+      const back = panel(y - 0.64 + 0.15 * z, 0.12, 0.29) * panel(z - 0.12, 0.32, 0.82) * 2.4
+      const top = soft(y, 0.73, 0.97) * 1.45
+      const rim = panel(y - 0.047, 0.021, 0.062) * (0.2 + 0.5 * panel(z, 0.4, 0.95))
+      const floor = panel(y + 0.29, 0.09, 0.24) * panel(x, 0.36, 0.76) * 0.52
+      const n = (j * w + i) * 4
+      const power = wall + side + back + top + rim + floor
+      data[n] = power * (1.01 - 0.045 * sky)
+      data[n + 1] = power
+      data[n + 2] = power * (0.995 + 0.04 * sky)
+      data[n + 3] = 1
+    }
+  }
+  const map = new THREE.DataTexture(data, w, h, THREE.RGBAFormat, THREE.FloatType)
+  map.mapping = THREE.EquirectangularReflectionMapping
+  map.needsUpdate = true
+  return map
+}
 
 // A few soft contact shadows keep the wheels planted without a shadow pass.
 function groundShadow() {
@@ -22,11 +59,11 @@ function groundShadow() {
     ctx.fillRect(-1, -1, 2, 2)
     ctx.restore()
   }
-  spot(0, 0, 3.1, 1.35, 0.48)
+  spot(0, 0, 2.96, 1.31, 0.57)
   for (const s of [-1, 1]) {
-    spot(s * 0.95, 0, 1.78, 1.16, 0.63)
+    spot(s * 0.95, 0, 1.77, 1.19, 0.69)
     for (const z of [-0.805, 0.805]) {
-      spot(1.345 * s, z, 0.49, 0.34, 0.58)
+      spot(1.345 * s, z, 0.56, 0.38, 0.67)
       spot(1.345 * s, z, 0.25, 0.17, 0.95)
     }
   }
@@ -70,19 +107,19 @@ export function createScene(canvas) {
     renderer.forceContextLoss()
   }
   try {
-    const environment = new RoomEnvironment()
+    const environment = studioMap()
     const pmrem = new THREE.PMREMGenerator(renderer)
-    lighting = pmrem.fromScene(environment, 0.07, 0.1, 100, { size: 128 })
+    lighting = pmrem.fromEquirectangular(environment)
     scene.environment = lighting.texture
-    scene.environmentIntensity = 0.83
+    scene.environmentIntensity = 0.86
     environment.dispose()
     pmrem.dispose()
     scene.add(makePearl(), groundShadow())
-    const key = new THREE.DirectionalLight(0xfffbfa, 1.18)
-    key.position.set(-3, 6, 4)
-    const rim = new THREE.DirectionalLight(0xe4efff, 1.36)
-    rim.position.set(2, 4, -4)
-    scene.add(key, rim, new THREE.HemisphereLight(0xf3f7ff, 0x736e69, 0.41))
+    const key = new THREE.DirectionalLight(0xfffcf8, 0.71)
+    key.position.set(-4, 4.2, 9)
+    const rim = new THREE.DirectionalLight(0xf7f9ff, 0.74)
+    rim.position.set(4, 4.55, -9)
+    scene.add(key, rim, new THREE.HemisphereLight(0xf3f7ff, 0xd1cfc9, 0.61))
     renderer.setPixelRatio(Math.min(2, Math.max(1.35, window.devicePixelRatio || 1)))
   } catch (error) {
     dispose()

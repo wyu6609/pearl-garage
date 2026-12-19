@@ -19,13 +19,15 @@ const standard = (color, metalness = 0.1, roughness = 0.36, extra = {}) =>
 export function makeKit() {
   const body = new T.Group()
   const m = {
-    paint: standard(0xf4f4f2, 0.29, 0.235),
-    gloss: standard(0x111318, 0.44, 0.18),
+    paint: standard(0xe8e8e6, 0.26, 0.242),
+    gloss: standard(0x111216, 0.32, 0.155),
     dark: standard(0x212328, 0.18, 0.47),
     black: standard(0x090a0e, 0.05, 0.64),
     smoke: standard(0x191d24, 0.35, 0.21),
-    glass: standard(0x111721, 0.36, 0.235, { envMapIntensity: 0.52 }),
-    window: standard(0x202631, 0.36, 0.265, { envMapIntensity: 0.58 }),
+    glass: standard(0x18191d, 0.24, 0.165, { envMapIntensity: 0.82 }),
+    window: standard(0x2b2c30, 0.18, 0.178, { envMapIntensity: 0.98 }),
+    chrome: standard(0xe3e4e5, 0.56, 0.18),
+    mirror: standard(0x737881, 0.77, 0.12),
     metal: standard(0xc2c4c7, 0.85, 0.225),
     gunmetal: standard(0x585d65, 0.76, 0.29),
     led: standard(0xedfaff, 0.25, 0.12, { emissive: 0xcfe6ff, emissiveIntensity: 0.65 }),
@@ -110,20 +112,31 @@ export function makeKit() {
     return unit
   }
   const emblem = (x, y, k = 1, s = -1) => {
-    oval(m.black, [x, y, 0], [0.017 * k, 0.062 * k, 0.09 * k])
-    oval(m.blue, [x + s * 0.01 * k, y, 0], [0.011 * k, 0.055 * k, 0.084 * k])
-    oval(m.gloss, [x + s * 0.015 * k, y, 0], [0.008 * k, 0.045 * k, 0.074 * k])
-    for (const [r, h, dy] of [
-      [0.081, 0.054, 0],
-      [0.023, 0.043, 0],
-      [0.06, 0.021, 0.022],
+    // Curved hybrid enamel and three bevelled, interlocking chrome ovals.
+    oval(m.black, [x, y, 0], [0.018 * k, 0.063 * k, 0.093 * k])
+    oval(m.blue, [x + s * 0.009 * k, y, 0], [0.013 * k, 0.057 * k, 0.086 * k])
+    oval(m.gloss, [x + s * 0.014 * k, y, 0], [0.009 * k, 0.049 * k, 0.074 * k])
+    for (const [r, h, dy, innerR, innerH, offset] of [
+      [0.088, 0.059, 0, 0.08, 0.051, 0.001],
+      [0.023, 0.051, -0.001, 0.014, 0.037, 0],
+      [0.065, 0.022, 0.025, 0.055, 0.014, 0.003],
     ]) {
-      const pts = samples(46, (t) => [
-        x + s * 0.024 * k,
-        y + k * (dy + h * Math.sin(t * Math.PI * 2)),
-        r * k * Math.cos(t * Math.PI * 2),
-      ])
-      line(m.metal, pts, 0.0052 * k)
+      const loop = (r, h, dy, depth) =>
+        samples(48, (t) => {
+          const z = r * Math.cos(t * 2 * Math.PI),
+            v = dy + h * Math.sin(t * 2 * Math.PI)
+          return [
+            x + s * k * (0.025 + depth - 0.009 * ((z / 0.088) ** 2 + (v / 0.059) ** 2)),
+            y + k * v,
+            k * z,
+          ]
+        })
+      const a = loop(r, h, dy, -0.004),
+        b = loop(r - 0.002, h - 0.002, dy, 0.001)
+      const c = loop(innerR, innerH, dy + offset, 0.002)
+      strip(m.metal, a, b)
+      strip(m.chrome, b, c)
+      strip(m.metal, c, loop(innerR - 0.001, innerH - 0.001, dy + offset, -0.004))
     }
   }
   return { m, body, mesh, patch, strip, grid, bands, line, oval, box, emblem }

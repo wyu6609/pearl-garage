@@ -1,5 +1,5 @@
 import React from 'react'
-import { CalendarDays, ChevronRight, Info, Gauge, Pencil, Rotate3D } from 'lucide-react'
+import { CalendarDays, ChevronRight, Info, Gauge, Pencil } from 'lucide-react'
 import { date, fmt, Photo, Facts } from './ui'
 import { INTERVAL } from './data'
 
@@ -32,8 +32,19 @@ export function Overview({ plan, odo, edit, open }) {
           className="hero-car"
         />
         <span className="orbit-hint" aria-hidden="true">
-          <Rotate3D size={16} />
           360°
+          <svg
+            width="37"
+            height="12"
+            viewBox="0 0 37 12"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.25"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <path d="M5.3 1.6C-4.2 5.1 3.6 9 18.5 9s22.7-3.9 13.2-7.4M14.8 6.3 19 9l-4.6 2.3" />
+          </svg>
         </span>
       </button>
       <button
@@ -122,7 +133,7 @@ export function VehicleInfo({ odo, edit }) {
         items={[
           ['Model', '2022 RAV4 Hybrid SE AWD'],
           ['Finish', 'Blizzard Pearl white'],
-          ['Trim', 'Gloss black chrome delete'],
+          ['Trim', 'Gloss black mirrors and chrome delete'],
           ['Tires', 'Falken Wildpeak A/T Trail · 225/60R18'],
           ['Odometer', fmt(odo.miles) + ' mi · ' + date(odo.date)],
           ['Purchase date', 'Sep 20, 2022'],

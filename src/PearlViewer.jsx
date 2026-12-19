@@ -3,7 +3,7 @@ import { Minus, Pause, Play, Plus, RotateCcw } from 'lucide-react'
 import { Photo } from './ui'
 import './viewer.css'
 
-const initial = { azimuth: 0.65, elevation: 0.17, zoom: 1 }
+const initial = { azimuth: 0.59, elevation: 0.117, zoom: 1 }
 const minZoom = 0.76
 const maxZoom = 1.9
 const clamp = (x, low, high) => Math.max(low, Math.min(high, x))

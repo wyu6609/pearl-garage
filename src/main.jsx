@@ -43,7 +43,7 @@ function Header({ section, add }) {
       <div className="header-inner">
         <a className="brand" href="#overview">
           <span>
-            <CarFront size={25} strokeWidth={2.2} />
+            <img alt="" src={import.meta.env.BASE_URL + 'icons/pearl-180.png'} />
           </span>
           My Garage
         </a>
