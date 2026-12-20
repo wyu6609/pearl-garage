@@ -152,6 +152,13 @@ test('Drive and Park stay outside and pan continuously between the doorway and h
   }
 })
 
+test('Drive and Park have separate recordings and scripts', () => {
+  const stories = [...jokes, ...farewells]
+  assert.equal(new Set(stories.map((line) => line.key)).size, stories.length)
+  const scripts = stories.map((line) => line.cues.map(([, text]) => text).join(' '))
+  assert.equal(new Set(scripts).size, stories.length)
+})
+
 for (const [scene, lines, pick] of [
   ['Drive', jokes, nextJoke],
   ['Park', farewells, nextFarewell],
@@ -177,7 +184,7 @@ for (const [scene, lines, pick] of [
 }
 
 for (const [scene, lines, pick, count] of [
-  ['Drive', jokes, nextJoke, 10],
+  ['Drive', jokes, nextJoke, 20],
   ['Park', farewells, nextFarewell, 20],
 ]) {
   const parking = scene === 'Park'

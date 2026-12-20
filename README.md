@@ -43,7 +43,7 @@ Tap the bicycle beside the camera to watch the **Yakima RidgeBack 2** slide into
 
 ### Drive
 
-Select **Drive** to watch the driver walk up, wave and tell one of ten original comic monologues before climbing into Pearl. The stories range from a stolen car in a dream to a constitutional crisis over a pair of running shoes. Each takes about half a minute, with the same deep British voice as Park. Captions, gestures and lip movements follow the recording. All ten play in shuffled order before any repeats. The camera follows Pearl onto a simulated stretch of I-80 West.
+Select **Drive** to watch the driver walk up, wave and tell one of 20 original comic monologues before climbing into Pearl. The stories range from a stolen car in a dream to a constitutional crisis over a pair of running shoes. Each takes about half a minute, with the same deep British voice as Park. Captions, gestures and lip movements follow the recording. Drive shuffles its 20 stories independently of Park. Within a page session each story plays once per shuffle. Only the selected recording loads. The camera follows Pearl onto a simulated stretch of I-80 West.
 
 Choose **Park** to slow down as the highway fades into the garage grid. The driver steps out, shuts the door and tells one of 20 original comic monologues about the unconscious, moral choices and taking life too seriously. Captions and gestures follow the narration. After the last line, the driver turns and walks away. The stories shuffle without repeating until all 20 have played. Only the selected recording loads. The camera stays outside throughout entry and exit and returns to your saved view after parking. **Skip** finishes either transition immediately. Reduced motion skips both sequences automatically.
 
