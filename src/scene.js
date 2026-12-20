@@ -355,7 +355,6 @@ export function createScene(canvas) {
     {
       drive = null,
       rackTime = 0,
-      exitRoute,
       rackCloseUp = 0,
       passengerTime = 0,
       consoleView = false,
@@ -411,7 +410,7 @@ export function createScene(canvas) {
       if (passenger.root.layers.isEnabled(1) !== boarding)
         passenger.root.traverse((part) => part.layers.set(boarding ? 1 : 0))
       if (boarding) opened = { ...opened, ...ridePanels(passengerTime) }
-      passenger.pose(passengerTime, drive, exitRoute)
+      passenger.pose(passengerTime, drive)
       if (boarding) footShadows(passenger, 0.071)
       else passenger.left.shadow.visible = passenger.right.shadow.visible = false
     }

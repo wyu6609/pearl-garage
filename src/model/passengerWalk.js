@@ -9,14 +9,18 @@ const { lerp, clamp } = MathUtils
 // Approach the open rear doorway from behind its trailing edge, then
 // walk forward alongside the passenger doors as the rear one latches.
 const arrival = [
-  [-0.85, 2.38, -2.49, 0.84],
+  [-4.9, -4.175, -4.55, 2.59],
+  [-2.1, -0.12, -2.35, 2.72],
+  [-1.31, 0.986, -2.043, 3.1],
+  [-0.83, 1.539, -2.021, 2.52],
+  [-0.41, 1.778, -1.897, 1.69],
   [0, 1.653, -1.689, 0.84],
   [0.49, 1.221, -1.294, 0.83],
   [0.92, 0.994, -1.092, 1.01],
   [1.46, 0.946, -1.047, 1.07],
   [1.71, 0.948, -1.052, 1.05],
   [2.05, 1.069, -1.222, 0.32],
-  [2.37, 1.042, -1.449, 0.15],
+  [2.37, 1.12, -1.65, 0.15],
   [2.7, 0.656, -1.406, 0.24],
   [3.01, 0.289, -1.28, 0.5],
   [3.39, 0.323, -1.44, 0.35],
@@ -36,42 +40,32 @@ const departure = [
   [3.71, 0.168, -1.46, 0.095],
   [4.02, 0.328, -1.482, 0.44],
   [4.34, 0.411, -1.48, 0.55],
-  [4.63, 0.299, -1.5, 0.019],
-  [5.02, -0.115, -1.54, -0.12],
-]
-// Choose the route once at the door. For a side view she walks past the hood.
-// Viewed end-on she arcs away from the car so she exits across the screen.
-const forward = [
-  ...departure,
-  [5.97, -1.443, -1.742, -0.16],
-  [6.8, -2.635, -1.871, 0],
-  [7.57, -3.762, -1.753, 0.224],
-  [12.85, -11.427, 0.32, 0.274],
-  [22, -24.646, 4.037, 0.274],
-]
-// From behind the driver, bend beyond the hood to avoid receding along
-// the line of sight and emerging behind the rack.
-const around = [
-  ...departure,
-  [5.97, -1.443, -1.742, -0.16],
-  [6.8, -2.635, -1.871, 0],
-  [7.57, -3.703, -1.596, 0.495],
-  [12.85, -10.07, 3.72, 0.725],
-  [22, -20.34, 12.82, 0.725],
-]
-const across = [
-  ...departure,
-  [5.68, -0.934, -1.871, -0.74],
-  [6.43, -1.368, -2.842, -1.51],
-  [7.24, -1.372, -4.039, -1.571],
-  [12.85, -1.372, -12.454, -1.571],
-  [22, -1.372, -26.179, -1.571],
+  // Turn toward the back seat. Step behind the path of the door
+  // as it opens, then plant both feet before leaning through it.
+  [4.65, 0.612, -1.439, 1.54],
+  [5.06, 1.021, -1.351, 1.86],
+  [5.32, 1.243, -1.396, 1.19],
+  [5.61, 1.36, -1.473, 0.51],
+  [5.84, 1.249, -1.455, 0.196],
+  [6.12, 1.069, -1.222, 0.55],
+  [6.56, 0.948, -1.052, 1.05],
+  [6.89, 0.946, -1.047, 1.07],
+  [7.59, 0.994, -1.092, 1.01],
+  [8.15, 1.221, -1.39, 0.83],
+  // Back out with both shells, nudge the door shut and head past
+  // the nose. Keep to the passenger side, clear of the moving rack.
+  [8.44, 1.256, -1.656, 0.49],
+  [8.71, 1.124, -1.908, 0.147],
+  [9.08, 0.984, -1.905, 0.325],
+  [9.38, 0.72, -1.88, -0.14],
+  [10.62, -0.922, -2.48, -0.435],
+  [11.68, -2.396, -3.17, -0.45],
+  [16, -8.109, -6.084, -0.48],
+  [25.5, -20.62, -12.6, -0.48],
 ]
 
-const routes = { forward, around, across }
-
-export function position(t, leaving, route = 'forward') {
-  const path = leaving ? routes[route] : arrival
+export function position(t, leaving) {
+  const path = leaving ? departure : arrival
   if (t >= path.at(-1)[0]) return path.at(-1).slice(1)
   let i = 0
   while (t > path[i + 1][0]) i++
@@ -94,10 +88,10 @@ export function position(t, leaving, route = 'forward') {
 // A planted foot is fixed in world space. At each door pivot give the
 // trailing foot its own mark rather than turning both feet about the hips.
 const pivots = new Map([
-  [0.49, [1.031, -1.016, 1.08]],
-  [0.92, [0.886, -1.123, 1.07]],
+  [0.49, [1.031, -1.16, 1.08]],
+  [0.92, [0.886, -1.193, 1.07]],
   [1.96, [1.106, -1.255, 0.38]],
-  [2.31, [0.946, -1.484, 0.14]],
+  [2.31, [0.98, -1.62, 0.14]],
   [2.67, [0.431, -1.312, 0.25]],
   [3.01, [0.202, -1.158, 0.43]],
   [3.48, [0.147, -1.451, 0.19]],
@@ -106,30 +100,38 @@ const pivots = new Map([
   [2.96, [0.055, -1.15, -0.19]],
   [3.39, [0.207, -1.556, 0.21]],
   [3.89, [0.362, -1.378, 0.45]],
-  [4.54, [0.218, -1.566, 0.02]],
+  [4.54, [0.571, -1.518, 1.62]],
+  [4.95, [1.118, -1.278, 1.67]],
+  [5.34, [1.275, -1.557, 0.71]],
+  [5.74, [1.239, -1.327, 0.4]],
+  [6.12, [0.918, -1.193, 1.04]],
+  [6.52, [1.026, -1.16, 1.09]],
+  [7.54, [0.962, -1.199, 0.93]],
+  [7.98, [1.318, -1.313, 0.66]],
+  [8.41, [1.19, -1.862, 0.145]],
+  [8.81, [0.944, -1.804, 0.26]],
+  [9.22, [0.651, -1.969, 0.066]],
 ])
-function print(at, side, leaving, route) {
-  let [x, z, yaw] = position(at + 0.213, leaving, route)
+function print(at, side, leaving) {
+  let [x, z, yaw] = position(at + 0.213, leaving)
   const spread = side * 0.049
   x += spread * sin(yaw)
   z += spread * cos(yaw)
   if (pivots.has(at)) [x, z, yaw] = pivots.get(at)
   return { at, foot: new Vector3(x, 0.071, z), yaw }
 }
-function track(side, leaving, route) {
+function track(side, leaving) {
   // First contact on exit is the outside (right) shoe.
-  const beats = leaving ? exitSteps : [-0.35, ...steps]
+  const beats = leaving ? exitSteps : [-4.98, -4.52, ...steps]
   return beats
     .filter((_, i) => i % 2 === (side === (leaving ? -1 : 1) ? 0 : 1))
-    .map((t) => print(t, side, leaving, route))
+    .map((t) => print(t, side, leaving))
 }
 const approach = [track(1, false), track(-1, false)]
-const departures = Object.fromEntries(
-  Object.keys(routes).map((route) => [route, [track(1, true, route), track(-1, true, route)]]),
-)
+const departures = [track(1, true), track(-1, true)]
 
-export function footfall(index, t, leaving, foot, route = 'forward') {
-  const track = (leaving ? departures[route] : approach)[index]
+export function footfall(index, t, leaving, foot) {
+  const track = (leaving ? departures : approach)[index]
   let k = 0
   while (k < track.length - 1 && t >= track[k + 1].at) k++
   const p = track[k],

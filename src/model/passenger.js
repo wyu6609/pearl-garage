@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { panels } from '../inspection.js'
 import { ease } from '../rack.js'
-import { aboardAt, ridePanels } from '../ride.js'
+import { aboardAt, approachTime, ridePanels } from '../ride.js'
 import { passengerLife } from './passengerLife.js'
 import { position, footfall } from './passengerWalk.js'
 import {
@@ -19,7 +19,8 @@ const { lerp, clamp } = T.MathUtils
 const vec = (...args) => new T.Vector3(...args)
 const down = vec(0, -1, 0),
   up = vec(0, 1, 0),
-  hinge = vec(...panels.frontRight.pivot)
+  hinge = vec(...panels.frontRight.pivot),
+  rearHinge = vec(...panels.rearRight.pivot)
 
 // Two-bone solver. The end joint has an independent orientation for the
 // shoe or the hand. All targets and bend directions are in parent space.
@@ -77,27 +78,33 @@ export function makePassenger(body) {
   const palms = [vec(), vec()]
   const turn = (q, yaw, pitch = 0, tilt = 0) => q.setFromEuler(angle.set(tilt, yaw, pitch))
   const rearSeat = [vec(0.69, 0.716, -0.31), vec(0.69, 0.714, -0.551)]
-  function pose(time, drive, route) {
+  function pose(time, drive) {
     const leaving = time > aboardAt
-    // The helmets leave with the gear, independently of the walk out.
     group.visible = time > 0
-    for (const helmet of helmets) helmet.visible = group.visible && !leaving
+    for (const helmet of helmets) helmet.visible = group.visible
     if (!group.visible) return
-    const t = leaving ? time - aboardAt : time
+    const t = leaving ? time - aboardAt : time - approachTime
+    // Retrace the loading arc at a gentler pace. The near strap comes up
+    // first, clearing room for the far shell to pass through the doorway.
+    const gear = leaving ? (8.785 - t) / 1.3 : t
     const S = (a, b) => ease(t, a, b)
     const band = (a, b, c, d) => S(a, b) * (1 - S(c, d))
     const riding = time === aboardAt && drive
     const life = passengerLife(riding)
     const { raise, sweep, comb, breathe, play, curl, cheek } = life
-    const [x, z, yaw] = position(t, leaving, route)
-    const walk = leaving ? S(4.34, 4.99) : 1 - S(0.49, 0.97) + band(1.84, 2.2, 2.69, 3.01)
-    const angles = feet.map((f, i) => footfall(i, t, leaving, f, route))
+    const [x, z, yaw] = position(t, leaving)
+    const walk = leaving
+      ? band(4.34, 4.78, 5.8, 6.52) + S(7.47, 8.13)
+      : 1 - S(0.49, 0.97) + band(1.84, 2.2, 2.69, 3.01)
+    const angles = feet.map((f, i) => footfall(i, t, leaving, f))
     // Derive the opposing arm swing and weight shift from the actual feet.
     // This also brings the shoulders to rest as the last shoe plants.
     const separation = (feet[0].x - feet[1].x) * cos(yaw) - (feet[0].z - feet[1].z) * sin(yaw)
     const stride = clamp(separation / 0.64, -1, 1) * walk
     const swing = clamp((feet[1].y - feet[0].y) / 0.058, -1, 1) * walk
-    const bend = leaving ? 0 : band(0.6, 1.36, 1.7, 2.12)
+    const bend = ease(gear, 0.6, 1.36) * (1 - ease(gear, 1.7, 2.12))
+    const openRear = leaving ? band(4.76, 5.14, 5.58, 5.86) : 0
+    const closeRear = leaving ? band(8.39, 8.76, 8.9, 9.24) : 0
     const reach = leaving ? 0 : band(2.63, 2.97, 3.21, 3.59)
     const duck = leaving ? band(1.5, 2.19, 2.36, 2.99) : band(3.67, 4.23, 4.47, 4.91)
     const sit = leaving ? 1 - S(1.9, 2.96) : S(4.04, 4.85)
@@ -106,10 +113,10 @@ export function makePassenger(body) {
     const push = leaving ? band(3.02, 3.68, 4.04, 4.39) : 0
     const unbuckle = leaving ? band(0.03, 0.27, 0.39, 0.76) : 0
     const belt = leaving ? 1 - S(0.27, 0.85) : S(5.24, 5.86)
-    const door = ridePanels(time).frontRight
+    const { frontRight: door, rearRight: rearDoor } = ridePanels(time)
     const sway = 0.02 * swing
     const hipX = x + sway * sin(yaw),
-      hipZ = z + sway * cos(yaw)
+      hipZ = z + sway * cos(yaw) - 0.094 * bend
     let hipY =
       lerp(standingHip - 0.004, 0.678, sit) -
       0.01 * walk -
@@ -140,6 +147,8 @@ export function makePassenger(body) {
         0.126 * seated +
         0.232 * pull +
         0.31 * push +
+        0.21 * openRear +
+        0.14 * closeRear +
         life.leanForward +
         0.015 * breathe +
         0.048 * raise,
@@ -150,8 +159,12 @@ export function makePassenger(body) {
       0.16 * bend +
         life.yaw +
         (leaving
-          ? -0.34 * band(0.32, 1.05, 1.64, 2.7) + 0.21 * push
-          : 0.22 * seated * (1 - S(5.06, aboardAt))),
+          ? -0.34 * band(0.32, 1.05, 1.64, 2.7) +
+            0.21 * push +
+            0.36 * band(4.15, 4.58, 4.88, 5.22) -
+            0.19 * openRear +
+            0.17 * closeRear
+          : 0.22 * seated * (1 - S(5.06, aboardAt - approachTime))),
       0.075 * seated +
         0.156 * bend +
         0.05 * duck -
@@ -210,9 +223,9 @@ export function makePassenger(body) {
       // Each shell passes through the rear passenger doorway, inner one
       // first. Hands follow the straps until the cushion takes the weight.
       const delay = i * 0.135
-      const liftBag = ease(time, 0.35 + delay, 0.94 + delay)
-      const deposit = ease(time, 0.94 + delay, 1.53 + delay)
-      const carrying = 1 - ease(time, 1.54 + delay, 1.74 + delay)
+      const liftBag = ease(gear, 0.35 + delay, 0.94 + delay)
+      const deposit = ease(gear, 0.94 + delay, 1.53 + delay)
+      const carrying = 1 - ease(gear, 1.54 + delay, 1.74 + delay)
       const helmet = helmets[i]
       const hang = -side * 0.048 * stride
       dock
@@ -220,6 +233,8 @@ export function makePassenger(body) {
         .applyQuaternion(root.quaternion)
         .add(root.position)
       dock.lerp(temp.set(i ? 0.76 : 0.705, 1.145, i ? -1.18 : -0.873), liftBag)
+      // Bow the inner helmet around the C-pillar on the way in and out.
+      if (!i) dock.z -= 0.145 * sin(PI * liftBag)
       dock.lerp(temp.copy(rearSeat[i]).addScaledVector(up, 0.23), deposit)
       dock.y += 0.066 * sin(PI * deposit)
       const idleX = -0.059 - 0.113 * stride * side
@@ -259,9 +274,11 @@ export function makePassenger(body) {
         aim.z += side * (i ? 0.07 : 0.156 - 0.069 * strand) * pass
       }
       aim.applyQuaternion(root.quaternion).add(root.position)
-      const letGo = ease(time, 1.59 + delay, 1.95 + delay)
+      const letGo = ease(gear, 1.59 + delay, 1.95 + delay)
       aim.lerp(dock, 1 - letGo)
-      aim.y += 0.09 * sin(PI * letGo)
+      // Keep the far elbow clear of the sloping rear jamb.
+      aim.y += 0.23 * sin(PI * letGo)
+      if (!i) aim.x -= 0.25 * sin(PI * letGo)
       const handle = i ? pull + push : reach
       if (handle) {
         if (push) temp.set(0.137, 1.18, -0.9)
@@ -273,11 +290,26 @@ export function makePassenger(body) {
           .add(hinge)
         aim.lerp(temp, handle)
       }
+      const rearGrip = i ? openRear : closeRear
+      if (rearGrip) {
+        // Pull the exterior handle, then use the outside of the hand
+        // carrying the light helmet to push the trailing edge shut.
+        if (i) temp.set(1.01, 1.117, -0.92)
+        else temp.set(1.18, 1.11, -0.977)
+        temp
+          .sub(rearHinge)
+          .applyAxisAngle(up, panels.rearRight.angle * rearDoor)
+          .add(rearHinge)
+        aim.lerp(temp, rearGrip)
+        if (i) aim.z -= 0.168 * sin(PI * openRear)
+      }
       turn(hand, yaw + side * 1.2, -0.08 - 0.06 * stride)
       hand.slerp(turn(dest, yaw + side * 0.18, -0.89), 1 - letGo)
       hand.slerp(turn(dest, yaw - side * 0.55, -1.62), sit)
       if (!i) hand.slerp(turn(dest, yaw, -0.55), unbuckle)
       hand.slerp(turn(dest, panels.frontRight.angle * door + side * 1.3, -1.43), handle)
+      if (i && openRear)
+        hand.slerp(turn(dest, panels.rearRight.angle * rearDoor + 1.57, -1.44), openRear)
       if (gesture) {
         turn(
           dest,
@@ -301,7 +333,7 @@ export function makePassenger(body) {
       solve(shoulder, elbow, wrist, aim, pole, hand)
       grip[i] = Math.max(
         carrying * 0.94,
-        handle * 0.72,
+        (handle + rearGrip) * 0.72,
         (0.18 - 0.126 * gesture + 0.028 * life.settle + (i ? 0.17 * cheek : 0.4 * curl)) * sit,
         0.085 * walk,
       )
@@ -320,10 +352,13 @@ export function makePassenger(body) {
         .applyQuaternion(root.quaternion)
         .add(root.position)
       helmet.userData.carry(carrying)
+      // The hanging shell swings outward under her wrist as she pushes
+      // the door so its rim clears the lower trim.
+      const pushSwing = leaving && !i ? band(8.32, 8.62, 9.03, 9.44) : 0
       helmet.rotation.set(
-        0.096 * swing * (1 - liftBag),
+        0.096 * swing * (1 - liftBag) + 0.67 * pushSwing,
         yaw * (1 - liftBag),
-        ((0.16 * hang) / 0.094) * (1 - liftBag),
+        ((0.16 * hang) / 0.094) * (1 - liftBag) + 0.43 * pushSwing,
         'YXZ',
       )
       if (deposit === 1) helmet.position.copy(rearSeat[i])

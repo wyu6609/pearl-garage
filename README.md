@@ -39,11 +39,11 @@ Pearl’s custom Three.js model approximates the RAV4 Hybrid SE using photos and
 
 ### Bike rack
 
-Tap the bicycle beside the camera to start a ride for two. The camera pans to the hitch as the **Yakima RidgeBack 2** slides into place, unfolds and takes two Trek bikes. At the same time the passenger puts both helmets on the rear seat behind her, closes the rear door and gets in up front. The whole sequence takes about six seconds. Starting **Drive** early finishes loading immediately.
+Tap the bicycle beside the camera to start a ride for two. The camera pans to the hitch as the **Yakima RidgeBack 2** slides into place, unfolds and takes two Trek bikes. The wider passenger-side view keeps the rack and doors in frame. While the rack goes on, the passenger puts both helmets on the rear seat behind her, closes the door and gets in up front. Both bikes are secured after about 15 seconds. Starting **Drive** early finishes loading immediately.
 
 Switch to **Driver** or turn toward her in **Cabin** to see her glance over. She looks out the window, shifts in her seat, plays with her hair and reacts to remarks from the driver and nearby traffic. Pausing freezes the scene. With reduced motion, her gestures are slower and smaller.
 
-Tap the bicycle again in the garage to unload. The camera centers on the rack as the bikes come off, the arms fold and the rack slides out of the hitch. She gets out and walks away in parallel. Both helmets are removed with the bikes. Drag to take over the view at any time. Reduced motion cuts directly to the hitch. Opening the liftgate or resetting the car clears the rack.
+Tap the bicycle again in the garage to unload. The camera centers on the rack as the bikes come off, the arms fold and the rack slides out of the hitch. While the bikes come off, she gets out, opens the rear passenger door and picks up both helmets by their straps. She closes the door and carries them past the front of the car and out of view. Drag to take over the view at any time. Reduced motion cuts directly to the hitch. Opening the liftgate or resetting the car clears the rack.
 
 ### Drive
 

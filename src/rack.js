@@ -1,11 +1,13 @@
 // Reversible timeline in seconds. Keep the rack folded until the shank is
 // seated. Each top tube has its own arrival, lowering and restraint phase.
 export const rackDuration = 3.85
-const rearQuarter = 2.36
-// Stay on the nearer rear quarter. From the driver's side, a slightly
-// wider angle separates the inner wheel from the far passenger door.
-export const rackAngle = (azimuth) => (Math.sin(azimuth) < 0 ? -rearQuarter : 2.2)
-const unloadDuration = 4.1
+// Keep the geometry clock above independent of the viewing time. The
+// original outing reached "Ready to ride" at 15.17 s including the pan.
+export const panDuration = 1.5
+const installDuration = 15.17 - panDuration
+const unloadDuration = 9.55
+// Both passenger doors and the cradles are visible from this quarter.
+export const rackAngle = -2.36
 export function ease(t, start = 0, end = 1) {
   const v = Math.max(0, Math.min(1, (t - start) / (end - start)))
   return v * v * (3 - 2 * v)
@@ -32,19 +34,19 @@ export function bikeSequence(camera) {
     active = !active
     if (reduced || (!active && !time)) {
       finish()
-      if (active) Object.assign(camera, { azimuth: rearQuarter, elevation: 0.16, zoom: 1 })
+      if (active) Object.assign(camera, { azimuth: rackAngle, elevation: 0.16, zoom: 1 })
       return
     }
-    const goal = rackAngle(camera.azimuth)
-    const turn = goal - camera.azimuth
+    const turn = rackAngle - camera.azimuth
     const travel = Math.atan2(Math.sin(turn), Math.cos(turn))
     framing = {
       ...camera,
       start: closeUp,
       travel,
-      returnTurn: Math.sign(goal) * rearQuarter - goal,
       // A reversal while already close to the hitch needs a shorter move.
-      duration: active ? 0.86 : 0.94 - 0.68 * closeUp + 0.38 * ease(Math.abs(travel), 0.55, 2.36),
+      duration:
+        (active ? panDuration : 0.9 + 0.6 * ease(Math.abs(travel), 0, Math.PI)) *
+        (1 - 0.8 * closeUp),
       elapsed: 0,
     }
     if (instantFocus) {
@@ -57,7 +59,7 @@ export function bikeSequence(camera) {
   function step(dt, blocked, reduced) {
     if (reduced && !blocked) finish()
     if (framing && framing.elapsed < framing.duration) {
-      // Let the passenger move immediately. Keep the hitch and both bikes
+      // Allow the passenger to get out. Keep the hitch and both bikes
       // still until the camera has reached its mark.
       const f = framing
       const remaining = f.duration - f.elapsed
@@ -72,15 +74,15 @@ export function bikeSequence(camera) {
     }
     if (blocked && active) return true
     const endpoint = active ? rackDuration : 0
-    const remaining = active ? rackDuration - time : (time * unloadDuration) / rackDuration
-    time = active
-      ? Math.min(endpoint, time + dt)
-      : Math.max(endpoint, time - dt * (rackDuration / unloadDuration))
+    const rate = rackDuration / (active ? installDuration : unloadDuration)
+    const remaining = Math.abs(endpoint - time) / rate
+    time = dt >= remaining ? endpoint : time + (active ? dt : -dt) * rate
     if (time !== endpoint) return true
     if (framing) {
       framing.out = (framing.out || 0) + Math.max(0, dt - remaining)
-      const pullback = ease(framing.out, 0.2, active ? 1.1 : 1.2)
-      camera.azimuth = framing.azimuth + framing.travel + framing.returnTurn * pullback
+      // Ease back more slowly on removal so the wider view does not
+      // bring her trailing foot back into the shot after she walks out.
+      const pullback = ease(framing.out, 0.2, active ? 1.1 : 3.6)
       closeUp = 1 - pullback
       if (closeUp > 0) return true
       cancelLook()

@@ -56,16 +56,18 @@ export function frameCamera(
     const tall = Math.max(opened.hood || 0, opened.hatch || 0)
     const extraWidth = Math.max((opened.hatch || 0) * 0.69, sides * (1.06 - 0.42 * broadside))
     x = (opened.hatch || 0) * 0.2 + rack * 0.43
-    // Frame the two top-tube cradles together, with room for the vertical
-    // lift of each bike and the hitch sliding out below the bumper.
-    x += (2.76 - x) * closeUp
-    y += 0.195 * tall * (1 - closeUp) + 0.094 * closeUp
+    // Hold one shot across the hitch and both passenger doors. The nearer
+    // bike fills more of a wide view, so aim a little farther aft there.
+    const rackCenter = 0.75 + 0.13 * Math.min(aspect, 2.25)
+    x += (rackCenter - x) * closeUp
+    y += 0.195 * tall * (1 - closeUp) - 0.116 * closeUp
     const span = Math.max(
       (4.28 + 1.21 * (1 - (1 - broadside) ** 2) + extraWidth + rack * 1.05 * broadside) / aspect,
       2.63 + 0.56 * tall + Math.max(0, Math.sin(e) - 0.105) * (3.94 + sides * 0.7 + rack),
     )
     camera.fov = 17.7
-    const framing = (span + (Math.max(1.96, 2.32 / aspect) - span) * closeUp) / zoom
+    const rackSpan = Math.max(2.68, 5.72 / aspect)
+    const framing = (span + (rackSpan - span) * closeUp) / zoom
     radius = framing / (2 * Math.tan((camera.fov * Math.PI) / 360))
     // A narrow portrait viewport can back the camera almost 60 m away.
     // Leave space beyond the car for the passenger's walk out of frame.

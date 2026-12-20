@@ -228,7 +228,6 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
         view,
         drive,
         rackTime: carrier.time,
-        exitRoute: carrier.route,
         rackCloseUp: carrier.closeUp,
         passengerTime: carrier.passenger,
         consoleView: !drive && view === 'cabin' && !!cabinCamera,

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { Box3, Group, PerspectiveCamera, Vector3 } from 'three'
 import { panels } from '../inspection.js'
 import { rackDuration } from '../rack.js'
-import { aboardAt, awayAt, bikeOuting, ridePanels } from '../ride.js'
+import { aboardAt, approachTime, awayAt, bikeOuting, ridePanels } from '../ride.js'
 import { makePassenger } from './passenger.js'
 import { noticeCamera, passengerLife } from './passengerLife.js'
 import { highwayRate } from '../drive/entrance.js'
@@ -23,14 +23,17 @@ test('both helmets load through the rear door as the rack goes on, without a gre
     ride.toggle(false)
     for (let t = 0; t < 1; t += dt) ride.step(dt, true, false, audio)
     assert.equal(ride.passenger, 0)
-    let duration = 0
-    for (; duration < 7; ) {
+    let duration = 0,
+      readyAt = 0
+    for (; duration < 18; ) {
       duration += dt
       const moving = ride.step(dt, false, false, audio)
       const { hatch, rearRight, frontRight } = ridePanels(ride.passenger)
       assert.ok(!hatch)
       assert.ok(!rearRight || !frontRight)
-      if (ride.passenger > 1.1 && ride.passenger < 2.05) {
+      if (!readyAt && ride.caption.includes('Ready to ride')) readyAt = duration
+      if (duration < 1.49) assert.equal(ride.passenger, 0)
+      if (ride.passenger > approachTime + 1.1 && ride.passenger < approachTime + 2.05) {
         assert.equal(rearRight, 1)
         assert.ok(ride.time > 0 && ride.time < rackDuration)
         assert.equal(ride.closeUp, 1)
@@ -38,7 +41,8 @@ test('both helmets load through the rear door as the rack goes on, without a gre
       assert.doesNotMatch(ride.caption, /greet|^Hi|getting in|buckling/i)
       if (!moving) break
     }
-    assert.ok(duration <= 6.1)
+    assert.ok(readyAt >= 15.16 && readyAt <= 15.17 + dt)
+    assert.ok(duration >= 16.26 && duration <= 16.27 + dt)
     assert.deepEqual(events, [
       ['rearRight', true],
       'helmets',
@@ -61,8 +65,14 @@ test('both helmets load through the rear door as the rack goes on, without a gre
         assert.equal(ride.closeUp, 1)
         assert.ok(ride.time > 1.42 && ride.time < rackDuration, 'door and bikes move together')
       }
-      if (exit > 5.5) assert.equal(ride.time, 0)
-      const { hatch, frontRight } = ridePanels(ride.passenger)
+      if (exit > 6.02 && exit < 8.71) {
+        assert.equal(ride.closeUp, 1)
+        assert.ok(ride.time > 0 && ride.time < rackDuration)
+      }
+      if (exit > 10.5) assert.equal(ride.time, 0)
+      const { hatch, frontRight, rearRight } = ridePanels(ride.passenger)
+      if (exit > 6.02 && exit < 8.71) assert.equal(rearRight, 1)
+      if (exit < 5.14 || exit > 9.43) assert.equal(rearRight, 0)
       assert.ok(!hatch)
       if (exit > 1.8 && exit < 3.7) assert.equal(frontRight, 1)
       if (exit > 4.45) assert.equal(frontRight, 0)
@@ -70,6 +80,9 @@ test('both helmets load through the rear door as the rack goes on, without a gre
     assert.deepEqual(events, [
       ['frontRight', true],
       ['frontRight', false],
+      ['rearRight', true],
+      'helmets',
+      ['rearRight', false],
     ])
     assert.equal(ride.time + ride.passenger + ride.closeUp, 0)
   }
@@ -82,17 +95,15 @@ test('removal pans directly to the hitch and yields to manual orbit', () => {
     ride.toggle(true)
     Object.assign(view, { azimuth, elevation: 0.28, zoom: 1.23 })
     ride.toggle(false)
-    const route = Math.sin(azimuth) < 0 ? 'across' : 'around'
-    assert.equal(ride.route, route)
     for (let i = 0; i < 21; i++) ride.step(0.1, false, false)
-    assert.ok(Math.cos(view.azimuth) < -0.56)
+    assert.ok(Math.cos(view.azimuth) < -0.56 && Math.sin(view.azimuth) < -0.65)
     assert.equal(ride.closeUp, 1)
     assert.equal(view.zoom, 1)
     ride.cancelLook()
     const chosen = { azimuth: azimuth + 0.65, elevation: 0.31, zoom: 1.22 }
     Object.assign(view, chosen)
-    ride.step(3.6, false, false)
-    assert.equal(ride.time, 0)
+    ride.step(8.1, false, false)
+    assert.ok(ride.time > 0)
     const walking = ride.passenger
     ride.openHatch()
     assert.equal(ride.passenger, walking)
@@ -100,7 +111,6 @@ test('removal pans directly to the hitch and yields to manual orbit', () => {
       ride.step(2.5, false, false, null, () => true),
       true,
     )
-    assert.equal(ride.route, route)
     assert.equal(
       ride.step(0.05, false, false, null, () => false),
       false,
@@ -124,7 +134,7 @@ test('direct focus skips the orbit but keeps the rack disassembly visible', () =
   ride.step(2, false, false)
   assert.ok(ride.time > 0 && ride.time < rackDuration)
   assert.deepEqual(view, shot)
-  for (let i = 0; i < 50; i++) ride.step(0.1, false, false, null, () => false)
+  for (let i = 0; i < 120; i++) ride.step(0.1, false, false, null, () => false)
   assert.equal(ride.time + ride.passenger + ride.closeUp, 0)
 })
 
@@ -136,7 +146,7 @@ test('a second tap during installation queues one complete unload', () => {
   assert.equal(ride.closeUp, 1)
   ride.toggle(false)
   let exits = 0
-  for (let i = 0; i < 130; i++) {
+  for (let i = 0; i < 250; i++) {
     const leaving = ride.leaving
     ride.step(0.1, false, false, null, () => false)
     if (!leaving && ride.leaving) exits++
@@ -163,7 +173,7 @@ test('manual orbit, interruption, immediate Drive and reduced motion settle clea
     ride.toggle(false)
     for (let i = 0; i < t; i += 0.1) ride.step(0.1, false, false)
     ride.toggle(false)
-    for (let i = 0; i < 310; i++) ride.step(0.1, false, false)
+    for (let i = 0; i < 380; i++) ride.step(0.1, false, false)
     assert.equal(ride.time + ride.passenger, 0)
     assert.ok(!ride.active)
   }
@@ -188,7 +198,7 @@ test('hands release both helmet straps on the rear passenger cushion and reach t
   assert.equal(helmets.length, 2)
   assert.notEqual(helmets[0], helmets[1])
   for (const t of [0.28, 0.73, 0.96, 1.21, 1.53]) {
-    passenger.pose(t)
+    passenger.pose(t + approachTime)
     for (let i = 0; i < 2; i++) {
       const h = helmets[i]
       const grip = new Vector3(0, 0.23, 0).applyQuaternion(h.quaternion).add(h.position)
@@ -196,7 +206,7 @@ test('hands release both helmet straps on the rear passenger cushion and reach t
     }
   }
   for (let frame = 88; frame <= 150; frame++) {
-    passenger.pose(frame / 100)
+    passenger.pose(approachTime + frame / 100)
     for (const h of helmets) {
       if (h.position.z > -0.9 && h.position.z < -0.77) {
         assert.ok(h.position.x > 0.62 && h.position.x < 0.81)
@@ -205,17 +215,20 @@ test('hands release both helmet straps on the rear passenger cushion and reach t
     }
   }
   for (const t of [2.97, 3.09, 4.93, 5.06, 5.23]) {
-    passenger.pose(t)
+    passenger.pose(t + approachTime)
     const hinge = new Vector3(...panels.frontRight.pivot)
     const handle = t < 4 ? new Vector3(0.046, 1.048, -0.929) : new Vector3(-0.559, 0.928, -0.675)
     handle
       .sub(hinge)
-      .applyAxisAngle(new Vector3(0, 1, 0), panels.frontRight.angle * ridePanels(t).frontRight)
+      .applyAxisAngle(
+        new Vector3(0, 1, 0),
+        panels.frontRight.angle * ridePanels(approachTime + t).frontRight,
+      )
       .add(hinge)
     assert.ok(palms[t < 4 ? 0 : 1].distanceTo(handle) < 0.018, 'contact at ' + t)
   }
-  for (const t of [1.92, 2.43, 3.72, 4.45, aboardAt]) {
-    passenger.pose(t)
+  for (const t of [1.92, 2.43, 3.72, 4.45, aboardAt - approachTime]) {
+    passenger.pose(t + approachTime)
     for (const [i, h] of helmets.entries()) {
       assert.ok(h.visible)
       assert.deepEqual(h.position.toArray(), i ? [0.69, 0.714, -0.551] : [0.69, 0.716, -0.31])
@@ -257,9 +270,9 @@ test('passenger is five foot four with grounded steps and opposing arm swing', (
   const feet = [new Vector3(), new Vector3()]
   const delta = new Vector3()
   for (const [start, end] of [
-    [0.1, 0.9],
-    [2.05, 3.65],
-    [aboardAt + 4.6, aboardAt + 7.8],
+    [1.6, approachTime + 0.9],
+    [approachTime + 2.05, approachTime + 3.65],
+    [aboardAt + 4.6, aboardAt + 12.5],
   ]) {
     for (let t = start; t < end; t += 1 / 30) {
       actor.pose(t)
@@ -267,7 +280,7 @@ test('passenger is five foot four with grounded steps and opposing arm swing', (
       actor.right.ankle.getWorldPosition(feet[1])
       assert.ok(Math.min(feet[0].y, feet[1].y) < 0.094, 'supporting ankle at ' + t)
       assert.ok(Math.max(feet[0].y, feet[1].y) < 0.16, 'swing clearance at ' + t)
-      if (t > aboardAt + 5) {
+      if (t > aboardAt + 9.6) {
         const forward = new Vector3(-1, 0, 0).applyQuaternion(actor.root.quaternion)
         const spread = delta.subVectors(...feet).dot(forward)
         if (Math.abs(spread) > 0.35)
@@ -306,23 +319,61 @@ test('removal swings feet out in turn, follows the door and walks beyond the hel
       .add(hinge)
     assert.ok(palms[1].distanceTo(handle) < 0.018, 'contact at ' + t)
   }
-  for (const route of ['forward', 'across', 'around']) {
-    for (let t = 0.1; t < awayAt; t += 0.1) {
-      actor.pose(aboardAt + t, null, route)
-      assert.ok(helmets.every((h) => !h.visible))
-      assert.ok(root.position.x < 0.5, 'stay clear of the hitch')
-      if (t > 4.6 && root.position.x > -2.4) assert.ok(root.position.z < -1.35)
-    }
-    assert.ok(root.position.length() > 18)
+  for (let t = 0.1; t < awayAt; t += 0.1) {
+    pose(t)
+    assert.ok(helmets.every((h) => h.visible))
+    assert.ok(root.position.x < 1.45, 'stay clear of the hitch')
+    if (t > 9.4) assert.ok(root.position.z < -1.75)
   }
+  assert.ok(root.position.length() > 18)
   actor.pose(0)
   assert.ok(!group.visible && helmets.every((h) => !h.visible))
-  actor.pose(1)
+  actor.pose(approachTime)
   assert.ok(root.visible && helmets.every((h) => h.visible))
   actor.pose(aboardAt)
   assert.ok(helmets.every((h) => h.visible))
   actor.pose(0)
   assert.ok(!group.visible && helmets.every((h) => !h.visible))
+})
+
+test('she opens the rear door, lifts the nearer helmet first, and walks out carrying both', () => {
+  const actor = makePassenger(new Group())
+  const { helmets, palms } = actor
+  const pose = (t) => actor.pose(aboardAt + t)
+  pose(0)
+  const seat = helmets.map((h) => h.position.clone())
+  const hinge = new Vector3(...panels.rearRight.pivot)
+  for (const t of [0.3, 2.4, 4.56, 5.14, 5.26, 5.48, 5.58, 6.23, 6.55]) {
+    pose(t)
+    if (t >= 5.14 && t <= 5.58) {
+      const handle = new Vector3(1.01, 1.117, -0.92)
+      handle
+        .sub(hinge)
+        .applyAxisAngle(
+          new Vector3(0, 1, 0),
+          panels.rearRight.angle * ridePanels(aboardAt + t).rearRight,
+        )
+        .add(hinge)
+      assert.ok(palms[1].distanceTo(handle) < 0.018, 'pull at ' + t)
+    }
+    helmets.forEach((h, i) => assert.ok(h.visible && h.position.equals(seat[i])))
+  }
+  pose(6.77)
+  assert.ok(helmets[0].position.equals(seat[0]))
+  assert.ok(helmets[1].position.y > seat[1].y + 0.02)
+  for (let frame = 680; frame < 1450; frame++) {
+    const t = frame / 100
+    pose(t)
+    helmets.forEach((h, i) => {
+      const grip = new Vector3(0, 0.23, 0).applyQuaternion(h.quaternion).add(h.position)
+      assert.ok(h.visible && grip.distanceTo(palms[i]) < 0.001, 'helmet ' + i + ' at ' + t)
+      assert.equal(h.children[1].morphTargetInfluences[0], 1)
+      if (t > 8.4) assert.ok(h.position.z < -1.28)
+    })
+  }
+  assert.ok(helmets.every((h) => h.position.x < -5))
+  pose(0)
+  assert.ok(helmets.every((h, i) => h.position.equals(seat[i])))
 })
 
 test('Drive has distinct looks, irregular blinks and stable paused poses', () => {
