@@ -4,6 +4,16 @@ import { addCargo, addLiner } from './model/cargo'
 import { addPlate } from './model/plate'
 export { addStruts } from './model/cargo'
 
+// Shared cross sections at the turn from the side to the rear face.
+// Each row gives half-width, upper and lower heights, and lens depth.
+export const lensSegments = 6
+export const lampCorner = {
+  housing: [0.87, 1.261, 1.1, 0.008],
+  smoke: [0.87, 1.251, 1.11, 0.011],
+  ruby: [0.87, 1.24, 1.139, 0.014],
+  tail: [0.87, 1.231, 1.149, 0.019],
+}
+
 // The rear and quarter-panel lamps wrap continuously around each corner.
 // Tint the individual optics without changing other reds in the cabin or
 // engine bay, or adding a transparent shell that could sort over the hatch.
@@ -32,13 +42,12 @@ export function smokedOptics(m) {
     red: lens(0x770a18, 0.19),
     tail: running(0x400d19, 0xff0012, 0.54, 1.38),
     guide,
-    marker: running(0x400d19, 0xe20010, 0.35),
   }
 }
 
 // All depths are measured from the curved rear skin, in metres. Positive Z is
 // left when viewed from behind. The hatch, lamps and valance share that datum.
-export function addRear(kit, optics) {
+export function addRear(kit, optics, quarterRows) {
   const { line, strip, grid, box, oval, m, emblem, rear } = kit
   const pt = (z, y, d = 0) => [rear(y, z) + d, y, z]
   const both = (fn) => {
@@ -59,7 +68,15 @@ export function addRear(kit, optics) {
   ]
   // Station profiles accept independent upper and lower depths. Short spans
   // preserve the break lines when the body curves away on either side.
-  function ribbon(mat, rows, s = 1) {
+  function ribbon(mat, rows, s = 1, segments = 1) {
+    if (segments > 1) {
+      const n = rows.length - 1
+      grid(mat, n, segments, (u, v) => {
+        const [z, hi, lo, d, e = d] = rows[Math.round(u * n)]
+        return pt(s * z, mix(lo, hi, v), mix(e, d, v))
+      })
+      return
+    }
     const edge = (top) => rows.map(([z, hi, lo, d, e = d]) => pt(s * z, top ? hi : lo, top ? d : e))
     strip(mat, edge(true), edge(false))
   }
@@ -107,12 +124,10 @@ export function addRear(kit, optics) {
     [edge, y, h],
     [edge + 0.012, y, h - 0.005],
     [0.731, y, h * 0.96],
-    // Tuck the upper edge under the smoked lens. The final point must
-    // land on the side panel's exact radius, without an offset seam.
+    // Tuck the upper edge under the smoked lens.
     [0.787, y, h * (y > 1.09 ? 0.67 : 0.81)],
     [0.826, y, h * (y > 1.09 ? 0.44 : 0.56)],
     [0.852, y, h * (y > 1.09 ? 0.22 : 0.29)],
-    [0.87, y, 0],
   ]
   // Smooth the long pressed flanks while keeping knife-edge folds at the
   // lower shoulder and overhang. The shared vertex normals avoid faceting.
@@ -135,13 +150,28 @@ export function addRear(kit, optics) {
   // The crease near each taillamp is an actual panel boundary. The hatch
   // skin lifts, leaving the short return onto each fixed quarter panel.
   both((s) => {
-    press(
-      skin.map((row) =>
-        section(row)
-          .slice(10)
-          .map(([z, y, d]) => [s * z, y, d]),
-      ),
+    const quarter = skin.map((row) =>
+      section(row).slice(10).map(([z, y, d]) => [s * z, y, d]),
     )
+    press(quarter)
+    // Triangulate the narrow return between the two different row spacings.
+    // Sharing both edge loops prevents pinholes after shaping the corner.
+    const inner = quarter.map((row) => pt(...row.at(-1)))
+    const outer = quarterRows.map((y) => pt(s * 0.87, y))
+    const faces = []
+    let i = 0
+    let j = 0
+    while (i + 1 < inner.length || j + 1 < outer.length) {
+      faces.push(i, inner.length + j)
+      if ((inner[i + 1]?.[1] ?? Infinity) < (outer[j + 1]?.[1] ?? Infinity)) {
+        i++
+        faces.push(i)
+      } else {
+        j++
+        faces.push(inner.length + j)
+      }
+    }
+    kit.mesh(m.paint, [...inner, ...outer], faces)
     const rim = skin.map(([y, , , , z, d]) => pt(s * z, y, d))
     strip(
       m.paint,
@@ -261,7 +291,12 @@ export function addRear(kit, optics) {
       if (inner.length > 1) gate(() => draw(inner))
       if (outer.length > 1) draw(outer)
     }
-    const band = (mat, rows) => split(rows, (group) => ribbon(mat, group, s))
+    const band = (mat, rows) => {
+      // The baked body shape bends straight edges. Split both faces at
+      // identical heights so they stay together along the wrapped edge.
+      const segments = rows.at(-1)[0] === lampCorner.housing[0] ? lensSegments : 1
+      split(rows, (group) => ribbon(mat, group, s, segments))
+    }
     const contour = [
       [0.342, 1.255, 1.254, 0.047, 0.047],
       [0.373, 1.274, 1.232, 0.045, 0.049],
@@ -275,8 +310,8 @@ export function addRear(kit, optics) {
       [0.764, 1.283, 1.109, 0.029, 0.04],
       [0.806, 1.278, 1.106, 0.025, 0.032],
       [0.832, 1.272, 1.104, 0.021, 0.025],
-      [0.851, 1.263, 1.102, 0.017, 0.018],
-      [0.87, 1.25, 1.1, 0.008, 0.008],
+      [0.851, 1.265, 1.102, 0.017, 0.018],
+      lampCorner.housing,
     ]
     band(m.black, contour)
     split(contour, (group) => {
@@ -314,8 +349,8 @@ export function addRear(kit, optics) {
       [0.754, 1.274, 1.122, 0.04, 0.046],
       [0.798, 1.269, 1.121, 0.035, 0.038],
       [0.835, 1.261, 1.117, 0.029, 0.031],
-      [0.853, 1.253, 1.115, 0.023, 0.022],
-      [0.87, 1.24, 1.11, 0.011],
+      [0.853, 1.255, 1.115, 0.023, 0.022],
+      lampCorner.smoke,
     ])
     // Prisms behind the smoked reverse lens stay visible in reflected light.
     band(smoke, [
@@ -382,10 +417,10 @@ export function addRear(kit, optics) {
       [0.75, 1.268, 1.196, 0.049],
       [0.771, 1.267, 1.17, 0.048],
       [0.793, 1.265, 1.121, 0.045],
-      [0.825, 1.258, 1.116, 0.038],
-      [0.844, 1.251, 1.118, 0.03],
-      [0.855, 1.242, 1.124, 0.024],
-      [0.87, 1.23, 1.143, 0.014],
+      [0.825, 1.258, 1.12, 0.038],
+      [0.844, 1.251, 1.125, 0.03],
+      [0.855, 1.247, 1.13, 0.024],
+      lampCorner.ruby,
     ])
     band(tail, [
       [0.37, 1.253, 1.252, 0.057],
@@ -397,11 +432,11 @@ export function addRear(kit, optics) {
       [0.745, 1.26, 1.214, 0.054],
       [0.767, 1.258, 1.193, 0.053],
       [0.788, 1.255, 1.159, 0.051],
-      [0.803, 1.25, 1.136, 0.049],
-      [0.829, 1.244, 1.131, 0.041],
-      [0.846, 1.232, 1.14, 0.034],
-      [0.86, 1.218, 1.163, 0.026],
-      [0.87, 1.214, 1.175, 0.019],
+      [0.803, 1.25, 1.133, 0.049],
+      [0.817, 1.247, 1.133, 0.045],
+      [0.834, 1.242, 1.135, 0.039],
+      [0.85, 1.237, 1.14, 0.031],
+      lampCorner.tail,
     ])
     band(guide, [
       [0.39, 1.245, 1.242, 0.06],
@@ -413,9 +448,9 @@ export function addRear(kit, optics) {
       [0.773, 1.242, 1.204, 0.057],
       [0.79, 1.238, 1.181, 0.055],
       [0.802, 1.233, 1.166, 0.052],
-      [0.82, 1.218, 1.166, 0.049],
-      [0.834, 1.191, 1.166, 0.043],
-      [0.84, 1.169, 1.166, 0.04],
+      [0.82, 1.227, 1.15, 0.049],
+      [0.834, 1.199, 1.15, 0.043],
+      [0.848, 1.153, 1.15, 0.037],
     ])
     for (let i = 0; i < 21; i++) {
       const z = 0.406 + 0.016 * i

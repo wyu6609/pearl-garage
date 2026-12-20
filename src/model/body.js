@@ -1,6 +1,6 @@
 import { addDoorSkins } from './doors'
 import { at, batchParts, makeKit, mix, samples } from './parts'
-import { addRear, smokedOptics } from '../pearlRear'
+import { addRear, lampCorner, lensSegments, smokedOptics } from '../pearlRear'
 import { addCabin } from './cabin'
 import { addEngine } from './engine'
 import { addDashboard } from './dashboard'
@@ -86,12 +86,13 @@ function side(x, y) {
     [0.072, 0.006],
     [0.21, 0],
   ])
-  // The pressed crease rises from the back of the arch into the pointed
-  // lens. Roll the facet below it inward as it approaches the bumper.
-  const diagonal = 1.06 + (x - 1.797) * 0.98 - y
+  // The second fold sweeps from the heel of the red lens to the bumper.
+  // Fade out before the wheel trim and the rolled corner of the liftgate.
+  const foldX = 1.81 + (y - 0.52) * 0.47
   const facet =
-    0.018 * clamp((x - 1.52) / 0.14) * clamp((2.07 - x) / 0.27) *
-    clamp(diagonal / 0.16) * clamp((0.41 - diagonal) / 0.22)
+    0.016 * clamp((x - 1.76) / 0.12) * clamp((2.148 - x) / 0.078) *
+    clamp((y - 0.5) / 0.16) * clamp((1.12 - y) / 0.12) *
+    clamp((x - foldX + 0.14) / 0.14) * clamp((foldX - x + 0.065) / 0.065)
   const flank = shoulder + 0.024 * fender + (door > 0 ? door * fold : 0) - facet
   const z = mix(0.87, mix(0.82, flank, 1 - (1 - f) ** 2), 1 - (1 - b) ** 3)
   return mix(z, sill(x), clamp((y - 0.98) / (belt(x) - 0.98)) ** 1.65)
@@ -120,6 +121,7 @@ const levels = [
   0.63,
   0.667,
   0.685,
+  0.705,
   0.74,
   0.785,
   0.819,
@@ -140,7 +142,7 @@ function shell(k, optics) {
       strip(ys[j] <= split ? m.gloss : m.paint, row(f, w, ys[j - 1]), row(f, w, ys[j]))
   }
   cap(front, 0.82, levels, 0.405)
-  cap(rear, 0.87, levels.filter((h) => h < 0.705).concat(0.705), 0.522)
+  cap(rear, 0.87, levels.filter((h) => h <= 0.705), 0.522)
   box(m.black, [0, 0.313, 0], [4.14, 0.136, 1.234], 0.04)
   for (const s of [-1, 1]) {
     // Split side panels at the wheel openings. Continue above both arches.
@@ -192,9 +194,20 @@ function shell(k, optics) {
       strip(m.dark, ring(0, 0.009), ring(-0.004, -0.018))
       line(m.dark, ring(0.073, 0.009), 0.003)
     }
+    // The seam between the painted bumper and quarter ends exactly at the
+    // lamp tip. The first few millimetres tuck under the wheel arch trim.
+    const tipX = 1.813,
+      tipY = 1.067
+    const joint = (dx) => samples(22, (t) => {
+      const x = mix(1.659, tipX, t) + dx
+      const y = mix(0.843, tipY, t)
+      return panel(x, y, 0.0019)
+    })
+    strip(m.gunmetal, joint(-0.0008), joint(0.0007))
+
     // The long, pointed side lens turns the corner into the tailgate lamp.
     // Sample the bulged quarter at each height so the trim hugs the paint.
-    function lamp(mat, depth, rows, top, bottom) {
+    function lamp(mat, [width, top, bottom, depth], rows) {
       const last = rows.length - 1
       const surface = (i, v, d = depth) => {
         if (i <= last) {
@@ -203,9 +216,9 @@ function shell(k, optics) {
         }
         const t = ((i - last - 1) * Math.PI) / 14
         const y = mix(bottom, top, v)
-        return [rear(y, 0.87) + d * Math.sin(t), y, s * (0.87 + d * Math.cos(t))]
+        return [rear(y, width) + d * Math.sin(t), y, s * (width + d * Math.cos(t))]
       }
-      grid(mat, last + 8, 6, (u, v) => surface(Math.round(u * (last + 8)), v))
+      grid(mat, last + 8, lensSegments, (u, v) => surface(Math.round(u * (last + 8)), v))
       if (mat === m.black) {
         for (const v of [0, 1]) {
           const edge = (d) => rows.map((_, i) => surface(i, v, d))
@@ -213,75 +226,54 @@ function shell(k, optics) {
         }
       }
     }
-    lamp(
-      m.black,
-      0.008,
-      [
-        [1.797, 1.068, 1.067],
-        [1.861, 1.117, 1.072],
-        [1.925, 1.171, 1.081],
-        [1.991, 1.224, 1.09],
-        [2.016, 1.243, 1.094],
-        [2.044, 1.252, 1.097],
-        [2.082, 1.254, 1.099],
-        [2.122, 1.252, 1.1],
-      ],
-      1.25,
-      1.1,
-    )
-    lamp(
-      optics.smoke,
-      0.011,
-      [
-        [1.829, 1.083, 1.083],
-        [1.891, 1.131, 1.084],
-        [1.954, 1.185, 1.095],
-        [2.012, 1.228, 1.104],
-        [2.042, 1.241, 1.107],
-        [2.085, 1.244, 1.109],
-        [2.127, 1.241, 1.11],
-      ],
-      1.24,
-      1.11,
-    )
+    lamp(m.black, lampCorner.housing, [
+      [tipX, tipY + 0.001, tipY],
+      [1.874, 1.119, 1.074],
+      [1.933, 1.172, 1.081],
+      [1.993, 1.223, 1.09],
+      [2.019, 1.243, 1.094],
+      [2.045, 1.254, 1.097],
+      [2.082, 1.258, 1.099],
+      [2.122, 1.26, 1.1],
+    ])
+    lamp(optics.smoke, lampCorner.smoke, [
+      [1.846, 1.083, 1.083],
+      [1.903, 1.131, 1.087],
+      [1.964, 1.185, 1.097],
+      [2.012, 1.228, 1.104],
+      [2.042, 1.241, 1.107],
+      [2.085, 1.247, 1.109],
+      [2.127, 1.25, 1.11],
+    ])
     // Diagonal red light pipe over the smoked lower reflector. The open
     // ends of these layers match the corresponding rear optic radii.
-    lamp(
-      optics.ruby,
-      0.014,
-      [
-        [1.9, 1.121, 1.121],
-        [1.961, 1.171, 1.127],
-        [2.024, 1.217, 1.132],
-        [2.053, 1.226, 1.136],
-        [2.092, 1.23, 1.14],
-        [2.131, 1.23, 1.142],
-      ],
-      1.23,
-      1.143,
-    )
-    lamp(
-      optics.marker,
-      0.019,
-      [
-        [1.922, 1.133, 1.133],
-        [1.985, 1.181, 1.138],
-        [2.033, 1.211, 1.142],
-        [2.057, 1.217, 1.143],
-        [2.094, 1.215, 1.163],
-        [2.128, 1.214, 1.175],
-      ],
-      1.214,
-      1.175,
-    )
-    const blade = (mat, start, end, lo, hi, depth) => {
+    lamp(optics.ruby, lampCorner.ruby, [
+      [1.952, 1.133, 1.132],
+      [2.006, 1.187, 1.135],
+      [2.048, 1.226, 1.137],
+      [2.082, 1.232, 1.14],
+      [2.106, 1.236, 1.141],
+      [2.134, 1.239, 1.14],
+    ])
+    lamp(optics.tail, lampCorner.tail, [
+      [1.972, 1.143, 1.142],
+      [2.014, 1.185, 1.145],
+      [2.046, 1.216, 1.147],
+      [2.06, 1.222, 1.148],
+      [2.103, 1.227, 1.151],
+      [2.133, 1.23, 1.15],
+    ])
+    const blade = (mat, start, end, lo, hi, depth, halfWidth = 0.004) => {
       const edge = (offset) =>
         samples(10, (u) => panel(mix(start, end, u), mix(lo, hi, u) + offset, depth))
-      strip(mat, edge(-0.004), edge(0.004))
+      strip(mat, edge(-halfWidth), edge(halfWidth))
     }
-    blade(optics.clear, 1.934, 2.033, 1.106, 1.118, 0.014)
-    blade(optics.ruby, 1.89, 2.012, 1.128, 1.21, 0.015)
-    blade(optics.ruby, 1.973, 2.063, 1.145, 1.21, 0.02)
+    blade(optics.clear, 1.949, 2.046, 1.113, 1.123, 0.014)
+    blade(optics.clear, 1.894, 2.02, 1.127, 1.212, 0.014)
+    for (let i = 0; i < 3; i++) {
+      const dx = i * 0.034
+      blade(optics.ruby, 1.984 + dx, 2.049 + dx, 1.146 + 0.003 * i, 1.213 + 0.003 * i, 0.0205, 0.0015)
+    }
     // Small rear mudguards and the return of the bumper skirt.
     grid(m.gloss, 14, 7, (u, v) => {
       const y = mix(0.325, 0.522, v)
@@ -302,13 +294,13 @@ function shell(k, optics) {
           const round = (a) => Math.sign(a) * Math.abs(a) ** 0.365
           const u = round(Math.cos(q))
           const v = round(Math.sin(q))
-          const x = 1.594 + (0.111 - inset) * u + 0.014 * v
-          const y = 1.119 + (0.076 - inset) * v + 0.006 * u
+          const x = 1.587 + (0.105 - inset) * u + 0.014 * v
+          const y = 1.119 + (0.074 - inset) * v + 0.006 * u
           return panel(x, y, d)
         })
-      strip(m.seam, rim(0, 0.0015), rim(0.0027, 0.0015))
-      strip(m.paint, rim(0.0027, 0.0015), rim(0.005, 0.0023))
-      strip(m.paint, rim(0.005, 0.0023), rim(0.012, 0))
+      strip(m.gunmetal, rim(0, 0.0015), rim(0.0021, 0.0015))
+      strip(m.paint, rim(0.0021, 0.0015), rim(0.004, 0.0019))
+      strip(m.paint, rim(0.004, 0.0019), rim(0.011, 0))
     }
   }
   // Crown and pressed ridges of the bonnet.
@@ -376,7 +368,11 @@ export function makePearl() {
   addCabin(kit, optics)
   addNose(kit)
   addPlate(kit, 'front')
-  addRear(kit, optics)
+  // Continue the flank rows through the first three shoulder rows, ending
+  // underneath the wraparound lamp. The rear stamping meets this same edge.
+  const quarterRows = levels.filter((y) => y >= 0.705)
+  for (let i = 1; i <= 3; i++) quarterRows.push(mix(levels.at(-1), belt(2.152), i / 10))
+  addRear(kit, optics, quarterRows)
   addInterior(kit)
   const updateDashboard = addDashboard(kit)
   addSeats(kit)
