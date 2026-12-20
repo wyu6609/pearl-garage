@@ -100,7 +100,10 @@ export function makeBoarding() {
     third.quaternion.slerp(b.invert().multiply(c), weight)
   }
   const pole = new T.Vector3()
-  const handle = new T.Vector3()
+  const contact = new T.Vector3()
+  const torsoInv = new T.Quaternion()
+  const palm = new T.Quaternion()
+  const handPose = new T.Euler()
   function pose(t, open, speech, exit = false) {
     const S = (start, end) => smooth(t, start, end)
     const band = (a, b, c, d) => S(a, b) * (1 - S(c, d))
@@ -128,6 +131,10 @@ export function makeBoarding() {
     const punch = speech ? 1 - smooth(Math.abs(voice - speech.split - 0.21), 0, 0.42) : 0
     const emphasis = 0.46 * sin(voice * 3.9) + 0.65 * punch
     const pull = band(2.92, 3.24, 3.55, 3.83)
+    const grip = exit ? 0 : band(2.91, 3.235, 3.63, 3.87)
+    const guide = band(exit ? 2.91 : 3.31, exit ? 3.23 : 3.545, 4.0, 4.29)
+    const closing = exit ? band(2.88, 3.24, 3.29, 3.61) : 0
+    const follow = band(3.53, 3.86, 4.03, 4.31)
     const enter = S(3.77, 4.51),
       sit = S(4.3, 4.955),
       settle = S(4.69, 5.14)
@@ -146,8 +153,16 @@ export function makeBoarding() {
         (3.07 * travel) / 1.72 -
         0.118 * S(2.7, 3.26) -
         0.29 * S(3.58, 4.16) -
-        0.238 * S(4.27, 4.78)
-    const z = 1.4 + sway - 0.106 * S(2.7, 3.24) - 0.076 * S(3.58, 4.16) - 0.824 * S(4.13, 4.96)
+        0.238 * S(4.27, 4.78) -
+        0.108 * follow
+    const z =
+      1.4 +
+      sway -
+      0.106 * S(2.7, 3.24) -
+      0.076 * S(3.58, 4.16) -
+      0.824 * S(4.13, 4.96) +
+      0.148 * band(3.25, 3.57, 3.72, 4.16) -
+      0.037 * closing
     let height =
       0.914 -
       0.018 * walk -
@@ -180,8 +195,12 @@ export function makeBoarding() {
     const turn = leaving ? band(1.26, 1.61, 1.79, 2.15) : 0
     const twist = (leaving ? -1 : 1) * cos(phase) * walk
     spine.rotation.set(
-      -duck * 0.19 + animation * 0.029 * sin(voice * 3.7),
-      0.066 * twist + 0.16 * wave + 0.14 * turn + gesture * 0.085 * sin(voice * 2.9),
+      -duck * 0.19 - 0.105 * closing + animation * 0.029 * sin(voice * 3.7),
+      0.066 * twist -
+        0.36 * closing +
+        0.16 * wave +
+        0.14 * turn +
+        gesture * 0.085 * sin(voice * 2.9),
       0.074 * walk +
         0.084 * pull +
         0.48 * duck -
@@ -211,15 +230,14 @@ export function makeBoarding() {
       face.userData.speak(mouth * (1 - round), mouth * round)
     } else if (exit) face.userData.speak(0, 0)
     else face.userData.speak(band(2.04, 2.1, 2.18, 2.25), band(2.25, 2.33, 2.55, 2.67))
-    handle
-      .set(0.046, 1.048, 0.916)
-      .sub(hinge)
-      .applyAxisAngle(up, panels.frontLeft.angle * open)
-      .add(hinge)
+    // Solve the contact in the swinging panel's frame, then move it to
+    // the shoulder frame. The wrist stays a palm-length behind the target.
+    const angle = panels.frontLeft.angle * open
+    inv.copy(root.quaternion).invert()
+    torsoInv.copy(spine.quaternion).invert().multiply(inv)
     for (const [i, limb] of [left, right].entries()) {
       const { hip, knee, ankle, shoulder, elbow, wrist } = limb
       const s = i ? -1 : 1
-      inv.copy(root.quaternion).invert()
       aim.copy(feet[i]).sub(root.position).applyQuaternion(inv)
       c.setFromEuler(new T.Euler(0, footAngles[i][0] - yaw, footAngles[i][1], 'YXZ'))
       // Follow the foot in the sagittal plane as the knee rises above the sill.
@@ -254,15 +272,53 @@ export function makeBoarding() {
         wrist.quaternion.slerp(b.invert().multiply(c), hello)
       }
       const wheel = i ? S(3.87, 4.55) : S(4.3, 5.04)
-      if (i && pull) {
+      const reach = i ? grip : guide
+      if (reach) {
+        const roll = i ? 0 : smooth(open, 0.07, 0.51)
+        if (i) {
+          // The right hand draws the handle out, then releases it and
+          // slides past the trailing corner while the left takes the load.
+          const release = S(3.545, 3.67)
+          contact.set(
+            0.046 + 0.339 * release,
+            1.048 - 0.067 * S(3.67, 3.77),
+            0.929 + 0.05 * sin(PI * release) - 0.226 * S(3.608, 3.723),
+          )
+          pole.set(0.57, -1, 0.22 + 1.35 * band(3.25, 3.55, 3.61, 3.75))
+        } else {
+          // Roll the left palm around the back of the window frame.
+          // On Park it pushes the panel flat right through the latch.
+          const corner = (roll * PI) / 2
+          contact.set(
+            0.22 + 0.04 * sin(corner) + (exit ? 0 : 0.088 * (1 - S(3.445, 3.545))),
+            1.211,
+            0.828 +
+              0.019 * cos(corner) -
+              0.01 * sin(corner) +
+              (exit ? 0.077 * (1 - S(3.132, 3.23)) : 0),
+          )
+          const elbowRoom = band(3.28, 3.5, 3.65, 3.92)
+          pole
+            .set(
+              -0.04 + 0.84 * S(3.53, 3.805),
+              -0.86 + 1.44 * elbowRoom,
+              1.05 - 0.99 * S(3.76, 3.93),
+            )
+            .applyAxisAngle(up, angle)
+            .applyQuaternion(torsoInv)
+        }
+        handPose.set(0, (s * PI) / 2, -PI / 2, 'ZXY')
+        palm.setFromAxisAngle(up, angle + 1.233 * roll).multiply(c.setFromEuler(handPose))
         aim
-          .copy(handle)
-          .add(dir.set(0.063, 0.03, 0.051))
+          .copy(contact)
+          .sub(hinge)
+          .applyAxisAngle(up, angle)
+          .add(hinge)
+          .add(dir.set(0, 0.08, 0).applyQuaternion(palm))
           .sub(root.position)
-          .applyQuaternion(inv)
-          .applyQuaternion(a.copy(spine.quaternion).invert())
-        c.setFromEuler(new T.Euler(0.57, -1.15, -1.13, 'ZXY'))
-        solve(shoulder, aim, pole.set(0.5, -1, 0.02), 0.315, 0.265, shoulder, elbow, wrist, pull)
+          .applyQuaternion(torsoInv)
+        c.copy(torsoInv).multiply(palm)
+        solve(shoulder, aim, pole, 0.315, 0.265, shoulder, elbow, wrist, reach)
       } else if (wheel) {
         aim.set(-0.32, 0.379, 0.164 * s)
         c.setFromEuler(new T.Euler(0, s * 1.4, -1.44, 'ZXY'))

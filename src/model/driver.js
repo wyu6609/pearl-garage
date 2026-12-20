@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { closeAt, latchedAt, panelPose, seatedAt, startAt } from '../drive/entrance.js'
 import { addFootwell } from './footwell.js'
 import { makeArms } from './driverArms.js'
 import { makeDriverHead } from './driverHead.js'
@@ -21,14 +22,27 @@ export function addDriver(body) {
   neck.add(face)
   body.add(neck, torso, arms.pair)
 
-  let lastAngle, lastOffset
+  let lastAngle, lastOffset, lastReach
   return (drive, pov, consoleView) => {
     const steering = steeringAngle(drive)
     torso.userData.firstPerson(pov)
     const seatOffset = torso.position.x
-    if (lastAngle !== steering || lastOffset !== seatOffset) {
+    // The same clock runs backwards when parking. First press the inside
+    // release, then slide onto the upright pull before the door swings out.
+    const intro = drive?.intro
+    const t = intro?.time ?? startAt
+    const releaseAt = latchedAt + 0.18
+    const reach =
+      t < startAt
+        ? T.MathUtils.smoothstep(t, seatedAt, closeAt) *
+          (1 - T.MathUtils.smoothstep(t, intro.parking ? releaseAt : latchedAt + 0.03, startAt))
+        : 0
+    if (lastAngle !== steering || lastOffset !== seatOffset || reach || lastReach) {
       wheel.quaternion.setFromAxisAngle(axis, steering)
-      arms.update(seatOffset)
+      const open = reach ? panelPose(intro).frontLeft : 0
+      const release = intro?.parking ? T.MathUtils.smoothstep(t, latchedAt, releaseAt) : 0
+      arms.update(seatOffset, reach, open, release)
+      lastReach = reach
       lastOffset = seatOffset
       lastAngle = steering
     }
@@ -40,8 +54,9 @@ export function addDriver(body) {
           Math.sin(Math.PI * Math.min(1, (time - pass.started) / pass.warning)) ** 2
         : 0
     const look = (drive?.yaw || 0) * 0.46 + 0.017 * Math.sin(time * 0.79) + 0.22 * glance
-    neck.rotation.y = look
-    neck.rotation.z = 0.024 + 0.009 * Math.sin(time * 1.4) + (drive?.pitch || 0) * 1.6
+    neck.rotation.y = look + 0.5 * reach
+    neck.rotation.z =
+      0.024 + 0.009 * Math.sin(time * 1.4) + (drive?.pitch || 0) * 1.6 + 0.16 * reach
     const phase = (time + 0.52 * Math.sin(0.83 * time)) % 4.1
     face.userData.blink(1 - T.MathUtils.smoothstep(Math.abs(phase - 2.2), 0.012, 0.114))
     // Park is an empty car, including in mirror captures. In the driver's

@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { panels } from '../inspection.js'
 import { columnTilt, hub } from './steering.js'
 
 const { sin, cos, PI } = Math
@@ -246,6 +247,12 @@ export function makeArms(wheel) {
     elbow = vector(),
     pole = vector(),
     wrist = vector()
+  const hinge = vector(...panels.frontLeft.pivot)
+  const handle = vector()
+  const frame = new T.Quaternion()
+  const inverse = new T.Quaternion()
+  const hold = new T.Quaternion()
+  const tilt = new T.Quaternion().setFromAxisAngle(vector(0, 0, 1), 0.17)
   function segment(obj, a, b) {
     dir.subVectors(b, a)
     obj.position.copy(a)
@@ -264,16 +271,51 @@ export function makeArms(wheel) {
     contact.add(fingers)
     gripFrame.add(contact)
     hands.add(gripFrame)
-    const neutral = fingers.localToWorld(vector(0.083, -0.053, 0.012)).sub(hub)
+    const cuff = vector(0.083, -0.053, 0.012 * side)
+    const rim = fingers.position.clone()
+    const rest = gripFrame.quaternion.clone().multiply(contact.quaternion)
     const shoulder = vector(-0.105, 1.157, hub.z + side * 0.18)
     const lower = forearm.clone(),
       upper = bicep.clone()
     pair.add(lower, upper)
-    // Two-link inverse kinematics. The hand stays parented to the
-    // steering wheel while the elbow swings below the shoulder.
-    return (seatOffset) => {
-      shoulder.x = -0.105 + seatOffset
-      wrist.copy(neutral).applyQuaternion(wheel.quaternion).add(hub)
+    return (seatOffset, reach, open, release) => {
+      frame.multiplyQuaternions(wheel.quaternion, rest)
+      fingers.position.copy(rim)
+      fingers.quaternion.identity()
+      shoulder.set(-0.105 + seatOffset, 1.157, hub.z + side * 0.18)
+      if (side === 1 && reach) {
+        // Match the upright silver pull and the chrome release in doorTrim.
+        // Move the grasp point with the door, then convert back to wheel space.
+        const angle = panels.frontLeft.angle * open
+        handle
+          .set(
+            -0.559 - 0.005 * open + 0.091 * release,
+            0.928 + 0.022 * release,
+            0.675 - 0.014 * release,
+          )
+          .sub(hinge)
+          .applyAxisAngle(up, angle)
+          .add(hinge)
+        // Bring the hand back toward the driver to clear the wheel first.
+        handle.x += (0.407 - 0.082 * release) * (1 - reach)
+        hold.setFromAxisAngle(up, angle + 0.86 + 0.74 * open + 0.31 * release).multiply(tilt)
+        inverse.copy(frame).invert()
+        fingers.position.lerp(handle.sub(hub).applyQuaternion(inverse), reach)
+        fingers.quaternion.slerp(hold.premultiply(inverse), reach)
+        // Let the shoulder roll forward as the door reaches full travel.
+        const lean = reach * open ** 3
+        shoulder.x -= (0.06 + seatOffset) * lean
+        shoulder.y -= 0.032 * lean
+        shoulder.z += 0.049 * lean
+      }
+      // Solve both sleeve segments from the animated wrist. The right hand
+      // stays anchored on the leather rim throughout the reach.
+      wrist
+        .copy(cuff)
+        .applyQuaternion(fingers.quaternion)
+        .add(fingers.position)
+        .applyQuaternion(frame)
+        .add(hub)
       dir.subVectors(wrist, shoulder)
       const length = dir.length()
       dir.normalize()
@@ -293,8 +335,8 @@ export function makeArms(wheel) {
   return {
     pair,
     hands,
-    update: (seatOffset = 0) => {
-      for (const pose of arms) pose(seatOffset)
+    update: (seatOffset = 0, reach = 0, open = 0, release = 0) => {
+      for (const pose of arms) pose(seatOffset, reach, open, release)
     },
   }
 }

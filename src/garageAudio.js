@@ -201,16 +201,20 @@ export function createGarageAudio() {
 
   function step(index = 0) {
     const side = index % 2 ? 1 : -1
-    const pitch = 1 + side * 0.036 + (Math.random() - 0.5) * 0.075
-    effect('shoe' + side, side * 0.12, 0.77 + Math.random() * 0.14, (tone, band) => {
-      // Rubber heel, ball of the foot, then a light grit scuff.
-      band(0, 0.12, 920 * pitch, 460, 1.4, 0.46)
-      band(0, 0.07, 3350, 2000, 1.2, 0.14)
-      tone(0.002, 0.145, 149 * pitch, 89 * pitch, 0.088, 0.04)
-      const toe = 0.053 + Math.random() * 0.019
-      band(toe, 0.13, 340 * pitch, 180, 0.84, 0.46)
-      band(toe, 0.117, 1830, 1230, 1.1, 0.18)
-      band(toe + 0.014, 0.114, 4020, 1770, 1.4, 0.043, 0.23, 0.43)
+    const pitch = 1 + side * 0.032 + (Math.random() - 0.5) * 0.115
+    // The same marks run backwards on Park. Fade the distant strides and
+    // give the two short steps beside the sill less weight.
+    const level = [0.34, 0.41, 0.48, 0.54, 0.56, 0.39, 0.32][index] ?? 0.48
+    const weight = level * (0.93 + Math.random() * 0.14)
+    effect('shoe' + side, side * 0.06, weight, (tone, band) => {
+      // A cushioned heel compresses first. Let its low floor resonance
+      // overlap the softer forefoot roll, without a hard click or grit.
+      const toe = 0.036 + Math.random() * 0.026
+      band(0, 0.192, 315 * pitch, 177, 1.11, 0.38, 0.064)
+      band(0.003, 0.138, 805 * pitch, 510, 1.35, 0.103, 0.071)
+      tone(0.005, 0.184, 117 * pitch, 82 * pitch, 0.043, 0.073)
+      band(toe, 0.172, 245 * pitch, 144, 1.05, 0.293, 0.088)
+      band(toe + 0.008, 0.113, 989 * pitch, 628, 1.31, 0.029, 0.16, 0.29)
     })
   }
 

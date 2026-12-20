@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { panelPose, seatedAt, roadMix } from './drive/entrance.js'
+import { panelPose, seatedAt, startAt, roadMix } from './drive/entrance.js'
 import { isHeadlamp } from './inspection'
 import { frameCamera, rig } from './model/articulation'
 import { addDriver } from './model/driver'
@@ -403,8 +403,9 @@ export function createScene(canvas) {
     wheels.userData.roll(drive?.distance ?? 0)
     if (drive) {
       highway.driveCamera(camera, view === 'cabin', a, e, zoom, drive, rackTime > 0)
-      if (!intro || intro.time >= 5.64) {
-        poweredSeconds = !intro || mode !== 'off' ? 1 : intro.time - 5.64
+      const powerAt = startAt - 0.32
+      if (!intro || intro.time >= powerAt) {
+        poweredSeconds = !intro || mode !== 'off' ? 1 : intro.time - powerAt
         mode = drive.mph < 10 ? 'ev' : 'gas'
       }
       engine = 0

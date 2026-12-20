@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { PerspectiveCamera, Vector3 } from 'three'
+import { Group, PerspectiveCamera, Vector3 } from 'three'
 import { createTrip, advance, presets } from './trip.js'
 import {
   createEntrance,
@@ -11,12 +11,18 @@ import {
   tickDrive,
   roadMix,
   greeting,
+  seatedAt,
+  closeAt,
+  latchedAt,
   startAt,
   highwayAt,
 } from './entrance.js'
 import { jokes, farewells } from './lines.js'
 import { arrivalCamera } from './arrivalCamera.js'
 import { makeBoarding } from '../model/boarding.js'
+import { panels } from '../inspection.js'
+import { hub } from '../model/steering.js'
+import { addDriver } from '../model/driver.js'
 
 const from = { azimuth: 0.64, elevation: 0.082, zoom: 1 }
 function trip(positions = {}) {
@@ -48,8 +54,8 @@ test('One greeting per trip, even across pause, uneven frames and a partially op
     }
     const opened = panelPose(drive.intro)
     assert.ok(!(opened.hatch && opened.frontLeft))
-    if (t >= 4 && t <= 5.14) assert.equal(opened.frontLeft, 1)
-    if (t >= 5.8) assert.equal(opened.frontLeft, 0)
+    if (t >= 4 && t <= closeAt) assert.equal(opened.frontLeft, 1)
+    if (t >= latchedAt) assert.equal(opened.frontLeft, 0)
     if (t <= startAt) assert.equal(drive.distance, 0)
     if (roadMix(t) > 0) assert.ok(drive.distance > 0)
     if (greeting(drive.intro)) captions.add(greeting(drive.intro))
@@ -191,4 +197,74 @@ test('Park after a long drive fades to the grid, stops, opens the door and waves
   tickDrive(d, 0.15, sound)
   assert.deepEqual(cues, ['silence', 'open', 'close', goodbye.key])
   assert.equal(d.mph, 0)
+})
+
+function inDoorFrame(point, open) {
+  const pivot = new Vector3(...panels.frontLeft.pivot)
+  return point
+    .sub(pivot)
+    .applyAxisAngle(new Vector3(0, 1, 0), -open * panels.frontLeft.angle)
+    .add(pivot)
+}
+
+test('The outside grip hands off to the window edge on entry and pushes it shut on exit', () => {
+  const actor = makeBoarding()
+  const handle = new Vector3(0.046, 1.048, 0.916)
+  const edge = new Vector3(0.237, 1.211, 0.83)
+  for (const parking of [false, true]) {
+    for (let i = 0; i <= 74; i++) {
+      const time = 3.24 + i / 100
+      const open = panelPose({ time, parking }).frontLeft
+      actor.pose(time, open, null, parking)
+      const guide = parking || time >= 3.545
+      const hand = guide ? actor.left : actor.right
+      const palm = hand.wrist.localToWorld(new Vector3(0, -0.08, 0))
+      const error = inDoorFrame(palm, open).distanceTo(guide ? edge : handle)
+      assert.ok(error < (guide ? 0.04 : 0.018), 'missed door by ' + error + ' at ' + time)
+    }
+  }
+})
+
+test('Seated driver reaches the release before pushing, keeps the moving pull in shot and regrips the wheel', () => {
+  const body = new Group()
+  const wheel = new Group()
+  wheel.name = 'steering-wheel'
+  wheel.position.copy(hub)
+  body.add(wheel)
+  const update = addDriver(body)
+  const d = trip()
+  const lens = new PerspectiveCamera()
+  const left = body.getObjectByName('left-grip')
+  const right = body.getObjectByName('right-grip')
+  for (const parking of [false, true]) {
+    d.intro.parking = parking
+    for (let i = 0; i <= 200; i++) {
+      const time = (d.intro.time = seatedAt + (parking ? 200 - i : i) / 100)
+      update(d, false, false)
+      const grip = left.getWorldPosition(new Vector3())
+      const open = panelPose(d.intro).frontLeft
+      assert.ok(Math.abs(right.getWorldPosition(new Vector3()).distanceTo(hub) - 0.174) < 1e-6)
+      if (i === 0 || i === 200) assert.ok(Math.abs(grip.distanceTo(hub) - 0.174) < 1e-6)
+      if (parking && Math.abs(time - latchedAt - 0.18) < 0.001) {
+        assert.equal(open, 0)
+        assert.ok(grip.distanceTo(new Vector3(-0.462, 0.949, 0.67)) < 0.015)
+      }
+      if (time >= closeAt && time <= latchedAt) {
+        const contact = inDoorFrame(grip.clone(), open)
+        assert.ok(contact.distanceTo(new Vector3(-0.565, 0.928, 0.675)) < 0.008)
+      }
+      if (time >= startAt) continue
+      for (const aspect of [390 / 844, 390 / 550, 1280 / 600, 844 / 250]) {
+        lens.aspect = aspect
+        arrivalCamera(lens, d, false, ...presets.chase, 7.28)
+        lens.updateProjectionMatrix()
+        lens.updateMatrixWorld()
+        const p = grip.clone().project(lens)
+        assert.ok(
+          Math.abs(p.x) < 0.9 && Math.abs(p.y) < 0.9 && Math.abs(p.z) < 1,
+          'grip out of frame at ' + time + ' ' + p.toArray(),
+        )
+      }
+    }
+  }
 })

@@ -5,18 +5,19 @@ import { jokes, farewells } from './lines.js'
 // Pose markers are shared by the approach and the return. The visible
 // clock keeps ticking during the dialogue so each clip gets its own timing.
 export const seatedAt = 5.14
-export const startAt = 5.96
-export const highwayAt = 8.12
-const openAt = 3.24,
-  closeAt = 5.18
+export const closeAt = 5.65
+export const latchedAt = 6.51
+export const startAt = 7.14
+export const highwayAt = startAt + 2.16
+const openAt = 3.24
 const steps = [0.2, 0.58, 0.96, 1.34, 1.72, 3.73, 4.14]
 const waveAt = 2.16
 const brakingSeconds = 2.75
-const gridAt = 6.24
+const gridAt = startAt + 0.28
 const farewellAt = brakingSeconds + startAt - waveAt
 export const returnPan = 1.26
 export const roadMix = (t, parking = false) =>
-  parking ? ease(t, gridAt, highwayAt) : ease(t, 6.98, highwayAt)
+  parking ? ease(t, gridAt, highwayAt) : ease(t, startAt + 1.02, highwayAt)
 
 // Shuffle each scene independently, avoiding a repeat across refills.
 function shuffled(lines) {
@@ -66,7 +67,7 @@ export function panelPose(intro) {
     for (const [key, amount] of Object.entries(intro.initial))
       opened[key] = amount * (1 - ease(t, 0, key === 'hatch' ? 0.8 : 0.58))
   } else {
-    opened.frontLeft = ease(t, openAt, 3.98) - ease(t, closeAt, 5.8)
+    opened.frontLeft = ease(t, openAt, 3.98) - ease(t, closeAt, latchedAt)
   }
   return opened
 }
@@ -126,11 +127,11 @@ export function tickDrive(drive, dt, sound) {
     })
     if (before < cue && clock >= cue) sound.say(line, elapsed)
     if (parking) {
-      if (crossed(5.8)) sound.panel('frontLeft', true, 5.8 - closeAt)
+      if (crossed(latchedAt)) sound.panel('frontLeft', true, latchedAt - closeAt)
       if (crossed(3.98)) sound.panel('frontLeft', false, 3.98 - openAt)
     } else {
       if (crossed(openAt)) sound.panel('frontLeft', true, 3.98 - openAt)
-      if (crossed(closeAt)) sound.panel('frontLeft', false, 5.8 - closeAt)
+      if (crossed(closeAt)) sound.panel('frontLeft', false, latchedAt - closeAt)
       if (crossed(startAt)) sound.depart()
     }
   }

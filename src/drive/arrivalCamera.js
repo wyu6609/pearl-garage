@@ -1,6 +1,6 @@
 import { MathUtils } from 'three'
 import { ease } from '../rack.js'
-import { returnPan } from './entrance.js'
+import { returnPan, panelPose, closeAt, seatedAt, startAt, highwayAt } from './entrance.js'
 
 const { lerp, degToRad } = MathUtils
 
@@ -9,13 +9,26 @@ const { lerp, degToRad } = MathUtils
 export function arrivalCamera(camera, drive, rack, chaseAngle, chasePitch, chaseRadius) {
   const { time: t, camera: start, parking } = drive.intro
   const aspect = camera.aspect
+  // Cut over the driver's left shoulder while seated. Track the pull as
+  // it swings so the door skin never hides the hand on the inside latch.
+  if (t >= seatedAt && t < startAt) {
+    const open = panelPose(drive.intro).frontLeft
+    const reach = ease(t, seatedAt, closeAt)
+    camera.position.set(0.084, 1.474, 0.689)
+    camera.fov = Math.max(45, MathUtils.radToDeg(2 * Math.atan(0.46 / aspect)))
+    camera.zoom = 1
+    camera.lookAt(-0.51, 1.008, 0.618 + open * lerp(0.141, 0.35, reach))
+    return 0
+  }
   // Stay beside the driver until he walks out. Then orbit to the saved view.
   const pan = parking ? ease(t, -returnPan, 0) : ease(t, 0, 1.48)
   const wave = ease(t, 1.12, 2.07)
   const door = ease(t, 2.69, 3.64)
-  const leaving = ease(t, 4.85, 6.5)
-  const follow = ease(t, 6.12, 8.12)
-  const arc = ease(t, 5.35, 7.97)
+  // Move closer as he ducks under the door frame, then cut back wide.
+  const seated = t < seatedAt ? ease(t, 4.44, seatedAt) : 0
+  const leaving = t >= startAt
+  const follow = ease(t, startAt + 0.16, highwayAt)
+  const arc = ease(t, startAt - 0.32, highwayAt - 0.15)
   const delta = start.azimuth - 1.47
   const toRoad = chaseAngle - 2.06
   const angle =
@@ -32,7 +45,9 @@ export function arrivalCamera(camera, drive, rack, chaseAngle, chasePitch, chase
     center,
     leaving,
   )
-  const y = lerp(lerp(lerp(lerp(0.806, 0.97, pan), 1.405, wave), 0.975, door), 0.965, follow)
+  const y =
+    lerp(lerp(lerp(lerp(0.806, 0.97, pan), 1.405, wave), 0.975, door), 0.965, follow) +
+    0.145 * seated
   const z = lerp(lerp(lerp(0, 1.32, pan), 1.05, door), 0, leaving)
   const frame = (width, height) => Math.max(width / aspect, height)
   // Drive fills the space occupied by the title and controls in the garage.
@@ -50,7 +65,8 @@ export function arrivalCamera(camera, drive, rack, chaseAngle, chasePitch, chase
   let span = lerp(wide, frame(2.84, 2.42), pan)
   span = lerp(span, frame(1.68, 1.32), wave)
   span = lerp(span, frame(3.2, 2.4), door)
-  span = lerp(span, frame(rack ? 6.25 : 5.48, 2.72), leaving)
+  span = lerp(span, frame(2.48, 1.78), seated)
+  if (leaving) span = frame(rack ? 6.25 : 5.48, 2.72)
   if (parking) camera.zoom = lerp(1, camera.zoom, follow)
   // Let Pearl pull ahead of the lens before we pick her up in Chase.
   const fov = 17.7 + 10 * pan

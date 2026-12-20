@@ -51,7 +51,7 @@ function casting(group, origin, finish) {
   return { add, box, pin, bend, finishPart }
 }
 
-// Black outline lettering on the rear flat of the gray powder-coated upright.
+// Red outline lettering on the rear flat of the gray powder-coated upright.
 // Letter coordinates run along the spine from the top to the bottom.
 function wordmark(add) {
   const a = [
@@ -148,7 +148,7 @@ function wordmark(add) {
       glyph.setAttribute('position', new T.Float32BufferAttribute(pos, 3))
       glyph.setIndex(indices)
       glyph.computeVertexNormals()
-      add(black, glyph)
+      add(red, glyph)
     }
     baseline -= (Math.max(...outline.map(([u]) => u)) + 0.98) * 0.0079
   }
