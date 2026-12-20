@@ -2,7 +2,7 @@
 
 [Open the dashboard](https://wyu6609.github.io/pearl-garage/)
 
-A personal maintenance log for Pearl, a 2022 Toyota RAV4 Hybrid SE AWD. Built with React and Vite.
+An interactive tribute to Pearl, a 2022 Toyota RAV4 Hybrid SE AWD, with real photos and a personal maintenance log. Built with React and Vite.
 
 The [service log](https://wyu6609.github.io/pearl-garage/#maintenance) supports search, filtering by service, shop and year, and sorting by any visible column. Select a row for the work performed, available charges and record notes. On phones, expand the row to see amounts.
 
@@ -27,11 +27,11 @@ The overview opens directly into the interactive 3D view. Pearl’s title moves 
 - Tap a door, the hood or the liftgate to move it, or choose **Open all**. The **Doors** menu has individual views for both rows. Choose a door again to close it.
 - Tap either front headlight or press **L** in the exterior view to inspect the bi-LED projector, stepped light guides and reflector facets. Drag to change the viewing angle or zoom to see the lens coating. Tap again or press **L** to return.
 - **Engine** opens the hood and centers the 2.5 L engine, inverter and orange high-voltage cables. **Trunk** raises the liftgate for a view of the cargo floor and seatbacks.
-- **Cabin** lets you look around the interior. Tap the ignition beside the wheel to switch hybrid power on or off. The instrument cluster shows a green running-light symbol and a small blue symbol when **High beams** are on. Use the toolbar to control the beams and **Sound**. **Exterior** returns to the outside without changing the openings or power state.
+- **Cabin** lets you look around the interior. Tap the ignition beside the wheel to switch hybrid power on or off. The gauges show a small blue symbol only when **High beams** are on. The daytime running lights work without a dashboard icon. Use the toolbar to control the beams and **Sound**. **Exterior** returns to the outside without changing the openings or power state.
 - Look up in **Cabin** to see the single smoked moonroof. The rearview and door mirrors reflect the model using cached views that refresh after doors and the hatch move. Turn around to see the patterned fabric, front bolsters and blue stitching. Tap the shifter or press **C** to inspect the center console. Tap again or press **C** to return. The blue front struts are easiest to see from the side. Both black frames have a red TOYOTA wordmark. The plates use the generic New Jersey [MVC sample](https://www.nj.gov/mvc/vehicles/standplates.htm) lettering.
 - Select the information icon beside Pearl’s name for owner-supplied vehicle specifications. The 176 hp figure describes the gasoline engine alone. The weight class shows a rating range.
 
-Pearl’s custom Three.js model approximates the RAV4 Hybrid SE using photos and vehicle outlines. Gloss-black trim connects the smoked taillights and matches the door handles, badges, mirrors and two-level spoiler. The raised outer sections flank an inset center above the stop lamp. Both openings are modeled through the spoiler and move with the liftgate. The tinted windows lighten in the cabin view. The model also includes black wheels and a rear hitch. The interior dimensions and component placement are approximate. The renderer loads on the overview and falls back to the original vehicle photo when WebGL 2 is unavailable. The Three.js license is included in the public folder.
+Pearl’s custom Three.js model approximates the RAV4 Hybrid SE using photos and vehicle outlines. Gloss-black trim connects the smoked taillights and matches the door handles, badges, mirrors and two-level spoiler. The raised outer sections flank an inset center above the stop lamp. Both openings are modeled through the spoiler and move with the liftgate. The tinted windows lighten in the cabin view. The model also includes black wheels, a rear hitch and a yellow, orange and red grille badge on a gloss-black base. The interior dimensions and component placement are approximate. The renderer loads on the overview and falls back to the original vehicle photo when WebGL 2 is unavailable. The Three.js license is included in the public folder.
 
 ### Lights and hybrid idle
 

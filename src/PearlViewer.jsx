@@ -448,6 +448,21 @@ function ViewSelector({ controls, view, opened }) {
   )
 }
 
+function pearlSays(view, consoleView, photos, photoIndex) {
+  if (photos) {
+    return photoIndex === 0
+      ? 'I drove. They got the Strava kudos.'
+      : 'They booked a cabin. I slept outside.'
+  }
+  if (consoleView) return 'Two cupholders. Three iced coffees.'
+  if (isHeadlamp(view)) return 'A little close for an eye exam.'
+  if (view === 'hood') return 'My gas engine works part-time.'
+  if (view === 'hatch') return 'My owner thinks I’m a pickup.'
+  if (doors.includes(view)) return 'There goes the air conditioning.'
+  if (view === 'cabin') return 'Did you move my seat again?'
+  return 'I asked for a car wash. I got a website.'
+}
+
 function Guidance({ view, consoleView }) {
   if (consoleView) return 'Center console · Tap to return to the cabin'
   if (isHeadlamp(view))
@@ -595,6 +610,9 @@ export function PearlViewer({ covered, onLoaded }) {
         }
       }}
     >
+      <p className="pearl-quote">
+        <q>{pearlSays(view, consoleView, photos, photoIndex)}</q>
+      </p>
       <div
         className="orbit-stage"
         hidden={photos}

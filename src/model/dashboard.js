@@ -2,7 +2,7 @@ import * as T from 'three'
 import { addConsole } from './console'
 import { mix, samples } from './parts'
 
-// The ignition is the only cabin target. Lamp symbols are part of the gauges.
+// The ignition is the only cabin switch. High beams use the viewer toolbar.
 export const switches = {
   ignition: [-0.593, 0.965, 0.195],
 }
@@ -50,18 +50,17 @@ function display(kit, center, width, height, tilt, draw) {
   kit.body.add(panel)
   // Reuse the same mesh and texture, even when switching cameras or restarting.
   // The fade is a material change. Only new content needs a GPU upload.
-  let previousMode, previousLamps, previousMinute
-  return (mode, lamps, brightness, minute) => {
+  let previousMode, previousHighBeams, previousMinute
+  return (mode, highBeams, brightness, minute) => {
     const powered = mode !== 'off'
     panel.material.color.setScalar(powered ? brightness : 1)
-    if (mode === previousMode && lamps === previousLamps && minute === previousMinute) return
+    if (mode === previousMode && highBeams === previousHighBeams && minute === previousMinute) return
     previousMode = mode
-    previousLamps = lamps
+    previousHighBeams = highBeams
     previousMinute = minute
     if (powered) draw(surface, mode)
     else rect(0, 0, 640, canvas.height, glass)
-    if (lamps) runningLightIndicator(ctx, canvas.height * 0.54 - 42)
-    if (lamps === 'high') highBeamIndicator(ctx, canvas.height * 0.54 - 42)
+    if (powered && highBeams) highBeamIndicator(ctx, canvas.height * 0.54 - 42)
     map.needsUpdate = true
   }
 }
@@ -82,26 +81,6 @@ function highBeamIndicator(ctx, y) {
   for (const dy of [-15, -5, 5, 15]) {
     ctx.moveTo(-33, dy)
     ctx.lineTo(-12, dy)
-  }
-  ctx.stroke()
-  ctx.restore()
-}
-
-function runningLightIndicator(ctx, y) {
-  ctx.save()
-  ctx.translate(139, y)
-  ctx.strokeStyle = '#6fffb4'
-  ctx.shadowColor = '#00ff81'
-  ctx.shadowBlur = 11
-  ctx.lineCap = 'round'
-  ctx.lineWidth = 6
-  ctx.beginPath()
-  ctx.moveTo(-1, -19)
-  ctx.bezierCurveTo(41, -19, 41, 19, -1, 19)
-  ctx.quadraticCurveTo(-10, 0, -1, -19)
-  for (const dy of [-15, 0, 15]) {
-    ctx.moveTo(-34, dy)
-    ctx.lineTo(-16, dy)
   }
   ctx.stroke()
   ctx.restore()
@@ -495,7 +474,7 @@ export function addDashboard(kit) {
     illumination.emissiveIntensity = brightness * 1.5
     indicator.emissiveIntensity = brightness
     consoleLights(powered)
-    cluster(mode, powered && (highBeams ? 'high' : 'low'), brightness, minute)
+    cluster(mode, highBeams, brightness, minute)
     climate(powered ? 'on' : 'off', false, brightness, 0)
     infotainment(mode, false, tablet, minute)
     return powered && poweredSeconds < 0.42

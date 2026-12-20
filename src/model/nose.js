@@ -1,3 +1,4 @@
+import { BufferAttribute, Color } from 'three'
 import { addHeadlamps } from './headlamps'
 import { at, mix, samples } from './parts.js'
 
@@ -469,6 +470,32 @@ export function addNose(kit) {
       }
     }
   }
+  // The heritage badge straddles one opening in the second row on the
+  // driver's side. Positive Z runs left to right when facing the grille.
+  const enamel = finish(m.gloss, 0xffffff, 0.16, 0.21)
+  enamel.name = 'heritage-grille-enamel'
+  enamel.vertexColors = true
+  const medallion = (material, offset, width, height, depth, thickness, radius, color) => {
+    const dims = [thickness, height, width].map((mm) => mm / 1000)
+    const { geometry } = kit.box(material, [0, 0, 0], dims, radius / 1000)
+    const vertices = geometry.getAttribute('position')
+    const tint = color && new Color(color)
+    const colors = tint && new Float32Array(vertices.count * 3)
+    for (let i = 0; i < vertices.count; i++) {
+      // Shear the rounded corners with the bars, then follow the grille rake.
+      const dy = vertices.getY(i) * 1000
+      const z = 1.5 * pitch + offset + vertices.getZ(i) * 1000 + dy * 0.5
+      vertices.setXYZ(i, ...face(z, 769 + dy, depth - vertices.getX(i) * 1000))
+      if (tint) tint.toArray(colors, i * 3)
+    }
+    if (colors) geometry.setAttribute('color', new BufferAttribute(colors, 3))
+  }
+  // Black lip over the 43 mm grille ribs, with three raised enamel inserts.
+  medallion(m.badge, 0, 98, 36, 45, 12, 3)
+  ;[0xffbb18, 0xf45a0c, 0xcb1020].forEach((color, i) => {
+    medallion(enamel, (i - 1) * 31, 29.6, 30, 51.7, 2.6, 1.2, color)
+  })
+
   const mount = front(0.91, 0) - 0.064
   const ring = (offset, size) =>
     Array.from({ length: 41 }, (_, i) => {

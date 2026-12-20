@@ -230,7 +230,7 @@ main {
    moves elements within reserved space, so the service links stay put. */
 .overview {
   --space: calc(100svh - var(--head) - var(--bottom));
-  --stage: clamp(290px, min(51vw, var(--space) - 345px), 590px);
+  --stage: clamp(290px, min(51vw, var(--space) - 373px), 590px);
   --studio-top: #eaebec;
   --studio-base: #d9dcdf;
   --dock-height: 104px;
@@ -267,6 +267,23 @@ main {
   top: 50%;
   transform: translateY(-43%);
   color: #6d7178;
+}
+.pearl-quote {
+  padding: 8px 10px 0;
+  color: #30343a;
+  font-size: clamp(13px, 1.7svh, 16px);
+  line-height: 20px;
+  font-weight: 540;
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+}
+.pearl-quote q {
+  quotes: '“' '”';
+}
+.pearl-quote q::before,
+.pearl-quote q::after {
+  color: var(--red);
+  font-weight: 800;
 }
 .garage-summary {
   display: grid;
@@ -356,7 +373,7 @@ main {
 }
 @media (max-width: 790px) {
   .overview {
-    --stage: clamp(246px, min(82vw, var(--space) - 366px), 420px);
+    --stage: clamp(230px, min(82vw, var(--space) - 422px), 420px);
     --dock-height: 123px;
   }
   .vehicle-heading {
@@ -421,7 +438,7 @@ main {
 }
 @media (max-height: 725px) {
   .overview {
-    --stage: clamp(194px, var(--space) - 344px, 340px);
+    --stage: clamp(194px, var(--space) - 372px, 340px);
   }
   .vehicle-heading {
     padding-top: 14px;
