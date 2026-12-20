@@ -18,7 +18,7 @@ export const samples = (n, f) => Array.from({ length: n + 1 }, (_, i) => f(i / n
 const standard = (color, metalness = 0.1, roughness = 0.36, extra = {}) =>
   new T.MeshStandardMaterial({ color, metalness, roughness, side: T.DoubleSide, ...extra })
 
-// Polished black overlays share the same finish on the body and centre caps.
+// Gloss-black overlays for the body emblems.
 export const badgeFinish = () =>
   standard(0x202123, 0.08, 0.14, { name: 'gloss-black-badges', envMapIntensity: 2.45 })
 

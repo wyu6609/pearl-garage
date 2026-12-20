@@ -1,5 +1,5 @@
 import { Vector3, MathUtils } from 'three'
-import { steps, exitSteps } from '../ride.js'
+import { steps, exitSteps, awayAt } from '../ride.js'
 import { ease } from '../rack.js'
 
 const { sin, cos, PI } = Math
@@ -158,4 +158,27 @@ export function footfall(index, t, leaving, foot) {
   foot.z -= dx * sin(yaw)
   foot.y = 0.071 * cos(angle) - pivot * sin(angle) + 0.047 * stride * sin(PI * swing) ** 2
   return [yaw, angle]
+}
+
+// The last visible part can be a helmet or the trailing heel. Find the
+// crossing of the right edge once per removal using the actual walk path.
+export function walkOffTime(edge) {
+  const point = new Vector3()
+  function visible(t) {
+    const [x, z] = position(t, true)
+    if (edge.distanceToPoint(point.set(x, 0.73, z)) > -0.3) return true
+    for (let i = 0; i < 2; i++) {
+      footfall(i, t, true, point)
+      if (edge.distanceToPoint(point) > -0.075) return true
+    }
+    return false
+  }
+  let start = 9.43,
+    end = awayAt
+  while (end - start > 0.002) {
+    const mid = (start + end) / 2
+    if (visible(mid)) start = mid
+    else end = mid
+  }
+  return end
 }

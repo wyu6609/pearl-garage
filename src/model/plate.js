@@ -1,58 +1,20 @@
 import * as T from 'three'
 import { shape } from './surface'
+import { drawPlate } from '../plateArt.js'
 
-// NJ MVC standard-issue sample, with the placeholder split around the state.
-// Draw the letters locally so the viewer needs no plate image or external font.
-function gardenState() {
+// Repaint one texture shared by the fixed bumper and moving liftgate.
+function plateTexture() {
   const canvas = document.createElement('canvas')
-  canvas.width = 1024
-  canvas.height = 512
-  const ctx = canvas.getContext('2d')
-  ctx.scale(2, 2)
-  ctx.fillStyle = '#111215'
-  ctx.fillRect(0, 0, 512, 256)
-  const enamel = ctx.createLinearGradient(0, 10, 0, 246)
-  enamel.addColorStop(0, '#ffe661')
-  enamel.addColorStop(0.58, '#fff1a4')
-  enamel.addColorStop(1, '#fff9d9')
-  ctx.fillStyle = enamel
-  ctx.beginPath()
-  ctx.roundRect(2, 2, 508, 252, 12)
-  ctx.fill()
-  ctx.strokeStyle = '#736e57'
-  ctx.lineWidth = 0.6
-  ctx.stroke()
-  ctx.fillStyle = '#211f20'
-  ctx.textAlign = 'center'
-  ctx.textBaseline = 'middle'
-  ctx.font = 'bold 54px Georgia, "Times New Roman", serif'
-  ctx.fillText('New Jersey', 256, 39, 235)
-  ctx.font = 'bold 40px sans-serif'
-  ctx.fillText('Garden State', 256, 222, 228)
-  const letters = [
-    'M51 26H37V14H14V51H35Q51 51 51 67V101Q51 117 35 117H16Q0 117 0 101V91H14V103H37V65H16Q0 65 0 49V16Q0 0 16 0H35Q51 0 51 16Z',
-    'M0 117L17 0H34L51 117H37L35 100H16L14 117ZM19 86H32L25.5 32Z',
-    'M0 117V0H14L26 42L37 0H51V117H37V47L26 82L14 47V117Z',
-    'M0 117V0H34Q51 0 51 16V53Q51 70 34 70H14V117ZM14 14V56H37V14Z',
-    'M0 0H14V103H51V117H0Z',
-    'M0 0H51V14H14V50H38V64H14V103H51V117H0Z',
-  ]
-  letters.forEach((path, i) => {
-    ctx.save()
-    ctx.translate(35 + i * 64 + (i >= 3 ? 71 : 0), 72)
-    ctx.fill(new Path2D(path), 'evenodd')
-    ctx.restore()
-  })
-  ctx.fill(
-    new Path2D(
-      'M257 96L273 105L270 114L266 115L265 119L271 120L269 131L268 138L261 149L251 161L253 154L245 151L238 144L240 138L247 134L256 128L247 116L249 110L248 107Z',
-    ),
-  )
-
+  drawPlate(canvas)
   const map = new T.CanvasTexture(canvas)
   map.colorSpace = T.SRGBColorSpace
   map.anisotropy = 4
   return map
+}
+
+export function repaintPlate(map, plate) {
+  drawPlate(map.image, plate)
+  map.needsUpdate = true
 }
 
 // Red block wordmark on the bottom rail. These unit outlines keep the wide
@@ -121,7 +83,7 @@ export function addPlate(kit, end) {
   strip(m.gloss, lip, bevel)
   strip(m.black, bevel, opening)
   strip(m.gloss, opening, rings(0.002, 0.148, 0.067, 0.006, 0.005))
-  const decals = (kit.plateMaps ??= { face: gardenState(), type: toyotaLabel() })
+  const decals = (kit.plateMaps ??= { face: plateTexture(), type: toyotaLabel() })
   function print(map, w, h, d, offset, transparent = false) {
     const mesh = new T.Mesh(
       new T.PlaneGeometry(w, h),
@@ -136,6 +98,8 @@ export function addPlate(kit, end) {
     // curvature transform here and orient text outwards at both ends.
     mesh.position.set(...shape(...p(d, offset, 0)))
     mesh.rotation.y = (dir * Math.PI) / 2
+    mesh.name = end + (transparent ? ' plate frame wordmark' : ' license plate')
+    mesh.userData.plate = !transparent
     body.add(mesh)
   }
   print(decals.face, 0.302, 0.14, 0.0023, 0.006)

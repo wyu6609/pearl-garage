@@ -32,6 +32,7 @@ export function frameCamera(
   consoleView,
   rack = 0,
   closeUp = 0,
+  rackTilt = 0,
 ) {
   const aspect = camera.aspect
   const verticalAngle = (span, distance) => (Math.atan(span / (2 * distance)) * 360) / Math.PI
@@ -54,13 +55,22 @@ export function frameCamera(
     const broadside = Math.abs(Math.sin(a))
     const sides = Math.max(...doors.map((key) => opened[key] || 0))
     const tall = Math.max(opened.hood || 0, opened.hatch || 0)
-    const extraWidth = Math.max((opened.hatch || 0) * 0.69, sides * (1.06 - 0.42 * broadside))
-    x = (opened.hatch || 0) * 0.2 + rack * 0.43
+    // The open gate and the tilted bikes occupy the same rear overhang.
+    const hatch = opened.hatch || 0
+    const extraWidth = Math.max(
+      hatch * 0.69,
+      rackTilt * 0.82 * broadside,
+      sides * (1.06 - 0.42 * broadside),
+    )
+    x = Math.max(hatch * 0.2, rackTilt * 0.36) + rack * 0.43
     // Hold one shot across the hitch and both passenger doors. The nearer
     // bike fills more of a wide view, so aim a little farther aft there.
     const rackCenter = 0.75 + 0.13 * Math.min(aspect, 2.25)
     x += (rackCenter - x) * closeUp
     y += 0.195 * tall * (1 - closeUp) - 0.116 * closeUp
+    // From the front, the aft shift brings the near tire closer to the
+    // lower edge. Aim down slightly rather than shrinking the whole car.
+    y -= (0.07 * rack + 0.1 * rackTilt) * Math.max(0, Math.cos(a)) * (1 - closeUp)
     const span = Math.max(
       (4.28 + 1.21 * (1 - (1 - broadside) ** 2) + extraWidth + rack * 1.05 * broadside) / aspect,
       2.63 + 0.56 * tall + Math.max(0, Math.sin(e) - 0.105) * (3.94 + sides * 0.7 + rack),
@@ -88,7 +98,15 @@ export function frameCamera(
     } else if (view === 'hood') {
       ;[x, y, z, radius, width, height] = [-1.596, 0.972, 0, 2.61, 1.65, 1.09]
     } else if (view === 'hatch') {
-      ;[x, y, z, radius, width, height] = [1.812, 1.095, 0, 1.97, 1.98, 1.148]
+      if (rack) {
+        // Keep the rack hinge and cargo sill separate in the shot, with
+        // room for the wheels to swing back and the gate to rise.
+        ;[x, y, z, radius, width, height] = [2.5 + 0.17 * rackTilt, 1.02, 0, 5.45, 3.04, 2.58]
+        a += 0.72
+        e += 0.13
+      } else {
+        ;[x, y, z, radius, width, height] = [1.812, 1.095, 0, 1.97, 1.98, 1.148]
+      }
     } else {
       const front = view.startsWith('front')
       ;[x, y, z, radius, width, height] = [

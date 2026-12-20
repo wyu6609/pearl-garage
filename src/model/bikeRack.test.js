@@ -75,7 +75,7 @@ test('The loading shot waits for the liftgate, can reverse and yields to manual 
   rack.toggle(false)
   for (let i = 0; i < 90; i++) rack.step(1 / 60, true, false)
   assert.equal(rack.time, 0)
-  for (let i = 0; i < 600; i++) rack.step(1 / 60, false, false)
+  for (let i = 0; i < 285; i++) rack.step(1 / 60, false, false)
   const partial = rack.time
   assert.ok(partial > 2.64 && partial < rackDuration)
   rack.toggle(false)

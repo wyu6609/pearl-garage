@@ -2,6 +2,7 @@ const keys = {
   odo: 'pearl-odo-v1',
   custom: 'pearl-records-v1',
   hybrid: 'pearl-hybrid-power-v1',
+  plate: 'pearl-plate-v1',
 }
 
 export function read(key, fallback) {

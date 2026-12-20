@@ -9,6 +9,7 @@ const silver = 0xafb2b4,
   steel = 0x676b72,
   red = 0xe52828
 const mast = 2.54,
+  axle = 0.292,
   pivot = 1.281
 const supports = [2.686, 2.906]
 const armEnd = supports[1] + 0.06
@@ -43,10 +44,12 @@ function casting(group, origin, finish) {
     const path = new T.CatmullRomCurve3(pts.map((p) => new T.Vector3(...p)))
     add(color, new T.TubeGeometry(path, pts.length * 3, radius, 10))
   }
-  function finishPart() {
+  function finishPart(name = '') {
     const geometry = mergeGeometries(pieces)
     geometry.translate(-origin.x, -origin.y, -origin.z)
-    group.add(new T.Mesh(geometry, finish))
+    const mesh = new T.Mesh(geometry, finish)
+    mesh.name = name
+    group.add(mesh)
     for (const part of pieces) part.dispose()
   }
   return { add, box, pin, bend, finishPart }
@@ -155,21 +158,19 @@ function wordmark(add) {
   }
 }
 
-function buildMast(group, material) {
-  const { add, box, pin, finishPart } = casting(group, group.position, material)
+function buildTongue(group, material) {
+  const { box, pin, finishPart } = casting(group, group.position, material)
   // Two-inch tongue, hitch pin and the molded tilt joint.
   box(black, [2.342, 0.232, 0], [0.404, 0.0505, 0.0505], 0.003)
   box(graphite, [2.39, 0.232, 0], [0.147, 0.061, 0.061], 0.004)
   pin(steel, 'z', [2.173, 0.232, 0], 0.009, 0.115)
   pin(red, 'z', [2.173, 0.232, 0.06], 0.013, 0.012)
-  pin(black, 'z', [mast, 0.292, 0], 0.091, 0.111, 28)
-  box(rubber, [mast, 0.335, 0], [0.154, 0.203, 0.12], 0.032)
-  box(black, [mast, 0.41, 0], [0.103, 0.088, 0.109], 0.018)
+  pin(black, 'z', [mast, axle, 0], 0.091, 0.111, 28)
   for (const s of sides) {
-    pin(graphite, 'z', [mast, 0.292, s * 0.061], 0.073, 0.011, 24)
-    pin(black, 'z', [mast, 0.292, s * 0.068], 0.057, 0.006, 20)
-    pin(steel, 'z', [mast, 0.292, s * 0.072], 0.017, 0.005, 6)
-    pin(black, 'z', [mast, 0.292, s * 0.075], 0.008, 0.003, 6)
+    pin(graphite, 'z', [mast, axle, s * 0.061], 0.073, 0.011, 24)
+    pin(black, 'z', [mast, axle, s * 0.068], 0.057, 0.006, 20)
+    pin(steel, 'z', [mast, axle, s * 0.072], 0.017, 0.005, 6)
+    pin(black, 'z', [mast, axle, s * 0.075], 0.008, 0.003, 6)
   }
   // Scalloped red locking knob and keyed insert.
   pin(black, 'x', [2.581, 0.232, 0], 0.041, 0.117)
@@ -181,6 +182,13 @@ function buildMast(group, material) {
   pin(black, 'x', [2.664, 0.232, 0], 0.015, 0.005)
   pin(silver, 'x', [2.667, 0.232, 0], 0.009, 0.003)
   box(black, [2.669, 0.232, 0], [0.002, 0.003, 0.011])
+  finishPart('Fixed hitch tongue')
+}
+
+function buildMast(group, material) {
+  const { add, box, pin, finishPart } = casting(group, group.position, material)
+  box(rubber, [mast, 0.335, 0], [0.154, 0.203, 0.12], 0.032)
+  box(black, [mast, 0.41, 0], [0.103, 0.088, 0.109], 0.018)
   // Extend the upright from the fixed hitch joint to the folding head.
   const bottom = 0.427,
     top = pivot - 0.08
@@ -237,17 +245,22 @@ function restraint(parent, x, material) {
 export function makeYakima() {
   const rack = new T.Group()
   rack.name = 'Yakima RidgeBack 2'
+  const upright = new T.Group()
+  upright.name = 'Tilting mast'
+  upright.position.set(mast, axle, 0)
+  rack.add(upright)
   const arms = new T.Group()
   arms.name = 'Folding support arms'
   arms.position.set(mast, pivot, 0)
-  rack.add(arms)
+  upright.add(arms)
   const finish = new T.MeshStandardMaterial({
     vertexColors: true,
     metalness: 0.19,
     roughness: 0.43,
     side: T.DoubleSide,
   })
-  buildMast(rack, finish)
+  buildTongue(rack, finish)
+  buildMast(upright, finish)
   const { box, pin, bend, finishPart } = casting(arms, arms.position, finish)
   for (const s of sides) {
     const z = s * 0.159
@@ -296,5 +309,7 @@ export function makeYakima() {
   }
   finishPart()
   const straps = supports.map((x) => restraint(arms, x, finish))
-  return { rack, arms, straps }
+  // Build in vehicle space first, then locate the folding head on the mast.
+  arms.position.sub(upright.position)
+  return { rack, upright, arms, straps }
 }

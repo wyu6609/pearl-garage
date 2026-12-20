@@ -75,12 +75,24 @@ export function createParking(drive, camera, positions) {
   }
 }
 
+// On departure the hatch latches first. On returning to an open trunk,
+// tilt the rack out of the way before restoring the garage pose.
+const parkTiltEnd = returnPan * 0.43
+export function introRackTilt(intro) {
+  if (!intro?.rackTilt) return 0
+  return (
+    intro.rackTilt *
+    (intro.parking ? ease(-intro.time, 0, parkTiltEnd) : 1 - ease(intro.time, 0.8, 1.65))
+  )
+}
+
 export function panelPose(intro) {
   const t = intro.time
   const opened = {}
   if (intro.parking && t <= 0) {
     for (const [key, amount] of Object.entries(intro.initial))
-      opened[key] = amount * ease(-t, 0, returnPan)
+      opened[key] =
+        amount * ease(-t, key === 'hatch' && intro.rackTilt ? parkTiltEnd : 0, returnPan)
   } else if (!intro.parking && t < 0.8) {
     for (const [key, amount] of Object.entries(intro.initial))
       opened[key] = amount * (1 - ease(t, 0, key === 'hatch' ? 0.8 : 0.58))

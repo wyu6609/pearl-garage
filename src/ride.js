@@ -7,6 +7,7 @@ export const aboardAt = approachTime + 5.9
 // The exit finishes only once she has shut the rear door and walked
 // clear with both helmets, even if a manual orbit temporarily hides her.
 const audibleUntil = 11.65
+const exitRate = 1.1
 export const awayAt = 24
 export const steps = [
   -4.06, -3.6, -3.14, -2.68, -2.22, -1.76, -1.3, -0.84, -0.38, 0.08, 0.49, 0.92, 1.96, 2.31, 2.67,
@@ -47,13 +48,14 @@ export function ridePanels(t) {
   return opened
 }
 function playCues(sound, previous, t, leaving) {
+  const rate = leaving ? exitRate : 1
   const crossed = (at) => {
     const cue = leaving ? at : approachTime + at
     return previous < cue && cue <= t
   }
   for (const [key, a, b, c, d] of leaving ? exitDoor : hinges) {
-    if (crossed(a)) sound.panel(key, true, b - a)
-    if (crossed(c)) sound.panel(key, false, d - c)
+    if (crossed(a)) sound.panel(key, true, (b - a) / rate)
+    if (crossed(c)) sound.panel(key, false, (d - c) / rate)
   }
   const beats = leaving ? exitSteps : steps
   beats.forEach((at, i) => {
@@ -67,27 +69,29 @@ function playCues(sound, previous, t, leaving) {
   if (crossed(leaving ? 6.8 : 1.53)) sound.helmets()
 }
 
-export function bikeOuting(camera) {
+export function bikeOuting(camera, exitMark = () => 10.7) {
   const rack = bikeSequence(camera)
-  let time = 0,
+  let elapsed = 0,
+    time = 0,
     active = false,
     instant = false,
     leaving = false
   function clear() {
     active = leaving = false
-    time = 0
+    elapsed = time = 0
     rack.clear()
   }
   function finish(reduced = false) {
     if (!active) return clear()
     if (!rack.active) rack.toggle(reduced)
-    time = aboardAt
+    elapsed = time = aboardAt
     leaving = false
     rack.finish()
   }
   function leave() {
     leaving = true
-    if (rack.active) rack.toggle(false, instant)
+    elapsed = 0
+    if (rack.active) rack.toggle(false, instant, exitMark())
   }
   function toggle(reduced, instantFocus = false) {
     active = !active
@@ -98,14 +102,8 @@ export function bikeOuting(camera) {
     if (leaving) return
     if (!time) {
       if (!active) return clear()
-      rack.toggle(false, instant)
+      rack.toggle(false, instant, aboardAt)
     } else if (!active && time === aboardAt) leave()
-  }
-  function openHatch() {
-    if (!leaving) return clear()
-    // Inspecting the cargo must not cut off a walk already in progress.
-    active = false
-    rack.clear()
   }
   function step(dt, blocked, reduced, audio, inFrame) {
     if (reduced && !blocked) {
@@ -115,33 +113,37 @@ export function bikeOuting(camera) {
     if (!time && !active) return false
     if (blocked && (leaving || time < aboardAt)) return true
     if (leaving) {
-      const previous = time - aboardAt
-      const exit = Math.min(awayAt, previous + dt)
+      const previous = elapsed
+      elapsed += dt * exitRate
+      const exit = Math.min(awayAt, elapsed)
       time = aboardAt + exit
       if (audio) playCues(audio, previous, exit, true)
-      // The hitch and passenger share the same start, with independent end times.
-      const moving = rack.step(dt, false, false)
+      const moving = rack.step(dt, false, false, elapsed)
       if (moving || exit < audibleUntil || (exit < awayAt && inFrame?.() !== false)) return true
       const restart = active
       clear()
       if (restart) toggle(false, instant)
       return restart
     }
+    elapsed += dt
     if (time < aboardAt) {
       const previous = time
-      time = Math.min(aboardAt, time + dt)
+      time = Math.min(aboardAt, elapsed)
       if (audio) playCues(audio, previous, time, false)
     }
-    // Both animations start on the same tick. The hitch camera never
-    // waits for the rear door, the helmet drop or the passenger's seat belt.
-    const moving = rack.step(dt, blocked, false)
+    // Continue the camera pullback after the passenger and straps settle.
+    const moving = rack.step(dt, false, false, elapsed)
     if (!active && time === aboardAt) leave()
     return moving || time < aboardAt || leaving
   }
   return {
     toggle,
     step,
-    openHatch,
+    get rackState() {
+      if (leaving) return rack.time ? 'moving' : 'empty'
+      if (time === aboardAt) return 'loaded'
+      return time || active ? 'moving' : 'empty'
+    },
     clear,
     finish,
     cancelLook: rack.cancelLook,

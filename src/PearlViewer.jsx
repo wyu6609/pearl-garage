@@ -10,12 +10,15 @@ import {
   Rotate3D,
   Plus,
   RotateCcw,
+  RectangleEllipsis,
   Volume2,
   VolumeX,
   Power,
   ChevronDown,
 } from 'lucide-react'
 import { Photo } from './ui'
+import { PlateEditor, savedPlate } from './PlateEditor'
+import { persist } from './storage'
 import { PearlGallery } from './PearlGallery'
 import { CinemaControls } from './CinemaControls'
 import { DriveControls, DriveButton } from './DriveControls'
@@ -25,6 +28,7 @@ import { newConversation, updateRemarks } from './drive/remarks.js'
 import { createTrip, presets } from './drive/trip'
 import { createHybrid } from './hybrid'
 import { bikeOuting } from './ride.js'
+import { rackAngle } from './rack.js'
 import { noticeCamera } from './model/passengerLife.js'
 import {
   constrainCabin,
@@ -59,16 +63,19 @@ const maxZoom = (view) => (view === 'cabin' ? 3.8 : 1.9)
 const clamp = (x, low, high) => Math.max(low, Math.min(high, x))
 
 // Keep input and animation off React's render path. A still model needs no render loop.
-function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriveError) {
+function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriveError, editPlate) {
   let view = 'exterior'
   const garage = createGarageAudio()
   let effects = true
-  const assembly = createPanels((key, open, duration, from) => {
-    if (!drive && effects && !covered && inView && !document.hidden && garage.unlock())
-      garage.panel(key, open, duration, from)
-  })
   const camera = { azimuth: cameras.exterior[0], elevation: cameras.exterior[1], zoom: 1 }
-  const carrier = bikeOuting(camera)
+  const carrier = bikeOuting(camera, scene.passengerExitAt)
+  const assembly = createPanels(
+    (key, open, duration, from) => {
+      if (!drive && effects && !covered && inView && !document.hidden && garage.unlock())
+        garage.panel(key, open, duration, from)
+    },
+    () => carrier.rackState,
+  )
   let exteriorCamera, cabinCamera
   let cinema = null,
     drive = null,
@@ -184,7 +191,8 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     const loadingBikes = carrier.step(
       dt,
       !!(
-        (!carrier.leaving && assembly.positions.hatch) ||
+        ((!carrier.leaving || carrier.time > 0) &&
+          (assembly.positions.hatch || assembly.rackTilt)) ||
         (carrier.boarding && (assembly.positions.frontRight || assembly.positions.rearRight))
       ),
       false,
@@ -228,6 +236,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
         view,
         drive,
         rackTime: carrier.time,
+        rackTilt: assembly.rackTilt,
         rackCloseUp: carrier.closeUp,
         passengerTime: carrier.passenger,
         consoleView: !drive && view === 'cabin' && !!cabinCamera,
@@ -378,6 +387,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
           assembly.positions,
           line,
         )
+    if (intro) intro.rackTilt = assembly.rackTilt
     drive = {
       ...createTrip({ tour: true }),
       chat: newConversation(),
@@ -461,6 +471,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
         : { azimuth: cameras.exterior[0], elevation: cameras.exterior[1], zoom: 1 },
       assembly.positions,
     )
+    drive.intro.rackTilt = assembly.rackTilt
     drive.intro.frame = parked.frame
     if (drive.audio) garage.prepareGreeting(drive.intro.line)
     canvas.focus({ preventScroll: true })
@@ -526,7 +537,8 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
       carrier.passenger &&
       previous > -1.05 &&
       camera.azimuth <= -1.05
-    ) noticeCamera(drive, 'side')
+    )
+      noticeCamera(drive, 'side')
     if (view !== 'exterior' && view !== 'cabin') {
       const a = cameras[view][0]
       camera.azimuth = clamp(camera.azimuth, a - 0.64, a + 0.64)
@@ -564,18 +576,14 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     requestDraw()
   }
   function group(keys, open) {
-    if (open && keys.includes('hatch')) clearRide()
-    else if (carrier.boarding && (keys.includes('frontRight') || keys.includes('rearRight'))) carrier.finish()
+    if (carrier.boarding && (keys.includes('frontRight') || keys.includes('rearRight')))
+      carrier.finish()
     for (const key of keys) assembly.set(key, open)
     focus('exterior', { raised: open })
   }
-  function clearRide(reset = false) {
-    if (carrier.boarding && (reset || !carrier.leaving)) garage.stop()
-    if (reset) carrier.clear()
-    else carrier.openHatch()
-  }
   function reset() {
-    clearRide(true)
+    if (carrier.boarding) garage.stop()
+    carrier.clear()
     group(allPanels, false)
   }
   function toggleRack() {
@@ -585,7 +593,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     assembly.set('hatch', false)
     assembly.set('frontRight', false)
     assembly.set('rearRight', false)
-    if (view !== 'exterior') focus('exterior')
+    if (view !== 'exterior') leaveInspection()
     spin(false)
     // Skip the orbit in reduced motion while keeping the hardware visible.
     carrier.toggle(false, reduced.matches)
@@ -593,15 +601,21 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     publish()
     requestDraw()
   }
+  function leaveInspection() {
+    // Keep the moving liftgate and lower hinge in sight on the way back up.
+    if (view === 'hatch' && assembly.rackTilt > 0)
+      return focus('exterior', { restore: { azimuth: rackAngle, elevation: 0.16, zoom: 1 } })
+    focus('exterior')
+  }
   function inspect(key) {
     if (key === 'exterior' && isHeadlamp(view))
       return focus('exterior', { restore: exteriorCamera })
     if (!panels[key]) return focus(key)
-    if (key === 'hatch') clearRide()
     if ((key === 'frontRight' || key === 'rearRight') && carrier.boarding) carrier.finish()
     const close = view === key && assembly.targets[key]
     assembly.set(key, !close)
-    focus(close ? 'exterior' : key)
+    if (close) leaveInspection()
+    else focus(key)
   }
   function inspectConsole() {
     if (view !== 'cabin') return
@@ -632,14 +646,14 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
       touch && view === 'exterior',
     )
     if (!key) return
+    if (key === 'plate') return editPlate()
     if (isHeadlamp(key)) {
       if (view === 'exterior') inspect(key)
       return
     }
-    if (key === 'hatch') clearRide()
     if ((key === 'frontRight' || key === 'rearRight') && carrier.boarding) carrier.finish()
     assembly.set(key, !assembly.targets[key])
-    if (key === view && !assembly.targets[key]) return focus('exterior')
+    if (key === view && !assembly.targets[key]) return leaveInspection()
     publish()
     requestDraw()
   }
@@ -844,6 +858,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
       resume()
     },
     requestDraw,
+    setPlate: scene.setPlate,
     setCinematic,
     prepareEntrance() {
       const line = reduced.matches ? null : nextJoke()
@@ -868,6 +883,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
       for (const key of allPanels) assembly.set(key, false)
       focus('exterior', { restore: { azimuth, elevation, zoom: 1 } })
     },
+    stopSpin: () => spin(false),
     toggle: () => spin(!spinning),
     hybrid,
     zoomIn: shortcuts['+'],
@@ -1032,8 +1048,8 @@ function Guidance({ view, consoleView }) {
     )
   return (
     <>
-      <span className="orbit-mouse">Drag to rotate · Click a light or panel</span>
-      <span className="orbit-touch">Swipe to rotate · Tap a light or panel</span>
+      <span className="orbit-mouse">Drag to rotate · Click a plate, light or panel</span>
+      <span className="orbit-touch">Swipe to rotate · Tap a plate, light or panel</span>
     </>
   )
 }
@@ -1065,7 +1081,19 @@ export function PearlViewer({ intro, covered, onDetails }) {
   const driveButton = useRef(null)
   const [driveLoad, setDriveLoad] = useState('idle')
   const driveFailed = () => setDriveLoad('error')
-  const suspended = covered || photos
+  const [plate, setPlate] = useState(savedPlate)
+  const [editingPlate, setEditingPlate] = useState(false)
+  const suspended = covered || photos || editingPlate
+  function editPlate() {
+    controls.current?.stopSpin()
+    setEditingPlate(true)
+  }
+  function savePlate(next) {
+    controls.current?.setPlate(next)
+    setPlate(next)
+    persist('plate', next)
+    setEditingPlate(false)
+  }
   const [hint, setHint] = useState(true)
   const welcome = useRef(intro ? 'waiting' : null)
   function dismissHint() {
@@ -1165,6 +1193,7 @@ export function PearlViewer({ intro, covered, onDetails }) {
       .then(([{ createScene }]) => {
         if (closed) return
         const scene = createScene(canvas.current)
+        scene.setPlate(plate)
         const markers = Object.fromEntries(
           [...dashboard.current.children].map((el) => [el.dataset.control, el]),
         )
@@ -1176,6 +1205,7 @@ export function PearlViewer({ intro, covered, onDetails }) {
           fail,
           welcome,
           driveFailed,
+          editPlate,
         )
         controls.current.setCovered(coveredRef.current)
       })
@@ -1218,6 +1248,7 @@ export function PearlViewer({ intro, covered, onDetails }) {
       onKeyDown={(e) => {
         if (
           !cinematic &&
+          !editingPlate &&
           !driveView &&
           !photos &&
           e.key === 'Escape' &&
@@ -1549,6 +1580,14 @@ export function PearlViewer({ intro, covered, onDetails }) {
               >
                 {effects ? <Volume2 size={16} /> : <VolumeX size={16} />} Garage sounds
               </button>
+              <button
+                type="button"
+                className="effects-switch"
+                onClick={editPlate}
+                aria-haspopup="dialog"
+              >
+                <RectangleEllipsis size={17} aria-hidden="true" /> Edit plate
+              </button>
               <p className="orbit-instructions">
                 <span className="orbit-mouse">
                   Click the car, then scroll to zoom. Drag up or down to tilt.
@@ -1558,6 +1597,9 @@ export function PearlViewer({ intro, covered, onDetails }) {
             </div>
           </div>
         </>
+      )}
+      {editingPlate && (
+        <PlateEditor value={plate} close={() => setEditingPlate(false)} save={savePlate} />
       )}
     </section>
   )

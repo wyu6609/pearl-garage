@@ -1,13 +1,14 @@
 import * as THREE from 'three'
-import { panelPose, seatedAt, startAt, roadMix } from './drive/entrance.js'
+import { panelPose, introRackTilt, seatedAt, startAt, roadMix } from './drive/entrance.js'
 import { engineMix } from './drive/trip.js'
 import { isHeadlamp } from './inspection'
 import { frameCamera, rig } from './model/articulation'
 import { addDriver } from './model/driver'
 import { makePassenger } from './model/passenger.js'
+import { walkOffTime } from './model/passengerWalk.js'
 import { ridePanels, aboardAt } from './ride.js'
 import { makeBikeRack } from './model/bikeRack'
-import { rackDuration, ease } from './rack'
+import { rackAngle, rackDuration, ease } from './rack'
 import { makePearl } from './model/body'
 import { switches } from './model/dashboard'
 import { createVapor } from './model/vapor'
@@ -15,6 +16,7 @@ import { runningLights } from './model/runningLights'
 import { createMirrors } from './model/reflections'
 import { mirrorFocus, tabletFocus } from './model/sightlines'
 import { makeWheels } from './pearlWheels'
+import { repaintPlate } from './model/plate'
 
 // A neutral cyclorama with broad strip lights. Reflections travel across the
 // paint and glazing as the camera moves. The small HDR map is generated once.
@@ -228,15 +230,35 @@ export function createScene(canvas) {
     pick.setFromCamera({ x, y }, camera)
     return mirrors.sideAt(pick)
   }
+  const plates = []
+  // Grow very small plates to a comfortable touch target. Check the
+  // actual plate center for obstructions before accepting an edge tap.
+  function nearbyPlate(x, y, touch) {
+    for (const plate of plates) {
+      if (plate.worldToLocal(point.copy(camera.position)).z <= 0) continue
+      plate.getWorldPosition(point).project(camera)
+      if (point.z < -1 || point.z > 1) continue
+      const distance = Math.hypot((x - point.x) * width, (y - point.y) * height) / 2
+      if (distance > (touch ? 22 : 10)) continue
+      pick.setFromCamera(point, camera)
+      if (pick.intersectObjects(hitSurfaces, false)[0]?.object === plate) return true
+    }
+    return false
+  }
+  function setPlate(plate) {
+    repaintPlate(plates[0].material.map, plate)
+  }
   function panelAt(x, y, touch = false) {
     pick.setFromCamera({ x, y }, camera)
     hitSurfaces.length = 0
     let cover
     scene.traverseVisible((object) => {
-      if (object.isMesh && !object.material.map?.isCanvasTexture) hitSurfaces.push(object)
+      if (object.isMesh && (object.userData.plate || !object.material.map?.isCanvasTexture))
+        hitSurfaces.push(object)
       if (object.material?.name === 'pearl-lens-cover') cover = object
     })
     const [hit] = pick.intersectObjects(hitSurfaces, false)
+    if (hit?.object.userData.plate || nearbyPlate(x, y, touch)) return 'plate'
     if (hit && hit.object === cover) return hit.point.z > 0 ? 'lampLeft' : 'lampRight'
     for (let current = hit?.object; current; current = current.parent) {
       if (current.userData.panel) return current.userData.panel
@@ -288,7 +310,9 @@ export function createScene(canvas) {
     pose = rig(body)
     updateDriver = addDriver(body)
     mirrors = createMirrors(body, scene, renderer)
-    body.traverse(({ material }) => {
+    body.traverse((part) => {
+      const { material } = part
+      if (part.userData.plate) plates.push(part)
       if (material?.userData.exteriorTint) glazing.add(material)
     })
     lights = runningLights(body)
@@ -341,6 +365,15 @@ export function createScene(canvas) {
   const frustum = new THREE.Frustum()
   const projection = new THREE.Matrix4()
   const bounds = new THREE.Sphere(new THREE.Vector3(), 1.06)
+  // Project the exit against the upcoming hitch shot, even if the user
+  // starts removal from the opposite side of the vehicle.
+  function passengerExitAt() {
+    const shot = new THREE.PerspectiveCamera(17.7, camera.aspect)
+    frameCamera(shot, 'exterior', rackAngle, 0.16, 1, {}, false, 1, 1)
+    shot.updateMatrixWorld()
+    projection.multiplyMatrices(shot.projectionMatrix, shot.matrixWorldInverse)
+    return walkOffTime(frustum.setFromProjectionMatrix(projection).planes[0])
+  }
   function passengerInFrame() {
     if (!passenger) return false
     passenger.root.getWorldPosition(bounds.center)
@@ -355,6 +388,7 @@ export function createScene(canvas) {
     {
       drive = null,
       rackTime = 0,
+      rackTilt = 0,
       rackCloseUp = 0,
       passengerTime = 0,
       consoleView = false,
@@ -395,6 +429,7 @@ export function createScene(canvas) {
     const intro = drive?.intro
     const walking = intro && intro.time < seatedAt
     const road = intro ? roadMix(intro.time, intro.parking) : Number(!!drive)
+    if (drive) rackTilt = introRackTilt(intro)
     if (intro) opened = panelPose(intro)
     if (passengerTime && !passenger) {
       passenger = makePassenger(body)
@@ -429,10 +464,12 @@ export function createScene(canvas) {
     }
     if (rackShadow) {
       rackShadow.visible = rackTime > 0
+      rackShadow.position.x = 2.75 + 0.36 * rackTilt
+      rackShadow.scale.x = 1 + 0.62 * rackTilt
       rackShadow.material.opacity =
         ease(rackTime, 0, 0.7) * (0.42 + 0.58 * ease(rackTime, 1.42, rackDuration))
     }
-    rack?.(rackTime)
+    rack?.(rackTime, rackTilt)
     updateDriver(
       walking ? null : drive,
       view === 'cabin' && drive?.preset !== 'driver',
@@ -474,6 +511,7 @@ export function createScene(canvas) {
         consoleView,
         ease(rackTime, 0, 1.4),
         rackCloseUp,
+        rackTilt,
       )
     }
     fill.position.copy(camera.position)
@@ -507,15 +545,17 @@ export function createScene(canvas) {
       drive?.navigation && drive.preset === 'cabin' && !intro ? drive : null,
     )
     const dissipating = vapor.update(dt, view === 'cabin' ? 0 : engine)
-    mirrors.update(
-      camera,
-      opened,
-      view === 'cabin',
-      !!drive && !walking,
-      rackTime === rackDuration,
-      drive?.preset === 'cabin' && !intro,
-      passengerTime === aboardAt,
-    )
+    // Capture the upright rack again once the closed gate has latched.
+    if (!rackTilt || opened.hatch === 1)
+      mirrors.update(
+        camera,
+        opened,
+        view === 'cabin',
+        !!drive && !walking,
+        rackTime === rackDuration,
+        drive?.preset === 'cabin' && !intro,
+        passengerTime === aboardAt,
+      )
     mirrors.setRoad(road > 0 ? highway.draw(renderer, camera, view, drive) : null)
     // Wheels start rolling before the highway appears and stop after it fades.
     drive?.audio?.update(drive, camera, road)
@@ -534,8 +574,10 @@ export function createScene(canvas) {
   return {
     draw,
     passengerInFrame,
+    passengerExitAt,
     dispose,
     panelAt,
+    setPlate,
     mirrorAt,
     mirrorFocus,
     tabletAt,

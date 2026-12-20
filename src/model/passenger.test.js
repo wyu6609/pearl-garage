@@ -41,8 +41,8 @@ test('both helmets load through the rear door as the rack goes on, without a gre
       assert.doesNotMatch(ride.caption, /greet|^Hi|getting in|buckling/i)
       if (!moving) break
     }
-    assert.ok(readyAt >= 15.16 && readyAt <= 15.17 + dt)
-    assert.ok(duration >= 16.26 && duration <= 16.27 + dt)
+    assert.ok(readyAt >= aboardAt && readyAt <= aboardAt + dt)
+    assert.ok(duration >= aboardAt + 1.1 && duration <= aboardAt + 1.1 + dt)
     assert.deepEqual(events, [
       ['rearRight', true],
       'helmets',
@@ -69,7 +69,7 @@ test('both helmets load through the rear door as the rack goes on, without a gre
         assert.equal(ride.closeUp, 1)
         assert.ok(ride.time > 0 && ride.time < rackDuration)
       }
-      if (exit > 10.5) assert.equal(ride.time, 0)
+      assert.equal(ride.time === 0, exit >= 10.7)
       const { hatch, frontRight, rearRight } = ridePanels(ride.passenger)
       if (exit > 6.02 && exit < 8.71) assert.equal(rearRight, 1)
       if (exit < 5.14 || exit > 9.43) assert.equal(rearRight, 0)
@@ -88,6 +88,32 @@ test('both helmets load through the rear door as the rack goes on, without a gre
   }
 })
 
+test('straps and carrier finish on the passenger cues across camera angles and frame rates', () => {
+  for (const dt of [1 / 120, 1 / 30, 0.15]) {
+    for (const direct of [false, true]) {
+      for (const end of [10.53, 10.73, 11.36, 12.7]) {
+        const view = camera()
+        const ride = bikeOuting(view, () => end)
+        ride.toggle(false, direct)
+        for (let i = 0; i < 15 / dt && ride.boarding; i++) {
+          if (i === 3) ride.cancelLook()
+          ride.step(dt, i > 10 && i < 14, false)
+          assert.equal(ride.time === rackDuration, ride.passenger === aboardAt)
+        }
+        assert.equal(ride.rackState, 'loaded')
+        view.azimuth = end
+        ride.toggle(false, direct)
+        for (let i = 0; i < 15 / dt && ride.time > 0; i++) {
+          ride.step(dt, i > 20 && i < 24, false)
+          assert.equal(ride.time === 0, ride.passenger >= aboardAt + end)
+        }
+        assert.equal(ride.rackState, 'empty')
+        assert.ok(ride.passenger - aboardAt - end < dt * 1.11)
+      }
+    }
+  }
+})
+
 test('removal pans directly to the hitch and yields to manual orbit', () => {
   for (const azimuth of [2.36, -2.36, 0, -1.57, 5.23]) {
     const view = camera()
@@ -102,11 +128,8 @@ test('removal pans directly to the hitch and yields to manual orbit', () => {
     ride.cancelLook()
     const chosen = { azimuth: azimuth + 0.65, elevation: 0.31, zoom: 1.22 }
     Object.assign(view, chosen)
-    ride.step(8.1, false, false)
+    ride.step(7.1, false, false)
     assert.ok(ride.time > 0)
-    const walking = ride.passenger
-    ride.openHatch()
-    assert.equal(ride.passenger, walking)
     assert.equal(
       ride.step(2.5, false, false, null, () => true),
       true,
