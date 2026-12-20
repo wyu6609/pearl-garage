@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react'
 import { createRoot } from 'react-dom/client'
 import { CarFront, ClipboardList, HeartPulse, ShieldCheck, Plus, Check, AlertCircle } from 'lucide-react'
-import { BASE_ODO, BASE_DATE, ANNUAL_MILES, records } from './data'
+import { BASE_ODO, BASE_DATE, ANNUAL_MILES, records, dealerVisits, dealerCounts } from './data'
 import { forecast, Modal, Facts } from './ui'
 import { Overview, ServicePlan, VehicleInfo } from './Overview'
 import { ServiceLog } from './ServiceLog'
@@ -221,15 +221,15 @@ function App() {
             <>
               <Facts
                 items={[
-                  ['Team Toyota of Glen Mills, PA', '9'],
-                  ['Hudson Toyota, NJ', '2'],
-                  ['Confirmed dealer visits', '11'],
+                  ...dealerCounts,
+                  ['Confirmed dealer visits', dealerVisits.length],
                   ['Personal entries', custom.length],
                 ]}
               />
               <p className="muted">
-                The visit count includes documented dealer service and the cable campaign. Purchases,
-                quotes, independent work and unconfirmed appointments are separate records.
+                Toyota Service History confirms these visits, including campaign 25TD01. The dates use
+                years from dated records and the mileage sequence. Purchases, estimates and independent
+                work are separate.
               </p>
             </>
           )}

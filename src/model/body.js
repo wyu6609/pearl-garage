@@ -1,6 +1,6 @@
 import { addDoorSkins } from './doors'
 import { at, batchParts, makeKit, mix, samples } from './parts'
-import { addRear } from '../pearlRear'
+import { addRear, smokedOptics } from '../pearlRear'
 import { addCabin } from './cabin'
 import { addEngine } from './engine'
 import { addDashboard } from './dashboard'
@@ -125,7 +125,7 @@ const levels = [
   1.047,
 ]
 const centers = [-1.345, 1.345]
-function shell(k) {
+function shell(k, optics) {
   const { grid, strip, line, m, box, patch } = k
   const row = (f, w, y) => samples(54, (u) => [f(y, (2 * u - 1) * w), y, (2 * u - 1) * w])
   const cap = (f, w, ys, split) => {
@@ -212,7 +212,7 @@ function shell(k) {
       1.1,
     )
     lamp(
-      m.smoke,
+      optics.smoke,
       0.011,
       [
         [1.803, 1.095, 1.095],
@@ -225,7 +225,7 @@ function shell(k) {
       1.11,
     )
     lamp(
-      m.ruby,
+      optics.ruby,
       0.014,
       [
         [1.924, 1.137, 1.137],
@@ -238,7 +238,7 @@ function shell(k) {
       1.143,
     )
     lamp(
-      m.red,
+      optics.red,
       0.019,
       [
         [1.947, 1.153, 1.153],
@@ -251,11 +251,11 @@ function shell(k) {
       1.175,
     )
     strip(
-      m.ruby,
+      optics.ruby,
       [panel(2.045, 1.216, 0.021), panel(2.085, 1.216, 0.021)],
       [panel(2.109, 1.126, 0.022), panel(2.145, 1.126, 0.021)],
     )
-    line(m.gunmetal, [panel(1.903, 1.109, 0.014), panel(2.087, 1.119, 0.014)], 0.002)
+    line(optics.clear, [panel(1.903, 1.109, 0.014), panel(2.087, 1.119, 0.014)], 0.002)
     // Small rear mudguards and the return of the bumper skirt.
     grid(m.gloss, 14, 7, (u, v) => {
       const y = mix(0.325, 0.522, v)
@@ -323,10 +323,11 @@ function shell(k) {
 }
 export function makePearl() {
   const kit = { ...makeKit(), front, rear, belt, sill, cowl, side }
-  shell(kit)
+  const optics = smokedOptics(kit.m)
+  shell(kit, optics)
   addCabin(kit)
   addNose(kit)
-  addRear(kit)
+  addRear(kit, optics)
   addInterior(kit)
   const updateDashboard = addDashboard(kit)
   addSeats(kit)

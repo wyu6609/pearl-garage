@@ -11,6 +11,7 @@ import {
 } from 'lucide-react'
 import { date, fmt, recordId, money, Photo, Facts } from './ui'
 import { details } from './recordDetails'
+import { dealerVisits } from './data'
 
 const titles = {
   '2026-10-14': 'Oil, rotation & plan',
@@ -18,16 +19,15 @@ const titles = {
   '2025-11-24': 'Oil & tire rotation',
   '2025-10-15': 'Cablegate · 25TD01',
   '2025-07-13': 'Dent removal',
-  '2024-12-19': 'Routine service',
+  '2024-12-19': 'Dealer visit',
   '2024-09-19': 'Falken A/T Trail tires',
   '2024-08-02': 'Dealer visit',
   '2024-03-14': 'Service Care visit',
   '2024-03-12': 'Prepaid service plan',
   '2024-01-02': '25K ToyotaCare visit',
   '2023-10-20': '20K oil service',
-  '2023-07-14': 'Oil appointment',
+  '2023-07-14': 'Dealer visit',
   '2023-07-08': '15K tire rotation',
-  '2023-01-27': 'First dealer visit',
 }
 const shortShop = (s) => (s === 'Team Toyota of Glen Mills' ? 'Toyota Glen Mills' : s)
 const titleOf = (r) => (r.custom ? r.title : titles[r.date] || r.title)
@@ -52,8 +52,12 @@ const shortStatus = (s) =>
     'Estimate only': 'Estimate',
     'Quote only': 'Quote',
   })[s] || s
-const sortValue = (r, k) =>
-  k === 'title' ? titleOf(r) : k === 'amount' ? (r.amount ?? r.approvedAmount) : r[k]
+function sortValue(r, k) {
+  if (k === 'title') return titleOf(r)
+  if (k === 'amount') return r.amount ?? r.approvedAmount
+  if (k === 'odo') return r.odo ?? r.estimatedOdo
+  return r[k]
+}
 function compare(a, b, k, dir) {
   const x = sortValue(a, k),
     y = sortValue(b, k)
@@ -80,10 +84,11 @@ function Mileage({ r }) {
         <span className="mi-unit"> mi</span>
       </>
     )
-  if (!r.custom && r.date === '2024-09-19')
+  if (r.estimatedOdo != null)
     return (
       <span className="approx">
-        32k–38.6k<small>Est. mi</small>
+        ~{fmt(r.estimatedOdo)}
+        <small>Est. mi</small>
       </span>
     )
   return <span className="unknown">Unknown</span>
@@ -115,10 +120,11 @@ function RecordDetails({ r, remove }) {
               'Mileage',
               r.odo != null
                 ? fmt(r.odo) + ' mi'
-                : r.status === 'Inferred' && r.range
-                  ? r.range.slice(1) + ' mi (est.)'
+                : r.estimatedOdo != null
+                  ? fmt(r.estimatedOdo) + ' mi (est.)'
                   : 'Unknown',
             ],
+            ...(r.odoBounds ? [['Possible range', r.odoBounds.map(fmt).join('–') + ' mi']] : []),
             ...(detail.breakdown || []),
             ...(r.approvedAmount != null ? [['Pre-approved', money(r.approvedAmount)]] : []),
             ...(showCost(r)
@@ -134,6 +140,7 @@ function RecordDetails({ r, remove }) {
       </div>
       <div className="evidence">
         <strong>{r.status}</strong>
+        {r.odoSource && <p>Mileage from {r.odoSource}.</p>}
         {detail.notes.map((n, i) => (
           <p key={i}>{n}</p>
         ))}
@@ -180,6 +187,10 @@ export function ServiceLog({ records, remove, download, open, initialId }) {
         r.status,
         r.odo,
         r.odo != null ? fmt(r.odo) : '',
+        r.odoSource,
+        r.estimatedOdo,
+        r.estimatedOdo != null ? fmt(r.estimatedOdo) : '',
+        r.note,
         r.amount,
         r.approvedAmount,
         ...r.items,
@@ -220,7 +231,7 @@ export function ServiceLog({ records, remove, download, open, initialId }) {
         <div>
           <h1>Service log</h1>
           <button className="counts" onClick={() => open('visits')}>
-            {records.length} records · 11 dealer visits <Info size={15} />
+            {records.length} records · {dealerVisits.length} dealer visits <Info size={15} />
           </button>
         </div>
         <button className="secondary export" onClick={download} aria-label="Export log">

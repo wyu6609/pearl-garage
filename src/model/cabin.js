@@ -72,7 +72,7 @@ export function addCabin(kit) {
   function windshield(surface, material, low, high, edge) {
     const pane = material.clone()
     pane.transparent = true
-    pane.userData.exteriorTint = pane.opacity = surface === wind ? 0.64 : 0.76
+    pane.userData.exteriorTint = pane.opacity = surface === wind ? 0.7 : 0.86
     pane.depthWrite = false
     pane.forceSinglePass = true
     grid(pane, 36, 18, (u, v) => surface(2 * u - 1, v, 0.002))

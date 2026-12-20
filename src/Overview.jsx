@@ -144,7 +144,9 @@ export function VehicleInfo({ odo, edit }) {
     <section className="vehicle-specs">
       <Photo name="pearl" className="vehicle-photo" alt="Pearl, a white RAV4 with black wheels" />
       <h3>2022 Toyota RAV4 Hybrid SE AWD</h3>
-      <p className="spec-finish">Blizzard Pearl white · Gloss black mirrors and chrome delete</p>
+      <p className="spec-finish">
+        Blizzard Pearl white · Gloss-black mirrors, handles and trim · Smoked taillights
+      </p>
       <Facts
         items={[
           ['Odometer', fmt(odo.miles) + ' mi · ' + date(odo.date)],

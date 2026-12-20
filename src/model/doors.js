@@ -214,9 +214,16 @@ export function addDoorSkins(k, s, panel, levels, edges, nose) {
       k.oval(m.gunmetal, [x, y, s * z], [0.092, 0.036, 0.007])
       k.oval(m.paint, [x, y + 0.002, s * (z + 0.004)], [0.091, 0.034, 0.007])
       k.oval(m.dark, [x, y, s * (z + 0.009)], [0.077, 0.016, 0.008])
-      const grip = box(m.paint, [x, y + 0.004, s * (z + 0.021)], [0.199, 0.031, 0.031], 0.015)
+      // Black handle covers sit proud of the pearl-painted finger recess.
+      for (const end of [-1, 1])
+        k.oval(
+          m.gloss,
+          [x + end * 0.078, y + 0.004 + end * 0.005, s * (z + 0.01)],
+          [0.026, 0.017, 0.021],
+        )
+      const grip = box(m.gloss, [x, y + 0.004, s * (z + 0.024)], [0.199, 0.036, 0.033], 0.016)
       grip.rotation.z = 0.06
-      box(m.gloss, [x + 0.066, y + 0.009, s * (z + 0.037)], [0.013, 0.005, 0.002], 0.001)
+      box(m.gunmetal, [x + 0.066, y + 0.009, s * (z + 0.041)], [0.013, 0.005, 0.002], 0.001)
       if (i === 0) addMirror(k, s)
       liner(k, s, i, heights, rise)
     })
@@ -482,7 +489,7 @@ export function addDoorGlass(k, s, { side, aPillar, roofY, nose, upper }) {
       const flanks = front ? [-0.762, 0.149] : [0.314, 1.02]
       const glass = m[front ? 'window' : 'glass'].clone()
       glass.transparent = true
-      glass.opacity = front ? 0.55 : 0.73
+      glass.opacity = front ? 0.69 : 0.82
       glass.userData.exteriorTint = glass.opacity
       glass.depthWrite = false
       glass.forceSinglePass = true

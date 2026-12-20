@@ -1,6 +1,6 @@
 import React from 'react'
 import { ChevronRight } from 'lucide-react'
-import { checks } from './data'
+import { checks, tires, LAST_SERVICE } from './data'
 import { Disclosure, Facts, fmt, date, recall, Photo } from './ui'
 export function Health({ odo, openRecord }) {
   return (
@@ -8,7 +8,7 @@ export function Health({ odo, openRecord }) {
       <div className="page-title">
         <div>
           <h1>Vehicle health</h1>
-          <p>Based on service records through Oct 14, 2026.</p>
+          <p>Based on service records through {date(LAST_SERVICE)}.</p>
         </div>
       </div>
       <div className="list">
@@ -21,18 +21,22 @@ export function Health({ odo, openRecord }) {
           <Facts
             items={[
               ['Size', '225/60R18'],
-              ['Likely installation', 'Sep 19, 2024'],
+              ['Likely installation', date(tires.date)],
+              ['Estimated odometer', '~' + fmt(tires.estimatedOdo) + ' mi'],
               [
                 'Estimated use',
-                fmt(Math.max(0, odo.miles - 38600)) + '–' + fmt(Math.max(0, odo.miles - 32000)) + ' mi',
+                tires.odoBounds
+                  .map((m) => fmt(Math.max(0, odo.miles - m)))
+                  .reverse()
+                  .join('–') + ' mi',
               ],
             ]}
           />
           <p>
-            Installation mileage and current tread depth are unknown. The range reflects two estimates of
-            the original mileage.
+            The range uses Toyota’s August and December readings. The estimate assumes a September 19
+            installation and steady driving between visits. Tread depth is unknown.
           </p>
-          <button className="text-link" onClick={() => openRecord('2024-09-19')}>
+          <button className="text-link" onClick={() => openRecord(tires.date)}>
             View tire record <ChevronRight size={16} />
           </button>
         </Disclosure>
@@ -40,23 +44,11 @@ export function Health({ odo, openRecord }) {
           <Disclosure key={c.title} image={c.image} title={c.title} status={c.status}>
             <p>{c.desc}</p>
             <p>
-              {c.last}
+              {c.recordDate ? date(c.recordDate) : 'No replacement record'}
               {c.odo ? ' · ' + fmt(c.odo) + ' mi' : ''}
             </p>
-            {c.last !== 'No replacement record' && (
-              <button
-                className="text-link"
-                onClick={() =>
-                  openRecord(
-                    {
-                      'Oct 15, 2025': '2025-10-15',
-                      'Oct 14, 2026': '2026-10-14',
-                      'Jan 2, 2024': '2024-01-02',
-                      'Oct 20, 2023': '2023-10-20',
-                    }[c.last],
-                  )
-                }
-              >
+            {c.recordDate && (
+              <button className="text-link" onClick={() => openRecord(c.recordDate)}>
                 View service record <ChevronRight size={16} />
               </button>
             )}

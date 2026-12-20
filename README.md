@@ -14,6 +14,8 @@ Run `npm ci` and `npm run dev` to develop locally. Use `npm run build` to regene
 
 Historical entries come from service documents and owner records. Each entry indicates whether the visit or work is confirmed, estimated, or inferred. The next-service date uses the recorded mileage, a 5,000-mile interval and an editable annual driving estimate. The dashboard does not book appointments or connect to a vehicle.
 
+Toyota Service History supplies dealer visit dates and mileage. Years come from dated records and the odometer sequence. Visit details retain conflicting invoice readings. A visit alone does not establish what work was done or paid for. For the suspected tire installation, the export keeps the actual odometer blank and includes a separate estimate based on the two surrounding Toyota readings.
+
 The repository and published history are public. Keep personal identifiers, original invoices and private links out of source files. Mileage edits and added services stay in the current browser on this device. A new service with a higher odometer reading on or after the last reading date also updates the local odometer. Use **Export** in the service log to keep a JSON backup.
 
 The vehicle image was supplied by the owner. The app icon and workshop images are illustrations. The shared-link preview uses the original dashboard photo and omits the owner's records. This independent project is unaffiliated with Toyota.
@@ -27,7 +29,7 @@ Click Pearl on the overview to open the interactive 3D view. Drag or swipe to or
 - **Cabin** lets you look around the interior. Tap the ignition beside the wheel, the light stalk or the volume knob to use the same **Hybrid**, **DRLs** and **Sound** controls as the toolbar. Dragging and pinching move the camera without pressing a switch. **Exterior** returns to the outside without changing the openings or power state.
 - Select the information icon beside Pearl’s name for owner-supplied vehicle specifications. The 176 hp figure describes the gasoline engine alone. The weight class shows a rating range.
 
-Pearl’s custom Three.js model approximates the RAV4 Hybrid SE using photos and vehicle outlines. It includes the gloss black badges, mirrors and spoiler, black wheels and rear hitch. The interior dimensions and component placement are approximate. The renderer loads on demand and falls back to the original vehicle photo when WebGL 2 is unavailable. The Three.js license is included in the public folder.
+Pearl’s custom Three.js model approximates the RAV4 Hybrid SE using photos and vehicle outlines. Gloss-black trim connects the smoked taillights and matches the door handles, badges, mirrors and spoiler. The tinted windows lighten in the cabin view. The model also includes black wheels and a rear hitch. The interior dimensions and component placement are approximate. The renderer loads on demand and falls back to the original vehicle photo when WebGL 2 is unavailable. The Three.js license is included in the public folder.
 
 ### Lights and hybrid idle
 

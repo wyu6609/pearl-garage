@@ -2,9 +2,28 @@ import { mix, samples } from './model/parts'
 import { addCargo, addLiner } from './model/cargo'
 export { addStruts } from './model/cargo'
 
+// The rear and quarter-panel lamps wrap continuously around each corner.
+// Tint the individual optics without changing other reds in the cabin or
+// engine bay, or adding a transparent shell that could sort over the hatch.
+export function smokedOptics(m) {
+  const lens = (color, roughness) => {
+    const material = m.smoke.clone()
+    material.color.set(color)
+    material.roughness = roughness
+    material.envMapIntensity = 0.72
+    return material
+  }
+  return {
+    smoke: lens(0x0d1017, 0.17),
+    clear: lens(0x32343c, 0.25),
+    ruby: lens(0x220b14, 0.19),
+    red: lens(0x400d19, 0.21),
+  }
+}
+
 // All depths are measured from the curved rear skin, in metres. Positive Z is
 // left when viewed from behind. The hatch, lamps and valance share that datum.
-export function addRear(kit) {
+export function addRear(kit, optics) {
   const { line, strip, grid, box, oval, m, emblem, rear } = kit
   const pt = (z, y, d = 0) => [rear(y, z) + d, y, z]
   const both = (fn) => {
@@ -110,7 +129,19 @@ export function addRear(kit) {
       rim,
       skin.map(([y, , , , z]) => pt(s * z, y, -0.046)),
     )
-    grid(m.paint, 8, 6, (u, v) => pt(s * mix(0.681, 0.87, u), mix(1.112, 1.29, v), 0.001))
+    // The outer housing stays on the quarter panel. Its swept upper cap
+    // meets the D-pillar trim without a painted gap beneath the glass.
+    grid(m.gloss, 8, 6, (u, v) => pt(s * mix(0.684, 0.87, u), mix(1.112, 1.29, v), 0.001))
+    grid(m.gloss, 8, 3, (u, v) => {
+      const y = mix(1.246, 1.29, v)
+      const corner = rear(y, 0.87)
+      if (u <= 0.5) {
+        const angle = u * Math.PI
+        return [corner + 0.007 * Math.cos(angle), y, s * (0.87 + 0.007 * Math.sin(angle))]
+      }
+      const x = corner - mix(0.056, 0.024, v) * (2 * u - 1)
+      return [x, y, s * (kit.side(x, y) + 0.007)]
+    })
   })
   addCargo(kit, skin)
   gate(() => {
@@ -119,8 +150,8 @@ export function addRear(kit) {
     const edge = skin.slice(2).map(([y, , , , z, d]) => [z, y, d + 0.002])
     both((s) => curve(m.seam, 0.0027, edge, s))
 
-    // The painted upper moulding follows the inner lens edges. A narrow
-    // recessed black trim line steps around the emblem and dies into the lip.
+    // A continuous piano-black brow under the glass sweeps down into each
+    // smoked lens. The painted lip below carries the black Toyota emblem.
     const garnish = [
       // z, top, lip height, outer depth
       [0, 1.247, 1.12, 0.069],
@@ -138,8 +169,14 @@ export function addRear(kit) {
     ]
     const step = (h, d) => garnish.map(([z, hi, lo, depth]) => [z, mix(lo, hi, h), depth + d])
     const top = garnish.map(([z]) => [z, 1.29, 0.002])
-    loft(m.paint, [top, step(1.09, -0.031), step(1.02, -0.013), step(0.97, -0.008)])
-    loft(m.gloss, [step(0.984, -0.007), step(0.94, -0.009), step(0.91, -0.013)])
+    loft(m.gloss, [
+      top,
+      step(1.09, -0.031),
+      step(1.02, -0.013),
+      step(0.97, -0.008),
+      step(0.94, -0.009),
+      step(0.91, -0.013),
+    ])
     loft(m.paint, [
       step(0.91, -0.013),
       step(0.852, -0.013),
@@ -178,15 +215,11 @@ export function addRear(kit) {
     oval(m.window, pt(0.077, 1.092, 0.085), [0.005, 0.007, 0.008])
   })
 
-  const filament = m.red.clone()
-  filament.emissive.set(0xff2015)
-  filament.emissiveIntensity = 1.85
-  const clear = m.chrome.clone()
-  clear.color.set(0xbfc0c0)
-  clear.roughness = 0.31
-  clear.metalness = 0.36
-  clear.emissive.set(0x657083)
-  clear.emissiveIntensity = 0.55
+  const { smoke, clear, ruby, red } = optics
+  const filament = red.clone()
+  filament.color.set(0x4c101c)
+  filament.emissive.set(0x270209)
+  filament.emissiveIntensity = 0.4
   // Separate optical stacks for the hatch and quarter panels. The bezel and
   // outer shoulder roll round the corner to join the side lens at z = .87.
   both((s) => {
@@ -249,13 +282,13 @@ export function addRear(kit) {
         const wall = (d) => [pt(z * s, 1.115, d), pt(z * s, 1.29, d)]
         strip(m.black, wall(-0.035), wall(0.052))
         strip(
-          m.ruby,
+          ruby,
           [pt(z * s, 1.222, 0.052), pt(z * s, 1.265, 0.052)],
           [pt(z * s, 1.222, 0.057), pt(z * s, 1.265, 0.057)],
         )
       })
     }
-    band(m.smoke, [
+    band(smoke, [
       [0.353, 1.255, 1.253, 0.049],
       [0.409, 1.273, 1.214, 0.048, 0.055],
       [0.464, 1.278, 1.176, 0.046, 0.057],
@@ -268,9 +301,8 @@ export function addRear(kit) {
       [0.853, 1.253, 1.115, 0.023, 0.022],
       [0.87, 1.24, 1.11, 0.011],
     ])
-    // The clear reverse lens has a bright outer prismatic section and a
-    // darker inner reflector. The stacked facets break up mirror reflections.
-    band(m.gunmetal, [
+    // Prisms behind the smoked reverse lens stay visible in reflected light.
+    band(smoke, [
       [0.398, 1.218, 1.214, 0.058],
       [0.465, 1.222, 1.181, 0.059],
       [0.523, 1.223, 1.174, 0.059],
@@ -288,33 +320,33 @@ export function addRear(kit) {
       lens(0.61, 1.216, 1.174, 0.061),
       lens(0.676, 1.217, 1.168, 0.06),
     ])
-    band(m.metal, [
+    band(m.gloss, [
       [0.411, 1.214, 1.21, 0.061],
       [0.474, 1.214, 1.188, 0.062],
       [0.524, 1.215, 1.184, 0.063],
     ])
     for (let i = 0; i < 3; i++) {
       const y = 1.212 - 0.011 * i
-      band(i === 0 ? m.chrome : m.metal, [
+      band(i === 0 ? m.gunmetal : smoke, [
         [0.513, y, y - 0.002, 0.065],
         [0.676, y - 0.003 * i, y - 0.003 * i - 0.003, 0.065],
       ])
     }
     for (let j = 0; j < 16; j++) {
       const z = 0.525 + j * 0.009
-      band(m.chrome, [
+      band(m.gloss, [
         [z, 1.212, 1.185 - 0.001 * j, 0.065],
         [z + 0.003, 1.211, 1.184 - 0.001 * j, 0.065],
       ])
     }
     for (let j = 0; j < 5; j++) {
       const y = 1.2 - 0.012 * j
-      band(m.metal, [
+      band(clear, [
         [0.697, y, y - 0.003, 0.058],
         [0.732 + j * 0.01, y - 0.007, y - 0.009, 0.057 - 0.001 * j],
       ])
     }
-    band(m.ruby, [
+    band(ruby, [
       [0.351, 1.254, 1.253, 0.052],
       [0.395, 1.268, 1.223, 0.054],
       [0.45, 1.273, 1.218, 0.054],
@@ -329,7 +361,7 @@ export function addRear(kit) {
       [0.855, 1.242, 1.124, 0.024],
       [0.87, 1.23, 1.143, 0.014],
     ])
-    band(m.red, [
+    band(red, [
       [0.37, 1.253, 1.252, 0.057],
       [0.409, 1.262, 1.229, 0.058],
       [0.456, 1.264, 1.225, 0.057],
@@ -368,7 +400,7 @@ export function addRear(kit) {
     }
     gate(() =>
       curve(
-        m.chrome,
+        ruby,
         0.0016,
         [
           [0.376, 1.258, 0.057],
@@ -559,7 +591,7 @@ export function addRear(kit) {
   ]
   curve(m.gunmetal, 0.0035, symmetric(seam))
   curve(m.black, 0.0028, symmetric(seam.map(([z, y, d]) => [z, y + 0.002, d + 0.002])))
-  // The corner pods roll inward alongside the silver pressing.
+  // The corner pods roll inward alongside the graphite pressing.
   both((s) => {
     const shoulder = [
       [0.718, 0.739, 0.737, 0.033, 0.03],
@@ -588,11 +620,11 @@ export function addRear(kit) {
     )
   })
 
-  // A brushed, bevelled skid plate narrows as it tucks under the bumper.
-  const silver = m.chrome.clone()
-  silver.color.set(0xaaaeb2)
-  silver.roughness = 0.39
-  silver.metalness = 0.45
+  // Satin graphite stands out against the gloss-black bumper.
+  const graphite = m.gunmetal.clone()
+  graphite.color.set(0x34363b)
+  graphite.roughness = 0.48
+  graphite.metalness = 0.37
   const valance = (y, d, width) =>
     [0, 0.19, 0.34, 0.57, 0.79, 0.93, 0.974, 1].map((f) => [
       width * f,
@@ -613,7 +645,7 @@ export function addRear(kit) {
     valance(0.369, 0.065, 0.716),
     valance(0.359, 0.061, 0.7),
   ]
-  loft(silver, pressing)
+  loft(graphite, pressing)
   loft(m.gloss, [
     valance(0.359, 0.062, 0.7),
     valance(0.341, 0.059, 0.641),
@@ -634,13 +666,13 @@ export function addRear(kit) {
       skid(0.37, 0.074, 0.109),
       skid(0.361, 0.061, 0.111),
     ]
-    for (let i = 1; i < rows.length; i++) strip(silver, rows[i - 1], rows[i])
+    for (let i = 1; i < rows.length; i++) strip(graphite, rows[i - 1], rows[i])
   }
   both((s) => {
     const edge = pressing.map((row) => row.at(-1))
     curve(m.black, 0.004, edge, s)
     strip(
-      m.metal,
+      m.dark,
       edge.map(([z, y, d]) => pt(s * z, y, d)),
       edge.map(([z, y]) => pt(s * (z + 0.01), y, 0.018)),
     )
@@ -688,7 +720,7 @@ export function addRear(kit) {
       s,
     )
     ribbon(
-      m.ruby,
+      ruby,
       [
         [0.417, 0.609, 0.607, 0.058],
         [0.431, 0.609, 0.585, 0.06],
@@ -700,7 +732,7 @@ export function addRear(kit) {
       s,
     )
     ribbon(
-      m.red,
+      red,
       [
         [0.429, 0.603, 0.601, 0.062],
         [0.441, 0.604, 0.592, 0.063],

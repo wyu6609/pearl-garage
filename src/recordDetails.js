@@ -36,7 +36,7 @@ export const details = {
       'The parts list includes Toyota 0W-16 oil, a filter, a drain gasket and cleaning solvent.',
     ],
     notes: [
-      'The main invoice lists 53,014 mi. The checkout reading of 53,614 mi differs by 600 mi, with no explanation.',
+      'The checkout reading agrees with Toyota Service History. The main invoice field lists 53,014 mi, a difference of 600 mi.',
       'The inspection checklist does not document any other fluid changes.',
     ],
     costLabel: 'Invoice total',
@@ -68,11 +68,9 @@ export const details = {
     costLabel: 'Quoted price',
   },
   '2024-12-19': {
-    summary: 'A post-service survey confirms this visit.',
-    work: ['The available records do not itemize the work or show a mileage reading.'],
-    notes: [
-      'A cancellation applied to a duplicate appointment. The survey confirms the visit but gives no final amount.',
-    ],
+    summary: 'A post-service survey also confirms this visit.',
+    work: ['The available records do not itemize the work.'],
+    notes: ['A cancellation applied to a duplicate appointment. The final amount remains unknown.'],
   },
   '2024-09-19': {
     summary: 'The card charge and timing suggest a tire installation.',
@@ -82,21 +80,21 @@ export const details = {
     ],
     notes: [
       'The owner recalls using an independent shop. The charge does not itemize mounting or balancing.',
-      'The mileage estimates use two different assumptions. Service intervals suggest about 32,000 mi. A later invoice’s historical mileage field suggests about 38,600 mi.',
+      'The estimated mileage assumes steady driving between the Aug 2 reading of 43,102 mi and the Dec 19 reading of 48,116 mi. No installation receipt records the odometer.',
     ],
     costLabel: 'Card charge',
   },
   '2024-08-02': {
     summary: 'Toyota confirmed the visit in a post-service survey.',
     work: ['The survey did not list the work performed.'],
-    notes: ['The survey contains no mileage or charges. No matching payment receipt was found.'],
+    notes: ['No matching payment receipt was found.'],
   },
   '2024-03-14': {
     summary: 'Toyota confirmed a visit shortly after the plan purchase.',
     work: ['The post-service survey did not list the individual services.'],
     notes: [
       'The receipt forwarded March 14 was for the March 12 service plan. No separate payment is confirmed.',
-      'A November 2025 invoice shows 31,668 mi as delivery mileage for this date. It may refer to plan registration. No direct service reading is available.',
+      'A later invoice lists 31,668 mi as historical delivery mileage. Toyota Service History records 31,796 mi for this visit.',
     ],
   },
   '2024-03-12': {
@@ -112,7 +110,6 @@ export const details = {
       'The shop recommended replacing the streaking wipers ($60) and cabin air filter ($69.99).',
     ],
     notes: [
-      'The 25,000-mile label identifies the service interval. No odometer reading was recorded.',
       'The inspection was complimentary. The approved amount does not confirm what was paid or which recommendations were completed.',
     ],
   },
@@ -123,15 +120,15 @@ export const details = {
       'Front and rear brake pads measured at least 8/32 in at every wheel.',
       'The rotation, tire pressure, coolant, battery, lights, parking brake and both air filters passed the checklist.',
     ],
-    notes: ['The final service summary does not itemize the oil or filter.'],
+    notes: [
+      'The service summary lists 21,266 mi. The log uses Toyota’s reading of 21,344 mi. The summary does not itemize the oil or filter.',
+    ],
     costLabel: 'Service total',
   },
   '2023-07-14': {
-    summary: 'A separate visit on this date remains unconfirmed.',
-    work: ['An appointment was scheduled for an oil and filter change.'],
-    notes: [
-      'An appointment was booked for July 14. The July 15 follow-up does not identify a second completed visit or confirm a payment.',
-    ],
+    summary: 'Toyota recorded a second visit six days and 196 miles after July 8.',
+    work: ['An oil and filter change was scheduled.'],
+    notes: ['No itemized invoice confirms the oil change or the amount paid.'],
   },
   '2023-07-08': {
     summary: 'All 34 items passed the multipoint inspection.',
@@ -140,18 +137,32 @@ export const details = {
       'Checks included tire tread and pressure, brakes, brake and transmission fluids, coolant, battery, filters, steering and suspension.',
     ],
     notes: [
-      'The inspection was complimentary. The 15,000-mile label is the service interval. The service report lists an approved total, with no final payment receipt.',
+      'The inspection was complimentary. The report lists an approved total, with no final payment receipt.',
     ],
   },
   '2023-04-25': {
     summary: 'Toyota confirmed the visit after a ToyotaCare request.',
     work: ['The completion notice did not specify an oil change, rotation or replacement parts.'],
-    notes: ['The follow-up confirms a visit but lists neither a payment nor an odometer reading.'],
+    notes: ['The follow-up did not list a payment.'],
   },
   '2023-01-27': {
-    summary: 'A Toyota survey confirms the first documented service visit.',
+    summary: 'A Toyota survey confirms Pearl’s first recorded visit to Glen Mills.',
     work: ['The appointment record did not list individual services.'],
-    notes: ['The survey shows no mileage, amount paid or service interval.'],
+    notes: ['The survey lists no charges or service interval.'],
+  },
+  '2022-09-29': {
+    summary: 'Pearl returned to Plaza Toyota six days and 34 miles after the first visit.',
+    work: [],
+    notes: [
+      'The purchase date and mileage place this visit in 2022. No itemized work or charges are available.',
+    ],
+  },
+  '2022-09-23': {
+    summary: 'Pearl’s first recorded dealer visit came three days after the bill of sale.',
+    work: [],
+    notes: [
+      'The purchase date and mileage place this visit in 2022. No itemized work or charges are available.',
+    ],
   },
   '2022-09-20': {
     summary: 'The original bill of sale lists a new vehicle with zero miles.',
