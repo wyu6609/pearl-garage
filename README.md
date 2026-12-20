@@ -45,7 +45,7 @@ Tap the bicycle beside the camera to watch the **Yakima RidgeBack 2** slide into
 
 Select **Drive** to watch the driver walk up, share a little roadside philosophy and climb into Pearl. Ten original one-liners play in shuffled order, with a deep British narrator and captions timed to each punchline. The camera follows Pearl onto a simulated stretch of I-80 West.
 
-Choose **Park** to slow down as the highway fades into the garage grid. The driver steps out, shuts the door and delivers one of eight parting thoughts, then waves and says “Cya!” before walking away. The camera returns to your saved view. **Skip** finishes either transition immediately. Reduced motion skips both sequences automatically.
+Choose **Park** to slow down as the highway fades into the garage grid. The driver steps out, shuts the door and asks one of 20 shuffled existential questions, then waves and says “Cya!” before walking away. The camera stays outside throughout entry and exit and returns to your saved view after parking. **Skip** finishes either transition immediately. Reduced motion skips both sequences automatically.
 
 **Controls** includes a **Garage sounds** switch for footsteps, driver dialogue, door latches, the hood release and the electric liftgate. Listen for the liftgate motor winding down and the final powered latch as the trunk closes. Garage sounds are on by default. Turn them off before starting a trip to enter Drive silently. The parked hybrid control is independent.
 

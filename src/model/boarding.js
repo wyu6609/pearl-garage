@@ -67,6 +67,19 @@ function footprint(t, track, target) {
 
 export function makeBoarding() {
   const { root, spine, neck, face, left, right } = makeWalker()
+  // Both hands share the same mirrored mesh. Fold the fingers over the
+  // leather rim as the walking rig settles into the seated driver's grip.
+  const hand = left.wrist.children[0].geometry
+  const curl = hand.attributes.position.clone()
+  for (let i = 0; i < curl.count; i++) {
+    const length = -curl.getY(i) - 0.091
+    if (length <= 0) continue
+    const angle = length / 0.031
+    curl.setX(i, curl.getX(i) + 0.029 * (1 - cos(angle)))
+    curl.setY(i, -0.091 - 0.042 * sin(angle))
+  }
+  hand.morphAttributes.position = [curl]
+  for (const arm of [left, right]) arm.wrist.children[0].updateMorphTargets()
   const feet = [new T.Vector3(), new T.Vector3()]
   const dir = new T.Vector3(),
     bend = new T.Vector3(),
@@ -185,6 +198,9 @@ export function makeBoarding() {
       f.y += 0.448 * lift + 0.232 * arc
       footAngles[i][0] *= 1 - lift
       footAngles[i][1] -= 0.235 * lift + 0.21 * arc
+      // Match the two heel pivots and pedal angles from the footwell.
+      f.lerp(aim.set(i ? -0.56135 : -0.56203, 0.5363, i ? 0.266 : 0.596), settle)
+      footAngles[i][1] = mix(footAngles[i][1], i ? -0.803 : -0.7956, settle)
       const hip = i ? right.hip : left.hip
       const dx = f.x - x - sin(yaw) * hip.position.z,
         dz = f.z - z - cos(yaw) * hip.position.z
@@ -238,6 +254,12 @@ export function makeBoarding() {
     for (const [i, limb] of [left, right].entries()) {
       const { hip, knee, ankle, shoulder, elbow, wrist } = limb
       const s = i ? -1 : 1
+      wrist.children[0].morphTargetInfluences[0] = settle
+      shoulder.position.set(0.0217 * settle, 0.504 + 0.0211 * settle, s * (0.194 - 0.014 * settle))
+      elbow.position.y = -0.315 + 0.028 * settle
+      wrist.position.y = -0.265 + 0.005 * settle
+      shoulder.children[1].scale.y = -elbow.position.y / 0.315
+      elbow.children[1].scale.y = -wrist.position.y / 0.265
       aim.copy(feet[i]).sub(root.position).applyQuaternion(inv)
       c.setFromEuler(new T.Euler(0, footAngles[i][0] - yaw, footAngles[i][1], 'YXZ'))
       // Follow the foot in the sagittal plane as the knee rises above the sill.
@@ -245,8 +267,9 @@ export function makeBoarding() {
       pole.set(aim.y - hip.position.y, hip.position.x - aim.x, 0.04 * s)
       const tuck = S(i ? 4.18 : 4.56, i ? 4.66 : 5.07)
       // Ease the trouser legs into the more compact seated rig.
-      knee.position.y = -0.425 + 0.06 * tuck
-      ankle.position.y = -0.412 + 0.107 * tuck
+      pole.lerp(dir.set(-0.324, 0.116, 0.023 * s), settle)
+      knee.position.y = mix(-0.425 + 0.06 * tuck, -0.345, settle)
+      ankle.position.y = mix(-0.412 + 0.107 * tuck, i ? -0.227 : -0.243, settle)
       hip.children[1].scale.y = -knee.position.y / 0.425
       knee.children[1].scale.y = -ankle.position.y / 0.412
       solve(hip, aim, pole, -knee.position.y, -ankle.position.y, hip, knee, ankle)
@@ -320,14 +343,18 @@ export function makeBoarding() {
         c.copy(torsoInv).multiply(palm)
         solve(shoulder, aim, pole, 0.315, 0.265, shoulder, elbow, wrist, reach)
       } else if (wheel) {
-        aim.set(-0.32, 0.379, 0.164 * s)
+        // The seated cuff targets in reclined torso coordinates at 10 and 2.
+        aim.set(-0.32, 0.379, 0.164 * s).lerp(dir.set(-0.29546, 0.43654, 0.19196 * s), settle)
         c.setFromEuler(new T.Euler(0, s * 1.4, -1.44, 'ZXY'))
+        palm.setFromEuler(handPose.set(-s * 0.4, 0, 0.38, 'ZXY'))
+        palm.multiply(a.setFromEuler(handPose.set(0, (s * PI) / 2, -2.09, 'ZXY')))
+        c.slerp(palm, settle)
         solve(
           shoulder,
           aim,
-          pole.set(0.4, -1, 0.3 * s),
-          0.315,
-          0.265,
+          pole.set(0.4 - 0.325 * settle, -1, s * (0.3 - 0.17 * settle)),
+          -elbow.position.y,
+          -wrist.position.y,
           shoulder,
           elbow,
           wrist,

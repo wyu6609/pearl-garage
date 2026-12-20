@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { statSync } from 'node:fs'
 import { Group, PerspectiveCamera, Vector3 } from 'three'
 import { createTrip, advance, presets } from './trip.js'
 import {
@@ -119,6 +120,35 @@ test('The waving hand fits portrait and landscape, then the palm reaches the han
   assert.ok(center.distanceTo(new Vector3(0.046, 1.048, 0.916)) < 0.015)
 })
 
+test('Drive and Park stay outside and pan continuously between the doorway and highway', () => {
+  for (const parking of [false, true]) {
+    for (const aspect of [390 / 844, 390 / 550, 1280 / 600, 844 / 250]) {
+      for (const rack of [false, true]) {
+        const d = trip()
+        d.intro.parking = parking
+        const lens = new PerspectiveCamera(40, aspect)
+        // Sample each direction at 60 fps, crossing both changes of driver rig
+        // and the transition to the normal chase lens.
+        for (let i = 0; i <= Math.round((highwayAt - 2.8) * 60); i++) {
+          const t = (d.intro.time = parking ? highwayAt - i / 60 : 2.8 + i / 60)
+          const position = lens.position.clone()
+          const rotation = lens.quaternion.clone()
+          const fov = lens.fov
+          lens.fov = 40
+          arrivalCamera(lens, d, rack, ...presets.chase, 7.28)
+          // The open door reaches 1.8 m out from the car's centre line.
+          if (t <= startAt) assert.ok(lens.position.z > 2, 'left the doorway view at ' + t)
+          else assert.ok(lens.position.length() > 3.5, 'entered the vehicle at ' + t)
+          if (!i) continue
+          assert.ok(position.distanceTo(lens.position) < position.length() * 0.035, 'jump at ' + t)
+          assert.ok(rotation.angleTo(lens.quaternion) < 0.025, 'cut at ' + t)
+          assert.ok(Math.abs(fov - lens.fov) < 0.5, 'lens jump at ' + t)
+        }
+      }
+    }
+  }
+})
+
 for (const [scene, lines, pick] of [
   ['Drive', jokes, nextJoke],
   ['Park', farewells, nextFarewell],
@@ -138,6 +168,25 @@ for (const [scene, lines, pick] of [
     assert.equal(seen.size, lines.length)
   })
 }
+
+test('Park cycles through 20 distinct voiced questions before repeating', () => {
+  assert.equal(farewells.length, 20)
+  const draw = () => new Set(Array.from({ length: 20 }, () => nextFarewell().key))
+  const keys = new Set(farewells.map((line) => line.key))
+  assert.equal(keys.size, 20)
+  assert.deepEqual(draw(), keys)
+  assert.deepEqual(draw(), keys)
+  for (const line of farewells) {
+    assert.match(line.setup + ' ' + line.punchline, /\?/)
+    const file = new URL(`../../public/audio/${line.key}.mp3`, import.meta.url)
+    assert.ok(statSync(file).size > 0, line.key)
+    const at = (time) => greeting({ parking: true, line, speech: { time } })
+    assert.equal(at(0), line.setup)
+    assert.equal(at(line.split), line.punchline)
+    assert.equal(at(line.wave), 'Cya!')
+    assert.equal(at(line.duration + 0.3), '')
+  }
+})
 
 test('Park after a long drive fades to the grid, stops, opens the door and waves once', () => {
   const d = createTrip()
@@ -225,7 +274,7 @@ test('The outside grip hands off to the window edge on entry and pushes it shut 
   }
 })
 
-test('Seated driver reaches the release before pushing, keeps the moving pull in shot and regrips the wheel', () => {
+test('The exterior view frames the seated driver and the moving grip until the wheel is regripped', () => {
   const body = new Group()
   const wheel = new Group()
   wheel.name = 'steering-wheel'
@@ -236,6 +285,7 @@ test('Seated driver reaches the release before pushing, keeps the moving pull in
   const lens = new PerspectiveCamera()
   const left = body.getObjectByName('left-grip')
   const right = body.getObjectByName('right-grip')
+  const head = body.getObjectByName('driver-head')
   for (const parking of [false, true]) {
     d.intro.parking = parking
     for (let i = 0; i <= 200; i++) {
@@ -254,6 +304,7 @@ test('Seated driver reaches the release before pushing, keeps the moving pull in
         assert.ok(contact.distanceTo(new Vector3(-0.565, 0.928, 0.675)) < 0.008)
       }
       if (time >= startAt) continue
+      const face = head.localToWorld(new Vector3(-0.085, 0.093, 0))
       for (const aspect of [390 / 844, 390 / 550, 1280 / 600, 844 / 250]) {
         lens.aspect = aspect
         arrivalCamera(lens, d, false, ...presets.chase, 7.28)
@@ -264,6 +315,12 @@ test('Seated driver reaches the release before pushing, keeps the moving pull in
           Math.abs(p.x) < 0.9 && Math.abs(p.y) < 0.9 && Math.abs(p.z) < 1,
           'grip out of frame at ' + time + ' ' + p.toArray(),
         )
+        // A centred face can still be hidden by the B-pillar. Check the
+        // sightline at the plane of the driver's side window as well.
+        const sight = face.clone().lerp(lens.position, (0.79 - face.z) / (lens.position.z - face.z))
+        assert.ok(sight.x > -0.4 && sight.x < 0.145 && sight.y < 1.53, 'pillar at ' + time)
+        const portrait = face.clone().project(lens)
+        assert.ok(Math.abs(portrait.x) < 0.65 && Math.abs(portrait.y) < 0.65)
       }
     }
   }
