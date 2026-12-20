@@ -328,7 +328,7 @@ export function makePearl() {
   addNose(kit)
   addRear(kit)
   addInterior(kit)
-  addDashboard(kit)
+  const updateDashboard = addDashboard(kit)
   addSeats(kit)
-  return batchParts(kit.body)
+  return { body: batchParts(kit.body), updateDashboard }
 }

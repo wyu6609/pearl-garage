@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { frameCamera, rig } from './model/articulation'
 import { makePearl } from './model/body'
+import { switches } from './model/dashboard'
 import { createVapor } from './model/vapor'
 import { runningLights } from './model/runningLights'
 import { makeWheels } from './pearlWheels'
@@ -94,11 +95,25 @@ export function createScene(canvas) {
   renderer.toneMappingExposure = 0.93
   const scene = new THREE.Scene()
   const camera = new THREE.PerspectiveCamera(17.7, 1, 0.024, 60)
-  let lighting, body, lights, vapor, pose
+  let lighting, body, lights, vapor, pose, updateDashboard
   const fill = new THREE.DirectionalLight(0xfffcf8, 0)
   const pick = new THREE.Raycaster()
   const hitSurfaces = []
   const glazing = new Set()
+  const point = new THREE.Vector3()
+  const targets = Object.entries(switches).map(([name, position]) => ({ name, position }))
+  function locateControls() {
+    for (const target of targets) {
+      point
+        .set(...target.position)
+        .applyMatrix4(body.matrixWorld)
+        .project(camera)
+      target.visible = Math.abs(point.x) < 1 && Math.abs(point.y) < 1 && Math.abs(point.z) < 1
+      target.x = (1 + point.x) * width * 0.5
+      target.y = (1 - point.y) * height * 0.5
+    }
+    return targets
+  }
   function panelAt(x, y) {
     pick.setFromCamera({ x, y }, camera)
     hitSurfaces.length = 0
@@ -138,7 +153,7 @@ export function createScene(canvas) {
     scene.environmentIntensity = 0.81
     environment.dispose()
     pmrem.dispose()
-    body = makePearl()
+    ;({ body, updateDashboard } = makePearl())
     pose = rig(body)
     body.traverse(({ material }) => {
       if (material?.userData.exteriorTint) glazing.add(material)
@@ -162,7 +177,17 @@ export function createScene(canvas) {
     a,
     e,
     zoom,
-    { drl = true, dt = 0, engine = 0, shake = 0, phase = 0, view = 'exterior', opened = {} } = {},
+    {
+      drl = true,
+      dt = 0,
+      mode = 'off',
+      poweredSeconds = 1,
+      engine = 0,
+      shake = 0,
+      phase = 0,
+      view = 'exterior',
+      opened = {},
+    } = {},
   ) {
     if (width !== canvas.clientWidth || height !== canvas.clientHeight) {
       width = canvas.clientWidth
@@ -183,9 +208,10 @@ export function createScene(canvas) {
     body.rotation.z = shake * (0.00036 * Math.sin(phase * 56) + 0.00145 * Math.sin(phase * 8))
     body.position.y = shake * (0.00062 * Math.sin(phase * 53) + 0.00047 * Math.cos(phase * 31))
     lights(drl, a, canvas.height)
-    const dissipating = vapor.update(dt, engine)
+    const waking = updateDashboard(mode, drl, poweredSeconds)
+    const dissipating = vapor.update(dt, view === 'cabin' ? 0 : engine)
     renderer.render(scene, camera)
-    return dissipating
+    return dissipating || waking
   }
-  return { draw, dispose, panelAt }
+  return { draw, dispose, panelAt, locateControls }
 }

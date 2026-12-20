@@ -12,12 +12,14 @@ const maxZoom = 1.9
 const clamp = (x, low, high) => Math.max(low, Math.min(high, x))
 
 // Keep input and animation off React's render path. A still model needs no render loop.
-function connectViewer(canvas, scene, update, fail) {
+function connectViewer(canvas, scene, markers, update, fail) {
   let view = 'exterior'
   const assembly = createPanels()
   const camera = { azimuth: cameras.exterior[0], elevation: cameras.exterior[1], zoom: 1 }
   const fingers = new Map()
   const events = new AbortController()
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
+  let switches = []
   let frame,
     lastTime,
     spinning = false,
@@ -27,6 +29,45 @@ function connectViewer(canvas, scene, update, fail) {
     publish()
     requestDraw()
   })
+  const actions = {
+    ignition: hybrid.togglePower,
+    lights: hybrid.toggleDrl,
+    lamp: hybrid.toggleDrl,
+    audio: hybrid.toggleSound,
+  }
+  function placeSwitches() {
+    switches = view === 'cabin' ? scene.locateControls() : []
+    for (const target of switches) {
+      const icon = markers[target.name]
+      if (!icon) continue
+      icon.hidden = !target.visible
+      if (target.visible)
+        icon.style.transform =
+          'translate3d(' + target.x + 'px,' + target.y + 'px,0) translate(-50%,-50%)'
+    }
+  }
+  function switchAt(x, y, touch) {
+    const rect = canvas.getBoundingClientRect()
+    let result = null,
+      nearest = Infinity
+    for (const target of switches) {
+      if (!target.visible) continue
+      const distance = Math.hypot(x - rect.left - target.x, y - rect.top - target.y)
+      const radius =
+        target.name === 'lamp' ? (touch ? 15 : 10) : touch ? 22 : Math.max(13, 12 * camera.zoom)
+      if (distance <= radius && distance < nearest) {
+        nearest = distance
+        result = target.name
+      }
+    }
+    return result
+  }
+  function highlight(name) {
+    canvas.style.cursor = name ? 'pointer' : ''
+    canvas.title = name ? markers[name === 'lamp' ? 'lights' : name].dataset.label : ''
+    for (const key in markers)
+      markers[key].classList.toggle('pointed', key === name || (key === 'lights' && name === 'lamp'))
+  }
   function publish() {
     update({
       ready,
@@ -48,13 +89,14 @@ function connectViewer(canvas, scene, update, fail) {
     if (spinning) camera.azimuth += Math.min(0.1, dt) * 0.38
     lastTime = time
     const moving = assembly.step(time)
-    let exhaust = false
+    let animating = false
     try {
-      exhaust = scene.draw(camera.azimuth, camera.elevation, camera.zoom, {
+      animating = scene.draw(camera.azimuth, camera.elevation, camera.zoom, {
         ...hybrid.frame(time, dt),
         view,
         opened: assembly.positions,
       })
+      placeSwitches()
     } catch {
       fail()
       return
@@ -63,7 +105,8 @@ function connectViewer(canvas, scene, update, fail) {
       ready = true
       publish()
     }
-    if (moving || spinning || exhaust || hybrid.state().mode === 'gas') requestDraw()
+    const idling = hybrid.state().mode === 'gas' && (view !== 'cabin' || !reduced.matches)
+    if (moving || spinning || animating || idling) requestDraw()
   }
   function spin(value) {
     if (spinning === value) return
@@ -90,6 +133,7 @@ function connectViewer(canvas, scene, update, fail) {
   }
   function focus(name, raised = false) {
     spin(false)
+    highlight(null)
     view = name
     camera.azimuth = cameras[name][0]
     camera.elevation = raised ? 0.21 : cameras[name][1]
@@ -110,8 +154,12 @@ function connectViewer(canvas, scene, update, fail) {
     assembly.set(key, !close)
     focus(close ? 'exterior' : key)
   }
-  function tap(x, y) {
-    if (view === 'cabin') return
+  function tap(x, y, touch) {
+    if (view === 'cabin') {
+      const key = switchAt(x, y, touch)
+      if (key) actions[key]()
+      return
+    }
     const rect = canvas.getBoundingClientRect()
     const key = scene.panelAt(
       (2 * (x - rect.left)) / rect.width - 1,
@@ -146,10 +194,14 @@ function connectViewer(canvas, scene, update, fail) {
   })
   on('pointermove', (e) => {
     const pointer = fingers.get(e.pointerId)
-    if (!pointer) return
+    if (!pointer) {
+      if (view === 'cabin' && e.pointerType === 'mouse') highlight(switchAt(e.clientX, e.clientY, false))
+      return
+    }
     if (pointer.tappable) {
       if (Math.hypot(pointer.startX - e.clientX, pointer.startY - e.clientY) < 6) return
       pointer.tappable = false
+      highlight(null)
     }
     const distance = fingers.size === 2 ? separation() : 0
     const dx = e.clientX - pointer.x
@@ -165,8 +217,9 @@ function connectViewer(canvas, scene, update, fail) {
     const pointer = fingers.get(e.pointerId)
     fingers.delete(e.pointerId)
     if (pointer?.tappable && Math.hypot(pointer.startX - e.clientX, pointer.startY - e.clientY) < 6)
-      tap(e.clientX, e.clientY)
+      tap(e.clientX, e.clientY, e.pointerType !== 'mouse')
   })
+  on('pointerleave', () => highlight(null))
   for (const event of ['pointercancel', 'lostpointercapture']) {
     on(event, (e) => fingers.delete(e.pointerId))
   }
@@ -307,8 +360,10 @@ function Guidance({ view }) {
   if (view === 'cabin')
     return (
       <>
-        <span className="orbit-mouse">Drag to look around · Scroll to zoom</span>
-        <span className="orbit-touch">Swipe to look around · Pinch to zoom</span>
+        <span className="orbit-mouse">
+          Click the ignition, light stalk or volume knob · Drag to look around
+        </span>
+        <span className="orbit-touch">Tap the ignition, lights or volume · Swipe to look</span>
       </>
     )
   return (
@@ -319,8 +374,26 @@ function Guidance({ view }) {
   )
 }
 
+function LampIcon() {
+  return (
+    <svg
+      width="19"
+      height="19"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M12 4c6.3.4 10 3.1 10 8s-3.7 7.6-10 8c-2.7-4.7-2.7-11.3 0-16Z M2 6h5 M1 10h5 M1 14h5 M2 18h5" />
+    </svg>
+  )
+}
+
 export function PearlViewer() {
   const canvas = useRef(null)
+  const dashboard = useRef(null)
   const controls = useRef(null)
   const [{ ready, spinning, view, opened, zoom, unavailable, drl, mode, sound, audioError }, setState] =
     useState({})
@@ -340,7 +413,10 @@ export function PearlViewer() {
       .then(({ createScene }) => {
         if (closed) return
         const scene = createScene(canvas.current)
-        controls.current = connectViewer(canvas.current, scene, setState, fail)
+        const markers = Object.fromEntries(
+          [...dashboard.current.children].map((el) => [el.dataset.control, el]),
+        )
+        controls.current = connectViewer(canvas.current, scene, markers, setState, fail)
       })
       .catch(fail)
     return disconnect
@@ -348,7 +424,7 @@ export function PearlViewer() {
 
   return (
     <>
-      <div className="orbit-stage">
+      <div className="orbit-stage" data-mode={mode} data-drl={drl} data-view={view}>
         {!unavailable && (
           <canvas
             ref={canvas}
@@ -358,8 +434,25 @@ export function PearlViewer() {
             aria-describedby="orbit-help"
           />
         )}
+        <div className="cabin-switches" aria-hidden="true" ref={dashboard}>
+          <span data-control="lights" data-label="Daytime running lights" data-on={drl}>
+            <LampIcon />
+          </span>
+          <span data-control="ignition" data-label="Start or stop hybrid" data-on={mode !== 'off'}>
+            <Power />
+          </span>
+          <span data-control="audio" data-label="Hybrid sound" data-on={sound}>
+            {sound ? <Volume2 /> : <VolumeX />}
+          </span>
+        </div>
         {ready && (
           <div className="engine-status" data-mode={mode} role="status" aria-atomic="true">
+            {mode === 'off' && view === 'cabin' && (
+              <span className="drive-mode">
+                <i />
+                Hybrid off
+              </span>
+            )}
             {mode !== 'off' && (
               <span className="drive-mode">
                 <i />
@@ -368,6 +461,10 @@ export function PearlViewer() {
             )}
             {audioError ? (
               <span>Sound unavailable</span>
+            ) : view === 'cabin' ? (
+              <span className="cabin-lamps">
+                <LampIcon /> DRLs {drl ? 'on' : 'off'}
+              </span>
             ) : (
               mode !== 'off' && (
                 <span
@@ -412,18 +509,7 @@ export function PearlViewer() {
                 title="Daytime running lights"
                 onClick={() => controls.current?.hybrid.toggleDrl()}
               >
-                <svg
-                  width="19"
-                  height="19"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <path d="M12 4c6.3.4 10 3.1 10 8s-3.7 7.6-10 8c-2.7-4.7-2.7-11.3 0-16Z M2 6h5 M1 10h5 M1 14h5 M2 18h5" />
-                </svg>
+                <LampIcon />
                 DRLs
               </button>
               <button

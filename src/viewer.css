@@ -14,10 +14,57 @@
   font-size: 13px;
   font-weight: 650;
 }
-.car-stage:focus-visible .orbit-hint,
-.car-stage:hover .orbit-hint {
+.car-stage:focus-visible .orbit-hint {
   color: var(--red);
   border-color: #f4b4bc;
+}
+@media (hover: hover) {
+  .car-stage:hover .orbit-hint {
+    color: var(--red);
+    border-color: #ee7d8a;
+    box-shadow: 0 4px 14px #bf0d221a;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .orbit-hint {
+    transition:
+      transform 180ms ease,
+      border-color 180ms ease,
+      box-shadow 180ms ease;
+  }
+  .orbit-hint[data-pulse='true'] svg {
+    animation: orbit-turn 1.45s 450ms ease-in-out;
+  }
+  .orbit-hint[data-pulse='true']::after {
+    content: '';
+    position: absolute;
+    inset: -1px;
+    border: 1px solid var(--red);
+    border-radius: inherit;
+    opacity: 0;
+    pointer-events: none;
+    animation: orbit-pulse 6s 850ms ease-out infinite;
+  }
+  @media (hover: hover) {
+    .car-stage:hover .orbit-hint {
+      transform: translateY(-2px);
+    }
+  }
+}
+@keyframes orbit-turn {
+  to {
+    transform: rotate(1turn);
+  }
+}
+@keyframes orbit-pulse {
+  3% {
+    opacity: 0.4;
+  }
+  21%,
+  100% {
+    inset: -11px;
+    opacity: 0;
+  }
 }
 .viewer-dialog {
   width: min(960px, 100% - 40px);
@@ -454,6 +501,25 @@
   border-radius: 18px;
   padding: 5px 10px;
 }
+.orbit-stage[data-mode='off'] .drive-mode i {
+  background: #818794;
+  box-shadow: none;
+}
+.cabin-lamps {
+  display: inline-flex;
+  align-items: center;
+  font-weight: 650;
+  gap: 5px;
+  color: #555c66;
+}
+.cabin-lamps svg {
+  width: 16px;
+  height: 16px;
+  stroke-width: 2.3;
+}
+.orbit-stage[data-drl='true'] .cabin-lamps {
+  color: #096443;
+}
 @media (hover: hover) {
   .view-selector button:hover,
   .panel-master:hover {
@@ -511,4 +577,56 @@
   .door-menu button:last-child {
     grid-column: span 2;
   }
+}
+
+/* The canvas owns all tap, drag and pinch gestures, including over the switches. */
+.cabin-switches {
+  pointer-events: none;
+  display: none;
+  position: absolute;
+  inset: 0;
+}
+.orbit-stage[data-view='cabin'] .cabin-switches {
+  display: block;
+}
+.cabin-switches span:not([hidden]) {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: clamp(16px, 2.2vw, 20px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 1px solid #b2bac5;
+  background: radial-gradient(ellipse at 50% 8%, #323c49, #11151b 80%);
+  box-shadow:
+    0 1px 4px #000a,
+    0 0 0 2px #070c1673;
+  color: #f5f9ff;
+}
+.cabin-switches span[data-control='ignition'] {
+  width: clamp(19px, 2.8vw, 24px);
+  border-color: #82baff;
+}
+.cabin-switches span[data-on='true'] {
+  color: #87ffbf;
+  border-color: #60df9d;
+  box-shadow:
+    0 0 0 1px #111820,
+    0 0 7px #40e6917a;
+}
+.cabin-switches span[data-control='audio'][data-on='true'] {
+  color: #b3ddff;
+  border-color: #77b9ff;
+  box-shadow: 0 0 7px #4289e9a3;
+}
+.cabin-switches span.pointed {
+  border-color: white;
+  box-shadow: 0 0 0 4px #edf4ff59;
+}
+.cabin-switches svg {
+  width: 68%;
+  height: 68%;
+  stroke-width: 2.4;
 }

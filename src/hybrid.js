@@ -84,6 +84,9 @@ export function createHybrid(refresh) {
     const kick = running || stopping ? Math.exp(-elapsed * 4) : 0
     return {
       dt,
+      mode,
+      // The screens stay powered when the gasoline engine cycles off.
+      poweredSeconds: mode === 'off' ? 0 : motion.matches ? 1 : Math.max(0, (now - poweredAt) / 1000),
       drl,
       engine: intensity,
       phase: elapsed,

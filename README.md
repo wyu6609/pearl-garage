@@ -24,16 +24,18 @@ Click Pearl on the overview to open the interactive 3D view. Drag or swipe to or
 
 - Tap a door, the hood or the liftgate to move it, or choose **Open all**. The **Doors** menu has individual views for both rows. Choose a door again to close it.
 - **Engine** opens the hood and centers the 2.5 L engine, inverter and orange high-voltage cables. **Trunk** raises the liftgate for a view of the cargo floor and seatbacks.
-- **Cabin** lets you look around the interior. **Exterior** returns to the outside without changing the openings. The cabin screens show simulated readings.
+- **Cabin** lets you look around the interior. Tap the ignition beside the wheel, the light stalk or the volume knob to use the same **Hybrid**, **DRLs** and **Sound** controls as the toolbar. Dragging and pinching move the camera without pressing a switch. **Exterior** returns to the outside without changing the openings or power state.
 - Select the information icon beside Pearl’s name for owner-supplied vehicle specifications. The 176 hp figure describes the gasoline engine alone. The weight class shows a rating range.
 
 Pearl’s custom Three.js model approximates the RAV4 Hybrid SE using photos and vehicle outlines. It includes the gloss black badges, mirrors and spoiler, black wheels and rear hitch. The interior dimensions and component placement are approximate. The renderer loads on demand and falls back to the original vehicle photo when WebGL 2 is unavailable. The Three.js license is included in the public folder.
 
 ### Lights and hybrid idle
 
-- **DRLs** switches the daytime running lights. They start on when you open the viewer.
+- **DRLs** switches the daytime running lights. They start on when you open the viewer. The green lamp in the instrument cluster can be lit with the other displays off.
 - **Hybrid** starts a silent simulation. A short electric interval leads to 10 to 17 seconds of gasoline engine operation and 7 to 14 seconds of electric standby. Timing varies for demonstration purposes. Both exhaust outlets release condensation while the engine runs. Reduced-motion mode disables body vibration.
 - **Sound** starts the simulation with audio or toggles sound during an active cycle. The viewer fetches five small local audio clips only after you opt in. Hiding the page or closing the viewer stops the simulation.
+
+The gauges, infotainment and climate displays wake on startup and go dark on shutdown. The simulated gauges and center screen distinguish engine operation from EV standby. The clock uses the viewing device’s local time. Reduced motion skips the startup fade and the 360° hint animation.
 
 The 2.5 L idle simulation blends [CC0 Toyota Prius C recordings by buddhafish](public/audio/CREDITS.txt) with a synthesized inline-four rhythm around 1,110 rpm. The tuning reference is the [RAV4 Hybrid warm inspection-mode range](https://estimateca.mymitchell.com/t3Portal/document/rm/RM3510U/xhtml/RM1000000020BFF.html?hashId=RM1000000020BFF&linkId=d1347e1621). Actual running speed varies. The viewer has no connection to the car or its remote controls.
 

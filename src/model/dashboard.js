@@ -1,6 +1,15 @@
 import * as T from 'three'
 import { mix, samples } from './parts'
 
+// Switch centres in dashboard coordinates. Project the same physical points
+// for the visual guides and hit testing, including when the camera moves.
+export const switches = {
+  ignition: [-0.593, 0.965, 0.195],
+  lights: [-0.582, 1.045, 0.615],
+  audio: [-0.6065, 1.133, 0.103],
+  lamp: [-0.622, 1.129, 0.483],
+}
+
 // US SE dash, based on Toyota's 2022 RAV4 SE Hybrid interior photo 018.
 // The instrument faces are drawn locally and are illustrative, like the model.
 function display(kit, center, width, height, tilt, draw) {
@@ -26,7 +35,11 @@ function display(kit, center, width, height, tilt, draw) {
     points.forEach(([x, y]) => ctx.lineTo(x, y))
     ctx.stroke()
   }
-  draw({ ctx, rect, label, stroke, h: canvas.height })
+  const surface = { ctx, rect, label, stroke, h: canvas.height }
+  const glass = ctx.createLinearGradient(0, 0, 70, canvas.height)
+  glass.addColorStop(0, '#191e26')
+  glass.addColorStop(0.48, '#0c0f14')
+  glass.addColorStop(1, '#080a0d')
   const map = new T.CanvasTexture(canvas)
   map.colorSpace = T.SRGBColorSpace
   map.anisotropy = 4
@@ -38,16 +51,57 @@ function display(kit, center, width, height, tilt, draw) {
   panel.rotation.order = 'ZYX'
   panel.rotation.set(0, Math.PI / 2, tilt)
   kit.body.add(panel)
+  // Reuse the same mesh and texture, even when switching cameras or restarting.
+  // The fade is a material change. Only new content needs a GPU upload.
+  let previousMode, previousDrl, previousMinute
+  return (mode, drl, brightness, minute) => {
+    const powered = mode !== 'off'
+    panel.material.color.setScalar(powered ? brightness : 1)
+    if (mode === previousMode && drl === previousDrl && minute === previousMinute) return
+    previousMode = mode
+    previousDrl = drl
+    previousMinute = minute
+    if (powered) draw(surface, mode)
+    else rect(0, 0, 640, canvas.height, glass)
+    // A discrete lamp can stay on while the display itself is asleep.
+    if (drl) runningLightIndicator(ctx, canvas.height * 0.54 - 42)
+    map.needsUpdate = true
+  }
 }
 
-function homeScreen({ ctx, rect, label, h }) {
+function runningLightIndicator(ctx, y) {
+  ctx.save()
+  ctx.translate(139, y)
+  ctx.strokeStyle = '#6fffb4'
+  ctx.shadowColor = '#00ff81'
+  ctx.shadowBlur = 11
+  ctx.lineCap = 'round'
+  ctx.lineWidth = 6
+  ctx.beginPath()
+  ctx.moveTo(-1, -19)
+  ctx.bezierCurveTo(41, -19, 41, 19, -1, 19)
+  ctx.quadraticCurveTo(-10, 0, -1, -19)
+  for (const dy of [-15, 0, 15]) {
+    ctx.moveTo(-34, dy)
+    ctx.lineTo(-16, dy)
+  }
+  ctx.stroke()
+  ctx.restore()
+}
+
+function clock() {
+  const time = new Date()
+  return (time.getHours() % 12 || 12) + ':' + String(time.getMinutes()).padStart(2, '0')
+}
+
+function homeScreen({ ctx, rect, label, h }, mode) {
   const gradient = ctx.createLinearGradient(0, 0, 0, h)
   gradient.addColorStop(0, '#090e1e')
   gradient.addColorStop(0.83, '#123667')
   gradient.addColorStop(1, '#072347')
   rect(0, 0, 640, h, gradient)
   label('Menu', 45, 23, 23)
-  label('11:42', 438, 24, 29)
+  label(clock(), 438, 24, 29)
   for (let i = 0; i < 4; i++) rect(560 + i * 9, 32 - i * 6, 6, 4 + i * 6, '#e7f3ff')
   rect(605, 14, 22, 17, '#e6f3ff')
   rect(0, 44, 640, 3, '#538ad1')
@@ -74,9 +128,17 @@ function homeScreen({ ctx, rect, label, h }) {
     } else label(glyphs[i], x + 65, y + 46, 51, '#b6e2ff')
     label(name, x + 65, y + 99, 20)
   })
+  // Fill the two remaining menu positions with the parked hybrid's power state.
+  const ev = mode === 'ev'
+  const accent = ev ? '#7cfff0' : '#ffbf74'
+  rect(316, 207, 276, 131, ev ? '#297e99' : '#b77944')
+  rect(319, 210, 270, 125, ev ? '#093c50' : '#492b1c')
+  label(ev ? 'EV' : 'ENGINE', 454, 257, ev ? 61 : 46, accent)
+  label(ev ? 'Electric standby' : 'Engine running', 454, 307, 23)
   label('Display', 545, h - 21, 19, '#97ceff')
 }
-function instrumentFace({ ctx, rect, label, stroke, h }) {
+function instrumentFace({ ctx, rect, label, stroke, h }, mode) {
+  const ev = mode === 'ev'
   rect(0, 0, 640, h, '#090d12')
   const cy = h * 0.54
   ;[139, 501].forEach((cx, i) => {
@@ -97,14 +159,20 @@ function instrumentFace({ ctx, rect, label, stroke, h }) {
       stroke([radial(a, 92), radial(a, n % 5 ? 88 : 81)], '#e4f3ff', n % 5 ? 1 : 3)
       if (i && !(n % 10)) label(String(2 * n), ...radial(a, 64), 14)
     }
-    stroke([[cx, cy], radial(i ? -0.723 : 0.145, 81)], '#f2ffff', 4)
-    label(i ? 'MPH' : 'ECO', cx, cy + 33, 13, i ? '#88b7ed' : '#53dca7')
+    stroke([[cx, cy], radial(i ? -0.723 : ev ? -0.28 : 0.44, 81)], '#f2ffff', 4)
+    label(
+      i ? 'MPH' : ev ? 'EV' : 'ECO',
+      cx,
+      cy + 23,
+      i ? 13 : 25,
+      i ? '#88b7ed' : ev ? '#63ffbd' : '#ffbc74',
+    )
   })
   label('CHG', 72, cy + 28, 11)
-  label('PWR', 171, cy - 49, 12)
-  label('READY', 138, cy + 51, 11, '#6befa7')
+  label('PWR', 194, cy - 41, 11)
+  label('READY', 138, cy + 53, 17, '#6befa7')
   label('P', 276, cy - 76, 18)
-  label('11:42', 349, cy - 76, 14)
+  label(clock(), 349, cy - 76, 14)
   label('0', 320, cy - 9, 57)
   label('MPH', 320, cy + 28, 14)
   stroke(
@@ -315,10 +383,14 @@ export function addDashboard(kit) {
   strip(pad, b, d)
   strip(rubber, d, e)
   patch(rubber, e)
-  display(kit, [-0.622, 1.108, c], 0.315, 0.111, 0, instrumentFace)
+  const cluster = display(kit, [-0.622, 1.108, c], 0.315, 0.111, 0, instrumentFace)
+  const illumination = satin.clone()
+  const indicator = rubber.clone()
+  illumination.emissive.setHex(0x509aff)
+  indicator.emissive.setHex(0xff851d)
   // Blue-ringed power switch.
   knob(trim, -0.618, 0.965, 0.195, 0.021, 0.023)
-  knob(thread, -0.604, 0.965, 0.195, 0.018, 0.008)
+  knob(illumination, -0.604, 0.965, 0.195, 0.018, 0.008)
   knob(piano, -0.598, 0.965, 0.195, 0.015, 0.007)
   line(
     m.chrome,
@@ -343,7 +415,7 @@ export function addDashboard(kit) {
   box(piano, [-0.654, 1.177, 0], [0.046, 0.157, 0.286], 0.009)
   box(m.gunmetal, [-0.63, 1.176, 0], [0.008, 0.131, 0.245], 0.003)
   box(satin, [-0.628, 1.176, 0], [0.009, 0.127, 0.241], 0.003)
-  display(kit, [-0.621, 1.177, 0], 0.171, 0.103, 0, homeScreen)
+  const infotainment = display(kit, [-0.621, 1.177, 0], 0.171, 0.103, 0, homeScreen)
   for (const s of [-1, 1]) {
     for (let i = 0; i < 4; i++) {
       const y = 1.219 - i * 0.019
@@ -375,7 +447,7 @@ export function addDashboard(kit) {
   // Two-zone climate controls and accessory switch bank.
   box(satin, [-0.688, 0.9, 0], [0.207, 0.176, 0.286], 0.029)
   box(piano, [-0.602, 0.957, 0], [0.051, 0.076, 0.278], 0.019)
-  display(kit, [-0.575, 0.958, 0], 0.169, 0.044, 0, climateFace)
+  const climate = display(kit, [-0.575, 0.958, 0], 0.169, 0.044, 0, climateFace)
   for (const s of [-1, 1]) {
     const z = s * 0.109
     knob(trim, -0.58, 0.956, z, 0.034, 0.033)
@@ -388,10 +460,22 @@ export function addDashboard(kit) {
       box(m.seam, [-0.581, 0.895, s * (0.068 + 0.033 * i)], [0.017, 0.027, 0.026])
   }
   box(rubber, [-0.578, 0.894, 0], [0.023, 0.036, 0.101])
-  box(m.amber, [-0.565, 0.894, 0.018], [0.002, 0.004, 0.033], 0)
+  box(indicator, [-0.565, 0.894, 0.018], [0.002, 0.004, 0.033], 0)
 
   steeringWheel()
   consoleTunnel()
+  return (mode, drl, poweredSeconds) => {
+    const powered = mode !== 'off'
+    const minute = powered ? Math.floor(Date.now() / 60000) : 0
+    const brightness = powered ? T.MathUtils.smoothstep(poweredSeconds, 0, 0.28) : 0
+    const tablet = powered ? T.MathUtils.smoothstep(poweredSeconds, 0.09, 0.42) : 0
+    illumination.emissiveIntensity = brightness * 1.5
+    indicator.emissiveIntensity = brightness
+    cluster(mode, drl, brightness, minute)
+    climate(powered ? 'on' : 'off', false, brightness, 0)
+    infotainment(mode, false, tablet, minute)
+    return powered && poweredSeconds < 0.42
+  }
   function steeringWheel() {
     const tilt = 0.305
     const p = (z, y, x = 0) => [
@@ -428,7 +512,7 @@ export function addDashboard(kit) {
         satin,
         rim([
           [0.126, 0.015, -0.085],
-          [0.181, 0.022, -0.08],
+          [s > 0 ? 0.221 : 0.181, 0.022, -0.08],
         ]),
         0.013,
       )
@@ -597,7 +681,12 @@ export function addDashboard(kit) {
     box(pad, [-0.337, 0.813, -0.052], [0.078, 0.056, 0.047], 0.02).rotation.z = 0.21
     box(satin, [-0.295, 0.81, -0.052], [0.009, 0.023, 0.035], 0.004)
     for (let j = 0; j < 5; j++)
-      box(j === 0 ? thread : m.gunmetal, [-0.37 + j * 0.017, 0.701, 0.004], [0.006, 0.004, 0.008], 0)
+      box(
+        j === 0 ? illumination : m.gunmetal,
+        [-0.37 + j * 0.017, 0.701, 0.004],
+        [0.006, 0.004, 0.008],
+        0,
+      )
     // Twin cupholders and the padded armrest.
     box(satin, [-0.074, 0.637, 0], [0.218, 0.059, 0.216], 0.026)
     for (const x of [-0.13, -0.036]) {

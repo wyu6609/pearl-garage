@@ -3,8 +3,17 @@ import { CalendarDays, Check, ChevronRight, Info, Gauge, Pencil, Rotate3D } from
 import { date, fmt, Photo, Facts, Disclosure } from './ui'
 import { INTERVAL } from './data'
 
+// Keep the hint dismissed across route changes until the next page load.
+let viewerOpened = false
+
 export function Overview({ plan, odo, edit, open }) {
   const { target, remaining, estimated, progress } = plan
+  const [showHint, setShowHint] = React.useState(() => !viewerOpened)
+  function openViewer() {
+    viewerOpened = true
+    setShowHint(false)
+    open('viewer')
+  }
   return (
     <section className="overview">
       <div className="vehicle-heading">
@@ -24,14 +33,14 @@ export function Overview({ plan, odo, edit, open }) {
         className="car-stage"
         aria-label="Open Pearl’s 360° view"
         aria-haspopup="dialog"
-        onClick={() => open('viewer')}
+        onClick={openViewer}
       >
         <Photo
           name="pearl"
           alt="Pearl, a white Toyota RAV4 Hybrid with black wheels"
           className="hero-car"
         />
-        <span className="orbit-hint" aria-hidden="true">
+        <span className="orbit-hint" data-pulse={showHint} aria-hidden="true">
           <Rotate3D size={16} />
           360°
         </span>
