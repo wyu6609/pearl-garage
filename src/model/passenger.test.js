@@ -5,7 +5,7 @@ import { panels } from '../inspection.js'
 import { rackDuration } from '../rack.js'
 import { aboardAt, awayAt, bikeOuting, hello, helloAt, ridePanels } from '../ride.js'
 import { makePassenger } from './passenger.js'
-import { passengerLife } from './passengerLife.js'
+import { noticeCamera, passengerLife } from './passengerLife.js'
 import { highwayRate } from '../drive/entrance.js'
 import { cabinCamera } from './driverCamera.js'
 
@@ -337,6 +337,45 @@ test('Drive has distinct looks, irregular blinks and stable paused or reduced po
   assert.deepEqual(pose(10.7, { paused: true }), pose(10.7))
   assert.deepEqual(pose(10.7, { reduced: true }), passengerLife(null))
   assert.equal(pose(10.7, { intro: { parking: true, clock: 1.7, time: 8.1 } }).raise, 0)
+})
+
+test('looking over draws a brief glance, blink and smile without locking her to the camera', () => {
+  const poses = []
+  for (const lens of ['dash', 'phone', 'side']) {
+    const drive = { elapsed: 6.8 * highwayRate }
+    const before = passengerLife(drive)
+    noticeCamera(drive, lens)
+    assert.deepEqual(passengerLife(drive), before)
+    const sample = (t) => {
+      drive.elapsed = (6.8 + t) * highwayRate
+      return passengerLife(drive)
+    }
+    assert.ok(sample(0.35).blink > 0.95)
+    const look = sample(1.5)
+    poses.push(look.yaw + look.twist)
+    assert.ok(look.smile > 0.9)
+    noticeCamera(drive, lens)
+    assert.deepEqual(passengerLife(drive), look)
+    assert.deepEqual(sample(3.3), passengerLife({ elapsed: drive.elapsed }))
+  }
+  assert.ok(poses[0] > 0.45 && poses[0] < poses[1] && poses[1] < poses[2] && poses[2] > 1)
+  for (const flag of ['paused', 'reduced', 'intro']) {
+    const drive = { elapsed: 1, [flag]: true }
+    noticeCamera(drive, 'dash')
+    assert.equal(drive.passengerLook, undefined)
+  }
+})
+
+test('the longer brush follows her hair from temple to shoulder before returning to her lap', () => {
+  const actor = makePassenger(new Group())
+  const at = (t) => {
+    actor.pose(aboardAt, { elapsed: t * highwayRate })
+    return actor.face.worldToLocal(actor.palms[0].clone())
+  }
+  const start = at(4.93),
+    end = at(5.95)
+  assert.ok(start.y - end.y > 0.14 && end.z > start.z)
+  assert.ok(at(7).y < -0.4)
 })
 
 test('hair tuck follows the temple with a low elbow and comes back to rest', () => {

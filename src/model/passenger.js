@@ -94,7 +94,7 @@ export function makePassenger(body) {
     const band = (a, b, c, d) => S(a, b) * (1 - S(c, d))
     const riding = time === aboardAt && drive
     const life = passengerLife(riding)
-    const { raise, sweep, breathe } = life
+    const { raise, sweep, comb, breathe } = life
     const [x, z, yaw] = position(t, leaving, route)
     const walk = leaving ? S(4.34, 4.99) : 1 - S(2.02, 2.67) + band(3.67, 4.18, 6.12, 6.64)
     const angles = feet.map((f, i) => footfall(i, t, leaving, f, route))
@@ -157,7 +157,7 @@ export function makePassenger(body) {
         0.126 * seated +
         0.232 * pull +
         0.31 * push +
-        0.009 * breathe +
+        0.015 * breathe +
         0.048 * raise,
       'YXZ',
     )
@@ -176,7 +176,7 @@ export function makePassenger(body) {
         0.063 * hello * sin((t - helloAt) * 6) -
         0.024 * walk -
         0.13 * push +
-        0.014 * breathe +
+        0.018 * breathe +
         life.pitch,
       'YXZ',
     )
@@ -267,7 +267,11 @@ export function makePassenger(body) {
         // Track the moving temple in head space, then arc out around the
         // chest and cheek on the way up and down.
         temp
-          .set(-0.02 + 0.041 * sweep, -0.007 - 0.026 * sweep, 0.109 + 0.026 * sweep)
+          .set(
+            -0.026 + 0.049 * sweep - 0.048 * comb,
+            0.002 - 0.038 * sweep - 0.124 * comb,
+            0.109 + 0.027 * sweep + 0.016 * comb,
+          )
           .add(face.position)
           .applyQuaternion(neck.quaternion)
           .add(neck.position)
@@ -322,7 +326,7 @@ export function makePassenger(body) {
       grip[i] = Math.max(
         carrying * 0.94,
         handle * 0.72,
-        0.18 * sit,
+        (0.18 - 0.126 * brush + 0.028 * life.settle) * sit,
         (0.11 + 0.079 * sin(wavePhase - 0.64)) * wave,
         0.085 * walk,
       )

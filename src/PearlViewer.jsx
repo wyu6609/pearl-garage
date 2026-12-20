@@ -25,6 +25,7 @@ import { newConversation, updateRemarks } from './drive/remarks.js'
 import { createTrip, presets } from './drive/trip'
 import { createHybrid } from './hybrid'
 import { bikeOuting, hello } from './ride.js'
+import { noticeCamera } from './model/passengerLife.js'
 import {
   constrainCabin,
   cameras,
@@ -276,6 +277,8 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     if (!drive) return
     fingers.clear()
     drive.tabletView = null
+    if (preset === 'driver' && drive.preset !== preset && carrier.passenger)
+      noticeCamera(drive, canvas.clientWidth < 1.38 * canvas.clientHeight ? 'phone' : 'dash')
     drive.preset = preset
     drive.mirror = null
     highlight(null)
@@ -518,7 +521,15 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     carrier.cancelLook()
     if (!drive) spin(false)
     const magnification = drive?.preset === 'cabin' ? Math.max(1, camera.zoom) : 1
+    const previous = camera.azimuth
     camera.azimuth += horizontal / magnification
+    if (
+      drive?.preset === 'cabin' &&
+      drive.mirror == null &&
+      carrier.passenger &&
+      previous > -1.05 &&
+      camera.azimuth <= -1.05
+    ) noticeCamera(drive, 'side')
     if (view !== 'exterior' && view !== 'cabin') {
       const a = cameras[view][0]
       camera.azimuth = clamp(camera.azimuth, a - 0.64, a + 0.64)
