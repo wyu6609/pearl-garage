@@ -121,9 +121,12 @@ export function makeTrek() {
     oval(lacquer, [0.041, axle + 0.055, z + 0.046 * direction], [0.017, 0.034, 0.022])
   }
 
+  // The sloping top tube sits level in the cradles, pitching the front
+  // wheel down. Locate both joints on their respective seat/head tubes.
+  const rake = 0.17
   const bracket = [0, -0.529, -0.104],
-    seat = [0, 0, -0.265],
-    head = [0, 0, 0.285]
+    seat = [0, -0.255 * Math.tan(rake), -0.255],
+    head = [0, 0.275 * Math.tan(rake), 0.275]
   const crown = [0, -0.111, 0.32]
   tube(carbon, seat, head, 0.018)
   tube(carbon, seat, bracket, 0.019, 0.024)
@@ -138,8 +141,8 @@ export function makeTrek() {
   add(carbon, aero.translate(...vector(bracket).addScaledVector(run, 0.5).toArray()))
   tube(carbon, crown, [0, 0.061, 0.266], 0.029, 0.023)
   tube(lacquer, [0, 0.047, 0.27], [0, 0.075, 0.262], 0.024)
-  tube(carbon, [0, 0.073, 0.263], [0, 0.124, 0.247], 0.017)
-  add(carbon, new T.BoxGeometry(0.046, 0.024, 0.108).rotateX(-0.095).translate(0, 0.11, 0.302))
+  tube(carbon, [0, 0.073, 0.263], [0, 0.176, 0.232], 0.017)
+  add(carbon, new T.BoxGeometry(0.046, 0.024, 0.122).rotateX(-0.095).translate(0, 0.162, 0.291))
   for (const side of [-1, 1]) {
     // Tapered fork blades, dropped seat stays and chain stays.
     curve(carbon, 0.015, [
@@ -254,58 +257,58 @@ export function makeTrek() {
       )
   }
 
-  tube(tape, [0, 0, -0.265], [0, 0.175, -0.318], 0.014)
-  tube(lacquer, [0, 0.01, -0.268], [0, 0.027, -0.273], 0.019)
-  oval(rubber, [0, 0.207, -0.36], [0.073, 0.023, 0.087])
-  oval(tape, [0, 0.206, -0.275], [0.034, 0.018, 0.129])
+  tube(tape, seat, [0, 0.137, -0.307], 0.014)
+  tube(lacquer, seat, [0, -0.014, -0.261], 0.019)
+  oval(rubber, [0, 0.169, -0.349], [0.073, 0.023, 0.087])
+  oval(tape, [0, 0.168, -0.264], [0.034, 0.018, 0.129])
   for (const s of [-1, 1]) {
     curve(
       titanium,
       0.004,
       [
-        [s * 0.028, 0.194, -0.405],
-        [s * 0.018, 0.172, -0.32],
-        [s * 0.015, 0.191, -0.204],
+        [s * 0.028, 0.156, -0.394],
+        [s * 0.018, 0.134, -0.309],
+        [s * 0.015, 0.153, -0.193],
       ],
       6,
     )
     // Drop bars with taped hooks, raised hoods, levers and cable housing.
-    const x = 0.194 * s
+    const x = 0.18 * s
     curve(
       tape,
       0.015,
       [
-        [0, 0.115, 0.349],
-        [x * 0.77, 0.115, 0.349],
-        [x, 0.109, 0.377],
-        [x, 0.091, 0.439],
-        [x, 0.042, 0.453],
-        [x, -0.009, 0.421],
-        [x, -0.023, 0.319],
+        [0, 0.167, 0.349],
+        [x * 0.77, 0.167, 0.349],
+        [x, 0.161, 0.377],
+        [x, 0.143, 0.439],
+        [x, 0.094, 0.453],
+        [x, 0.043, 0.421],
+        [x, 0.029, 0.319],
       ],
       22,
     )
-    tube(rubber, [x, 0.09, 0.43], [x, 0.153, 0.457], 0.022, 0.014)
-    oval(rubber, [x, 0.15, 0.456], [0.015, 0.015, 0.016])
+    tube(rubber, [x, 0.142, 0.43], [x, 0.205, 0.457], 0.022, 0.014)
+    oval(rubber, [x, 0.202, 0.456], [0.015, 0.015, 0.016])
     curve(
       lacquer,
       0.006,
       [
-        [x, 0.121, 0.461],
-        [x, 0.088, 0.48],
-        [x, 0.014, 0.457],
+        [x, 0.173, 0.461],
+        [x, 0.14, 0.48],
+        [x, 0.066, 0.457],
       ],
       8,
     )
     curve(rubber, 0.003, [
-      [x, 0.105, 0.428],
-      [x * 0.62, 0.046, 0.449],
-      [x * 0.21, 0.004, 0.409],
+      [x, 0.157, 0.428],
+      [x * 0.62, 0.098, 0.449],
+      [x * 0.21, 0.056, 0.409],
       [s * 0.02, -0.047, 0.307],
     ])
-    tube(titanium, [x, -0.023, 0.319], [x, -0.023, 0.313], 0.014)
+    tube(titanium, [x, 0.029, 0.319], [x, 0.029, 0.313], 0.014)
   }
-  tube(carbon, [-0.023, 0.115, 0.349], [0.023, 0.115, 0.349], 0.02)
+  tube(carbon, [-0.023, 0.167, 0.349], [0.023, 0.167, 0.349], 0.02)
 
   // Chainset, cassette, derailleur, chain and opposite crank arms.
   tube(lacquer, [-0.055, -0.529, -0.104], [0.055, -0.529, -0.104], 0.031)
@@ -339,7 +342,7 @@ export function makeTrek() {
   ring(lacquer, [-0.054, -0.61, -0.47], 0.016, 0.006, 12)
   for (const s of [-1, 1]) {
     const y = -0.529 + s * 0.166,
-      z = -0.104 + s * 0.042
+      z = -0.104 - s * 0.042
     tube(tape, [s * 0.063, -0.529, -0.104], [s * 0.068, y, z], 0.02, 0.012)
     tube(metal, [s * 0.068, y, z], [s * 0.125, y, z], 0.006)
     oval(rubber, [s * 0.107, y, z], [0.031, 0.012, 0.042])
@@ -353,7 +356,7 @@ export function makeTrek() {
       roughness: i ? 0.29 : 0.53,
       side: T.DoubleSide,
     })
-    bike.add(new T.Mesh(mergeGeometries(parts), material))
+    bike.add(new T.Mesh(mergeGeometries(parts).rotateX(rake), material))
     for (const part of parts) part.dispose()
   }
   return bike

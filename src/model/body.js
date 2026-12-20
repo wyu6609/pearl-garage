@@ -86,7 +86,13 @@ function side(x, y) {
     [0.072, 0.006],
     [0.21, 0],
   ])
-  const flank = shoulder + 0.024 * fender + (door > 0 ? door * fold : 0)
+  // The pressed crease rises from the back of the arch into the pointed
+  // lens. Roll the facet below it inward as it approaches the bumper.
+  const diagonal = 1.06 + (x - 1.797) * 0.98 - y
+  const facet =
+    0.018 * clamp((x - 1.52) / 0.14) * clamp((2.07 - x) / 0.27) *
+    clamp(diagonal / 0.16) * clamp((0.41 - diagonal) / 0.22)
+  const flank = shoulder + 0.024 * fender + (door > 0 ? door * fold : 0) - facet
   const z = mix(0.87, mix(0.82, flank, 1 - (1 - f) ** 2), 1 - (1 - b) ** 3)
   return mix(z, sill(x), clamp((y - 0.98) / (belt(x) - 0.98)) ** 1.65)
 }
@@ -186,28 +192,39 @@ function shell(k, optics) {
       strip(m.dark, ring(0, 0.009), ring(-0.004, -0.018))
       line(m.dark, ring(0.073, 0.009), 0.003)
     }
-    // The smoked lenses turn the rear corner, including the clear outer
-    // seam between the lamp and painted quarter panel.
-    const lamp = (mat, d, rows, top, bottom) => {
-      const arc = (y) =>
-        samples(7, (t) => [
-          rear(y, 0.87) + d * Math.sin((t * Math.PI) / 2),
-          y,
-          s * (0.87 + d * Math.cos((t * Math.PI) / 2)),
-        ])
-      const edge = (i, y) => rows.map((row) => panel(row[0], row[i], d)).concat(arc(y))
-      strip(mat, edge(1, top), edge(2, bottom))
+    // The long, pointed side lens turns the corner into the tailgate lamp.
+    // Sample the bulged quarter at each height so the trim hugs the paint.
+    function lamp(mat, depth, rows, top, bottom) {
+      const last = rows.length - 1
+      const surface = (i, v, d = depth) => {
+        if (i <= last) {
+          const [x, hi, lo] = rows[i]
+          return panel(x, mix(lo, hi, v), d)
+        }
+        const t = ((i - last - 1) * Math.PI) / 14
+        const y = mix(bottom, top, v)
+        return [rear(y, 0.87) + d * Math.sin(t), y, s * (0.87 + d * Math.cos(t))]
+      }
+      grid(mat, last + 8, 6, (u, v) => surface(Math.round(u * (last + 8)), v))
+      if (mat === m.black) {
+        for (const v of [0, 1]) {
+          const edge = (d) => rows.map((_, i) => surface(i, v, d))
+          strip(m.gloss, edge(-0.002), edge(depth))
+        }
+      }
     }
     lamp(
       m.black,
       0.008,
       [
-        [1.766, 1.083, 1.082],
-        [1.878, 1.197, 1.086],
-        [1.922, 1.232, 1.088],
-        [1.967, 1.247, 1.09],
-        [2.04, 1.253, 1.093],
-        [2.12, 1.251, 1.097],
+        [1.797, 1.068, 1.067],
+        [1.861, 1.117, 1.072],
+        [1.925, 1.171, 1.081],
+        [1.991, 1.224, 1.09],
+        [2.016, 1.243, 1.094],
+        [2.044, 1.252, 1.097],
+        [2.082, 1.254, 1.099],
+        [2.122, 1.252, 1.1],
       ],
       1.25,
       1.1,
@@ -216,24 +233,29 @@ function shell(k, optics) {
       optics.smoke,
       0.011,
       [
-        [1.803, 1.095, 1.095],
-        [1.899, 1.197, 1.098],
-        [1.96, 1.236, 1.1],
-        [2.028, 1.242, 1.103],
-        [2.12, 1.242, 1.107],
+        [1.829, 1.083, 1.083],
+        [1.891, 1.131, 1.084],
+        [1.954, 1.185, 1.095],
+        [2.012, 1.228, 1.104],
+        [2.042, 1.241, 1.107],
+        [2.085, 1.244, 1.109],
+        [2.127, 1.241, 1.11],
       ],
       1.24,
       1.11,
     )
+    // Diagonal red light pipe over the smoked lower reflector. The open
+    // ends of these layers match the corresponding rear optic radii.
     lamp(
       optics.ruby,
       0.014,
       [
-        [1.924, 1.137, 1.137],
-        [1.989, 1.212, 1.142],
-        [2.014, 1.228, 1.145],
-        [2.053, 1.23, 1.144],
-        [2.13, 1.23, 1.144],
+        [1.9, 1.121, 1.121],
+        [1.961, 1.171, 1.127],
+        [2.024, 1.217, 1.132],
+        [2.053, 1.226, 1.136],
+        [2.092, 1.23, 1.14],
+        [2.131, 1.23, 1.142],
       ],
       1.23,
       1.143,
@@ -242,21 +264,24 @@ function shell(k, optics) {
       optics.marker,
       0.019,
       [
-        [1.947, 1.153, 1.153],
-        [2.006, 1.206, 1.159],
-        [2.033, 1.214, 1.163],
-        [2.08, 1.214, 1.17],
-        [2.123, 1.214, 1.174],
+        [1.922, 1.133, 1.133],
+        [1.985, 1.181, 1.138],
+        [2.033, 1.211, 1.142],
+        [2.057, 1.217, 1.143],
+        [2.094, 1.215, 1.163],
+        [2.128, 1.214, 1.175],
       ],
       1.214,
       1.175,
     )
-    strip(
-      optics.ruby,
-      [panel(2.045, 1.216, 0.021), panel(2.085, 1.216, 0.021)],
-      [panel(2.109, 1.126, 0.022), panel(2.145, 1.126, 0.021)],
-    )
-    line(optics.clear, [panel(1.903, 1.109, 0.014), panel(2.087, 1.119, 0.014)], 0.002)
+    const blade = (mat, start, end, lo, hi, depth) => {
+      const edge = (offset) =>
+        samples(10, (u) => panel(mix(start, end, u), mix(lo, hi, u) + offset, depth))
+      strip(mat, edge(-0.004), edge(0.004))
+    }
+    blade(optics.clear, 1.934, 2.033, 1.106, 1.118, 0.014)
+    blade(optics.ruby, 1.89, 2.012, 1.128, 1.21, 0.015)
+    blade(optics.ruby, 1.973, 2.063, 1.145, 1.21, 0.02)
     // Small rear mudguards and the return of the bumper skirt.
     grid(m.gloss, 14, 7, (u, v) => {
       const y = mix(0.325, 0.522, v)
@@ -267,17 +292,24 @@ function shell(k, optics) {
       [panel(1.805, 0.39, 0.018), panel(1.867, 0.355, 0.011)],
       [panel(1.795, 0.22, 0.001), panel(1.871, 0.232, 0.001)],
     )
-    // Fuel filler on the driver's rear quarter, just ahead of the lamp.
-    if (s === 1)
-      line(
-        m.seam,
-        samples(48, (t) => {
-          const q = t * Math.PI * 2
-          const f = (a) => Math.sign(a) * Math.pow(Math.abs(a), 0.39)
-          return panel(1.54 + 0.121 * f(Math.cos(q)), 1.105 + 0.078 * f(Math.sin(q)), 0.003)
-        }),
-        0.002,
-      )
+    // Flush fuel door. Its upper edge follows the beltline and its sides
+    // lean aft with the adjoining rear door. Form the seam on the curved
+    // skin itself, including the shallow rolled edge of the painted lid.
+    if (s === 1) {
+      const rim = (inset, d) =>
+        samples(80, (t) => {
+          const q = t * 2 * Math.PI
+          const round = (a) => Math.sign(a) * Math.abs(a) ** 0.365
+          const u = round(Math.cos(q))
+          const v = round(Math.sin(q))
+          const x = 1.594 + (0.111 - inset) * u + 0.014 * v
+          const y = 1.119 + (0.076 - inset) * v + 0.006 * u
+          return panel(x, y, d)
+        })
+      strip(m.seam, rim(0, 0.0015), rim(0.0027, 0.0015))
+      strip(m.paint, rim(0.0027, 0.0015), rim(0.005, 0.0023))
+      strip(m.paint, rim(0.005, 0.0023), rim(0.012, 0))
+    }
   }
   // Crown and pressed ridges of the bonnet.
   const hood = (u, t) => {

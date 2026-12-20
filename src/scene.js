@@ -392,8 +392,11 @@ export function createScene(canvas) {
       view === 'cabin' && drive?.preset !== 'driver',
       consoleView,
     )
-    for (const glass of glazing)
-      glass.opacity = glass.userData.exteriorTint * (view === 'cabin' ? 0.31 : 1)
+    for (const glass of glazing) {
+      const cabin = view === 'cabin'
+      glass.userData.studio.value = cabin ? 0 : 1 - road
+      glass.opacity = glass.userData.exteriorTint * (cabin && glass.transparent ? 0.26 : 1)
+    }
     grid.visible = road < 1
     // Keep the half-metre grid near the car after a long trip, with the
     // same phase at rest as the stationary showroom floor.

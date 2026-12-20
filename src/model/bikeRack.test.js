@@ -30,13 +30,27 @@ test('The rack seats before opening, then two separate top tubes settle into the
   pose(rackDuration)
   assert.deepEqual(visible(), [true, true, true])
   assert.ok(straps.every((s) => s.visible && s.scale.y > 0.999))
+  assert.ok(first.position.x > 2.65 && first.position.x < 2.7)
+  const spacing = second.position.x - first.position.x
+  assert.ok(spacing >= 0.215 && spacing <= 0.225)
+  assert.ok(first.position.y > 1.32 && first.position.y < 1.36)
   for (const [i, bike] of [first, second].entries()) {
     const seat = straps[i].getWorldPosition(new Vector3())
     assert.ok(Math.abs(seat.x - bike.position.x) < 1e-6)
     assert.ok(Math.abs(bike.position.y - seat.y - 0.019) < 1e-6)
     const forward = new Vector3(0, 0, 1).applyQuaternion(bike.quaternion)
-    assert.equal(Math.sign(forward.z), i ? -1 : 1)
+    assert.equal(Math.sign(forward.z), i ? 1 : -1)
   }
+  // The level top tube leaves each front wheel lower than its rear wheel.
+  const p = first.children[0].geometry.getAttribute('position')
+  let front = Infinity,
+    rear = Infinity
+  for (let i = 0; i < p.count; i++) {
+    if (p.getZ(i) > 0.3) front = Math.min(front, p.getY(i))
+    if (p.getZ(i) < -0.3) rear = Math.min(rear, p.getY(i))
+  }
+  assert.ok(first.position.y + front > 0.44)
+  assert.ok(rear - front > 0.15 && rear - front < 0.19)
   assert.equal(first.children[0].geometry, second.children[0].geometry)
   assert.notEqual(first.children[0].material, second.children[0].material)
   pose(2.6)

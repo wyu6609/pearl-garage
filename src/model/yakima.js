@@ -9,8 +9,9 @@ const silver = 0xafb2b4,
   steel = 0x676b72,
   red = 0xe52828
 const mast = 2.54,
-  pivot = 1.151
-const supports = [2.723, 2.968]
+  pivot = 1.281
+const supports = [2.686, 2.906]
+const armEnd = supports[1] + 0.06
 const sides = [-1, 1]
 
 // Fixtures are laid out in vehicle coordinates. Bake each independently
@@ -113,7 +114,7 @@ function wordmark(add) {
     ],
     a,
   ]
-  let baseline = 0.986
+  let baseline = pivot - 0.23
   for (const outline of letters) {
     const rings = [outline]
     if (outline === a)
@@ -180,31 +181,35 @@ function buildMast(group, material) {
   pin(black, 'x', [2.664, 0.232, 0], 0.015, 0.005)
   pin(silver, 'x', [2.667, 0.232, 0], 0.009, 0.003)
   box(black, [2.669, 0.232, 0], [0.002, 0.003, 0.011])
-  box(silver, [mast, 0.749, 0], [0.08, 0.644, 0.101], 0.023)
+  // Extend the upright from the fixed hitch joint to the folding head.
+  const bottom = 0.427,
+    top = pivot - 0.08
+  box(silver, [mast, (top + bottom) / 2, 0], [0.08, top - bottom, 0.101], 0.023)
   wordmark(add)
-  box(black, [mast, 1.053, 0], [0.108, 0.063, 0.124], 0.018)
-  box(rubber, [mast, 1.135, 0], [0.146, 0.198, 0.159], 0.039)
+  box(black, [mast, pivot - 0.098, 0], [0.108, 0.063, 0.124], 0.018)
+  box(rubber, [mast, pivot - 0.016, 0], [0.146, 0.198, 0.159], 0.039)
   pin(black, 'z', [mast, pivot, 0], 0.084, 0.166, 28)
   for (const s of sides) {
     pin(graphite, 'z', [mast, pivot, s * 0.085], 0.055, 0.009, 24)
     pin(black, 'z', [mast, pivot, s * 0.091], 0.032, 0.007)
     pin(steel, 'z', [mast, pivot, s * 0.096], 0.012, 0.004, 6)
-    pin(graphite, 'z', [mast, 1.075, s * 0.08], 0.009, 0.005, 6)
+    pin(graphite, 'z', [mast, pivot - 0.076, s * 0.08], 0.009, 0.005, 6)
   }
-  box(black, [mast + 0.071, 1.136, 0], [0.021, 0.097, 0.072], 0.01)
-  box(graphite, [mast + 0.08, 1.158, 0], [0.016, 0.034, 0.048], 0.008)
+  box(black, [mast + 0.071, pivot - 0.015, 0], [0.021, 0.097, 0.072], 0.01)
+  box(graphite, [mast + 0.08, pivot + 0.007, 0], [0.016, 0.034, 0.048], 0.008)
   for (let i = -1; i <= 1; i++)
-    box(black, [mast + 0.089, 1.158 + i * 0.007, 0], [0.003, 0.002, 0.034])
-  box(black, [mast, 1.229, 0], [0.105, 0.028, 0.121], 0.012)
-  box(red, [mast + 0.005, 1.245, 0], [0.077, 0.023, 0.103], 0.008)
-  for (let i = -2; i <= 2; i++) box(0xff4234, [mast + 0.008 * i, 1.257, 0], [0.003, 0.002, 0.071])
+    box(black, [mast + 0.089, pivot + 0.007 + i * 0.007, 0], [0.003, 0.002, 0.034])
+  box(black, [mast, pivot + 0.078, 0], [0.105, 0.028, 0.121], 0.012)
+  box(red, [mast + 0.005, pivot + 0.094, 0], [0.077, 0.023, 0.103], 0.008)
+  for (let i = -2; i <= 2; i++)
+    box(0xff4234, [mast + 0.008 * i, pivot + 0.106, 0], [0.003, 0.002, 0.071])
   finishPart()
 }
 
 // A rubber strap wraps over the top tube. Anchor the scale origin at the
 // saddle so the restraint closes independently for each bike.
 function restraint(parent, x, material) {
-  const base = new T.Vector3(x, 1.191, 0)
+  const base = new T.Vector3(x, pivot + 0.04, 0)
   const group = new T.Group()
   group.position.copy(base).sub(parent.position)
   parent.add(group)
@@ -213,16 +218,16 @@ function restraint(parent, x, material) {
     const z = s * 0.159
     const arch = new T.CylinderGeometry(0.023, 0.023, 0.025, 14, 1, true, 0, Math.PI)
     arch.rotateX(-Math.PI / 2).rotateZ(Math.PI / 2)
-    add(black, arch.translate(x, 1.21, z))
+    add(black, arch.translate(x, pivot + 0.059, z))
     for (const sign of sides) {
-      box(black, [x + sign * 0.023, 1.2, z], [0.005, 0.022, 0.025])
-      box(graphite, [x + sign * 0.026, 1.198, z], [0.009, 0.011, 0.032], 0.002)
+      box(black, [x + sign * 0.023, pivot + 0.049, z], [0.005, 0.022, 0.025])
+      box(graphite, [x + sign * 0.026, pivot + 0.047, z], [0.009, 0.011, 0.032], 0.002)
     }
     for (let j = -3; j <= 3; j++) {
       const a = 0.318 * j
       const rib = new T.BoxGeometry(0.003, 0.003, 0.024)
       rib.rotateZ(-a)
-      add(graphite, rib.translate(x + 0.023 * Math.sin(a), 1.21 + 0.023 * Math.cos(a), z))
+      add(graphite, rib.translate(x + 0.023 * Math.sin(a), pivot + 0.059 + 0.023 * Math.cos(a), z))
     }
   }
   finishPart()
@@ -258,33 +263,34 @@ export function makeYakima() {
       ],
       0.0155,
     )
-    pin(silver, 'x', [2.851, pivot, z], 0.0155, 0.354)
-    pin(black, 'x', [3.035, pivot, z], 0.018, 0.038)
-    pin(graphite, 'x', [3.055, pivot, z], 0.015, 0.004)
-    pin(black, 'x', [3.058, pivot, z], 0.009, 0.003)
+    const start = 2.674
+    pin(silver, 'x', [(armEnd + start) / 2, pivot, z], 0.0155, armEnd - start)
+    pin(black, 'x', [armEnd + 0.007, pivot, z], 0.018, 0.038)
+    pin(graphite, 'x', [armEnd + 0.027, pivot, z], 0.015, 0.004)
+    pin(black, 'x', [armEnd + 0.03, pivot, z], 0.009, 0.003)
     for (const [i, x] of supports.entries()) {
       pin(black, 'x', [x, pivot, z], 0.029, 0.084)
       pin(graphite, 'x', [x, pivot, z], 0.031, 0.069)
-      box(rubber, [x, 1.176, z], [0.079, 0.029, 0.058], 0.009)
-      box(black, [x, 1.187, z], [0.061, 0.01, 0.045], 0.004)
+      box(rubber, [x, pivot + 0.025, z], [0.079, 0.029, 0.058], 0.009)
+      box(black, [x, pivot + 0.036, z], [0.061, 0.01, 0.045], 0.004)
       for (const sign of sides) {
         const edge = x + sign * 0.032
-        box(black, [edge, 1.191, z], [0.013, 0.032, 0.044], 0.005)
-        box(steel, [edge, 1.197, z + s * 0.022], [0.007, 0.004, 0.003])
+        box(black, [edge, pivot + 0.04, z], [0.013, 0.032, 0.044], 0.005)
+        box(steel, [edge, pivot + 0.046, z + s * 0.022], [0.007, 0.004, 0.003])
       }
-      if (s === (i === 0 ? -1 : 1)) {
-        const tip = 0.212 * s
+      if (s === (i === 0 ? 1 : -1)) {
+        const tip = 0.165 * s
         bend(
           black,
           [
             [x, pivot, z],
-            [x, 1.123, s * 0.167],
-            [x, 1.102, tip],
+            [x, pivot - 0.028, s * 0.161],
+            [x, pivot - 0.049, tip],
           ],
           0.012,
         )
-        pin(rubber, 'x', [x, 1.102, tip], 0.019, 0.054)
-        pin(graphite, 'x', [x + 0.029, 1.102, tip], 0.01, 0.005, 8)
+        pin(rubber, 'x', [x, pivot - 0.049, tip], 0.019, 0.054)
+        pin(graphite, 'x', [x + 0.029, pivot - 0.049, tip], 0.01, 0.005, 8)
       }
     }
   }

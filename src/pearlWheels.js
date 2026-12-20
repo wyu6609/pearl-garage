@@ -20,62 +20,97 @@ function lathe(profile, sides = 64) {
   return new THREE.LatheGeometry(curve, sides).rotateX(Math.PI / 2)
 }
 
-// Each lug follows the crown of the tire. Angular offsets alternate from
-// row to row to leave zigzag channels and wrap the shoulders onto the sidewall.
+// The tread and sidewall share one rubber finish. Bake the shadows inside
+// the channels into the vertices once so they follow the rolling tire.
+function rubber(geometry, shade) {
+  const p = geometry.getAttribute('position')
+  const colors = new Uint8Array(3 * p.count)
+  for (let i = 0; i < p.count; i++) {
+    const strength = shade(i, p)
+    colors.fill(Math.round(255 * strength), 3 * i, 3 * i + 3)
+  }
+  geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3, true))
+  return geometry
+}
+
+function tireCasing() {
+  const shell = lathe([
+    [224, -96], [244, -101], [282, -111], [309, -110], [330, -105],
+    [348, -96], [354, -83], [354, 83], [349, 96], [340, 103],
+    [324, 109], [316, 111], [313, 112], [310, 111.6],
+    [305, 112.8], [280, 112.8], [267, 111], [264, 112],
+    [261, 111], [250, 107], [243, 102], [230, 99], [224, 96],
+  ])
+  return rubber(shell, (i, p) => {
+    const r = Math.hypot(p.getX(i), p.getY(i))
+    return 0.72 - 0.62 * THREE.MathUtils.smoothstep(r, 310, 334)
+  })
+}
+
+// Staggered chevrons down the centre. The long and short shoulder blocks
+// take turns wrapping down the sidewall, with a step at the outer edge.
 function tread() {
   const vertices = []
-  const pitch = turn / 52
+  const shades = []
+  const count = 48
+  const pitch = turn / count
+  function face(value, a, b, c, d) {
+    quad(vertices, a, b, c, d)
+    shades.push(value, value, value, value, value, value)
+  }
   function lug(a, stations) {
     let last
     for (const [z, r, skew, width] of stations) {
       const angle = a + skew * pitch
       const half = (width * pitch) / 2
-      const base = Math.min(350, r - 5)
+      const base = Math.min(349, r - 6)
       const next = [
-        polar(base, angle - half - 0.003, z * 0.953),
+        polar(base, angle - half - 0.004, z * 0.93),
         polar(r, angle - half, z),
         polar(r, angle + half, z),
-        polar(base, angle + half + 0.003, z * 0.953),
+        polar(base, angle + half + 0.004, z * 0.93),
       ]
       if (last) {
-        for (let i = 0; i < 3; i++) quad(vertices, last[i], last[i + 1], next[i + 1], next[i])
+        face(0.23, last[0], last[1], next[1], next[0])
+        face(1, last[1], last[2], next[2], next[1])
+        face(0.23, last[2], last[3], next[3], next[2])
       } else {
-        quad(vertices, ...next.slice().reverse())
+        face(0.22, ...next.slice().reverse())
       }
       last = next
     }
-    quad(vertices, ...last)
+    face(0.22, ...last)
   }
-  for (let i = 0; i < 52; i++) {
-    const a = pitch * i
-    const stagger = i % 2 ? 0.07 : -0.07
+  for (let i = 0; i < count; i++) {
     for (const side of [-1, 1]) {
+      const long = side > 0 ? i % 2 === 0 : i % 2 === 1
       const block = (phase, rows) => {
         if (side < 0) rows.reverse()
         lug(
-          a + pitch * (phase + side * 0.16),
+          pitch * (i + phase + side * 0.15),
           rows.map(([z, ...rest]) => [z * side, ...rest]),
         )
       }
       block(0, [
-        [3, 364, 0, 0.72],
-        [16, 364, 0.17, 0.89],
-        [28, 364, 0.1, 0.72],
+        [3, 364, 0, 0.76],
+        [15, 364, 0.2, 0.85],
+        [28, 364, 0.1, 0.71],
       ])
       block(0.48, [
-        [33, 364, 0.12, 0.82],
-        [55, 363, -0.09, 0.74],
+        [34, 364, 0.12, 0.79],
+        [54, 363, -0.1, 0.74],
       ])
       block(0.1, [
-        [60, 363, 0, 0.73],
-        [83, 361, 0.15, 0.84],
-        [100, 352, 0.12, 0.78],
-        [108, 335, stagger, 0.58],
-        [109, 328 + 45 * stagger, stagger, 0.39],
+        [long ? 59 : 62, 363, -0.04, 0.7],
+        [86, 362, 0.19, 0.82],
+        [104, 355, 0.1, 0.78],
+        [112, 343, -0.06, 0.69],
+        [115, 334, long ? 0.06 : -0.16, 0.57],
+        [114, long ? 318 : 326, long ? 0.14 : -0.05, 0.43],
       ])
     }
   }
-  return facets(vertices)
+  return rubber(facets(vertices), (i) => shades[i])
 }
 
 // Five concave, forked spokes, with a chamfer catching light on each edge.
@@ -133,6 +168,7 @@ function sidewallType() {
     L: ['000646'],
     N: ['06004640'],
     P: ['06003041423303'],
+    R: ['06003041423303', '2346'],
     W: ['0016233640'],
     '/': ['0640'],
     T: ['0040', '2026'],
@@ -141,7 +177,7 @@ function sidewallType() {
   function arc(text, side, unit) {
     function point(x, y) {
       const a = side * (Math.PI / 2 - x / 292)
-      return polar(292 - side * y, a, 112.4)
+      return polar(292 - side * y, a, 113.3)
     }
     for (let i = 0; i < text.length; i++) {
       const start = ((i - (text.length - 1) / 2) * 6 - 2) * unit
@@ -166,7 +202,7 @@ function sidewallType() {
     }
   }
   arc('FALKEN', 1, 3.7)
-  arc('WILDPEAK A/T', -1, 2.8)
+  arc('WILDPEAK A/T TRAIL', -1, 2.8)
   return facets(vertices)
 }
 
@@ -198,12 +234,12 @@ function badge() {
 
 // One draw per finish. Cloned wheel and suspension assemblies share buffers.
 function partBuilder(group) {
-  return (name, color, roughness, metalness, parts) => {
+  return (name, color, roughness, metalness, parts, finish = {}) => {
     const geometry = mergeGeometries(
       parts.map((part) => (part.index ? part.toNonIndexed() : part).deleteAttribute('uv')),
     )
     geometry.scale(0.001, 0.001, 0.001)
-    const material = new THREE.MeshStandardMaterial({ color, roughness, metalness })
+    const material = new THREE.MeshStandardMaterial({ color, roughness, metalness, ...finish })
     const mesh = new THREE.Mesh(geometry, material)
     mesh.name = name
     group.add(mesh)
@@ -262,35 +298,11 @@ function buildWheel() {
   const wheel = new THREE.Group()
   const add = partBuilder(wheel)
 
-  add('Tire casing', 0x25262a, 0.87, 0, [
-    lathe([
-      [224, -96],
-      [244, -101],
-      [282, -111],
-      [309, -110],
-      [331, -104],
-      [348, -95],
-      [355, -80],
-      [355, 80],
-      [350, 93],
-      [341, 100],
-      [326, 106],
-      [322, 109],
-      [319, 110.5],
-      [316, 110],
-      [306, 111.8],
-      [280, 111.8],
-      [267, 110.7],
-      [264, 111.4],
-      [261, 110],
-      [250, 106],
-      [243, 102],
-      [230, 99],
-      [224, 96],
-    ]),
-  ])
-  add('All-terrain tread', 0x292a2d, 0.84, 0, [tread()])
-  add('Molded tire lettering', 0x35363a, 0.79, 0, [sidewallType()])
+  add('All-terrain tread and casing', 0x333335, 0.91, 0, [tireCasing(), tread()], {
+    vertexColors: true,
+    envMapIntensity: 0.48,
+  })
+  add('Molded tire lettering', 0x343436, 0.8, 0, [sidewallType()])
 
   const alloy = [
     lathe([
@@ -366,8 +378,8 @@ function buildWheel() {
       ).translate(x, y, 0),
     )
   }
-  add('Black alloy', 0x191b1f, 0.245, 0.65, alloy)
-  add('Lug nuts', 0xb0b3b8, 0.28, 0.58, metal)
+  add('Black alloy', 0x1c1c1f, 0.185, 0.27, alloy)
+  add('Lug nuts', 0x64656a, 0.28, 0.58, metal)
   const capLogo = new THREE.Mesh(badge().scale(0.001, 0.001, 0.001), badgeFinish())
   capLogo.name = 'Gloss black centre emblem'
   wheel.add(capLogo)

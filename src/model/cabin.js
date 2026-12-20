@@ -1,3 +1,4 @@
+import { smokedPane } from './glazing.js'
 import { addWipers } from './wipers.js'
 import { addSpoiler } from './spoiler'
 import { addDoorGlass } from './doors'
@@ -72,13 +73,7 @@ export function addCabin(kit, optics) {
   }
   // Thin ceramic border around the windscreen and rear glass. Leave actual
   // openings here so parallax reveals the seats behind the tinted glass.
-  function windshield(surface, material, low, high, edge) {
-    const pane = material.clone()
-    pane.transparent = true
-    pane.userData.exteriorTint = pane.opacity = surface === wind ? 0.7 : 0.86
-    pane.depthWrite = false
-    pane.forceSinglePass = true
-    if (surface === wind) pane.name = 'windshield'
+  function windshield(surface, pane, low, high, edge) {
     grid(pane, 48, 24, (u, v) => surface(2 * u - 1, v, 0.002))
     // Keep the black frit behind the outer face, including along the header.
     const border = surface === wind ? -0.003 : 0.003
@@ -90,10 +85,10 @@ export function addCabin(kit, optics) {
     }
     for (const s of [-1, 1]) grid(m.black, 5, 24, (u, v) => surface(s * mix(edge(v), 1, u), v, border))
   }
-  windshield(wind, m.window, 0.053, 0.966, (v) => 0.97 - 0.037 * v ** 12)
+  windshield(wind, smokedPane(0.725, 'windshield'), 0.053, 0.966, (v) => 0.97 - 0.037 * v ** 12)
   addWipers(kit, wind)
   kit.section('hatch', () =>
-    windshield(glass, m.glass, 0.042, 0.951, (v) => 0.906 + 0.043 * v - 0.061 * v ** 9),
+    windshield(glass, smokedPane(0.91, 'rear-glass'), 0.042, 0.951, (v) => 0.906 + 0.043 * v - 0.061 * v ** 9),
   )
 
   for (const s of [-1, 1]) {

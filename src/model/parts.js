@@ -30,12 +30,11 @@ export function makeKit() {
     for (let n = first; n < body.children.length; n++) body.children[n].userData.panel = name
   }
   const m = {
-    paint: standard(0xeae9e4, 0.34, 0.265, { name: 'pearl-paint', vertexColors: true }),
+    paint: standard(0xebebea, 0.34, 0.265, { name: 'pearl-paint', vertexColors: true }),
     gloss: standard(0x151617, 0.31, 0.135),
     dark: standard(0x212328, 0.18, 0.47),
     black: standard(0x090a0e, 0.05, 0.64),
     smoke: standard(0x191d24, 0.35, 0.21),
-    glass: standard(0x15181e, 0.27, 0.14, { envMapIntensity: 1.16 }),
     window: standard(0x23272e, 0.24, 0.17, { envMapIntensity: 1.28 }),
     chrome: standard(0xe3e4e5, 0.56, 0.18),
     mirror: standard(0x737881, 0.77, 0.12),

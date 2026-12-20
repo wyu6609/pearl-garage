@@ -1,3 +1,4 @@
+import { smokedPane } from './glazing.js'
 import { mix, samples } from './parts'
 
 // One front-row opening shared by the stamped roof and interior headliner.
@@ -56,12 +57,7 @@ export function roofWithOpening(kit, material, surface, start, end, inside = fal
   strip(m.black, edge(0, 0), edge(0.009, 0.002))
   strip(m.gloss, edge(0.009, 0.002), edge(0.034, 0))
   strip(m.dark, edge(0.034, 0), edge(0.034, -0.041))
-  const glass = m.glass.clone()
-  glass.name = 'smoked-moonroof'
-  glass.transparent = true
-  glass.userData.exteriorTint = glass.opacity = 0.72
-  glass.depthWrite = false
-  glass.forceSinglePass = true
+  const glass = smokedPane(0.81, 'smoked-moonroof')
   grid(glass, 24, 24, (u, v) => {
     const [x, w] = section(u)
     return surface(mix(x, (front + rear) / 2, 0.06), w * (2 * v - 1) * 0.96, -0.002)

@@ -1,3 +1,4 @@
+import { smokedPane } from './glazing.js'
 import { at, mix, samples } from './parts'
 import { addMirror } from './mirrors'
 import { addDoorTrim } from './doorTrim'
@@ -60,6 +61,32 @@ const trim = [
   [0.282, 0.011],
   [0.27, -0.002],
 ]
+
+// Pearl's painted side guards run uphill just below the shoulder. Keep the
+// ends at the door gap square, with swept tips toward the two wheel arches.
+function sideMolding({ m, strip, patch }, panel, rear) {
+  const profile = [
+    [0.015, -0.002],
+    [0.015, 0.004],
+    [0.012, 0.008],
+    [-0.006, 0.013],
+    [-0.009, 0.012],
+    [-0.015, 0.005],
+    [-0.015, -0.002],
+  ]
+  const rows = profile.map(([dy, depth]) => {
+    const inset = Math.max(0, depth) * 0.32
+    const jointX = seam(1, 0.84 + dy)
+    const a = rear ? jointX + 0.006 : -0.789 - dy * 0.65
+    const b = rear ? 0.89 + dy * 0.65 : jointX - 0.006
+    return samples(22, (u) => {
+      const x = mix(a + inset, b - inset, u)
+      return panel(x, 0.833 + 0.038 * x + dy, depth)
+    })
+  })
+  for (let j = 1; j < rows.length; j++) strip(m.paint, rows[j - 1], rows[j])
+  for (const end of [0, -1]) patch(m.paint, rows.map((row) => row.at(end)))
+}
 
 export function addDoorSkins(k, s, panel, levels, edges, nose) {
   const { m, strip, grid, box, line, belt, side } = k
@@ -148,6 +175,7 @@ export function addDoorSkins(k, s, panel, levels, edges, nose) {
       span(i, 0.405, cutoff, m.paint)
       shoulder(i)
       scuff(i)
+      sideMolding(k, panel, i === 1)
       // Narrow perimeter welds return from the outer skin into the door.
       const wall = (j, d = 0) => {
         const p = heights
@@ -318,14 +346,17 @@ const rearWindow = [
 ]
 const quarter = [
   [1.11, 1.597],
-  [1.174, 1.587],
-  [1.226, 1.566],
-  [1.34, 1.498],
-  [1.486, 1.414],
-  [1.552, 1.365],
-  [1.566, 1.337],
-  [1.55, 1.313],
-  [1.519, 1.292],
+  [1.17, 1.59],
+  [1.216, 1.569],
+  [1.318, 1.509],
+  [1.438, 1.436],
+  [1.509, 1.389],
+  [1.534, 1.366],
+  [1.543, 1.341],
+  [1.536, 1.32],
+  [1.505, 1.292],
+  [1.461, 1.274],
+  [1.428, 1.267],
 ]
 export function addDoorGlass(k, s, { side, aPillar, roofY, nose, upper }) {
   const { strip, line, m, belt, grid } = k
@@ -352,7 +383,12 @@ export function addDoorGlass(k, s, { side, aPillar, roofY, nose, upper }) {
   )
   const rail = between(joint[0], joint[2]).map((x) => [x, roof(x)])
   fixed(rail, (x) => at(x, top))
-  fixed([[joint[2], roof(joint[2])], ...upper.filter(([x]) => x > joint[2])], belt)
+  const pillar = [[joint[2], roof(joint[2])], ...upper.filter(([x]) => x > joint[2])]
+  fixed(pillar, belt)
+  // Return the shoulder behind the pillar where their differently sampled
+  // curves meet so no pinholes appear along the beltline at high zoom.
+  const fold = (dy) => pillar.map(([x]) => p(x, belt(x) + dy, -0.004))
+  strip(m.paint, fold(-0.012), fold(0.012))
   for (const i of [0, 2]) {
     const x = joint[i]
     const y0 = belt(x),
@@ -376,12 +412,7 @@ export function addDoorGlass(k, s, { side, aPillar, roofY, nose, upper }) {
       const xs = samples(46, (t) => mix(joint[i], joint[i + 1], t))
       const upperEdge = (x) => Math.max(belt(x) + 0.006, at(x, top))
       const flanks = front ? [-0.762, 0.149] : [0.314, 1.02]
-      const glass = m[front ? 'window' : 'glass'].clone()
-      glass.transparent = true
-      glass.opacity = front ? 0.69 : 0.82
-      glass.userData.exteriorTint = glass.opacity
-      glass.depthWrite = false
-      glass.forceSinglePass = true
+      const glass = smokedPane(front ? 0.77 : 0.88)
       const topAt = (x, d) => p(x, upperEdge(x), d)
       const baseAt = (x, d) => p(x, belt(x) + 0.006, d)
       const glassLo = (x) => belt(x) + 0.026
@@ -456,27 +487,21 @@ export function addDoorGlass(k, s, { side, aPillar, roofY, nose, upper }) {
     })
   // Fixed aft quarter light and floating roof trim remain with the body.
   function panel(mat, depth, rows) {
-    for (let j = 1; j < rows.length; j++) {
-      const a = rows[j - 1],
-        b = rows[j]
-      grid(mat, Math.max(1, Math.ceil((b[0] - a[0]) / 0.065)), 7, (u, v) => {
-        const x = mix(a[0], b[0], u)
-        const y = mix(mix(a[1], b[1], u), mix(a[2], b[2], u), v)
-        return p(x, y, depth)
-      })
-    }
+    // Shared vertices make the reflection flow across the entire pane.
+    const n = rows.length - 1
+    grid(mat, 3 * n, 12, (u, v) => {
+      const j = Math.min(n - 1, Math.floor(u * n))
+      const a = rows[j], b = rows[j + 1]
+      const t = u * n - j
+      return p(mix(a[0], b[0], t), mix(mix(a[1], b[1], t), mix(a[2], b[2], t), v), depth)
+    })
   }
-  panel(
-    m.gloss,
-    0.006,
-    quarter
-      .slice(0, -3)
-      .map(([x, y]) => [x, belt(x) + 0.003, y])
-      .concat([
-        [1.555, 1.304, 1.361],
-        [1.566, 1.329, 1.345],
-      ]),
-  )
+  const topEdge = quarter.slice(0, 8)
+  const lowerEdge = quarter.slice(7).reverse()
+  const sections = quarter.map(([x]) => x).sort((a, b) => a - b)
+  panel(m.gloss, 0.006, sections.map((x) => [
+    x, x < lowerEdge[0][0] ? belt(x) + 0.003 : at(x, lowerEdge), at(x, topEdge),
+  ]))
   line(
     m.black,
     quarter.map(([x, y]) => p(x, y, 0.009)),
@@ -485,19 +510,20 @@ export function addDoorGlass(k, s, { side, aPillar, roofY, nose, upper }) {
   line(
     m.gloss,
     samples(17, (t) => {
-      const x = mix(joint[2], 1.515, t)
+      const x = mix(joint[2], 1.433, t)
       return p(x, belt(x) + 0.007, 0.007)
     }),
     0.008,
   )
-  panel(m.glass, 0.011, [
+  panel(smokedPane(1, 'quarter-glass'), 0.011, [
     [1.122, 1.55, 1.562],
     [1.164, 1.264, 1.554],
     [1.216, 1.267, 1.533],
-    [1.32, 1.274, 1.472],
-    [1.465, 1.283, 1.387],
-    [1.513, 1.301, 1.354],
-    [1.532, 1.322, 1.337],
+    [1.32, 1.274, 1.479],
+    [1.421, 1.279, 1.412],
+    [1.467, 1.293, 1.383],
+    [1.5, 1.316, 1.357],
+    [1.509, 1.333, 1.342],
   ])
   return panel
 }

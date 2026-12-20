@@ -29,7 +29,7 @@ export function smokedOptics(m) {
     smoke: lens(0x0d1017, 0.17),
     clear: lens(0x32343c, 0.25),
     ruby: lens(0x220b14, 0.19),
-    red: lens(0x400d19, 0.21),
+    red: lens(0x770a18, 0.19),
     tail: running(0x400d19, 0xff0012, 0.54, 1.38),
     guide,
     marker: running(0x400d19, 0xe20010, 0.35),
@@ -107,10 +107,12 @@ export function addRear(kit, optics) {
     [edge, y, h],
     [edge + 0.012, y, h - 0.005],
     [0.731, y, h * 0.96],
-    [0.787, y, h * 0.81],
-    [0.826, y, h * 0.56],
-    [0.852, y, h * 0.29],
-    [0.87, y, 0.001],
+    // Tuck the upper edge under the smoked lens. The final point must
+    // land on the side panel's exact radius, without an offset seam.
+    [0.787, y, h * (y > 1.09 ? 0.67 : 0.81)],
+    [0.826, y, h * (y > 1.09 ? 0.44 : 0.56)],
+    [0.852, y, h * (y > 1.09 ? 0.22 : 0.29)],
+    [0.87, y, 0],
   ]
   // Smooth the long pressed flanks while keeping knife-edge folds at the
   // lower shoulder and overhang. The shared vertex normals avoid faceting.
@@ -268,12 +270,12 @@ export function addRear(kit, optics) {
       [0.486, 1.287, 1.158, 0.036, 0.053],
       [0.63, 1.287, 1.146, 0.034, 0.049],
       [0.654, 1.287, 1.139, 0.033, 0.047],
-      [0.673, 1.287, 1.118, 0.032, 0.047],
-      [0.705, 1.286, 1.116, 0.032, 0.046],
-      [0.764, 1.283, 1.114, 0.029, 0.039],
-      [0.806, 1.278, 1.111, 0.025, 0.031],
-      [0.832, 1.272, 1.109, 0.021, 0.024],
-      [0.851, 1.263, 1.105, 0.017, 0.017],
+      [0.673, 1.287, 1.114, 0.032, 0.049],
+      [0.705, 1.286, 1.112, 0.032, 0.048],
+      [0.764, 1.283, 1.109, 0.029, 0.04],
+      [0.806, 1.278, 1.106, 0.025, 0.032],
+      [0.832, 1.272, 1.104, 0.021, 0.025],
+      [0.851, 1.263, 1.102, 0.017, 0.018],
       [0.87, 1.25, 1.1, 0.008, 0.008],
     ]
     band(m.black, contour)
@@ -483,179 +485,159 @@ export function addRear(kit, optics) {
       [0.437, 1.342, 0.024],
     ])
   })
-  // A continuous bumper skin rolls over the sill and returns below the diffuser.
-  const outer = [
-    [0, 0.746, 0.041],
-    [0.21, 0.746, 0.041],
-    [0.43, 0.745, 0.04],
-    [0.61, 0.744, 0.037],
-    [0.656, 0.742, 0.035],
-    [0.701, 0.741, 0.031],
-    [0.724, 0.739, 0.031],
-    [0.742, 0.736, 0.03],
-    [0.763, 0.729, 0.029],
-    [0.782, 0.719, 0.028],
-    [0.802, 0.704, 0.026],
-    [0.824, 0.685, 0.023],
-    [0.844, 0.665, 0.016],
-    [0.856, 0.65, 0.01],
-    [0.87, 0.633, 0.004],
+  // One continuous bumper wraps from the hatch to the rear arches. Following
+  // the shoulder around the corner keeps the white chamfer and the black
+  // return on the same edge, even when viewed almost parallel to the doors.
+  // Share the piano-black finish already batched with the nose trim.
+  const fascia = m.badge
+  const stations = [
+    // Distance around skin, paint edge, crease, depths at edge, crease and heel
+    [0, 0.736, 0.625, 0.047, 0.052, 0.027],
+    [0.21, 0.736, 0.625, 0.047, 0.052, 0.027],
+    [0.43, 0.736, 0.625, 0.047, 0.052, 0.027],
+    [0.567, 0.736, 0.625, 0.045, 0.051, 0.024],
+    [0.611, 0.736, 0.625, 0.042, 0.05, 0.021],
+    [0.655, 0.736, 0.623, 0.038, 0.047, 0.018],
+    [0.692, 0.735, 0.614, 0.033, 0.048, 0.018],
+    [0.712, 0.733, 0.599, 0.032, 0.05, 0.020],
+    [0.728, 0.729, 0.578, 0.031, 0.05, 0.021],
+    [0.755, 0.714, 0.541, 0.028, 0.046, 0.024],
+    [0.782, 0.693, 0.506, 0.024, 0.043, 0.029],
+    [0.806, 0.671, 0.479, 0.02, 0.039, 0.029],
+    [0.828, 0.647, 0.455, 0.016, 0.035, 0.025],
+    [0.85, 0.624, 0.438, 0.012, 0.029, 0.022],
+    [0.87, 0.605, 0.431, 0.009, 0.018, 0.018],
+    [0.894, 0.585, 0.429, 0.009, 0.018, 0.018],
+    [0.945, 0.542, 0.427, 0.008, 0.019, 0.018],
+    [0.961, 0.53, 0.426, 0.007, 0.02, 0.019],
+    [0.976, 0.524, 0.425, 0.005, 0.02, 0.019],
+    [0.995, 0.522, 0.424, 0.003, 0.019, 0.018],
+    [1.038, 0.522, 0.422, 0.001, 0.016, 0.015],
+    [1.1, 0.522, 0.419, -0.002, 0.008, 0.006],
+    [1.143, 0.522, 0.418, -0.003, -0.001, -0.002],
   ]
-  const bumper = (y, d) =>
-    outer.map(([z, hi, h]) => [z, Math.min(y, hi), y > hi ? h : d * (1 - 0.97 * (z / 0.87) ** 8)])
-  loft(m.gloss, [
-    outer,
-    bumper(0.73, 0.047),
-    bumper(0.699, 0.047),
-    bumper(0.64, 0.051),
-    bumper(0.626, 0.052),
-    bumper(0.609, 0.046),
-    bumper(0.59, 0.035),
-    bumper(0.567, 0.03),
-    bumper(0.534, 0.029),
-    bumper(0.521, 0.027),
-    bumper(0.465, 0.029),
-    bumper(0.397, 0.036),
-    bumper(0.364, 0.042),
-    bumper(0.339, 0.036),
-    bumper(0.303, 0.016),
-    bumper(0.28, 0.004),
+  // Past the rear skin, distance runs forwards along the side panel.
+  // Interpolate height through the arc to keep the chamfer sloping down.
+  const clamp = (t) => Math.max(0, Math.min(1, t))
+  const rim = (s, row, profile) =>
+    row.flatMap((station) => {
+      const [u] = station
+      const [y, depth] = profile(...station)
+      if (u < 0.87) return [pt(s * u, y, depth)]
+      const x = rear(y, 0.87) - (u - 0.87)
+      if (u > 0.87) return [[x, y, s * (kit.side(x, y) + depth)]]
+      return samples(3, (t) => [
+        x + depth * Math.cos((t * Math.PI) / 2),
+        y + (0.5 - t) * 0.016 * clamp((y - 0.43) / 0.17),
+        s * (u + depth * Math.sin((t * Math.PI) / 2)),
+      ])
+    })
+  // Smooth only within a pressed face. A separate strip on either side of
+  // each break preserves its narrow moving highlight as the camera orbits.
+  const surface = (mat, rows) => {
+    const n = rows[0].length - 1
+    const h = rows.length - 1
+    grid(mat, n, h, (u, v) => rows[Math.round(h * v)][Math.round(n * u)])
+  }
+  const wrap = (profile) => [
+    ...rim(-1, stations.slice(1), profile).reverse(),
+    ...rim(1, stations, profile),
+  ]
+  const flange = (t, bulge) =>
+    wrap((u, hi, mid, d, e) => [
+      mix(hi, mid, t),
+      mix(d, e, t) + bulge * Math.min(1, (1.143 - u) * 5),
+    ])
+  const crown = flange(0, 0)
+  const tuck = wrap((u, hi, mid, d) => [hi, d - 0.002 - 0.019 * clamp((0.75 - u) * 10)])
+  strip(m.black, tuck, crown)
+  const lip = flange(1, 0)
+  surface(fascia, [crown, flange(0.035, 0.003), flange(0.11, 0.005), flange(0.17, 0.005)])
+  surface(fascia, [flange(0.17, 0.005), flange(0.52, 0.002), flange(0.92, 0.001), lip])
+  const lower = (t, bulge) =>
+    wrap((u, hi, mid, d, e, f) => [
+      mix(mid, 0.355, t),
+      mix(e, f, t) + bulge * Math.min(1, (1.143 - u) * 5) -
+        0.01 * Math.sin(Math.PI * t) * clamp((0.78 - u) * 14),
+    ])
+  const lowerEdge = lower(1, 0)
+  surface(fascia, [lip, lower(0.04, -0.003), lower(0.15, -0.005)])
+  surface(fascia, [lower(0.15, -0.005), lower(0.48, -0.002), lower(0.88, 0.002), lowerEdge])
+  surface(m.gloss, [
+    lowerEdge,
+    wrap((u, hi, mid, d, e, f) => [0.336, f * 0.86]),
+    wrap((u, hi, mid, d, e, f) => [0.306, f * 0.48]),
+    wrap(() => [0.276, -0.002]),
   ])
-  curve(m.black, 0.0034, symmetric(outer))
 
-  // The lower hatch edge sweeps down through the gloss section. Its rubber
-  // seal terminates immediately above the two inset horizontal reflectors.
+  both((s) => {
+    const painted = stations.filter(([u]) => u >= 0.655 && u <= 0.995)
+    const fold = (rise, depth) => rim(s, painted, (u, hi, mid, d) => {
+      const a = Math.min(1, (u - 0.655) * 10, (0.995 - u) * 9)
+      return [hi + rise * a, d + Math.max(-d * 0.95, depth * a)]
+    })
+    strip(m.paint, fold(0, 0), fold(0.016, 0.0005))
+    surface(m.paint, [fold(0.016, 0.0005), fold(0.026, -0.001), fold(0.058, -0.023)])
+  })
+  // The lower hatch seal terminates just above the reflector sockets.
   const seam = [
     [0, 0.625, 0.055],
     [0.22, 0.625, 0.055],
     [0.5, 0.625, 0.055],
-    [0.567, 0.625, 0.053],
-    [0.601, 0.631, 0.052],
+    [0.567, 0.625, 0.054],
+    [0.601, 0.631, 0.053],
     [0.617, 0.643, 0.051],
-    [0.629, 0.659, 0.049],
-    [0.643, 0.687, 0.046],
-    [0.662, 0.742, 0.036],
+    [0.629, 0.659, 0.05],
+    [0.643, 0.687, 0.047],
+    [0.662, 0.738, 0.037],
   ]
   curve(m.gunmetal, 0.0035, symmetric(seam))
   curve(m.black, 0.0028, symmetric(seam.map(([z, y, d]) => [z, y + 0.002, d + 0.002])))
-  // The corner pods roll inward alongside the graphite pressing.
-  both((s) => {
-    // Wrap the slanted shoulder past the rear corner. A narrow bevel
-    // carries the quarter-panel highlight down to the wheel-arch trim.
-    const shoulder = [
-      [0.718, 0.739, 0.737, 0.033, 0.034],
-      [0.746, 0.735, 0.695, 0.033, 0.047],
-      [0.782, 0.719, 0.637, 0.031, 0.054],
-      [0.811, 0.696, 0.591, 0.029, 0.048],
-      [0.834, 0.675, 0.553, 0.023, 0.041],
-      [0.856, 0.65, 0.518, 0.014, 0.027],
-      [0.87, 0.633, 0.494, 0.004, 0.006],
-    ]
-    const side = (u, y, h) => {
-      const x = rear(y, 0.87) - u
-      return [x, y, s * (kit.side(x, y) + h)]
-    }
-    const overhang = [
-      [0, 0.632, 0.004],
-      [0.014, 0.608, 0.006],
-      [0.049, 0.56, 0.007],
-      [0.073, 0.533, 0.007],
-      [0.083, 0.526, 0.006],
-      [0.101, 0.522, 0.005],
-      [0.168, 0.522, 0.0015],
-      [0.212, 0.522, -0.002],
-    ]
-    const face = (t) =>
-      shoulder
-        .map(([z, hi, lo, d, e]) => pt(s * z, mix(hi, lo, t), mix(d, e, t)))
-        .concat(overhang.map(([u, y, h]) => side(u, mix(y, 0.494, t), h + 0.003 * t)))
-    strip(m.gloss, face(0), face(1))
-    strip(
-      m.gloss,
-      face(1),
-      [
-        [0.664, 0.588, 0.044],
-        [0.718, 0.524, 0.048],
-        [0.75, 0.452, 0.053],
-        [0.782, 0.405, 0.059],
-        [0.818, 0.367, 0.047],
-        [0.856, 0.353, 0.028],
-        [0.87, 0.352, 0.004],
-      ].map(([z, y, d]) => pt(s * z, y, d))
-        .concat(overhang.map(([u, , h]) => side(u, 0.352, h))),
-    )
-    const fold = (rise, depth) =>
-      outer
-        .slice(4)
-        .map(([z, y, d]) => {
-          const t = Math.max(0, Math.min(1, (z - 0.687) / 0.089))
-          return pt(s * z, y + rise * t, d + depth * t - 0.01 * (1 - t))
-        })
-        .concat(overhang.map(([u, y, h]) => {
-          const t = Math.min(1, (0.212 - u) / 0.13)
-          return side(u, y + rise * t, h + depth * t)
-        }))
-    const bevel = fold(0.011, 0.002)
-    strip(m.paint, fold(0, 0), bevel)
-    strip(m.paint, bevel, fold(0.08, -0.006))
-  })
 
-  // Satin graphite stands out against the gloss-black bumper.
+  // The lower shield is satin charcoal, with a broad angled bevel and
+  // a recessed black return behind the outside edge.
   const graphite = m.gunmetal.clone()
-  graphite.color.set(0x53555a)
-  graphite.roughness = 0.44
-  graphite.metalness = 0.37
-  const valance = (y, d, width) =>
-    [0, 0.19, 0.34, 0.57, 0.79, 0.93, 0.974, 1].map((f) => [
-      width * f,
-      y - 0.004 * f * f,
-      d - 0.023 * f ** 4,
-    ])
+  graphite.color.set(0x33363a)
+  graphite.roughness = 0.38
+  graphite.metalness = 0.32
+
+  // The three broad skids are pressed into the lower face. Share vertices
+  // at their shoulders to avoid extra plates or a seam at grazing angles.
+  const valance = (y, x, width, lift = 0) =>
+    [0, 0.09, 0.11, 0.14, 0.33, 0.44, 0.47, 0.49, 0.65, 0.68, 0.71, 0.83, 0.93, 0.974, 1].map((f) => {
+      const h = y - 0.004 * f * f
+      const skid = f <= 0.09 || (f >= 0.49 && f <= 0.65) ? lift : 0
+      return [width * f, h, x - rear(h, 0) - 0.013 * f ** 4 + skid]
+    })
   const pressing = [
-    valance(0.571, 0.033, 0.649),
-    valance(0.568, 0.052, 0.668),
-    valance(0.562, 0.063, 0.682),
-    valance(0.551, 0.069, 0.693),
-    valance(0.533, 0.07, 0.703),
-    valance(0.456, 0.078, 0.748),
-    valance(0.439, 0.08, 0.756),
-    valance(0.422, 0.081, 0.761),
-    valance(0.41, 0.08, 0.762),
-    valance(0.404, 0.078, 0.758),
-    valance(0.369, 0.065, 0.716),
-    valance(0.359, 0.061, 0.7),
+    valance(0.574, 2.272, 0.602),
+    valance(0.571, 2.288, 0.624),
+    valance(0.567, 2.296, 0.637),
+    valance(0.557, 2.303, 0.65),
+    valance(0.543, 2.311, 0.661),
+    valance(0.456, 2.321, 0.737),
+    valance(0.435, 2.322, 0.752),
+    valance(0.419, 2.321, 0.761, 0.004),
+    valance(0.41, 2.319, 0.762, 0.005),
+    valance(0.402, 2.312, 0.757, 0.006),
+    valance(0.371, 2.284, 0.723, 0.005),
+    valance(0.361, 2.267, 0.694),
   ]
-  loft(graphite, pressing)
+  const shield = pressing.map((row) => symmetric(row).map(([z, y, d]) => pt(z, y, d)))
+  surface(graphite, shield.slice(0, 5))
+  surface(graphite, shield.slice(4, 9))
+  surface(graphite, shield.slice(8))
   loft(m.gloss, [
-    valance(0.359, 0.062, 0.7),
-    valance(0.341, 0.059, 0.641),
-    valance(0.321, 0.038, 0.572),
-    valance(0.303, 0.027, 0.533),
+    pressing.at(-1),
+    valance(0.341, 2.252, 0.641),
+    valance(0.321, 2.222, 0.572),
+    valance(0.303, 2.201, 0.533),
   ])
-  // Raised skids break up the scalloped lower hem.
-  for (const z of [-0.459, 0, 0.459]) {
-    const skid = (y, d, w) =>
-      [-1, -0.84, -0.5, 0, 0.5, 0.84, 1].map((f) => {
-        const side = z + f * w
-        return pt(side, y - 0.004 * (side / 0.76) ** 2, d - 0.019 * (side / 0.76) ** 4 - 0.009 * f ** 6)
-      })
-    const rows = [
-      skid(0.433, 0.079, 0.079),
-      skid(0.422, 0.086, 0.097),
-      skid(0.405, 0.086, 0.102),
-      skid(0.37, 0.074, 0.109),
-      skid(0.361, 0.061, 0.111),
-    ]
-    for (let i = 1; i < rows.length; i++) strip(graphite, rows[i - 1], rows[i])
-  }
   both((s) => {
     const edge = pressing.map((row) => row.at(-1))
-    curve(m.black, 0.004, edge, s)
-    strip(
-      m.dark,
-      edge.map(([z, y, d]) => pt(s * z, y, d)),
-      edge.map(([z, y]) => pt(s * (z + 0.01), y, 0.018)),
-    )
+    const hem = (w, offset) => edge.map(([z, y, d]) => pt(s * (z + w), y, d + offset))
+    surface(graphite, [hem(0, 0), hem(0.008, -0.005), hem(0.012, -0.014)])
+    strip(m.black, hem(0.012, -0.014), hem(0.02, -0.052))
   })
   // Pearl's black 2-inch receiver, cross tube and safety-chain loops.
   box(m.dark, [2.071, 0.276, 0], [0.078, 0.08, 1.024], 0.009)
@@ -674,19 +656,6 @@ export function addRear(kit, optics) {
       0.007,
     ),
   )
-  // Cross-hatched ribs between the outlets.
-  for (let i = -24; i <= 24; i++) {
-    for (const direction of [-1, 1]) {
-      const z = 0.022 * i,
-        q = z + 0.022 * direction
-      const d = 0.063 - 0.019 * (Math.abs(z) / 0.641) ** 4
-      strip(
-        m.gunmetal,
-        [pt(z, 0.349, d), pt(q, 0.324, d - 0.017)],
-        [pt(z + 0.003, 0.349, d), pt(q + 0.003, 0.324, d - 0.017)],
-      )
-    }
-  }
   both((s) => {
     ribbon(
       m.black,
@@ -722,20 +691,20 @@ export function addRear(kit, optics) {
       ],
       s,
     )
-    // Double-wall rolled stainless steel exhaust tip. The inner tube is dark
-    // enough to read as a hollow outlet even without a shadow map.
+    // Slightly oval, slash-cut stainless outlets with rolled lips. The
+    // bevel starts beyond the rear skirt so the vapor origin stays fixed.
     const z = 0.611 * s
     const x = rear(0.317, z) + 0.068
     const ring = (depth, r) =>
       samples(28, (t) => [
-        x + depth,
-        0.279 + r * Math.cos(t * Math.PI * 2),
-        z + r * Math.sin(t * Math.PI * 2),
+        x + depth + Math.max(0, 1 + depth * 10) * 0.28 * r * Math.cos(t * Math.PI * 2),
+        0.279 + r * 0.91 * Math.cos(t * Math.PI * 2),
+        z + r * 1.11 * Math.sin(t * Math.PI * 2),
       ])
     const pipe = (mat, from, to) => strip(mat, ring(...from), ring(...to))
     pipe(m.dark, [-0.258, 0.029], [-0.12, 0.037])
-    pipe(m.metal, [-0.13, 0.038], [-0.08, 0.046])
-    pipe(m.metal, [-0.08, 0.046], [0.001, 0.046])
+    pipe(m.gunmetal, [-0.13, 0.038], [-0.08, 0.046])
+    pipe(m.gunmetal, [-0.08, 0.046], [0.001, 0.046])
     pipe(m.metal, [0.001, 0.046], [0.004, 0.044])
     pipe(m.metal, [0.004, 0.044], [0.001, 0.04])
     pipe(m.dark, [0.001, 0.04], [-0.016, 0.039])

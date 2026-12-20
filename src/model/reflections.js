@@ -65,6 +65,12 @@ export function mirrorGlass(side) {
         vec4 view = texture2D(reflection, .5 + .5 * plane);
         float inside = step(.01,ray.x) * (1. - smoothstep(.83,1.,max(abs(plane.x),abs(plane.y))));
         vec3 sky = onRoad ? texture2D(rearRoad, clamp(.5 + .5 * plane, .01, .99)).rgb : studio(ray);
+        // From outside the wing mirror catches the darker studio wall.
+        // Leave the driver's sightline and live highway capture untouched.
+        if (!onRoad) {
+          float outside = smoothstep(.0, .35, wing * normalize(toEye).z);
+          sky *= mix(1., .075 + .18 * smoothstep(.04, .3, ray.y), outside);
+        }
         vec3 color = mix(sky, view.rgb + sky * (1. - view.a), inside);
         float glint = pow(1. - abs(dot(normalize(toEye),normalize(normal))), 4.);
         color = color * vec3(.80,.89,.98) + vec3(.014,.020,.028) + .14 * glint;

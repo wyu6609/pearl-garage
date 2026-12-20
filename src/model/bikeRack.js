@@ -41,14 +41,16 @@ export function makeBikeRack(body) {
       const t = time - 1.42 - i * 1.22
       const approach = 1 - ease(t, 0, 0.69)
       const lift = 1 - ease(t, 0.64, 1)
-      const sign = i ? -1 : 1
+      // Rear wheels on opposite sides let the bar and saddle of each bike nest.
+      const sign = i ? 1 : -1
+      const seat = straps[i].position
       reveal[i](ease(t, 0, 0.31))
       bike.position.set(
-        2.723 + 0.245 * i + 0.38 * approach,
-        1.21 + 0.063 * lift + 0.095 * approach,
-        -0.032 * sign,
+        arms.position.x + seat.x + 0.38 * approach,
+        arms.position.y + seat.y + 0.019 + 0.063 * lift + 0.095 * approach,
+        0.041 * sign,
       )
-      bike.rotation.set(sign * 0.08 * approach, i * Math.PI + sign * 0.095 * approach, 0, 'YXZ')
+      bike.rotation.set(sign * 0.08 * approach, (1 - i) * Math.PI + sign * 0.095 * approach, 0, 'YXZ')
       const lock = ease(t, 1, 1.21)
       straps[i].visible = lock > 0
       straps[i].scale.y = Math.max(0.001, lock)

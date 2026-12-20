@@ -38,12 +38,18 @@ export function shape(x, y, z) {
     0.031 * roll +
     arch * 0.012 * smooth(y, 0.48, 0.87) * (1 - shoulder) -
     0.011 * smooth(w, 0.74, 0.85) * smooth(y, 1.03, 1.19) * (1 - high)
+  // The lower edge of the wraparound lamp runs almost level across the
+  // wheel shoulder and hatch. Settle the entire stamping, including its
+  // lens seats, light sources and seals, then blend back into the D-pillars.
+  const tailSet =
+    smooth(x, 1.76, 2.118) * smooth(y, 0.742, 0.872) * (1 - smooth(y, 1.134, 1.531))
   const height =
     y +
     hood * (0.023 * smooth(w, 0.32, 0.75) - 0.008) +
     0.015 * corner * bow * smooth(y, 0.67, 0.98) +
     0.013 * stern * corner * smooth(y, 0.43, 0.91) +
-    0.021 * stern * smooth(y, 0.33, 0.69) * (1 - heel)
+    0.021 * stern * smooth(y, 0.33, 0.69) * (1 - heel) -
+    tailSet * (0.027 + 0.018 * smooth(w, 0.29, 0.69))
   return [longitudinal, height, s * width]
 }
 
