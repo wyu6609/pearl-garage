@@ -113,10 +113,11 @@ export function addDoorSkins(k, s, panel, levels, edges, nose, crown, outer) {
   const span = (i, lo, hi, mat) => {
     const h = heights.filter((y) => y >= lo && y <= hi)
     const n = columns(i)
-    grid(mat, n, h.length - 1, (u, v) => {
+    const sheet = grid(mat, n, h.length - 1, (u, v) => {
       const y = h[Math.round((h.length - 1) * v)]
       return panel(mix(bounds(i, y), bounds(i + 1, y), u), y)
     })
+    if ((i < 0 || i === 2) && mat === m.paint) sheet.geometry.userData.fender = true
   }
   const rise = (i, v) => mix(seam(i, cutoff), joint[i], v)
   function shoulder(i) {
@@ -127,7 +128,7 @@ export function addDoorSkins(k, s, panel, levels, edges, nose, crown, outer) {
     const rows = i < 0 || i === 2 ? heights.filter((y) => y >= crown && y < cutoff) : []
     const n = rows.length + 10
     const width = rows.length ? outer + columns(i) : columns(i)
-    grid(m.paint, width, n, (u, t) => {
+    const sheet = grid(m.paint, width, n, (u, t) => {
       const row = Math.round(n * t)
       if (row < rows.length) {
         const y = rows[row]
@@ -147,8 +148,9 @@ export function addDoorSkins(k, s, panel, levels, edges, nose, crown, outer) {
       const v = (row - rows.length) / 10
       const x = mix(x0(v), x1(v), u)
       const y = mix(cutoff, belt(x), v)
-      return panel(x + (k.rear(y, 0.87) - 2.152) * clamp((x - 1.89) / 0.262), y)
+      return panel(x + (k.quarterEnd(y) - 2.152) * clamp((x - 1.89) / 0.262), y)
     })
+    if (rows.length) sheet.geometry.userData.fender = true
   }
   function scuff(i) {
     const rows = trim.map(([h, d], j) =>

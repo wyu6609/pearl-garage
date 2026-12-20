@@ -77,25 +77,6 @@ export function finishSurface(geo, mat) {
     colors.fill(intensity, 3 * i, 3 * i + 3)
   }
   if (colors) geo.setAttribute('color', new BufferAttribute(colors, 3, true))
-  geo.computeVertexNormals()
-  // The quarter panel and tailgate skin are separate sheets. Match their
-  // normals across the outside radius without blurring the inner hatch seam.
-  if (!colors || geo.userData.shaped) return
-  const normal = geo.getAttribute('normal')
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i),
-      y = pos.getY(i),
-      z = pos.getZ(i)
-    if (x < 1.967 || Math.abs(z) < 0.758 || y < 0.45 || y > 1.114) continue
-    const radius = smooth(Math.abs(z), 0.758, 0.829) * smooth(x, 1.967, 2.078) * smooth(y, 0.45, 0.72)
-    const nx = normal.getX(i),
-      ny = normal.getY(i),
-      nz = normal.getZ(i)
-    const sign = Math.sign(nx + nz * Math.sign(z))
-    const a = nx * (1 - radius) + sign * 0.637 * radius
-    const b = ny * (1 - 0.6 * radius)
-    const c = nz * (1 - radius) + sign * Math.sign(z) * 0.771 * radius
-    const length = Math.hypot(a, b, c) || 1
-    normal.setXYZ(i, a / length, b / length, c / length)
-  }
+  // Fender sheets share their normals after joining in batchGroup.
+  if (!geo.userData.fender) geo.computeVertexNormals()
 }

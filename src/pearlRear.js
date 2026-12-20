@@ -1,5 +1,5 @@
 import { addLettering } from './model/lettering'
-import { mix, samples } from './model/parts'
+import { at, mix, samples } from './model/parts'
 import { shape } from './model/surface.js'
 import { addCargo, addLiner } from './model/cargo'
 import { addPlate } from './model/plate'
@@ -48,14 +48,16 @@ export function smokedOptics(m) {
 
 // The turn follows the tangents of the rear face and the side return.
 // Its height eases to horizontal at both ends of the painted edge.
-function bumperCorner([x0, y0, z0], [x1, y1, z1]) {
+function bumperCorner([x0, y0, z0], [x1, y1, z1], height = 0) {
+  const reach = mix(0.14, 0.108, height)
+  const turn = 0.026 + 0.017 * (1 - (1 - height) ** 5) + 0.006 * height ** 5
   return samples(24, (t) => {
     const s = 1 - t
     const v = t * t * (3 - 2 * t)
     return [
-      mix(x0, x1, v) + 3 * t * s * (0.14 * t - 0.04 * s),
+      mix(x0, x1, v) + 3 * t * s * (reach * t - mix(0.04, 0.046, height) * s),
       mix(y0, y1, v),
-      mix(z0, z1, v) + 3 * t * s * (0.125 * s - 0.017 * t),
+      mix(z0, z1, v) + 3 * t * s * (mix(0.125, 0.103, height) * s - turn * t),
     ]
   })
 }
@@ -137,12 +139,6 @@ export function addRear(kit, optics, quarterRows) {
     [mix(w + 0.054, edge, 0.5), y, e + 0.001],
     [edge - 0.024, y, h + 0.002],
     [edge, y, h],
-    [edge + 0.012, y, h - 0.005],
-    [0.731, y, h * 0.96],
-    // Tuck the upper edge under the smoked lens.
-    [0.787, y, h * (y > 1.09 ? 0.67 : 0.81)],
-    [0.826, y, h * (y > 1.09 ? 0.44 : 0.56)],
-    [0.852, y, h * (y > 1.09 ? 0.22 : 0.29)],
   ]
   // Smooth the long pressed flanks while keeping knife-edge folds at the
   // lower shoulder and overhang. The shared vertex normals avoid faceting.
@@ -165,31 +161,9 @@ export function addRear(kit, optics, quarterRows) {
   // The crease near each taillamp is an actual panel boundary. The hatch
   // skin lifts, leaving the short return onto each fixed quarter panel.
   both((s) => {
-    const quarter = skin.map((row) =>
-      section(row).slice(10).map(([z, y, d]) => [s * z, y, d]),
-    )
-    press(quarter)
-    // Triangulate the narrow return between the two different row spacings.
-    // Sharing both edge loops prevents pinholes after shaping the corner.
-    const inner = quarter.map((row) => pt(...row.at(-1)))
-    const outer = quarterRows.map((y) => pt(s * 0.87, y))
-    const faces = []
-    let i = 0
-    let j = 0
-    while (i + 1 < inner.length || j + 1 < outer.length) {
-      faces.push(i, inner.length + j)
-      if ((inner[i + 1]?.[1] ?? Infinity) < (outer[j + 1]?.[1] ?? Infinity)) {
-        i++
-        faces.push(i)
-      } else {
-        j++
-        faces.push(inner.length + j)
-      }
-    }
-    kit.mesh(m.paint, [...inner, ...outer], faces)
-    const rim = skin.map(([y, , , , z, d]) => pt(s * z, y, d))
+    const rim = skin.map(([y, , , , z, d]) => pt(s * z, y, d - 0.012))
     strip(
-      m.paint,
+      m.black,
       rim,
       skin.map(([y, , , , z]) => pt(s * z, y, -0.046)),
     )
@@ -209,7 +183,7 @@ export function addRear(kit, optics, quarterRows) {
   })
   addCargo(kit, skin)
   gate(() => {
-    press(skin.map((row) => symmetric(section(row).slice(0, 11))))
+    press(skin.map((row) => symmetric(section(row))))
     addLiner(kit, skin)
     const edge = skin.slice(2).map(([y, , , , z, d]) => [z, y, d + 0.002])
     both((s) => curve(m.seam, 0.0027, edge, s))
@@ -547,11 +521,11 @@ export function addRear(kit, optics, quarterRows) {
     [0.43, 0.736, 0.625, 0.047, 0.052, 0.027],
     [0.567, 0.736, 0.625, 0.045, 0.051, 0.024],
     [0.611, 0.736, 0.625, 0.042, 0.05, 0.021],
-    [0.655, 0.736, 0.623, 0.038, 0.047, 0.018],
+    [0.666, 0.736, 0.623, 0.031, 0.044, 0.016],
   ]
   const flank = [
-    [0.995, 0.522, 0.424, 0.004, 0.019, 0.018],
-    [1.038, 0.522, 0.422, 0.004, 0.018, 0.017],
+    [0.995, 0.522, 0.424, 0, 0.019, 0.018],
+    [1.038, 0.522, 0.422, 0.001, 0.018, 0.017],
     [1.1, 0.522, 0.419, 0.004, 0.015, 0.014],
     [1.143, 0.522, 0.418, 0.004, 0.011, 0.011],
     [1.21, 0.522, 0.417, 0.003, 0.005, 0.004],
@@ -586,7 +560,9 @@ export function addRear(kit, optics, quarterRows) {
     return [...mirror(half.slice(1)).reverse(), ...half]
   }
   const bumper = (material, rows) => {
-    surface(material, rows).geometry.userData.shaped = true
+    const { geometry } = surface(material, rows)
+    geometry.userData.shaped = true
+    if (material === m.paint) geometry.userData.fender = true
   }
   const taper = (u) => clamp((flank.at(-1)[0] - u) * 5)
   const flange = (t, bulge) =>
@@ -616,20 +592,43 @@ export function addRear(kit, optics, quarterRows) {
     wrap((u) => [0.276, mix(0.004, -0.002, taper(u))]),
   ])
 
-  // Roll the painted quarter back into the shell from the exact same
-  // edge as the upper black strip. Keep this seam fixed as the hatch opens.
+  // The painted corner and the black fascia share the same lower contour.
+  // Loft directly to the lamp with a continuous reflection across the turn.
   const center = (crown.length - 1) / 2
-  // Leave the first corner sample clear of the moving liftgate seal.
-  const edge = crown.slice(center + back.length, 1 - flank.length)
-  const fold = (rise, inset) =>
-    edge.map(([x, y, z], i) => {
-      const t = i / (edge.length - 1)
-      const weight = 0.14 + 0.86 * 4 * t * (1 - t)
-      return [x - inset * (1 - t) * weight, y + rise * weight, z - inset * t * weight]
-    })
-  const trim = [edge, fold(0.012, 0), fold(0.027, 0.003), fold(0.066, 0.04)]
-  bumper(m.paint, trim)
-  bumper(m.paint, trim.map(mirror))
+  const base = crown.slice(center + back.length - 1, 1 - flank.length)
+  const seal = skin.slice(2).map(([y, , , , z, d]) => shape(...pt(z, y, d)))
+  const rake = seal.map(([x, y]) => [y, x])
+  const width = seal.map(([, y, z]) => [y, z])
+  const start = base[0]
+  const end = seal.at(-1)
+  const quarter = quarterRows.map((y, i) => {
+    if (i === 0) return base
+    const x = kit.quarterEnd(y)
+    const v = (y - quarterRows[0]) / (quarterRows.at(-1) - quarterRows[0])
+    const h = mix(start[1], end[1], v)
+    const edge = [at(h, rake) - 0.001, h, at(h, width) + 0.0033]
+    const join = shape(x, y, kit.side(x, y))
+    const row = bumperCorner(edge, join, v)
+    // Continue the side panel's tangent into the turn. Ease the adjustment
+    // out before the middle of the corner so the lamp seat stays recessed.
+    const near = shape(x - 0.018, y, kit.side(x - 0.018, y))
+    const slope = (near[2] - join[2]) / (join[0] - near[0])
+    const last = row.at(-2)
+    const correction = (join[2] - last[2]) / (last[0] - join[0]) - slope
+    for (let j = 1; j < row.length - 1; j++) {
+      const dx = row[j][0] - join[0]
+      const weight = Math.max(0, 1 - (row[j][0] - last[0]) / 0.08)
+      row[j][2] += dx * correction * weight ** 3
+    }
+    return row
+  })
+  const reveal = quarter.map(([[x, y, z]]) => [[x, y, z], [x - 0.012, y, z]])
+  // Follow the side grid's winding from the arch towards the liftgate.
+  for (const row of quarter) row.reverse()
+  for (const [material, rows] of [[m.paint, quarter], [m.black, reveal]]) {
+    bumper(material, rows)
+    bumper(material, rows.map(mirror))
+  }
   // The lower hatch seal terminates just above the reflector sockets.
   const seam = [
     [0, 0.625, 0.055],

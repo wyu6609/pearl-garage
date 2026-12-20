@@ -98,6 +98,10 @@ function side(x, y) {
   const z = mix(0.87, mix(0.82, flank, 1 - (1 - f) ** 2), 1 - (1 - b) ** 3)
   return mix(z, sill(x), clamp((y - 0.98) / (belt(x) - 0.98)) ** 1.65)
 }
+// The fixed rear skin turns towards the liftgate from this shared edge.
+// Resume the original upper shoulder behind the smoked side lens.
+const quarterX = rear(0.522, 0.87) - 0.125
+const quarterEnd = (y) => mix(quarterX, rear(y, 0.87), clamp((y - 1.12) / 0.09))
 const openArch = [
   [0.27, 0.449],
   [0.405, 0.451],
@@ -156,7 +160,7 @@ function shell(k, optics) {
       return [
         [front(y, 0.82), -1.345 - w],
         [-1.345 + w, 1.345 - w],
-        [1.345 + w, rear(y, 0.87)],
+        [1.345 + w, y < 0.522 ? rear(y, 0.87) : quarterEnd(y)],
       ]
     }
     const crown = openArch.at(-1)[0]
@@ -165,10 +169,11 @@ function shell(k, optics) {
       const joints = levels.indexOf(n === 0 ? 0.405 : 0.522)
       const part = (mat, heights) => {
         const count = heights.length - 1
-        grid(mat, outer, count, (u, v) => {
+        const sheet = grid(mat, outer, count, (u, v) => {
           const y = heights[Math.round(v * count)]
           return panel(mix(...edges(y)[n], u), y)
         })
+        if (mat === m.paint) sheet.geometry.userData.fender = true
       }
       part(m.gloss, levels.slice(0, joints + 1))
       part(m.paint, levels.slice(joints, levels.indexOf(crown) + 1))
@@ -364,7 +369,7 @@ function shell(k, optics) {
   addEngine(k, hood)
 }
 export function makePearl() {
-  const kit = { ...makeKit(), front, rear, belt, sill, cowl, side }
+  const kit = { ...makeKit(), front, rear, belt, sill, cowl, side, quarterEnd }
   const optics = smokedOptics(kit.m)
   shell(kit, optics)
   addCabin(kit, optics)
@@ -372,7 +377,7 @@ export function makePearl() {
   addPlate(kit, 'front')
   // Continue the flank rows through the first three shoulder rows, ending
   // underneath the wraparound lamp. The rear stamping meets this same edge.
-  const quarterRows = levels.filter((y) => y >= 0.705)
+  const quarterRows = levels.filter((y) => y >= 0.522)
   for (let i = 1; i <= 3; i++) quarterRows.push(mix(levels.at(-1), belt(2.152), i / 10))
   addRear(kit, optics, quarterRows)
   addInterior(kit)

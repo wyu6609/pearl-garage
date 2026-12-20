@@ -2,7 +2,7 @@
 import * as T from 'three'
 import { finishSurface } from './surface'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
 
 export const mix = (a, b, t) => a + (b - a) * t
 export function at(x, points) {
@@ -185,15 +185,31 @@ export function makeKit() {
 // number of finishes, even for the mesh grille and light assemblies.
 function batchGroup(body) {
   const groups = new Map()
+  const fenders = []
   body.updateMatrixWorld(true)
   for (const obj of body.children) {
     if (!obj.isMesh || obj.material.map) continue
     obj.geometry.applyMatrix4(obj.matrixWorld)
     finishSurface(obj.geometry, obj.material)
+    if (!groups.has(obj.material)) groups.set(obj.material, [])
+    if (obj.geometry.userData.fender) {
+      obj.geometry.deleteAttribute('normal')
+      fenders.push(obj)
+      continue
+    }
     const geo = obj.geometry.index ? obj.geometry.toNonIndexed() : obj.geometry
     geo.deleteAttribute('uv')
-    if (!groups.has(obj.material)) groups.set(obj.material, [])
     groups.get(obj.material).push(geo)
+  }
+  // Join only the matching vertices of the fixed fender sheets. Moving
+  // panels and deliberate creases keep their independent edge normals.
+  if (fenders.length) {
+    const sheets = mergeGeometries(fenders.map((obj) => obj.geometry))
+    const joined = mergeVertices(sheets, 1e-5)
+    joined.computeVertexNormals()
+    groups.get(fenders[0].material).push(joined.toNonIndexed())
+    sheets.dispose()
+    joined.dispose()
   }
   for (const obj of [...body.children]) {
     if (obj.isMesh && !obj.material.map) {
