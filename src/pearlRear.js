@@ -227,7 +227,7 @@ export function addRear(kit, optics) {
     )
     box(m.black, pt(0.077, 1.095, 0.073), [0.021, 0.019, 0.032], 0.004)
     oval(m.window, pt(0.077, 1.092, 0.085), [0.005, 0.007, 0.008])
-    addPlate(kit)
+    addPlate(kit, 'rear')
   })
 
   const { smoke, clear, ruby, red, tail, guide } = optics

@@ -7,6 +7,7 @@ import { addDashboard } from './dashboard'
 import { addSeats } from './seats'
 import { addInterior } from './interior'
 import { addNose } from './nose'
+import { addPlate } from './plate'
 
 // An original, approximate XA50 exterior. Profiles are shared by adjacent
 // panels so that the hood, fenders and greenhouse meet along the same curves.
@@ -335,6 +336,7 @@ export function makePearl() {
   shell(kit, optics)
   addCabin(kit, optics)
   addNose(kit)
+  addPlate(kit, 'front')
   addRear(kit, optics)
   addInterior(kit)
   const updateDashboard = addDashboard(kit)
