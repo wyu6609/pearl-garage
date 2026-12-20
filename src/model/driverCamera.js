@@ -3,9 +3,29 @@ import { drivingSpan, seatedEye } from './sightlines.js'
 
 // Both mirror checks rotate about the same seated eye. Only the parked
 // console inspection leans in toward the dash.
-export function cabinCamera(camera, a, e, zoom, driving, portrait = false) {
+export function cabinCamera(camera, a, e, zoom, driving, portrait = false, together = false) {
   const { aspect } = camera
   const lean = driving ? 0 : MathUtils.smoothstep(-e, 0.44, 0.96)
+  // With both seats occupied, frame the two faces from the center of
+  // the dashboard. Keep the ordinary solo portrait and seated eye intact.
+  if (portrait && together) {
+    // The taller shot sits on the cabin side of the display. On a wide
+    // screen set the near plane past its housing but before the wheel.
+    const narrow = aspect < 1.38
+    const x = narrow ? -0.596 : -0.724,
+      y = narrow ? 1.239 : 1.305
+    if (narrow) e += 0.107
+    camera.near = narrow ? 0.024 : 0.143
+    const yaw = Math.PI + (a - 2.63)
+    camera.position.set(x, y, 0)
+    camera.lookAt(x - Math.cos(yaw) * Math.cos(e), y + Math.sin(e), Math.sin(yaw) * Math.cos(e))
+    camera.fov = MathUtils.radToDeg(
+      2 * Math.atan(Math.max(0.626, (narrow ? 1.493 : 1.13) / aspect)),
+    )
+    camera.zoom = zoom
+    camera.updateProjectionMatrix()
+    return
+  }
   const x = portrait ? -0.607 : seatedEye.x - 0.127 * lean
   const y = portrait ? 1.358 : seatedEye.y
   const z = portrait ? 0.176 : seatedEye.z - (driving ? 0 : 0.066)

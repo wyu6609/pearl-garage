@@ -1,3 +1,4 @@
+import { rideCamera } from './rideCamera.js'
 import { panels, doors, isHeadlamp } from '../inspection'
 import { cabinCamera } from './driverCamera'
 import { addStruts } from '../pearlRear'
@@ -22,7 +23,18 @@ export function rig(body) {
 }
 
 // Adapt the framing to both the available width and height.
-export function frameCamera(camera, view, a, e, zoom, opened, consoleView, rack = 0, closeUp = 0) {
+export function frameCamera(
+  camera,
+  view,
+  a,
+  e,
+  zoom,
+  opened,
+  consoleView,
+  rack = 0,
+  closeUp = 0,
+  follow = 0,
+) {
   const aspect = camera.aspect
   const verticalAngle = (span, distance) => (Math.atan(span / (2 * distance)) * 360) / Math.PI
   let radius,
@@ -53,8 +65,18 @@ export function frameCamera(camera, view, a, e, zoom, opened, consoleView, rack 
       2.63 + 0.56 * tall + Math.max(0, Math.sin(e) - 0.105) * (3.94 + sides * 0.7 + rack),
     )
     camera.fov = 17.7
-    const framing = span + (Math.max(2.07, 2.98 / aspect) - span) * closeUp
-    radius = framing / (2 * Math.tan((camera.fov * Math.PI) / 360) * zoom)
+    let framing = (span + (Math.max(2.07, 2.98 / aspect) - span) * closeUp) / zoom
+    if (follow) {
+      const shot = rideCamera(follow, aspect)
+      const blend = (v, target) => v + (target - v) * shot.weight
+      x = blend(x, shot.x)
+      y = blend(y, shot.y)
+      z = blend(z, shot.z)
+      e = blend(e, shot.e)
+      a += Math.atan2(Math.sin(shot.a - a), Math.cos(shot.a - a)) * shot.weight
+      framing = blend(framing, shot.span)
+    }
+    radius = framing / (2 * Math.tan((camera.fov * Math.PI) / 360))
   } else {
     let width, height
     if (isHeadlamp(view)) {

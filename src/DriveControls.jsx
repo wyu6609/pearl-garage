@@ -84,6 +84,7 @@ export function DriveButton({ trigger, start, load, pulse }) {
 }
 
 export function DriveControls({
+  companion,
   stage,
   controls,
   trigger,
@@ -312,7 +313,9 @@ export function DriveControls({
                 name === 'Cabin'
                   ? 'Behind the wheel. Tap a mirror to zoom in.'
                   : name === 'Driver'
-                    ? 'See the driver from the passenger side'
+                    ? companion
+                      ? 'See both riders'
+                      : 'See the driver from the passenger side'
                     : name + ' view'
               }
               aria-pressed={preset === name.toLowerCase()}

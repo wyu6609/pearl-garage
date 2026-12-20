@@ -24,7 +24,7 @@ import { createGarageAudio } from './garageAudio'
 import { newConversation, updateRemarks } from './drive/remarks.js'
 import { createTrip, presets } from './drive/trip'
 import { createHybrid } from './hybrid'
-import { bikeSequence } from './rack'
+import { bikeOuting, hello } from './ride.js'
 import {
   constrainCabin,
   cameras,
@@ -67,7 +67,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
       garage.panel(key, open, duration, from)
   })
   const camera = { azimuth: cameras.exterior[0], elevation: cameras.exterior[1], zoom: 1 }
-  const carrier = bikeSequence(camera)
+  const carrier = bikeOuting(camera)
   let exteriorCamera, cabinCamera
   let cinema = null,
     drive = null,
@@ -180,7 +180,12 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     lastTime = time
     const moving = assembly.step(time)
     const caption = carrier.caption
-    const loadingBikes = carrier.step(dt, !!assembly.positions.hatch, reduced.matches)
+    const loadingBikes = carrier.step(
+      dt,
+      !!(assembly.positions.hatch || (carrier.boarding && assembly.positions.frontRight)),
+      reduced.matches,
+      effects ? garage : null,
+    )
     if (carrier.caption !== caption) publish()
     if (drive) {
       const { localTime, weather } = drive.conditions
@@ -219,6 +224,8 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
         drive,
         rackTime: carrier.time,
         rackCloseUp: carrier.closeUp,
+        passengerTime: carrier.passenger,
+        followPassenger: carrier.following,
         consoleView: !drive && view === 'cabin' && !!cabinCamera,
         opened: drive ? {} : assembly.positions,
       })
@@ -473,6 +480,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     fingers.clear()
     highlight(null)
     if (active) {
+      if (carrier.boarding) garage.stop()
       carrier.finish()
       cinema = { view, spinning, camera: { ...camera } }
       if (view !== 'exterior') camera.azimuth = cameras.exterior[0]
@@ -542,17 +550,25 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     requestDraw()
   }
   function group(keys, open) {
-    if (open && keys.includes('hatch')) carrier.clear()
+    if (open && keys.includes('hatch')) clearRide()
+    else if (keys.includes('frontRight') && carrier.boarding) carrier.finish()
     for (const key of keys) assembly.set(key, open)
     focus('exterior', { raised: open })
   }
-  function reset() {
+  function clearRide() {
+    if (carrier.boarding) garage.stop()
     carrier.clear()
+  }
+  function reset() {
+    clearRide()
     group(allPanels, false)
   }
   function toggleRack() {
     if (drive || cinema) return
+    if (carrier.boarding) garage.stop()
+    if (!carrier.active && effects && !reduced.matches) garage.prepareGreeting(hello)
     assembly.set('hatch', false)
+    assembly.set('frontRight', false)
     if (view !== 'exterior') focus('exterior')
     spin(false)
     carrier.toggle(reduced.matches)
@@ -564,7 +580,8 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     if (key === 'exterior' && isHeadlamp(view))
       return focus('exterior', { restore: exteriorCamera })
     if (!panels[key]) return focus(key)
-    if (key === 'hatch') carrier.clear()
+    if (key === 'hatch') clearRide()
+    if (key === 'frontRight' && carrier.boarding) carrier.finish()
     const close = view === key && assembly.targets[key]
     assembly.set(key, !close)
     focus(close ? 'exterior' : key)
@@ -602,7 +619,8 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
       if (view === 'exterior') inspect(key)
       return
     }
-    if (key === 'hatch') carrier.clear()
+    if (key === 'hatch') clearRide()
+    if (key === 'frontRight' && carrier.boarding) carrier.finish()
     assembly.set(key, !assembly.targets[key])
     if (key === view && !assembly.targets[key]) return focus('exterior')
     publish()
@@ -1290,6 +1308,7 @@ export function PearlViewer({ intro, covered, onDetails }) {
         )}
         {driveView && (
           <DriveControls
+            companion={rackOn}
             stage={stage}
             controls={controls}
             trigger={driveButton}
@@ -1403,7 +1422,7 @@ export function PearlViewer({ intro, covered, onDetails }) {
                 title={
                   rackOn
                     ? 'Remove bikes and Yakima RidgeBack 2'
-                    : 'Mount Yakima RidgeBack 2 and two Trek bikes'
+                    : 'Bring a passenger, two helmets and two Trek bikes'
                 }
                 onClick={() => controls.current?.toggleRack()}
               >

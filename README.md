@@ -39,7 +39,7 @@ Pearl’s custom Three.js model approximates the RAV4 Hybrid SE using photos and
 
 ### Bike rack
 
-Tap the bicycle beside the camera to watch the **Yakima RidgeBack 2** slide into Pearl’s 2-inch hitch. The arms unfold and two Trek road bikes settle into the cradles, facing opposite directions. The cradles support the top tubes, so each front wheel hangs lower than its rear wheel. Tap again to unload them. Drag during the sequence to take over the camera. Reduced motion skips the animation. The rack stays on for **Drive** and **Cinematic mode**. Opening the liftgate or resetting the view clears it. The rack and bikes are modeled from photo references, with approximate dimensions.
+Tap the bicycle beside the camera to start a ride for two. The driver’s girlfriend runs up with two helmets, puts them in the trunk, waves hello and buckles into the front passenger seat. The liftgate closes before the **Yakima RidgeBack 2** slides into Pearl’s 2-inch hitch. The arms unfold and two Trek road bikes settle into the cradles, facing opposite directions. The cradles support the top tubes, so each front wheel hangs lower than its rear wheel. Select **Drive** to take both riders along. The **Driver** camera frames them together. Starting Drive early skips the rest of the loading sequence. Tap the bicycle again in the garage to unload. Drag during the sequence to take over the camera. Reduced motion skips the animation. The rack stays on for **Drive** and **Cinematic mode**. Opening the liftgate or resetting the view clears it. The rack and bikes are modeled from photo references, with approximate dimensions.
 
 ### Drive
 

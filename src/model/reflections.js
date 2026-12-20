@@ -104,10 +104,15 @@ export function createMirrors(body, scene, renderer) {
     reflection.value = target.texture
     mirrors.push({ mesh, center: center.value, target, wing: wing.value })
   })
-  function update(eye, opened, cabin, occupied, loaded, seated = false) {
+  function update(eye, opened, cabin, occupied, loaded, seated = false, passenger = false) {
     // Cache in the vehicle's frame of reference. Idling, zooming and orbiting
     // do not require any additional passes over the car.
-    let pose = Number(cabin) + 2 * Number(occupied) + 4 * Number(loaded) + 8 * Number(seated)
+    let pose =
+      Number(cabin) +
+      2 * Number(occupied) +
+      4 * Number(loaded) +
+      8 * Number(seated) +
+      16 * Number(passenger)
     for (const key of allPanels) {
       if (key === 'hood') continue
       const openness = opened[key] || 0

@@ -17,3 +17,6 @@ Engine start and idle share a 220 ms crossfade. The timing of engine cycles is s
 
 Driver dialogue is synthesized offline using Kokoro-82M (bm_lewis and bm_george).
 https://huggingface.co/hexgrad/Kokoro-82M
+
+Passenger greeting synthesized with the CMU SLT US English voice in Flite.
+http://www.festvox.org/flite/

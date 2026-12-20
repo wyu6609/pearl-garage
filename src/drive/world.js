@@ -61,7 +61,7 @@ function driveCamera(camera, cabin, a, e, zoom, drive, rack = false) {
   camera.zoom = zoom
   if (cabin) {
     if (drive.preset === 'pedals') pedalCamera(camera, a, e, zoom)
-    else cabinCamera(camera, a, e, zoom, true, drive.preset === 'driver')
+    else cabinCamera(camera, a, e, zoom, true, drive.preset === 'driver', rack)
     camera.position.applyAxisAngle(up, drive.yaw)
     camera.rotateOnWorldAxis(up, drive.yaw)
   } else {

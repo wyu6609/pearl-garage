@@ -4,6 +4,8 @@ import { engineMix } from './drive/trip.js'
 import { isHeadlamp } from './inspection'
 import { frameCamera, rig } from './model/articulation'
 import { addDriver } from './model/driver'
+import { makePassenger } from './model/passenger.js'
+import { ridePanels, aboardAt } from './ride.js'
 import { makeBikeRack } from './model/bikeRack'
 import { rackDuration, ease } from './rack'
 import { makePearl } from './model/body'
@@ -164,6 +166,7 @@ export function createScene(canvas) {
   let updateDriver,
     rack,
     rackShadow,
+    passenger,
     lighting,
     body,
     lights,
@@ -318,8 +321,11 @@ export function createScene(canvas) {
     }
     walker.root.visible = true
     walker.pose(intro.time, open || 0, intro.speech, !!intro.parking)
-    for (const { ankle, shadow: spot } of [walker.left, walker.right]) {
-      ankle.localToWorld(point.set(-0.065, -0.083, 0))
+    footShadows(walker, 0.083)
+  }
+  function footShadows(actor, offset) {
+    for (const { ankle, shadow: spot } of [actor.left, actor.right]) {
+      ankle.localToWorld(point.set(-0.065, -offset, 0))
       spot.visible = point.y < 0.24
       if (!spot.visible) continue
       const lift = ease(point.y, 0, 0.24)
@@ -338,6 +344,8 @@ export function createScene(canvas) {
       drive = null,
       rackTime = 0,
       rackCloseUp = 0,
+      passengerTime = 0,
+      followPassenger = false,
       consoleView = false,
       welcome = null,
       highBeams = false,
@@ -377,6 +385,21 @@ export function createScene(canvas) {
     const walking = intro && intro.time < seatedAt
     const road = intro ? roadMix(intro.time, intro.parking) : Number(!!drive)
     if (intro) opened = panelPose(intro)
+    if (passengerTime && !passenger) {
+      passenger = makePassenger(body)
+      for (const leg of [passenger.left, passenger.right]) {
+        leg.shadow = groundShadow(false, true)
+        leg.shadow.layers.set(1)
+        scene.add(leg.shadow)
+      }
+    }
+    if (passenger) {
+      const boarding = passengerTime > 0 && passengerTime < aboardAt
+      if (boarding) opened = { ...opened, ...ridePanels(passengerTime) }
+      passenger.pose(passengerTime, drive)
+      if (boarding) footShadows(passenger, 0.071)
+      else passenger.left.shadow.visible = passenger.right.shadow.visible = false
+    }
     pose(opened)
     if (walking && intro.time >= 0) showWalker(intro, opened.frontLeft)
     else if (walker)
@@ -437,6 +460,7 @@ export function createScene(canvas) {
         consoleView,
         ease(rackTime, 0, 1.4),
         rackCloseUp,
+        followPassenger ? passengerTime : 0,
       )
     }
     fill.position.copy(camera.position)
@@ -477,6 +501,7 @@ export function createScene(canvas) {
       !!drive && !walking,
       rackTime === rackDuration,
       drive?.preset === 'cabin' && !intro,
+      passengerTime >= aboardAt,
     )
     mirrors.setRoad(road > 0 ? highway.draw(renderer, camera, view, drive) : null)
     // Wheels start rolling before the highway appears and stop after it fades.

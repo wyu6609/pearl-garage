@@ -126,13 +126,15 @@ export function createGarageAudio() {
       const synth = window.speechSynthesis
       if (!synth || synth.pending || synth.speaking || synth.paused) return
       const voices = synth.getVoices().filter((v) => v.localService && /^en\b/i.test(v.lang))
-      const voice = voices.find((v) => /^en-GB$/i.test(v.lang)) ?? voices[0]
+      const voice = clip.passenger
+        ? (voices.find((v) => /Samantha|Ava|Zira|Serena|Karen/i.test(v.name)) ?? voices[0])
+        : (voices.find((v) => /^en-GB$/i.test(v.lang)) ?? voices[0])
       if (!voice) return
       if (offset > 0.18) return
       const line = new SpeechSynthesisUtterance(clip.cues.map(([, text]) => text).join(' '))
       line.voice = voice
       line.lang = voice.lang
-      line.pitch = 0.84
+      line.pitch = clip.passenger ? 1.08 : 0.84
       line.rate = 0.97
       line.volume = 0.54
       line.onstart = () => {
@@ -322,6 +324,15 @@ export function createGarageAudio() {
     }
   }
 
+  function helmets() {
+    effect('helmets', 0, 0.46, (tone, band) => {
+      for (const at of [0, 0.155]) {
+        band(at, 0.125, 585, 219, 1.12, 0.62)
+        tone(at, 0.083, 226, 146, 0.044)
+        band(at + 0.068, 0.074, 2944, 1879, 1.71, 0.24)
+      }
+    })
+  }
   function panel(key, open, duration, from = open ? 0 : 1) {
     if (from === Number(open)) return cancel(key)
     const latched = open && from < 0.02
@@ -421,6 +432,7 @@ export function createGarageAudio() {
     say,
     speechTime,
     step,
+    helmets,
     panel,
     remark,
     endRemark,
