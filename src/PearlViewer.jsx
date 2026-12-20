@@ -24,7 +24,7 @@ import { createGarageAudio } from './garageAudio'
 import { newConversation, updateRemarks } from './drive/remarks.js'
 import { createTrip, presets } from './drive/trip'
 import { createHybrid } from './hybrid'
-import { bikeOuting, hello } from './ride.js'
+import { bikeOuting } from './ride.js'
 import { noticeCamera } from './model/passengerLife.js'
 import {
   constrainCabin,
@@ -183,9 +183,11 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     const caption = carrier.caption
     const loadingBikes = carrier.step(
       dt,
-      !!((assembly.positions.hatch && !carrier.stowed) ||
-        (carrier.boarding && assembly.positions.frontRight)),
-      reduced.matches,
+      !!(
+        (!carrier.leaving && assembly.positions.hatch) ||
+        (carrier.boarding && (assembly.positions.frontRight || assembly.positions.rearRight))
+      ),
+      false,
       effects ? garage : null,
       scene.passengerInFrame,
     )
@@ -226,13 +228,9 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
         view,
         drive,
         rackTime: carrier.time,
-        frameTime: carrier.frameTime,
-        frameDoor: carrier.frameDoor,
-        helmetsStowed: carrier.stowed,
         exitRoute: carrier.route,
         rackCloseUp: carrier.closeUp,
         passengerTime: carrier.passenger,
-        followPassenger: carrier.following,
         consoleView: !drive && view === 'cabin' && !!cabinCamera,
         opened: drive ? {} : assembly.positions,
       })
@@ -552,7 +550,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     requestDraw()
   }
   function focus(name, { raised = false, restore } = {}) {
-    carrier.cancelLook(true)
+    carrier.cancelLook()
     spin(false)
     if (name !== 'cabin') markers.ignition.hidden = true
     highlight(null)
@@ -568,12 +566,12 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
   }
   function group(keys, open) {
     if (open && keys.includes('hatch')) clearRide()
-    else if (keys.includes('frontRight') && carrier.boarding) carrier.finish()
+    else if (carrier.boarding && (keys.includes('frontRight') || keys.includes('rearRight'))) carrier.finish()
     for (const key of keys) assembly.set(key, open)
     focus('exterior', { raised: open })
   }
   function clearRide(reset = false) {
-    if (carrier.boarding && (reset || !carrier.stowed)) garage.stop()
+    if (carrier.boarding && (reset || !carrier.leaving)) garage.stop()
     if (reset) carrier.clear()
     else carrier.openHatch()
   }
@@ -584,12 +582,14 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
   function toggleRack() {
     if (drive || cinema) return
     if (carrier.boarding) garage.stop()
-    if (!carrier.active && effects && !reduced.matches) garage.prepareGreeting(hello)
+    if (effects) garage.unlock()
     assembly.set('hatch', false)
     assembly.set('frontRight', false)
-    if (!carrier.active && view !== 'exterior') focus('exterior')
+    assembly.set('rearRight', false)
+    if (view !== 'exterior') focus('exterior')
     spin(false)
-    carrier.toggle(reduced.matches, assembly.positions.frontRight)
+    // Skip the orbit in reduced motion while keeping the hardware visible.
+    carrier.toggle(false, reduced.matches)
     lastTime = null
     publish()
     requestDraw()
@@ -599,7 +599,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
       return focus('exterior', { restore: exteriorCamera })
     if (!panels[key]) return focus(key)
     if (key === 'hatch') clearRide()
-    if (key === 'frontRight' && carrier.boarding) carrier.finish()
+    if ((key === 'frontRight' || key === 'rearRight') && carrier.boarding) carrier.finish()
     const close = view === key && assembly.targets[key]
     assembly.set(key, !close)
     focus(close ? 'exterior' : key)
@@ -638,7 +638,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
       return
     }
     if (key === 'hatch') clearRide()
-    if (key === 'frontRight' && carrier.boarding) carrier.finish()
+    if ((key === 'frontRight' || key === 'rearRight') && carrier.boarding) carrier.finish()
     assembly.set(key, !assembly.targets[key])
     if (key === view && !assembly.targets[key]) return focus('exterior')
     publish()

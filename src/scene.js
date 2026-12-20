@@ -260,6 +260,7 @@ export function createScene(canvas) {
     const geometries = new Set(),
       materials = new Set()
     scene.traverse((obj) => {
+      if (obj.isSkinnedMesh) obj.skeleton.dispose()
       if (obj.isMesh || obj.isPoints) {
         geometries.add(obj.geometry)
         materials.add(obj.material)
@@ -354,13 +355,9 @@ export function createScene(canvas) {
     {
       drive = null,
       rackTime = 0,
-      frameTime = rackTime,
-      frameDoor,
-      helmetsStowed = false,
       exitRoute,
       rackCloseUp = 0,
       passengerTime = 0,
-      followPassenger = false,
       consoleView = false,
       welcome = null,
       highBeams = false,
@@ -400,7 +397,7 @@ export function createScene(canvas) {
     const walking = intro && intro.time < seatedAt
     const road = intro ? roadMix(intro.time, intro.parking) : Number(!!drive)
     if (intro) opened = panelPose(intro)
-    if ((passengerTime || helmetsStowed) && !passenger) {
+    if (passengerTime && !passenger) {
       passenger = makePassenger(body)
       for (const leg of [passenger.left, passenger.right]) {
         leg.shadow = groundShadow(false, true)
@@ -413,13 +410,8 @@ export function createScene(canvas) {
       // Keep transient poses out of cached cabin reflections.
       if (passenger.root.layers.isEnabled(1) !== boarding)
         passenger.root.traverse((part) => part.layers.set(boarding ? 1 : 0))
-      if (boarding) {
-        const panels = ridePanels(passengerTime)
-        opened = passengerTime > aboardAt
-          ? { ...opened, frontRight: panels.frontRight }
-          : { ...opened, ...panels }
-      }
-      passenger.pose(passengerTime, drive, helmetsStowed, exitRoute)
+      if (boarding) opened = { ...opened, ...ridePanels(passengerTime) }
+      passenger.pose(passengerTime, drive, exitRoute)
       if (boarding) footShadows(passenger, 0.071)
       else passenger.left.shadow.visible = passenger.right.shadow.visible = false
     }
@@ -479,11 +471,10 @@ export function createScene(canvas) {
         a,
         e,
         zoom,
-        frameDoor == null ? opened : { ...opened, frontRight: frameDoor },
+        opened,
         consoleView,
-        ease(frameTime, 0, 1.4),
+        ease(rackTime, 0, 1.4),
         rackCloseUp,
-        followPassenger ? passengerTime : 0,
       )
     }
     fill.position.copy(camera.position)

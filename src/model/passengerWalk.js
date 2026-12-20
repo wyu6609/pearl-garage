@@ -6,27 +6,24 @@ const { sin, cos, PI } = Math
 const { lerp, clamp } = MathUtils
 // Hip centre and heading, in car coordinates. Positive Z is the driver's
 // side, and the passenger walks toward -X after closing her door.
+// Approach the open rear doorway from behind its trailing edge, then
+// walk forward alongside the passenger doors as the rear one latches.
 const arrival = [
-  [-0.95, 3.47, 4.48, -1.39],
-  [0, 3.21, 3.18, -1.39],
-  [1.12, 2.92, 1.61, -1.42],
-  [1.92, 2.7, 0.508, -1.33],
-  [2.31, 2.55, 0.114, -0.64],
-  [2.7, 2.485, 0, 0],
-  [3.62, 2.485, 0, 0],
-  [4.04, 2.55, -0.225, -1.13],
-  [4.54, 2.56, -0.894, -1.27],
-  [4.93, 2.34, -1.344, -0.54],
-  [5.32, 1.88, -1.435, -0.035],
-  [6.13, 0.817, -1.425, 0.01],
-  [6.59, 0.455, -1.405, -1.04],
-  [7.47, 0.455, -1.405, -1.04],
-  [7.94, 0.289, -1.28, 0.5],
-  [8.32, 0.323, -1.44, 0.35],
-  [8.77, 0.125, -1.28, 0.54],
-  [9.18, -0.045, -1.07, 0.47],
-  [9.64, -0.156, -0.53, 0.125],
-  [9.88, -0.18, -0.394, 0],
+  [-0.85, 2.38, -2.49, 0.84],
+  [0, 1.653, -1.689, 0.84],
+  [0.49, 1.221, -1.294, 0.83],
+  [0.92, 0.994, -1.092, 1.01],
+  [1.46, 0.946, -1.047, 1.07],
+  [1.71, 0.948, -1.052, 1.05],
+  [2.05, 1.069, -1.222, 0.32],
+  [2.37, 1.042, -1.449, 0.15],
+  [2.7, 0.656, -1.406, 0.24],
+  [3.01, 0.289, -1.28, 0.5],
+  [3.39, 0.323, -1.44, 0.35],
+  [3.84, 0.125, -1.28, 0.54],
+  [4.25, -0.045, -1.07, 0.47],
+  [4.71, -0.156, -0.53, 0.125],
+  [4.95, -0.18, -0.394, 0],
 ]
 const departure = [
   [0, -0.18, -0.394, 0],
@@ -97,9 +94,14 @@ export function position(t, leaving, route = 'forward') {
 // A planted foot is fixed in world space. At each door pivot give the
 // trailing foot its own mark rather than turning both feet about the hips.
 const pivots = new Map([
-  [7.86, [0.202, -1.158, 0.43]],
-  [8.39, [0.147, -1.451, 0.19]],
-  [8.87, [0.033, -1.144, 0.42]],
+  [0.49, [1.031, -1.016, 1.08]],
+  [0.92, [0.886, -1.123, 1.07]],
+  [1.96, [1.106, -1.255, 0.38]],
+  [2.31, [0.946, -1.484, 0.14]],
+  [2.67, [0.431, -1.312, 0.25]],
+  [3.01, [0.202, -1.158, 0.43]],
+  [3.48, [0.147, -1.451, 0.19]],
+  [3.94, [0.033, -1.144, 0.42]],
   [2.41, [-0.106, -1.21, -0.82]],
   [2.96, [0.055, -1.15, -0.19]],
   [3.39, [0.207, -1.556, 0.21]],
@@ -107,14 +109,8 @@ const pivots = new Map([
   [4.54, [0.218, -1.566, 0.02]],
 ])
 function print(at, side, leaving, route) {
-  const plant =
-    !leaving && (at === 2.27 || at === 2.64)
-      ? 2.7
-      : !leaving && (at === 6.19 || at === 6.61)
-        ? 6.59
-        : at + 0.213
-  let [x, z, yaw] = position(plant, leaving, route)
-  const spread = side * (plant === 2.7 ? 0.122 : plant === 6.59 ? 0.076 : 0.049)
+  let [x, z, yaw] = position(at + 0.213, leaving, route)
+  const spread = side * 0.049
   x += spread * sin(yaw)
   z += spread * cos(yaw)
   if (pivots.has(at)) [x, z, yaw] = pivots.get(at)
@@ -122,7 +118,7 @@ function print(at, side, leaving, route) {
 }
 function track(side, leaving, route) {
   // First contact on exit is the outside (right) shoe.
-  const beats = leaving ? exitSteps : [-0.86, -0.41, ...steps]
+  const beats = leaving ? exitSteps : [-0.35, ...steps]
   return beats
     .filter((_, i) => i % 2 === (side === (leaving ? -1 : 1) ? 0 : 1))
     .map((t) => print(t, side, leaving, route))

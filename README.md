@@ -39,7 +39,11 @@ Pearl’s custom Three.js model approximates the RAV4 Hybrid SE using photos and
 
 ### Bike rack
 
-Tap the bicycle beside the camera to start a ride for two. The driver’s girlfriend walks up with two helmets, puts them in the trunk, smiles and waves as she says “Hi!” and buckles into the front passenger seat. The liftgate closes before the **Yakima RidgeBack 2** slides into Pearl’s 2-inch hitch. The arms unfold and two Trek road bikes settle into the cradles, facing opposite directions. The cradles support the top tubes, so each front wheel hangs lower than its rear wheel. Select **Drive** to take both riders along. The **Driver** camera frames them together. She blinks, looks out the window, and alternates between tucking her hair behind her ear and brushing it down to her shoulder. Switch to **Driver** or turn toward her in **Cabin** for a brief glance and smile. Starting Drive early skips the rest of the loading sequence. Tap the bicycle again in the garage to unload. The camera holds your current view as the bikes unload and she unbuckles, steps out, closes the passenger door and walks clear of the hitch. Drag to adjust the view at any time. Open the liftgate afterward to see both helmets on the cargo floor. Reset clears them. Reduced motion skips the animation. The rack stays on for **Drive** and **Cinematic mode**. Opening the liftgate or resetting the view clears it. The rack and bikes are modeled from photo references, with approximate dimensions.
+Tap the bicycle beside the camera to start a ride for two. The camera pans to the hitch as the **Yakima RidgeBack 2** slides into place, unfolds and takes two Trek bikes. At the same time the passenger puts both helmets on the rear seat behind her, closes the rear door and gets in up front. The whole sequence takes about six seconds. Starting **Drive** early finishes loading immediately.
+
+Switch to **Driver** or turn toward her in **Cabin** to see her glance over. She looks out the window, shifts in her seat, plays with her hair and reacts to remarks from the driver and nearby traffic. Pausing freezes the scene. With reduced motion, her gestures are slower and smaller.
+
+Tap the bicycle again in the garage to unload. The camera centers on the rack as the bikes come off, the arms fold and the rack slides out of the hitch. She gets out and walks away in parallel. Both helmets are removed with the bikes. Drag to take over the view at any time. Reduced motion cuts directly to the hitch. Opening the liftgate or resetting the car clears the rack.
 
 ### Drive
 

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Group, Vector3 } from 'three'
-import { bikeSequence, rackDuration } from '../rack.js'
+import { bikeSequence, rackDuration, rackAngle } from '../rack.js'
 import { makeBikeRack } from './bikeRack.js'
 
 const camera = () => ({ azimuth: 0.64, elevation: 0.1, zoom: 1 })
@@ -80,6 +80,7 @@ test('The loading shot waits for the liftgate, can reverse and yields to manual 
   assert.ok(partial > 2.64 && partial < rackDuration)
   rack.toggle(false)
   assert.equal(rack.time, partial)
+  rack.cancelLook()
   view.azimuth = 1.8
   for (let i = 0; i < 300; i++) rack.step(1 / 60, false, false)
   assert.equal(rack.time, 0)
@@ -89,6 +90,86 @@ test('The loading shot waits for the liftgate, can reverse and yields to manual 
   assert.equal(rack.closeUp, 0)
   rack.clear()
   assert.ok(!rack.active && rack.time === 0)
+})
+
+test('the hitch stays centered while the rack unfolds and both bikes lock in', () => {
+  for (const azimuth of [-0.65, 0.52, Math.PI]) {
+    for (const instantFocus of [false, true]) {
+      const view = { azimuth, elevation: 0.37, zoom: 1.4 }
+      const rack = bikeSequence(view)
+      rack.toggle(false, instantFocus)
+      assert.equal(rack.closeUp, instantFocus ? 1 : 0)
+      const phases = new Set()
+      for (let i = 0; i < 360; i++) {
+        const moving = rack.step(1 / 60, false, false)
+        if (rack.time > 0 && rack.time < rackDuration) {
+          assert.equal(rack.closeUp, 1)
+          assert.equal(view.zoom, 1)
+          assert.ok(Math.cos(view.azimuth - rackAngle(azimuth)) > 0.999999)
+          phases.add(rack.caption)
+        }
+        if (!moving) break
+      }
+      assert.deepEqual([...phases], [
+        'Fitting RidgeBack 2',
+        'Unfolding arms',
+        'Loading bike 1 of 2',
+        'Loading bike 2 of 2',
+      ])
+      assert.equal(rack.time, rackDuration)
+      assert.equal(rack.closeUp, 0)
+    }
+  }
+})
+
+test('removal frames both bikes before release, holds for disassembly and eases back', () => {
+  for (const azimuth of [0.13, 2.36, -2.36, -0.54, 2.36 - 2 * Math.PI]) {
+    for (const instantFocus of [false, true]) {
+      const view = camera()
+      const rack = bikeSequence(view)
+      rack.toggle(true)
+      Object.assign(view, { azimuth, elevation: 0.37, zoom: 1.4 })
+      rack.toggle(false, instantFocus)
+      assert.equal(rack.closeUp, instantFocus ? 1 : 0)
+      const goal = rackAngle(azimuth)
+      let approached = false,
+        released = false,
+        pulledBack = false
+      for (let i = 0; i < 420; i++) {
+        const before = rack.closeUp
+        const moving = rack.step(1 / 60, false, false)
+        if (rack.time === rackDuration) {
+          assert.ok(rack.closeUp >= before)
+          approached ||= rack.closeUp > 0 && rack.closeUp < 1
+        } else if (rack.time > 0) {
+          assert.equal(rack.closeUp, 1)
+          assert.ok(Math.cos(view.azimuth - goal) > 0.999999)
+          assert.equal(view.zoom, 1)
+          released = true
+        } else {
+          assert.ok(rack.closeUp <= before)
+          pulledBack ||= rack.closeUp > 0 && rack.closeUp < 1
+        }
+        if (!moving) break
+      }
+      assert.equal(approached, !instantFocus)
+      assert.ok(released && pulledBack)
+      assert.equal(rack.time + rack.closeUp, 0)
+      assert.ok(Math.cos(view.azimuth - Math.sign(goal) * 2.36) > 0.999999)
+    }
+  }
+})
+
+test('instant removal clears the rack without taking over the camera', () => {
+  const view = camera()
+  const rack = bikeSequence(view)
+  rack.toggle(true)
+  Object.assign(view, { azimuth: -1.5, elevation: 0.42, zoom: 1.5 })
+  const chosen = { ...view }
+  rack.toggle(true)
+  assert.equal(rack.time + rack.closeUp, 0)
+  assert.equal(rack.step(0.1, false, false), false)
+  assert.deepEqual(view, chosen)
 })
 
 test('At fast and slow frame rates the same two bikes load, then the camera pulls back', () => {

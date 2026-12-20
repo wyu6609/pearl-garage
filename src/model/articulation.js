@@ -1,4 +1,3 @@
-import { rideCamera } from './rideCamera.js'
 import { panels, doors, isHeadlamp } from '../inspection'
 import { cabinCamera } from './driverCamera'
 import { addStruts } from '../pearlRear'
@@ -33,7 +32,6 @@ export function frameCamera(
   consoleView,
   rack = 0,
   closeUp = 0,
-  follow = 0,
 ) {
   const aspect = camera.aspect
   const verticalAngle = (span, distance) => (Math.atan(span / (2 * distance)) * 360) / Math.PI
@@ -58,32 +56,20 @@ export function frameCamera(
     const tall = Math.max(opened.hood || 0, opened.hatch || 0)
     const extraWidth = Math.max((opened.hatch || 0) * 0.69, sides * (1.06 - 0.42 * broadside))
     x = (opened.hatch || 0) * 0.2 + rack * 0.43
-    x += (2.46 - x) * closeUp
-    y += 0.195 * tall + 0.088 * closeUp
+    // Frame the two top-tube cradles together, with room for the vertical
+    // lift of each bike and the hitch sliding out below the bumper.
+    x += (2.76 - x) * closeUp
+    y += 0.195 * tall * (1 - closeUp) + 0.094 * closeUp
     const span = Math.max(
       (4.28 + 1.21 * (1 - (1 - broadside) ** 2) + extraWidth + rack * 1.05 * broadside) / aspect,
       2.63 + 0.56 * tall + Math.max(0, Math.sin(e) - 0.105) * (3.94 + sides * 0.7 + rack),
     )
     camera.fov = 17.7
-    let framing = (span + (Math.max(2.07, 2.98 / aspect) - span) * closeUp) / zoom
-    if (follow) {
-      const shot = rideCamera(follow, aspect)
-      const blend = (v, target) => v + (target - v) * shot.weight
-      x = blend(x, shot.x)
-      y = blend(y, shot.y)
-      z = blend(z, shot.z)
-      e = blend(e, shot.e)
-      a += Math.atan2(Math.sin(shot.a - a), Math.cos(shot.a - a)) * shot.weight
-      framing = blend(framing, shot.span)
-      // A longer lens keeps the passenger and roof at a comparable scale.
-      camera.fov = blend(camera.fov, Math.max(4, verticalAngle(framing, 48)))
-    }
+    const framing = (span + (Math.max(1.96, 2.32 / aspect) - span) * closeUp) / zoom
     radius = framing / (2 * Math.tan((camera.fov * Math.PI) / 360))
     // A narrow portrait viewport can back the camera almost 60 m away.
     // Leave space beyond the car for the passenger's walk out of frame.
     camera.far = Math.max(camera.far, radius + 28)
-    // Preserve depth precision on trim and ribbons in the long-lens shot.
-    if (follow) camera.near = Math.max(0.024, radius - 12)
   } else {
     let width, height
     if (isHeadlamp(view)) {

@@ -572,7 +572,7 @@ export function makePassengerHead() {
     })
     if (finish === 'eyes')
       head.userData.blink = blinkController(geo.attributes.position, closed, gaze)
-    const mesh = new T.Mesh(geo, mat)
+    const mesh = finish === 'hair' ? new T.SkinnedMesh(geo, mat) : new T.Mesh(geo, mat)
     if (finish === 'lips') {
       // Keep the smile independent of the two speech shapes so it lingers after the greeting.
       geo.morphAttributes.position = [
@@ -598,12 +598,20 @@ export function makePassengerHead() {
       // Weight the loose lengths instead of turning the whole hair cap.
       // Pull the drape closer to the back when leaning into the headrest.
       const still = geo.attributes.position
+      const bones = new T.Uint16BufferAttribute(new Uint16Array(still.count * 4), 4)
+      const weights = new T.Float32BufferAttribute(new Float32Array(still.count * 4), 4)
       const sway = still.clone(),
         rest = still.clone(),
-        tuck = still.clone()
+        tuck = still.clone(),
+        lock = still.clone()
       for (let i = 0; i < still.count; i++) {
         const end = soft(-still.getY(i), 0.055, 0.45)
-        const behind = soft(still.getX(i), 0.07, 0.16)
+        // Anchor the long sections to the shoulders so a glance cannot
+        // swing the entire drape through the passenger's arm.
+        const shoulder = soft(-still.getY(i), 0.054, 0.177)
+        bones.setY(i, 1)
+        weights.setXY(i, 1 - shoulder, shoulder)
+        const behind = soft(still.getX(i), 0.04, 0.11)
         // Slide only the loose lock by her left temple, keeping the
         // centre part, hairline and the far side of the head anchored.
         const weight =
@@ -612,20 +620,32 @@ export function makePassengerHead() {
           soft(still.getY(i), -0.218, -0.059) *
           (1 - soft(still.getY(i), 0.024, 0.086))
         tuck.setXYZ(i, 0.037 * weight, 0.007 * weight, 0.006 * weight)
+        // Only the lock over the left shoulder follows the fingers.
+        const pull =
+          soft(still.getZ(i), 0.077, 0.108) *
+          (1 - soft(still.getX(i), 0, 0.044)) *
+          soft(-still.getY(i), 0.073, 0.175)
+        lock.setXYZ(i, -0.038 * pull, 0.027 * pull, 0.034 * pull)
         sway.setX(i, 0.028 * end)
         sway.setY(i, 0.009 * end)
         sway.setZ(i, 0.047 * end)
-        rest.setX(i, -0.076 * end * behind)
+        rest.setX(i, (0.172 - still.getX(i)) * shoulder * behind)
         rest.setY(i, 0.047 * end * behind)
         rest.setZ(i, Math.sign(still.getZ(i)) * 0.012 * end * behind)
       }
+      geo.setAttribute('skinIndex', bones)
+      geo.setAttribute('skinWeight', weights)
+      head.userData.bindHair = (neck, spine) => {
+        mesh.bind(new T.Skeleton([neck, spine]), mesh.matrixWorld)
+      }
       geo.morphTargetsRelative = true
-      geo.morphAttributes.position = [sway, rest, tuck]
+      geo.morphAttributes.position = [sway, rest, tuck, lock]
       mesh.updateMorphTargets()
-      head.userData.motion = (wave, seat, brush = 0) => {
+      head.userData.motion = (wave, seat, brush = 0, curl = 0) => {
         mesh.morphTargetInfluences[0] = wave
         mesh.morphTargetInfluences[1] = seat
         mesh.morphTargetInfluences[2] = brush
+        mesh.morphTargetInfluences[3] = curl
       }
     }
     head.add(mesh)
