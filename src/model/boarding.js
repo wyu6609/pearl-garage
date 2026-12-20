@@ -65,17 +65,18 @@ function footprint(t, track, target) {
   return [mix(yaw, angle, s), tilt]
 }
 
-// A long farewell has room for quiet stretches. Time the broad gestures to
+// A long story has room for quiet stretches. Time the broad gestures to
 // the whole reading and the smaller accents to individual spoken phrases.
 // Use only the voice clock so pauses and dropped frames never shift the pose.
-function reflection({ time, duration, split, beat, index = 0 }) {
+function reflection({ time, duration, split, beat, index = 0 }, exit) {
   const hold = (start, end, rise = 0.66, fall = 0.81) =>
     smooth(time, start, start + rise) * (1 - smooth(time, end - fall, end))
   const active = hold(0, duration, 0.44, 0.68)
   const phrase = beat ?? time
   const accent = 1 - smooth(Math.abs(phrase - 0.36), 0.04, 0.34)
   const stress = accent * (0.55 + 0.45 * cos(2.4 * index))
-  const question = hold(0.35, duration * 0.113)
+  // Leave room for the greeting wave before the first open-palm gesture.
+  const question = hold(exit ? 0.35 : 0.75, duration * 0.113)
   const answer = hold(duration * 0.195, duration * 0.283)
   const both = hold(duration * 0.39, duration * 0.46, 0.83, 0.62)
   const aside = hold(duration * 0.568, duration * 0.657)
@@ -169,15 +170,11 @@ export function makeBoarding() {
     // The driver waves on arrival only. On exit, let his hands settle
     // before the turn and let the walking gait take over.
     const voice = speech?.time ?? 0
-    const story = exit && speech ? reflection(speech) : null
+    const story = speech ? reflection(speech, exit) : null
     const progress = Math.min(1, voice / Math.max(0.01, speech?.duration ?? 1))
-    const animation = smooth(voice, 0, 0.24) * (1 - S(2.16, 2.76))
     const talk = smooth(voice, 0.09, 0.6)
-    const gesture = exit ? 0 : talk * (1 - S(2.16, 2.8))
     const wave = exit ? 0 : band(1.7, 2.065, 2.72, 2.97) * (1 - talk)
     const beat = sin((t - 2 + voice) * PI * 4.7)
-    const punch = speech ? 1 - smooth(Math.abs(voice - speech.split - 0.21), 0, 0.42) : 0
-    const emphasis = 0.46 * sin(voice * 3.9) + 0.65 * punch
     const pull = band(2.92, 3.24, 3.55, 3.83)
     const grip = exit ? 0 : band(2.91, 3.235, 3.63, 3.87)
     const guide = band(exit ? 2.91 : 3.31, exit ? 3.23 : 3.545, 4.0, 4.29)
@@ -242,47 +239,32 @@ export function makeBoarding() {
       height = Math.min(height, f.y + Math.sqrt(Math.max(0.25, 0.836 ** 2 - dx ** 2 - dz ** 2)))
     }
     root.position.set(x, height, z)
-    const nod = band(2.045, 2.205, 2.215, 2.435) * (1 - (story?.active ?? animation))
+    const nod = band(2.045, 2.205, 2.215, 2.435) * (1 - (story?.active ?? 0))
     const turn = leaving ? band(1.26, 1.61, 1.79, 2.15) : 0
     const twist = (leaving ? -1 : 1) * cos(phase) * walk
     spine.rotation.set(
-      -duck * 0.19 - 0.105 * closing + (story?.tilt ?? animation * 0.029 * sin(voice * 3.7)),
-      0.066 * twist -
-        0.36 * closing +
-        0.16 * wave +
-        0.14 * turn +
-        (story?.turn ?? gesture * 0.085 * sin(voice * 2.9)),
-      0.074 * walk +
-        0.084 * pull +
-        0.48 * duck -
-        0.075 * settle +
-        (story?.lean ?? animation * (0.027 + emphasis * 0.032)),
+      -duck * 0.19 - 0.105 * closing + (story?.tilt ?? 0),
+      0.066 * twist - 0.36 * closing + 0.16 * wave + 0.14 * turn + (story?.turn ?? 0),
+      0.074 * walk + 0.084 * pull + 0.48 * duck - 0.075 * settle + (story?.lean ?? 0),
       'YXZ',
     )
     neck.rotation.set(
-      0.07 * wave + (story?.headTilt ?? animation * 0.084 * sin(voice * 4.1)),
+      0.07 * wave + (story?.headTilt ?? 0),
       (leaving ? 0.48 * turn : 0.61 * band(0.97, 1.38, 1.39, 1.92)) -
         0.2 * wave -
         0.56 * band(2.68, 3.15, 3.43, 3.94) +
-        (story?.glance ?? -animation * 0.075 * sin(voice * 2.9)),
-      0.12 * nod +
-        0.23 * pull +
-        0.08 * duck +
-        (story?.nod ?? animation * (0.083 * emphasis + 0.017 * sin(6.8 * voice))),
+        (story?.glance ?? 0),
+      0.12 * nod + 0.23 * pull + 0.08 * duck + (story?.nod ?? 0),
       'YXZ',
     )
-    const blink = 1 - smooth(Math.abs((voice % 2.82) - 1.48), 0.01, 0.079)
     face.userData.blink(
-      band(1.37, 1.43, 1.44, 1.5) +
-        band(3.68, 3.74, 3.76, 3.83) +
-        (story?.blink ?? animation * blink),
+      band(1.37, 1.43, 1.44, 1.5) + band(3.68, 3.74, 3.76, 3.83) + (story?.blink ?? 0),
     )
     if (speech) {
       const mouth = progress < 1 ? speech.mouth : 0
       const round = 0.36 + 0.29 * sin(voice * 17.5)
       face.userData.speak(mouth * (1 - round), mouth * round)
-    } else if (exit) face.userData.speak(0, 0)
-    else face.userData.speak(band(2.04, 2.1, 2.18, 2.25), band(2.25, 2.33, 2.55, 2.67))
+    } else face.userData.speak(0, 0)
     // Solve the contact in the swinging panel's frame, then move it to
     // the shoulder frame. The wrist stays a palm-length behind the target.
     const angle = panels.frontLeft.angle * open
@@ -311,12 +293,8 @@ export function makeBoarding() {
       solve(hip, aim, pole, -knee.position.y, -ankle.position.y, hip, knee, ankle)
       const hello = i ? wave : 0
       const swing = -s * 0.365 * twist
-      const lift = story
-        ? i
-          ? story.right
-          : story.left
-        : gesture * (i ? 1 : 0.39 + 0.38 * sin(voice * 2.82 + 1.17))
-      const accent = story?.accent ?? (i ? emphasis : cos(voice * 4.45))
+      const lift = story ? (i ? story.right : story.left) : 0
+      const accent = story?.accent ?? 0
       const inward = story ? story.inward[i] * lift : 0
       // Let the fingers relax at the sides, then open the palm as it rises.
       const rest = story ? story.active * (1 - lift) : 0

@@ -12,6 +12,7 @@ export const highwayAt = startAt + 2.16
 const openAt = 3.24
 const steps = [0.2, 0.58, 0.96, 1.34, 1.72, 3.73, 4.14]
 const waveAt = 2.16
+const finalBeat = 0.26
 const brakingSeconds = 2.75
 const gridAt = startAt + 0.28
 const farewellAt = brakingSeconds + startAt - waveAt
@@ -43,7 +44,7 @@ function cueIndex(line, time) {
 export function greeting(intro) {
   if (!intro?.speech) return ''
   const { line, speech } = intro
-  if (speech.time > line.duration + 0.26) return ''
+  if (speech.time > line.duration + finalBeat) return ''
   return line.cues[speech.index ?? cueIndex(line, speech.time)][1]
 }
 
@@ -92,7 +93,7 @@ function parkFrame(drive, dt) {
   if (clock < brakingSeconds) return highwayAt + ((startAt - highwayAt) * clock) / brakingSeconds
   // Leave the car stopped while the door, exit and walk play out.
   if (clock < farewellAt) return startAt - (clock - brakingSeconds)
-  return waveAt - Math.max(0, clock - farewellAt - intro.line.duration - 0.26)
+  return waveAt - Math.max(0, clock - farewellAt - intro.line.duration - finalBeat)
 }
 
 export function tickDrive(drive, dt, sound) {
@@ -104,8 +105,8 @@ export function tickDrive(drive, dt, sound) {
   const cue = parking ? farewellAt : waveAt
   // Land exactly on the first syllable even if a slow frame spans the cue.
   // On slower phones the animation step is capped, but a playing voice
-  // keeps advancing. Follow its clock for the captions, face and walk-off.
-  const played = parking && intro.speech ? sound?.speechTime?.() : null
+  // keeps advancing. Follow its clock for the captions, face and next movement.
+  const played = intro.speech ? sound?.speechTime?.() : null
   const clock =
     played != null
       ? Math.max(before, cue + Math.min(line.duration, played))
@@ -116,7 +117,7 @@ export function tickDrive(drive, dt, sound) {
   const elapsed = clock - cue
   const t = parking
     ? parkFrame(drive, clock - before)
-    : clock - Math.min(Math.max(0, elapsed), line.duration - 0.2)
+    : Math.min(clock, waveAt) + Math.max(0, elapsed - line.duration - finalBeat)
   intro.time = t
   intro.speech = null
   if (elapsed >= 0 && (parking ? t >= waveAt - 0.001 : t < 2.98)) {

@@ -27,7 +27,7 @@ import { addDriver } from '../model/driver.js'
 
 const from = { azimuth: 0.64, elevation: 0.082, zoom: 1 }
 function trip(positions = {}) {
-  return { ...createTrip(), intro: createEntrance(from, positions) }
+  return { ...createTrip(), intro: createEntrance(from, positions, jokes[0]) }
 }
 
 test('One greeting per trip, even across pause, uneven frames and a partially open hatch', () => {
@@ -61,7 +61,7 @@ test('One greeting per trip, even across pause, uneven frames and a partially op
     if (roadMix(t) > 0) assert.ok(drive.distance > 0)
     if (greeting(drive.intro)) captions.add(greeting(drive.intro))
     tickDrive(drive, [0.04, 0.15, 0.084][i % 3], sound)
-    assert.ok(i < 180)
+    assert.ok(i < (clip.duration + 14) / 0.08)
   }
   assert.deepEqual(
     [...captions],
@@ -91,7 +91,7 @@ test('One greeting per trip, even across pause, uneven frames and a partially op
 test('Muted and skipped entrances both lead to a moving car', () => {
   for (const skip of [true, false]) {
     const d = trip()
-    const end = highwayAt + d.intro.line.duration + 0.2
+    const end = highwayAt + d.intro.line.duration + 0.5
     if (skip) d.intro = null
     for (let t = 0; t < end; t += 0.1) tickDrive(d, 0.1, null)
     assert.equal(d.intro, null)
@@ -176,44 +176,55 @@ for (const [scene, lines, pick] of [
   })
 }
 
-test('Park cycles through 20 distinct voiced monologues before repeating', () => {
-  assert.equal(farewells.length, 20)
-  const draw = () => new Set(Array.from({ length: 20 }, () => nextFarewell().key))
-  const keys = new Set(farewells.map((line) => line.key))
-  assert.equal(keys.size, 20)
-  assert.deepEqual(draw(), keys)
-  assert.deepEqual(draw(), keys)
-  for (const line of farewells) {
-    assert.ok(line.cues.length >= 8 && line.duration > 25)
-    const file = new URL(`../../public/audio/${line.key}.mp3`, import.meta.url)
-    assert.ok(statSync(file).size > 0, line.key)
-    const at = (time) => greeting({ parking: true, line, speech: { time } })
-    for (const [start, text] of line.cues) assert.equal(at(start), text)
-    assert.equal(at(line.duration), line.cues.at(-1)[1])
-    assert.equal(at(line.duration + 0.3), '')
-  }
-})
+for (const [scene, lines, pick, count] of [
+  ['Drive', jokes, nextJoke, 10],
+  ['Park', farewells, nextFarewell, 20],
+]) {
+  const parking = scene === 'Park'
+  test(scene + ' cycles through distinct voiced monologues before repeating', () => {
+    assert.equal(lines.length, count)
+    const draw = () => new Set(Array.from({ length: count }, () => pick().key))
+    const keys = new Set(lines.map((line) => line.key))
+    assert.equal(keys.size, count)
+    assert.deepEqual(draw(), keys)
+    assert.deepEqual(draw(), keys)
+    for (const line of lines) {
+      assert.ok(line.cues.length >= 8 && line.duration > 25)
+      const file = new URL(`../../public/audio/${line.key}.mp3`, import.meta.url)
+      assert.ok(statSync(file).size > 0, line.key)
+      const at = (time) => greeting({ parking, line, speech: { time } })
+      for (const [start, text] of line.cues) assert.equal(at(start), text)
+      assert.equal(at(line.duration), line.cues.at(-1)[1])
+      assert.equal(at(line.duration + 0.3), '')
+    }
+  })
 
-test('Park follows the voice clock after dropped frames and freezes during a pause', () => {
-  const d = trip()
-  d.intro = createParking(d, from, {})
-  const line = d.intro.line
-  let elapsed = 0
-  const sound = { step() {}, panel() {}, say() {}, speechTime: () => elapsed }
-  while (!d.intro.speech) tickDrive(d, 0.05, sound)
-  elapsed = line.cues[5][0] + 0.04
-  tickDrive(d, 0.016, sound)
-  assert.equal(greeting(d.intro), line.cues[5][1])
-  assert.equal(d.intro.speech.index, 5)
-  assert.ok(Math.abs(d.intro.speech.beat - 0.04) < 1e-6)
-  d.paused = true
-  elapsed = line.duration - 0.02
-  tickDrive(d, 0.016, sound)
-  assert.equal(greeting(d.intro), line.cues[5][1])
-  d.paused = false
-  tickDrive(d, 0.016, sound)
-  assert.equal(greeting(d.intro), line.cues.at(-1)[1])
-})
+  test(scene + ' follows the voice clock after dropped frames and freezes during a pause', () => {
+    const d = trip()
+    if (parking) d.intro = createParking(d, from, {})
+    const line = d.intro.line
+    let elapsed = 0
+    const sound = { step() {}, panel() {}, say() {}, speechTime: () => elapsed }
+    while (!d.intro.speech) tickDrive(d, 0.05, sound)
+    elapsed = line.cues[5][0] + 0.04
+    tickDrive(d, 0.016, sound)
+    assert.equal(greeting(d.intro), line.cues[5][1])
+    assert.equal(d.intro.speech.index, 5)
+    assert.ok(Math.abs(d.intro.speech.beat - 0.04) < 1e-6)
+    d.paused = true
+    elapsed = line.duration - 0.02
+    tickDrive(d, 0.016, sound)
+    assert.equal(greeting(d.intro), line.cues[5][1])
+    d.paused = false
+    tickDrive(d, 0.016, sound)
+    assert.equal(greeting(d.intro), line.cues.at(-1)[1])
+    assert.equal(panelPose(d.intro).frontLeft, 0)
+    elapsed = null
+    tickDrive(d, 0.34, sound)
+    assert.equal(greeting(d.intro), '')
+    assert.equal(d.intro.time < 2.16, parking)
+  })
+}
 
 test('Park after a long drive fades to the grid, stops, opens the door and ends on the last line', () => {
   const d = createTrip()
@@ -374,5 +385,32 @@ test('The exterior view frames the seated driver and the moving grip until the w
         assert.ok(Math.abs(portrait.x) < 0.65 && Math.abs(portrait.y) < 0.65)
       }
     }
+  }
+})
+
+test('Drive waves once, gestures through the story and settles before reaching for the handle', () => {
+  const d = trip()
+  const actor = makeBoarding()
+  const line = d.intro.line
+  const hands = [actor.left, actor.right].map((arm) => arm.wrist)
+  const palm = new Vector3()
+  const levels = [[], []]
+  for (let i = 0; d.intro.time < 2.9; i++) {
+    assert.ok(i < (line.duration + 4) * 30)
+    tickDrive(d, 1 / 30, null)
+    const { time, speech } = d.intro
+    if (!speech) continue
+    assert.equal(panelPose(d.intro).frontLeft, 0)
+    actor.pose(time, 0, speech)
+    hands.forEach((hand, j) => {
+      const y = hand.getWorldPosition(palm).y
+      if (speech.time === 0 && j === 1) assert.ok(y > 1.42, 'no arrival wave')
+      if (speech.time > 1.5 && speech.time < line.duration) levels[j].push(y)
+      if (speech.time >= line.duration) assert.ok(y < 1.06, 'second wave before boarding')
+    })
+  }
+  for (const hand of levels) {
+    assert.ok(hand.length > 600)
+    assert.ok(Math.max(...hand) - Math.min(...hand) > 0.18)
   }
 })

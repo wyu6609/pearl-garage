@@ -43,7 +43,7 @@ Tap the bicycle beside the camera to watch the **Yakima RidgeBack 2** slide into
 
 ### Drive
 
-Select **Drive** to watch the driver walk up, share a little roadside philosophy and climb into Pearl. Ten original one-liners play in shuffled order, with a deep British narrator and captions timed to each punchline. The camera follows Pearl onto a simulated stretch of I-80 West.
+Select **Drive** to watch the driver walk up, wave and tell one of ten original comic monologues before climbing into Pearl. The stories range from a stolen car in a dream to a constitutional crisis over a pair of running shoes. Each takes about half a minute, with the same deep British voice as Park. Captions, gestures and lip movements follow the recording. All ten play in shuffled order before any repeats. The camera follows Pearl onto a simulated stretch of I-80 West.
 
 Choose **Park** to slow down as the highway fades into the garage grid. The driver steps out, shuts the door and tells one of 20 original comic monologues about the unconscious, moral choices and taking life too seriously. Captions and gestures follow the narration. After the last line, the driver turns and walks away. The stories shuffle without repeating until all 20 have played. Only the selected recording loads. The camera stays outside throughout entry and exit and returns to your saved view after parking. **Skip** finishes either transition immediately. Reduced motion skips both sequences automatically.
 
@@ -59,7 +59,7 @@ Once the driver is seated and the door closes, Pearl accelerates to 50 mph in 7.
 
 Drive runs only when selected. It pauses the parked hybrid cycle, mutes the idle audio and leaves the saved ignition, odometer and maintenance log untouched. The road is fictional. The scenery and traffic are generated locally when Drive first opens. The Camry XV80, 11th-generation Accord, sixth-generation CR-V and Focus Mk4 are original, simplified exterior models.
 
-Highway audio starts automatically as the road appears. Tap the **speaker** next to Pause to mute or unmute the current trip, including the joke and goodbye. The simulation mixes the existing four-cylinder recording with an electric motor tone, tire and wind noise, and the front and rear wheels crossing uneven pavement. Traffic sounds follow each passing car’s position and relative speed. Both interior cameras soften the outside noise. Pausing, covering the viewer or leaving the tab silences the drive. **Park** releases the audio.
+Highway audio starts automatically as the road appears. Tap the **speaker** next to Pause to mute or unmute the current trip, including both monologues. The simulation mixes the existing four-cylinder recording with an electric motor tone, tire and wind noise, and the front and rear wheels crossing uneven pavement. Traffic sounds follow each passing car’s position and relative speed. Both interior cameras soften the outside noise. Pausing, covering the viewer or leaving the tab silences the drive. **Park** releases the audio.
 
 Pearl checks for a gap in the left lane, signals, passes a slower vehicle, then signals right and merges once clear. The front, mirror and rear indicators flash in sync with the gauge arrows and relay clicks. The timing depends on traffic. Occasional braking brightens all three rear lamps and dips the nose slightly before Pearl accelerates back to 50 mph. The high center lamp stays dimly lit between braking events to match the garage.
 
