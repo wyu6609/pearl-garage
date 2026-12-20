@@ -43,6 +43,7 @@ const angles = {
   hood: [0.39, 1.22],
   hatch: [-0.07, 0.38],
 }
+const station = (drive) => Math.floor(drive.distance / 10) * 10
 const driveAction = (trip) =>
   trip?.routeLabel ??
   (trip?.braking
@@ -142,6 +143,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
       effects,
       drivePaused: drive?.paused,
       driveMph: drive && Math.round(drive.mph),
+      driveStation: drive && station(drive),
       conditions: drive && { ...drive.conditions },
       gas: Math.round((drive?.throttle ?? 0) * 100),
       brake: Math.round((drive?.brake ?? 0) * 100),
@@ -180,6 +182,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     if (drive) {
       const { localTime, weather } = drive.conditions
       const speed = Math.round(drive.mph)
+      const position = station(drive)
       const action = driveAction(drive)
       const gas = Math.round(100 * drive.throttle)
       const brake = Math.round(100 * drive.brake)
@@ -199,6 +202,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
         localTime !== drive.conditions.localTime ||
         weather !== drive.conditions.weather ||
         Math.round(drive.mph) !== speed ||
+        station(drive) !== position ||
         action !== driveAction(drive)
       )
         publish()
@@ -1007,6 +1011,7 @@ export function PearlViewer({ intro, covered, onDetails }) {
       rackOn,
       rackCaption,
       driveMph,
+      driveStation,
       conditions,
       gas,
       brake,
@@ -1211,6 +1216,7 @@ export function PearlViewer({ intro, covered, onDetails }) {
             remark={remark}
             parking={parking}
             mph={driveMph}
+            driveStation={driveStation}
             localTime={conditions.localTime}
             weather={conditions.weather}
             night={conditions.night >= 0.5}

@@ -1,6 +1,19 @@
 import { ease } from '../rack.js'
 import { greenAt } from './intersection.js'
-import { cityAt, exitAt, mergeAt, tourZ, heading, tourStation, tunnelAt, jerseyAt } from './tour.js'
+import {
+  cityAt,
+  exitAt,
+  mergeAt,
+  tourZ,
+  heading,
+  tourStation,
+  tunnelAt,
+  jerseyAt,
+  turnAt,
+  turnAtStation,
+  turns,
+  avenueZ,
+} from './tour.js'
 import { continuation, deckHeight } from './connector.js'
 import {
   laneWidth,
@@ -235,7 +248,13 @@ function cityQueue(d, car, wave, dt) {
   const gap = -wrap(car.origin - 6 * Math.sin(wave), rightCircuit)
   const tunnel =
     ease(station, tunnelAt - 77, tunnelAt + 47) * (1 - ease(station, jerseyAt - 14, jerseyAt + 142))
-  const spacing = gap * (1 - squeeze) + (7.45 * rank + roll) * squeeze
+  // Keep the first pair clear of the box before the protected turn phase.
+  const blocks =
+    ease(station, turnAt + 170, turnAt + 330) * (1 - ease(station, turnAt + 675, turnAt + 830))
+  const spacing =
+    gap * (1 - squeeze - blocks) +
+    (7.45 * rank + roll) * squeeze +
+    (rank === -1 ? -12 : rank === 1 ? 37 : 51) * blocks
   const along = station + spacing * (1 - tunnel) + (10.5 + 0.41 * d.speed) * rank * tunnel
   const at = Math.max(exitAt, Math.min(mergeAt, along))
   car.hidden = false
@@ -248,10 +267,10 @@ function cityQueue(d, car, wave, dt) {
   car.speed = dt ? Math.max(0, dx / (dt * Math.cos(car.yaw))) : 0
   car.cityTravel = (car.cityTravel ?? 0) + car.speed * dt
   car.travel = car.cityTravel
-  car.braking = d.brake > 0 && (rank < 0 || tunnel > 0 || d.intersection.age < start)
+  car.braking = d.brake > 0 && (rank < 0 || blocks > 0 || tunnel > 0 || d.intersection.age < start)
   const exit = along > exitAt - 38 && along < exitAt + 72
   const merge = along > mergeAt - 104 && along < mergeAt
-  blink(car, exit ? -1 : merge ? 1 : 0, d.elapsed)
+  blink(car, turnAtStation(at)?.direction ?? (exit ? -1 : merge ? 1 : 0), d.elapsed)
 }
 
 function localTraffic(d, clock, dt) {
@@ -319,7 +338,38 @@ function localTraffic(d, clock, dt) {
   }
 }
 
+export function crossTraffic() {
+  const cars = [vehicle('car', 0, 10.8, 0), vehicle('pickup', 0, 10.8, 0)]
+  for (const car of cars) car.hidden = true
+  return cars
+}
+
+// Two cars finish crossing on the outgoing road's opposite lane. They
+// clear the crosswalk before the arrow turns green, even at a low frame rate.
+function crossStreet(d) {
+  const light = d.turnLight
+  const u = tourStation(d.distance) - turnAt
+  const corner = turns.find((c) => c.at === light?.at)
+  for (const [i, car] of d.crossing.entries()) {
+    car.hidden = true
+    if (!corner || !light.duration) continue
+    const time = light.age - light.duration - 0.45
+    const distance = (time - 0.9 - 1.48 * i) * car.speed
+    if (Math.abs(distance) > 57) continue
+    const dir = corner.direction
+    const rotation = (-dir * Math.PI) / 4
+    const x = dir * 3.42,
+      z = -dir * distance
+    car.hidden = false
+    car.x = u - corner.at + x * Math.cos(rotation) + z * Math.sin(rotation)
+    car.z = avenueZ + corner.z + z * Math.cos(rotation) - x * Math.sin(rotation)
+    car.yaw = rotation - (dir * Math.PI) / 2
+    car.travel = distance
+  }
+}
+
 export function placeTraffic(d, clock, stoppingStep = 0) {
+  if (d.crossing) crossStreet(d)
   const dt = d.elapsed - d.trafficTime,
     dx = d.distance - d.trafficDistance
   d.trafficTime = d.elapsed

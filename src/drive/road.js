@@ -2,7 +2,7 @@ import * as T from 'three'
 
 import { makeBoulevard } from './boulevard.js'
 import { hardware, interchanges } from './interchange.js'
-import { harborStart, harborEnd, routeLength } from './route.js'
+import { harborStart, harborEnd, narrowsEnd, bridgeAt, routeLength } from './route.js'
 
 // Pearl faces -X in the centre lane. All distances, including the dash
 // spacing and shoulder widths, are in meters.
@@ -91,7 +91,7 @@ function verge(ctx, w, h) {
 // strip. The gaps at overpasses and the route seam are part of the strip.
 // The same lookup also gives a moving reflection on wet pavement.
 function poolTexture(poles) {
-  const width = 2048
+  const width = 4096
   const pixels = new Uint8Array(width)
   for (const pole of poles) {
     const center = (pole * width) / routeLength - 0.5
@@ -297,7 +297,7 @@ export function makeRoad() {
     group.add(flat)
     return map
   }
-  const grass = ground(surface(512, 512, verge), 520, -0.06, 0, 16)
+  const grass = ground(surface(512, 512, verge), 940, -0.06, 0, 16)
   const asphalt = ground(surface(2048, 1024, pavement), width, 0, 5.5, period)
   // A sunward contact edge and softer projected silhouette on the asphalt.
   const footprint = surface(256, 128, (ctx) => {
@@ -363,7 +363,9 @@ export function makeRoad() {
       'varying float along; uniform float shore;\n' +
       shader.fragmentShader.replace(
         '#include <clipping_planes_fragment>',
-        `#include <clipping_planes_fragment>\n if (along < shore && along > shore - ${harborEnd - harborStart}.0) discard;`,
+        `#include <clipping_planes_fragment>\n float station=shore-along+${harborStart}.0;
+        if ((station>${harborStart}.0 && station<${narrowsEnd}.0) ||
+            (station>${bridgeAt - 365}.0 && station<${harborEnd}.0)) discard;`,
       )
   }
   return {
@@ -373,7 +375,10 @@ export function makeRoad() {
       shore.value = (meters % routeLength) - harborStart
       illuminate(meters, offset, conditions, yaw, braking)
       group.position.z = -offset
-      shade.position.z = offset - 0.37
+      shade.rotation.order = 'YXZ'
+      shade.rotation.y = yaw
+      shade.position.x = 0.44 * Math.cos(yaw) - 0.37 * Math.sin(yaw)
+      shade.position.z = offset - 0.37 * Math.cos(yaw) - 0.44 * Math.sin(yaw)
       asphalt.offset.x = -(meters % period) / period
       grass.offset.x = -(meters % 16) / 16
       uprights.position.x = meters % 15.24

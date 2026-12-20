@@ -1,4 +1,4 @@
-import React, { useLayoutEffect, useState } from 'react'
+import React, { useLayoutEffect, useRef, useState } from 'react'
 import {
   Maximize,
   Minimize,
@@ -17,7 +17,10 @@ import {
   CloudMoon,
   CloudRain,
   CloudFog,
+  Map,
+  X,
 } from 'lucide-react'
+import { ScenicMap } from './ScenicMap'
 import './drive.css'
 
 const weatherIcons = { Overcast: Cloud, Rain: CloudRain, Fog: CloudFog }
@@ -67,7 +70,7 @@ export function DriveButton({ trigger, start, load, pulse }) {
         type="button"
         ref={trigger}
         aria-label="Drive"
-        title="Drive through Midtown and the suburbs on the way back to I-80"
+        title="Drive the New York and New Jersey scenic loop"
         aria-busy={busy}
         data-pulse={pulse && !busy}
         onClick={start}
@@ -91,6 +94,7 @@ export function DriveControls({
   greeting,
   remark,
   mph,
+  driveStation,
   localTime,
   weather,
   night,
@@ -102,6 +106,8 @@ export function DriveControls({
   sound,
   soundError,
 }) {
+  const mapToggle = useRef(null)
+  const [mapOpen, setMapOpen] = useState(false)
   const [full, setFull] = useState(false)
   useLayoutEffect(() => {
     const el = stage.current
@@ -112,7 +118,10 @@ export function DriveControls({
       if (event.repeat || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey)
         return
       if (event.key === 'Escape') {
-        if (el.dataset.full === 'true') setFull(false)
+        if (mapToggle.current?.getAttribute('aria-expanded') === 'true') {
+          event.preventDefault()
+          setMapOpen(false)
+        } else if (el.dataset.full === 'true') setFull(false)
         else viewer.park()
       } else if (event.code === 'Space' && event.target === canvas) {
         event.preventDefault()
@@ -169,8 +178,9 @@ export function DriveControls({
         ) : (
           <>
             Highway, city and suburban drive. Drag to look around. Space pauses or resumes. Home
-            resets the chase camera. Escape exits. In Cabin, tap a mirror or press L, M or R to
-            check traffic. Tap again or repeat the key to face forward.
+            resets the chase camera. Select the speedometer to toggle the map. Escape closes the map
+            or exits. In Cabin, tap a mirror or press L, M or R to check traffic. Tap again or
+            repeat the key to face forward.
           </>
         )}
       </p>
@@ -179,12 +189,20 @@ export function DriveControls({
           {greeting && <strong>{greeting}</strong>}
         </div>
       ) : (
-        <div className="drive-meter">
-          <div className="drive-speed">
+        <button
+          type="button"
+          className="drive-meter"
+          ref={mapToggle}
+          aria-expanded={mapOpen}
+          aria-controls={mapOpen ? 'drive-map' : undefined}
+          title={mapOpen ? 'Close route map' : 'Show route map'}
+          onClick={() => setMapOpen((open) => !open)}
+        >
+          <span className="drive-speed">
             <strong>{mph}</strong>
             <span>MPH</span>
-          </div>
-          <div className="drive-info">
+          </span>
+          <span className="drive-info">
             <b>{paused ? 'Paused' : action}</b>
             {weather && localTime && (
               <Conditions
@@ -195,9 +213,15 @@ export function DriveControls({
                 morning={morning}
               />
             )}
-          </div>
-        </div>
+          </span>
+          {mapOpen ? (
+            <X size={18} aria-label="Close route map" />
+          ) : (
+            <Map size={17} aria-label="Show route map" />
+          )}
+        </button>
       )}
+      {!entering && mapOpen && <ScenicMap distance={driveStation} />}
       {!entering && remark && (
         <div role="status" aria-atomic="true" className="drive-remark" data-nearby={!!remark.pan}>
           <b>{remark.speaker}</b>

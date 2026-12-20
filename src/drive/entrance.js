@@ -162,7 +162,6 @@ export function tickDrive(drive, dt, sound) {
     } else {
       if (crossed(openAt)) sound.panel('frontLeft', true, 3.98 - openAt)
       if (crossed(closeAt)) sound.panel('frontLeft', false, latchedAt - closeAt)
-      if (crossed(startAt)) sound.depart()
     }
   }
   if (parking) {

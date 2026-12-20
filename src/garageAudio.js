@@ -404,13 +404,6 @@ export function createGarageAudio() {
     }
   }
 
-  function depart() {
-    effect('departure', -0.09, 1, (tone, band) => {
-      // Tire wash only. The continuous hybrid sound follows wheel speed.
-      band(0.01, 1.31, 138, 238, 1.05, 0.32, 0.39, 0.58)
-      band(0.03, 1.32, 560, 1130, 0.78, 0.116, 0.44, 0.67)
-    })
-  }
   function dispose() {
     disposed = true
     stop()
@@ -429,7 +422,6 @@ export function createGarageAudio() {
     speechTime,
     step,
     panel,
-    depart,
     remark,
     endRemark,
     stop,

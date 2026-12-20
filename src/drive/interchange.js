@@ -5,6 +5,9 @@ import {
   highwayLimitMph,
   approachLength,
   bridgeAt,
+  narrowsAt,
+  narrowsEnd,
+  meadowsAt,
   rampZ,
   exitStart,
   exitEnd,
@@ -14,8 +17,7 @@ import {
 import { exitAt, mergeAt } from './tour.js'
 import { continuation, deckHeight, loopEnd } from './connector.js'
 
-// Flat-shaded batches for rails, posts and sign structures. Fixed rails and
-// moving posts each take one draw call, regardless of the visible distance.
+// Flat-shaded batches for rails, posts and sign structures.
 export function hardware() {
   const positions = [],
     colors = [],
@@ -287,7 +289,7 @@ function bridge({ box }, loop) {
 
 // Place highway fittings in the same coordinate system so the gaps in the
 // lights and guardrail travel with the bridges, even across the route seam.
-function furniture({ box }, end, at, poles) {
+function furniture({ box }, end, at, poles, from, to) {
   // The long waterfront section includes the city exit. Split its rail and
   // edge stripe where the Midtown exit and return lane meet the highway.
   function shoulderRuns(gap) {
@@ -299,24 +301,39 @@ function furniture({ box }, end, at, poles) {
       [start + mergeAt, end],
     ]
   }
-  for (const [lo, hi] of [[-300, -235], [-84, 84], ...shoulderRuns(118)]) {
-    const x = -(lo + hi) / 2,
+  // Clip the long ribbons to this batch. Keep all posts on their original
+  // grid so consecutive batches never double up reflectors or light poles.
+  for (const [start, stop] of [[-300, -235], [-84, 84], ...shoulderRuns(118)]) {
+    const lo = Math.max(from, start),
+      hi = Math.min(to, stop)
+    if (hi <= lo) continue
+    const x = from - (lo + hi) / 2,
       len = hi - lo
     box(x, 0.589, rail, len, 0.32, 0.06, 0x899196)
     for (const y of [0.48, 0.69]) box(x, y, rail + 0.045, len, 0.085, 0.054, 0xc3c8cb)
-    for (let s = lo; s < hi; s += 3.81) {
-      box(-s, 0.39, rail - 0.11, 0.145, 0.78, 0.15, 0x666b6b)
-      if (Math.round((s - lo) / 3.81) % 4 === 0) box(-s, 0.83, rail, 0.08, 0.19, 0.08, 0xfff4d6)
+    for (let i = Math.ceil((lo - start) / 3.81); start + i * 3.81 < hi; i++) {
+      const post = from - (start + i * 3.81)
+      box(post, 0.39, rail - 0.11, 0.145, 0.78, 0.15, 0x666b6b)
+      if (i % 4 === 0) box(post, 0.83, rail, 0.08, 0.19, 0.08, 0xfff4d6)
     }
   }
-  for (const [lo, hi] of [[-300, -235], [-150, 150], ...shoulderRuns(76)]) {
-    box(-(lo + hi) / 2, 0.012, shoulder, hi - lo, 0.009, 0.15, white)
+  for (const [start, stop] of [[-300, -235], [-150, 150], ...shoulderRuns(76)]) {
+    const lo = Math.max(from, start),
+      hi = Math.min(to, stop)
+    if (hi > lo) box(from - (lo + hi) / 2, 0.012, shoulder, hi - lo, 0.009, 0.15, white)
   }
-  for (let i = -6; i < Math.floor(end / 45.72) + 1; i++) {
+  for (let i = Math.ceil(from / 45.72); i * 45.72 < to; i++) {
     if (!i) continue
-    const x = 45.72 * -i
-    if (Math.abs(at - x - bridgeAt) < 365) continue
-    poles.push(at - x)
+    const x = from - i * 45.72
+    const lap = T.MathUtils.euclideanModulo(at + i * 45.72, routeLength)
+    if (
+      (lap >= narrowsAt && lap <= narrowsEnd) ||
+      Math.abs(lap - bridgeAt) <= 365 ||
+      Math.abs(lap - (meadowsAt + 530)) <= 15 ||
+      Math.abs(lap - (meadowsAt + 1960)) <= 15
+    )
+      continue
+    poles.push(lap)
     box(x, 4.94, median, 0.112, 9, 0.112, 0x8b949a)
     box(x, 9.45, median, 0.086, 0.086, 4.5, 0xc3cace)
     for (const side of [-1, 1]) {
@@ -392,12 +409,29 @@ export function interchanges(parent, surface, poles = []) {
     depthWrite: false,
     transparent: true,
   })
-  const sections = junctions.map((j, i) => {
+  const sections = []
+  function register(group, at, start, end) {
+    parent.add(group)
+    sections.push({ group, at, start, end })
+  }
+  junctions.forEach((j, i) => {
     const group = new T.Group()
     const next = junctions[i + 1]?.at ?? junctions[0].at + routeLength
     const end = next - j.at - 300
+    // Cull roadside fittings separately from each interchange. Local batch
+    // origins keep the long approach and the lap seam at full precision.
+    const count = Math.ceil((next - j.at) / 640)
+    const width = (next - j.at) / count
+    for (let n = 0; n < count; n++) {
+      const from = Math.round(n * width) - 300
+      const to = Math.round((n + 1) * width) - 300
+      const batch = hardware()
+      furniture(batch, end, j.at, poles, from, to)
+      const mesh = batch.build()
+      mesh.name = 'Highway rail and lighting'
+      register(mesh, j.at + from, 0, to - from)
+    }
     const details = hardware()
-    furniture(details, end, j.at, poles)
     signs(group, details, texture, j)
     group.add(details.build())
     if (!ramps.has(j.loop)) {
@@ -412,15 +446,14 @@ export function interchanges(parent, surface, poles = []) {
     shadow.rotation.x = -Math.PI / 2
     shadow.position.set(j.loop ? -3.4 : -1.25, 0.026, -10)
     group.add(shadow)
-    parent.add(group)
-    return { group, at: j.at, end }
+    register(group, j.at, -300, 310)
   })
   return (distance) => {
-    for (const { group, at, end } of sections) {
+    for (const { group, at, start, end } of sections) {
       const x =
         T.MathUtils.euclideanModulo(distance - at + routeLength / 2, routeLength) - routeLength / 2
       group.position.x = x
-      group.visible = x > -570 && x < end + 270
+      group.visible = x > start - 270 && x < end + 270
     }
   }
 }

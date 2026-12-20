@@ -7,9 +7,9 @@ import {
   heading,
   mergeAt,
   onRampAt,
-  tunnelAt,
-  jerseyAt,
   suburbsAt,
+  turnAt,
+  turns,
   tourStation,
   tourZ,
 } from './tour.js'
@@ -17,7 +17,15 @@ import { ease } from '../rack.js'
 
 const white = 0xeceadd
 const yellow = 0xf5c249
-const crossings = [50, 150, 250, 350, suburbsAt - cityAt + 100, suburbsAt - cityAt + 300]
+const crossings = [
+  50,
+  150,
+  250,
+  350,
+  turnAt - cityAt + 50,
+  suburbsAt - cityAt + 100,
+  suburbsAt - cityAt + 300,
+]
 
 // One continuous pavement ribbon. The auxiliary lane widens to meet the
 // avenue before the first storefront, then narrows beyond the last lawn.
@@ -33,7 +41,15 @@ function section(start, end, grain) {
       y,
       center + lateral * Math.cos(angle),
     ]
-    return { edge, right: -3.1 - 2.4 * open, left: 3.1 + 9.7 * open, u, open }
+    const narrow = ease(s, turnAt + 85, turnAt + 200) * (1 - ease(s, turnAt + 800, turnAt + 915))
+    return {
+      edge,
+      right: -3.1 - 2.4 * open,
+      left: 3.1 + 9.7 * open - 7.3 * narrow,
+      u,
+      open,
+      narrow,
+    }
   }
   let a = frame(start)
   for (let s = start + 2; s <= end; s += 2) {
@@ -70,19 +86,37 @@ function section(start, end, grain) {
       a.edge(a.left, -0.008),
       0x595c61,
     )
-    const junction = crossings.some((x) => Math.abs(s - 1 - cityAt - x) < 11)
+    const corner = turns.some(({ at }) => Math.abs(s - 1 - turnAt - at) < 17)
+    if (b.narrow && !corner) {
+      quad(
+        a.edge(-8.6, 0.013),
+        b.edge(-8.6, 0.013),
+        b.edge(a.right, 0.013),
+        a.edge(a.right, 0.013),
+        0xb3b1a9,
+      )
+      quad(
+        a.edge(a.left, 0.013),
+        b.edge(b.left, 0.013),
+        b.edge(13.05, 0.013),
+        a.edge(13.05, 0.013),
+        0xb3b1a9,
+      )
+    }
+    const junction = corner || crossings.some((x) => Math.abs(s - 1 - cityAt - x) < 11)
     if (!junction) {
       if (b.open < 0.5 || s % 10 < 4) {
         if (b.u > 48) stripe(-1.83, 0.13, white)
         if (b.u > 73) stripe(1.83, 0.13, white)
       }
-      if (b.open > 0.34) {
+      if (b.open > 0.34 && !b.narrow) {
         for (const z of [5.39, 5.59]) stripe(z, 0.095, yellow)
       }
-      if (b.open > 0.78 && s % 10 < 4) stripe(9.15, 0.13, white)
+      if (b.open > 0.78 && !b.narrow && s % 10 < 4) stripe(9.15, 0.13, white)
       if (b.open > 0.97) {
         stripe(-5.25, 0.11, white)
-        stripe(12.57, 0.11, white)
+        if (!b.narrow) stripe(12.57, 0.11, white)
+        if (b.narrow === 1) stripe(5.25, 0.11, white)
       }
       if (b.u < 76 && s % 4 === 0) {
         box(-s, 0.009, -5.49, 1.65, 0.007, 0.155, white)
@@ -141,19 +175,17 @@ export function makeBoulevard(parent, surface) {
     }
     c.putImageData(pixels, 0, 0)
   })
-  const spans = [
-    exitAt,
-    cityAt,
-    cityAt + 200,
-    tunnelAt,
-    tunnelAt + 210,
-    jerseyAt,
-    jerseyAt + 230,
-    suburbsAt,
-    suburbsAt + 200,
-    onRampAt,
-    mergeAt,
-  ]
+  const spans = []
+  for (let s = exitAt; s < mergeAt; s += 210) spans.push(s)
+  spans.push(mergeAt)
+  {
+    // Side streets carry the outer four lanes away before the turn lanes.
+    const street = hardware()
+    for (const z of [-33.5, 37.15]) {
+      street.box(-turnAt - 50, -0.039, avenueZ + z, 14, 0.05, 56, 0x4e5157)
+    }
+    group.add(street.build())
+  }
   const strips = spans.slice(1).map((end, i) => {
     const mesh = section(spans[i], end, grain)
     group.add(mesh)

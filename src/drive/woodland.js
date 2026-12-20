@@ -2,6 +2,12 @@ import * as T from 'three'
 import {
   junctions,
   harborStart,
+  narrowsEnd,
+  coneyAt,
+  shoreAt,
+  portAt,
+  meadowsAt,
+  palisadesAt,
   approachLength,
   routeLength as loop,
   rampZ,
@@ -10,7 +16,7 @@ import {
   entryStart,
   entryEnd,
 } from './route.js'
-import { cityAt, onRampAt, tourZ } from './tour.js'
+import { cityAt, onRampAt, turnAt, suburbsAt, tourZ } from './tour.js'
 import { continuation, loopEnd } from './connector.js'
 
 // Build a small nursery once. Stamps give each crown thousands of individual
@@ -152,6 +158,16 @@ function nursery(random) {
 // Bin the centre lines once at construction. Leave room for tree crowns
 // over the verges without letting them grow through a ramp or a flyover.
 function roadClearance() {
+  // These districts have their own terrain and plants. Leave the short
+  // stretch of Belt Parkway between the Narrows and Coney Island wooded.
+  const clearings = [
+    [harborStart - 90, narrowsEnd + 30],
+    [coneyAt - 60, approachLength + 65],
+    [shoreAt, shoreAt + 2450],
+    [portAt, portAt + 2300],
+    [meadowsAt, meadowsAt + 2450],
+    [palisadesAt, palisadesAt + 3400],
+  ]
   const bins = Array.from({ length: loop }, () => [])
   for (const j of junctions) {
     for (let s = exitStart; s <= entryEnd; s += 3) {
@@ -169,14 +185,18 @@ function roadClearance() {
   return (x, z, width) => {
     const d = T.MathUtils.euclideanModulo(-x, loop)
     const clearance = width * 0.5 + 4
+    for (const [from, to] of clearings) {
+      if (d + clearance >= from && d - clearance <= to) return false
+    }
     for (const j of junctions) {
       const gap = Math.abs(d - j.at)
       if (gap < clearance + 5) return false
       if (z < 0 && j.loop && gap < 67 + clearance) return false
     }
-    if (d > harborStart - 90 - clearance && d < approachLength + 65 + clearance) return false
     if (z > 0) return true
     const s = d - approachLength
+    // The return bend reaches z=-20, inside the usual avenue setback.
+    if (s >= turnAt - clearance && s <= suburbsAt + clearance) return false
     if (s >= cityAt - clearance && s <= onRampAt + clearance && z < -23 + clearance) return false
     if (Math.abs(z - tourZ(s)) < 1.4 * clearance + 5 && s > 160 && s < cityAt + onRampAt - 160)
       return false

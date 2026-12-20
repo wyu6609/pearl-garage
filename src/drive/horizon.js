@@ -120,6 +120,7 @@ export function makeHorizon() {
     twilight: { value: 0 },
     cloud: { value: 0 },
     cloudShift: { value: 0 },
+    ridgeStrength: { value: 1 },
     rain: { value: 0 },
     mist: { value: 0 },
     sun: { value: new THREE.Vector2(0.53, 16) },
@@ -139,7 +140,7 @@ export function makeHorizon() {
       uniform sampler2D mask;
       uniform vec3 haze;
       uniform vec2 sun;
-      uniform float night, twilight, cloud, cloudShift, rain, mist;
+      uniform float night, twilight, cloud, cloudShift, rain, mist, ridgeStrength;
       varying vec2 sky;
 
       // Azimuth wraps behind Pearl. Elevation is in degrees.
@@ -188,7 +189,7 @@ export function makeHorizon() {
         vapor = mix(vapor, gray * (2.16 - 1.72 * density), ceiling);
         skyColor = mix(skyColor, vapor, layers * veil * (.87 - .47 * clearNight));
         vec3 hills = mix(vec3(.21,.36,.42),vec3(.013,.025,.048),night);
-        skyColor = mix(skyColor, mix(haze, hills, data.g), smoothstep(0.,.12,data.g));
+        skyColor = mix(skyColor, mix(haze, hills, data.g), smoothstep(0.,.12,data.g) * ridgeStrength);
         skyColor = mix(haze,skyColor,smoothstep(0.,1.3,h)*(1.0 - mist*.94));
         gl_FragColor = sRGBTransferEOTF(vec4(skyColor,1.0));
         #include <colorspace_fragment>
@@ -200,7 +201,10 @@ export function makeHorizon() {
   // Draw after the opaque road and traffic so only visible sky pixels
   // need the atmospheric shader, also when rendering a small mirror.
   dome.renderOrder = 20
-  dome.userData.update = ({ night, twilight, cloud, cloudShift = 0, rain, mist, hour }, fogColor) => {
+  dome.userData.update = (
+    { night, twilight, cloud, cloudShift = 0, rain, mist, hour },
+    fogColor,
+  ) => {
     uniforms.haze.value.copy(fogColor).convertLinearToSRGB()
     uniforms.night.value = night
     uniforms.twilight.value = twilight

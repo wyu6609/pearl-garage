@@ -43,3 +43,34 @@ export function waitForTraffic(d, s, dt) {
   d.brake = Math.max(pressure, 0.2 * ease(t, 0.7, 1)) * (1 - ease(age, depart - 0.25, depart))
   return (oldSpeed + d.speed) * 0.5 * dt
 }
+
+// Hold the car just short of the crosswalk. The turn lane runs diagonally,
+// so integrate its arc length, not only the projection along the highway.
+export function waitForTurn(d, corner, u, dt) {
+  if (!corner) {
+    d.turnLight = null
+    return null
+  }
+  if (d.turnLight?.at !== corner.at) d.turnLight = { at: corner.at, held: 0, green: false }
+  const light = d.turnLight
+  const remaining = corner.at - 15 - u
+  if (remaining > 18) return null
+  if (light.initial === undefined) {
+    light.initial = d.speed
+    light.age = 0
+    light.duration = (2 * remaining * Math.SQRT2) / d.speed - 0.9
+  }
+  light.age += dt
+  const { age, duration, initial } = light
+  light.held = Math.max(0, age - duration - 0.45)
+  light.green = light.held >= corner.wait
+  if (light.held >= corner.wait + 0.42) return null
+  const t = Math.min(1, Math.max(0, (age - 0.45) / duration))
+  const old = d.speed
+  d.throttle *= 1 - ease(age, 0, 0.2)
+  d.transfer = Math.min(1, Math.max(0, (age - 0.21) / 0.24))
+  d.foot = ease(d.transfer)
+  d.speed = initial * (1 - ease(t))
+  d.brake = Math.max(0.2 * ease(t, 0.7, 1), (6 * initial * t * (1 - t)) / (duration * 5.5))
+  return (old + d.speed) * 0.5 * dt
+}

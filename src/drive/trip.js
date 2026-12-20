@@ -1,10 +1,11 @@
 // Positions are in metres. Pearl drives toward -X and the passing lane is
 // on her left (+Z). Advance the planner and the visible cars on one clock.
 import { createConditions, updateConditions } from './weather.js'
-import { createLanes, placeTraffic } from './flow.js'
-import { highwayLimitMph, laneWidth as width } from './route.js'
+import { createLanes, placeTraffic, crossTraffic } from './flow.js'
+import { highwayLabel, routeLength, turnAt, highwayLimitMph, laneWidth as width } from './route.js'
 import {
   cityAt,
+  turnAtStation,
   enterTour,
   followTour,
   moveTour,
@@ -14,7 +15,7 @@ import {
   tourLabel,
 } from './tour.js'
 import { createAvenueTraffic, moveAvenueTraffic } from './avenueTraffic.js'
-import { newIntersection, updateSignal, waitForTraffic } from './intersection.js'
+import { newIntersection, updateSignal, waitForTraffic, waitForTurn } from './intersection.js'
 import { ease } from '../rack.js'
 
 // The display and audio share the same handoff. Pearl can coast on
@@ -49,12 +50,13 @@ export function createTrip({ tour = false } = {}) {
   const next = maneuver()
   const lanes = createLanes(pace, lead)
   const avenue = tour ? createAvenueTraffic() : null
+  const crossing = tour ? crossTraffic() : null
   if (avenue) {
     // Two cars and a van take the same ramps and queue with Pearl.
     Object.assign(lanes[5][0], { origin: -598, kind: 'van', viaCity: -1 })
     Object.assign(lanes[5][1], { origin: -32, viaCity: 1 })
     Object.assign(lanes[5][7], { origin: -54, viaCity: 2 })
-    lanes.push(...avenue)
+    lanes.push(...avenue, crossing)
   }
   const start = pick(290, 530)
   const mph = passingMph()
@@ -63,6 +65,8 @@ export function createTrip({ tour = false } = {}) {
   const run = { start, end: start + (mph === 80 ? 198 : 166), mph }
   const drive = {
     avenue,
+    crossing,
+    turnLight: null,
     intersection: tour ? newIntersection() : null,
     tour: tour ? { phase: 0, local: 0, run } : null,
     clockBias: 0,
@@ -253,6 +257,8 @@ function step(d, dt, frameSpeed) {
     d.wheelDistance = d.distance = cruise * travelTime(d.elapsed)
   } else {
     let travel = d.tour ? waitForTraffic(d, station - cityAt, dt) : null
+    if (d.tour && travel == null)
+      travel = waitForTurn(d, turnAtStation(station), station - turnAt, dt)
     if (travel == null) {
       const goal = d.tour ? tourSpeed(station, d.tour.run) * 0.44704 : plan(d)
       const rate = pedals(d, goal, dt, frameSpeed)
@@ -270,7 +276,9 @@ function step(d, dt, frameSpeed) {
     if (s < station) d.intersection = newIntersection()
     // The harbor is on the through road, visible even on laps that
     // bypass the Midtown exit because there is no safe lane opening.
-    if (!d.tour) d.routeLabel = s < 0 && tourLabel(s) !== 'I-80 W' ? tourLabel(s) : null
+    if (!d.tour)
+      d.routeLabel =
+        s < 0 && tourLabel(s) !== 'I-80 W' ? tourLabel(s) : highwayLabel(d.distance % routeLength)
     if (station < 0 && s >= 0) enterTour(d)
     moveAvenueTraffic(d.avenue, s - cityAt, d.elapsed, d.intersection)
   }

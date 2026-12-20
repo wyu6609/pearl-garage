@@ -116,6 +116,13 @@ body:has(.orbit-stage[data-full='true']) {
 }
 .drive-hud {
   --inset: clamp(14px, 2.5vw, 30px);
+  container: drive / size;
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding-top: calc(var(--inset) + env(safe-area-inset-top));
+  padding-inline: calc(var(--inset) + env(safe-area-inset-left))
+    calc(var(--inset) + env(safe-area-inset-right));
   position: absolute;
   inset: 0;
   background: linear-gradient(0deg, #040d1e52, transparent 23%);
@@ -152,12 +159,14 @@ body:has(.orbit-stage[data-full='true']) {
   border: 1px solid #ffffff35;
   padding: 3px;
 }
-.drive-meter,
-.drive-actions {
-  top: calc(var(--inset) + env(safe-area-inset-top));
+.drive-hud .drive-meter,
+.drive-hud[data-entering='false'] .drive-actions {
+  position: relative;
+  top: auto;
+  right: auto;
 }
-.drive-meter {
-  left: calc(var(--inset) + env(safe-area-inset-left));
+.drive-hud .drive-meter {
+  min-width: 0;
   height: 42px;
   padding-inline: 18px;
   white-space: nowrap;
@@ -180,6 +189,7 @@ body:has(.orbit-stage[data-full='true']) {
   letter-spacing: 0.01em;
 }
 .drive-info {
+  min-width: 0;
   gap: 0;
 }
 .drive-weather {
@@ -192,7 +202,7 @@ body:has(.orbit-stage[data-full='true']) {
   min-width: 1.12em;
   text-align: right;
 }
-.drive-meter span {
+.drive-speed span {
   font-size: 10px;
   letter-spacing: 0.06em;
   font-weight: 700;
@@ -200,9 +210,75 @@ body:has(.orbit-stage[data-full='true']) {
   padding-top: 7px;
 }
 .drive-meter b {
+  max-width: 100%;
+  text-overflow: ellipsis;
+  overflow: hidden;
   font-weight: inherit;
 }
+.drive-hud .drive-meter:hover,
+.drive-hud .drive-meter[aria-expanded='true'] {
+  background: #111821f5;
+}
+.drive-meter > svg {
+  margin-left: clamp(5px, 1.5vw, 14px);
+  color: #b4e3ff;
+}
+.drive-map {
+  position: absolute;
+  z-index: 1;
+  pointer-events: auto;
+  top: calc(var(--inset) + 55px + env(safe-area-inset-top));
+  left: calc(var(--inset) + env(safe-area-inset-left));
+  width: min(
+    326px,
+    100% - 2 * var(--inset) - env(safe-area-inset-left) - env(safe-area-inset-right)
+  );
+  max-height: calc(
+    100% - 2 * var(--inset) - 112px - env(safe-area-inset-top) - env(safe-area-inset-bottom)
+  );
+  border-radius: 18px;
+  background: #111821f5;
+  border: 1px solid #ffffff35;
+  box-shadow: 0 3px 20px #0409122e;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.drive-map > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 9px 15px;
+  font-size: 13px;
+}
+.drive-map span {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: #b4e3ff;
+}
+.drive-map svg {
+  width: 100%;
+  background: #0f2639;
+}
+/* Leave the camera strip available on short, landscape displays. */
+@container drive (height < 340px) and (width >= 570px) {
+  .drive-map {
+    top: calc(var(--inset) + 48px + env(safe-area-inset-top));
+    width: min(326px, 100cqw - 390px, (100cqh - 2 * var(--inset) - 52px) * 1.8);
+    max-height: calc(100% - 2 * var(--inset) - 48px);
+  }
+  .drive-map > div {
+    display: none;
+  }
+}
+@container drive (height < 340px) and (width < 570px) {
+  .drive-map > div {
+    padding-block: 4px;
+  }
+}
 .drive-actions {
+  flex: none;
+  margin-left: auto;
+  top: calc(var(--inset) + env(safe-area-inset-top));
   right: calc(var(--inset) + env(safe-area-inset-right));
 }
 .drive-actions button[aria-pressed='true'] {
@@ -242,7 +318,7 @@ body:has(.orbit-stage[data-full='true']) {
   color: #171a20;
 }
 @media (max-width: 770px) {
-  .drive-meter {
+  .drive-hud .drive-meter {
     height: 44px;
     padding: 0 14px;
   }
@@ -255,7 +331,7 @@ body:has(.orbit-stage[data-full='true']) {
     font-size: 19px;
     text-align: center;
   }
-  .drive-meter span {
+  .drive-speed span {
     font-size: 9px;
     padding-top: 0;
   }
@@ -296,7 +372,7 @@ body:has(.orbit-stage[data-full='true']) {
   }
 }
 @media (max-width: 440px) {
-  .drive-meter {
+  .drive-hud .drive-meter {
     padding-inline: 10px;
   }
   .drive-info {
@@ -322,7 +398,7 @@ body:has(.orbit-stage[data-full='true']) {
   .drive-actions button:last-child {
     padding-inline: 6px;
   }
-  .drive-meter {
+  .drive-hud .drive-meter {
     padding-inline: 7px;
   }
   .drive-info {
@@ -381,7 +457,7 @@ body:has(.orbit-stage[data-full='true']) {
     height: 36px;
     min-width: 37px;
   }
-  .drive-meter {
+  .drive-hud .drive-meter {
     height: 36px;
   }
 }
@@ -432,7 +508,7 @@ body:has(.orbit-stage[data-full='true']) {
 }
 /* Keep the full landmark name above the clock without covering the controls. */
 @media (max-width: 480px) {
-  .drive-meter {
+  .drive-hud .drive-meter {
     height: 50px;
     border-radius: 18px;
   }
@@ -443,10 +519,28 @@ body:has(.orbit-stage[data-full='true']) {
     line-height: 1.1;
   }
 }
+@media (max-width: 379px) {
+  .drive-info b {
+    font-size: 10.5px;
+  }
+  .drive-meter > svg {
+    width: 14px;
+    margin-left: 4px;
+  }
+}
 @media (max-width: 1140px) {
   .pedal-pressure {
     top: calc(var(--inset) + env(safe-area-inset-top) + 56px);
     padding: 6px 14px;
+  }
+}
+@media (min-height: 511px) and (max-width: 950px) {
+  .drive-map ~ .pedal-pressure {
+    top: auto;
+    bottom: calc(var(--inset) + env(safe-area-inset-bottom) + 58px);
+  }
+  .drive-map ~ .drive-remark:has(+ .pedal-pressure) {
+    bottom: calc(var(--inset) + env(safe-area-inset-bottom) + 102px);
   }
 }
 @media (max-height: 510px) and (max-width: 950px) {

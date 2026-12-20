@@ -69,25 +69,8 @@ export function createDriveAudio(lanes, onError, ctx) {
   band(107, 1.8, 0.14, pan(0.48, city))
   band(176, 1.9, 0.09, pan(-0.55, city))
   band(540, 1.2, 0.021, city)
-  // Slight detuning gives the fifth and upper partials a slow shimmer.
-  // Keep them phase-continuous through the change from studio to road.
-  const electric = gain(0, master)
-  const choir = [
-    [328, 0.58],
-    [492, 0.88],
-    [493.3, 0.24],
-    [656, 0.56],
-    [658.1, 0.14],
-    [984, 0.24],
-    [1312, 0.09],
-  ].map(([hz, level]) => {
-    const tone = ctx.createOscillator()
-    tone.frequency.value = hz
-    tone.connect(gain(level, electric))
-    tone.start()
-    sources.push(tone)
-    return tone.detune
-  })
+  // Leave the slow electric roll quiet. The engine fades independently
+  // of the moving road so selecting Drive or Park never plays a tone.
   const engine = gain(0, master)
   const intake = filter('lowpass', 710, 0, engine)
   let idle
@@ -172,11 +155,21 @@ export function createDriveAudio(lanes, onError, ctx) {
   const pitch = band(1350, 3.5, 1, relay)
   let revealing = true,
     last = -1,
-    lit = false
+    lit = false,
+    rollingElectric = true
   function update(drive, camera, roadLevel) {
     const { mph, distance, elapsed, preset, blink, load: acceleration, intro, conditions } = drive
-    // Always process the final stop, even if it falls between audio updates.
-    if (!active || disposed || elapsed === last || (mph > 0 && elapsed - last < 1 / 40)) return
+    // The electric transition and the final stop take priority over
+    // throttling the more expensive passing-car audio updates.
+    const gas = engineMix(drive)
+    if (
+      !active ||
+      disposed ||
+      elapsed === last ||
+      (mph > 0 && elapsed - last < 1 / 40 && rollingElectric === (gas === 0))
+    )
+      return
+    rollingElectric = gas === 0
     last = elapsed
     const now = ctx.currentTime
     // Bring in passing cars and the road as the gray grid disappears.
@@ -190,13 +183,6 @@ export function createDriveAudio(lanes, onError, ctx) {
         ? Math.sin(Math.PI * speed)
         : Math.max(-0.45, acceleration / 3)
     const cabin = preset === 'cabin' || preset === 'driver' || preset === 'pedals'
-    const gas = engineMix(drive)
-    const hum = gas === 1 ? 0 : ease(mph, 0, 1.1) * Math.cos((gas * Math.PI) / 2)
-    if (gas < 1) {
-      const cents = 440 * Math.min(mph / 22, 1)
-      for (const pitch of choir) pitch.setTargetAtTime(cents, now, 0.07)
-    }
-    electric.gain.setTargetAtTime((cabin ? 0.009 : 0.017) * hum, now, mph ? 0.065 : 0.025)
     if (idle) {
       idle.playbackRate.setTargetAtTime(
         (1200 + 340 * speed + 980 * load + 28 * Math.sin(elapsed * 0.91)) / 1110,
@@ -204,7 +190,8 @@ export function createDriveAudio(lanes, onError, ctx) {
         0.22,
       )
       const level = (cabin ? 0.48 : 0.67) + 0.35 * load
-      engine.gain.setTargetAtTime(level * Math.sin((gas * Math.PI) / 2), now, 0.12)
+      // A short power ramp absorbs the pedal change at the end of braking.
+      engine.gain.setTargetAtTime(level * Math.sin((gas * Math.PI) / 2), now, gas ? 0.16 : 0.065)
     }
     if (!roadLevel) return
     if (lit !== !!blink) {

@@ -22,6 +22,22 @@ const remarks = {
     'Brooklyn Bridge. Nobody tell my mum I looked down.',
     'Those cables are doing a lot more work than the guy in the left lane.',
   ],
+  coney: [
+    'The carousel horses are getting better mileage than we are.',
+    'One lap on the Wonder Wheel, then we split a hot dog.',
+  ],
+  park: [
+    'Those horses get a whole lane. We barely get a turn signal.',
+    'We finally found a place to park. It’s called Central Park.',
+  ],
+  coast: [
+    'I can smell the ocean. Or somebody’s got fries and vinegar.',
+    'Somewhere on this beach there’s still a flip-flop with my name on it.',
+  ],
+  waterfront: [
+    'That ferry left after us. It’s already on its way back.',
+    'That clock’s big enough to tell me I’m late from Manhattan.',
+  ],
   downtown: [
     'There’s One World Trade. My neck hurts just looking at it.',
     'I can see the top of the tower. Still can’t see a parking space.',
@@ -117,11 +133,23 @@ function nearby(d) {
 }
 
 function topic(d) {
+  if (d.turnLight) return 'city'
   if (d.routeLabel === 'Holland Tunnel') return 'tunnel'
   if (d.conditions.rain > 0.4 && Math.random() < 0.38) return 'rain'
   switch (d.routeLabel) {
     case 'Statue of Liberty':
       return 'harbor'
+    case 'Coney Island':
+      return 'coney'
+    case 'Columbus Circle':
+    case 'Central Park South':
+      return 'park'
+    case 'Sandy Hook':
+    case 'Jersey Shore':
+      return 'coast'
+    case 'Exchange Place':
+    case 'Hudson waterfront':
+      return 'waterfront'
     case 'Brooklyn Bridge':
       return 'bridge'
     case 'One World Trade Center':

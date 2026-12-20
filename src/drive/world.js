@@ -14,7 +14,36 @@ import { makeSuburb } from './suburb.js'
 import { makeWaterfront } from './waterfront.js'
 import { makeHollandTunnel } from './holland.js'
 import { makeJerseyCity } from './jersey.js'
-import { routeLength, harborStart, libertyAt, downtownAt } from './route.js'
+import {
+  routeLength,
+  approachLength,
+  harborStart,
+  libertyAt,
+  downtownAt,
+  narrowsAt,
+  narrowsEnd,
+  bridgeAt,
+  coneyAt,
+  parkwayAt,
+  shoreAt,
+  portAt,
+  meadowsAt,
+  palisadesAt,
+  centralAt,
+  walkAt,
+  turnAt,
+} from './route.js'
+import { makeNarrows } from './narrows.js'
+import { makeConeyIsland } from './coney.js'
+import { makeParkway } from './parkway.js'
+import { makeCentralPark } from './centralPark.js'
+import { makeHudsonWalk } from './hudsonWalk.js'
+import { makeTurnBlocks } from './turnBlocks.js'
+import { makeTurnSignals } from './turnSignals.js'
+import { makeShore } from './shore.js'
+import { makePort } from './port.js'
+import { makeMeadows } from './meadows.js'
+import { makePalisades } from './palisades.js'
 import { cityAt, suburbsAt, avenueZ, tourStation, tunnelAt, jerseyAt } from './tour.js'
 import { makeTraffic } from './traffic'
 import { createDriveAudio } from './audio'
@@ -49,14 +78,53 @@ function driveCamera(camera, cabin, a, e, zoom, drive, rack = false) {
           (1 - smooth(e, 0.21, 0.38)) *
           (drive.intro?.parking ? roadMix(drive.intro.time, true) : 1)
         : 0
-    const local = drive.tour ? tourStation(drive.distance) - jerseyAt : -500
+    const station = drive.tour ? tourStation(drive.distance) : -900
+    const local = station - jerseyAt
+    const park = station - centralAt
+    const walk = station - walkAt
+    const street = station - turnAt
+    const cityView = Math.max(
+      windowAt(park, 100, 1100, 80),
+      windowAt(walk, 65, 865, 85),
+      windowAt(local, 65, 240, 63),
+    )
+    const jerseyView = Math.max(
+      windowAt(lap, shoreAt + 220, shoreAt + 1900, 160),
+      windowAt(lap, portAt + 220, portAt + 1850, 160),
+      windowAt(lap, meadowsAt + 410, meadowsAt + 2010, 180),
+      windowAt(lap, palisadesAt + 415, palisadesAt + 2600, 250),
+    )
+    const turnView = Math.max(windowAt(street, 377, 435, 35), windowAt(street, 537, 595, 35))
     const vista =
-      aim * (windowAt(lap, harborStart, downtownAt + 34, 175) + 0.74 * windowAt(local, 65, 240, 63))
+      aim *
+      Math.max(
+        windowAt(lap, harborStart, narrowsEnd, 175),
+        0.96 * windowAt(lap, coneyAt, parkwayAt - 50, 130),
+        0.75 * windowAt(lap, parkwayAt + 1170, parkwayAt + 1540, 140),
+        windowAt(lap, bridgeAt - 380, downtownAt + 34, 175),
+        0.75 * cityView,
+        0.9 * jerseyView,
+        0.37 * turnView,
+      )
     a +=
       aim *
       (0.57 * windowAt(lap, libertyAt - 165, libertyAt - 69, 140) -
         0.14 * windowAt(lap, downtownAt - 240, downtownAt - 60, 135) -
-        0.2 * windowAt(local, 178, 247, 72))
+        0.2 * windowAt(local, 178, 247, 72) -
+        0.48 * windowAt(lap, coneyAt + 208, coneyAt + 278, 70) -
+        0.37 * windowAt(lap, coneyAt + 400, coneyAt + 485, 90) -
+        0.37 * windowAt(lap, parkwayAt + 1350, parkwayAt + 1460, 97) -
+        0.4 * windowAt(park, 188, 256, 78) -
+        0.28 * windowAt(park, 565, 618, 52) -
+        0.38 * windowAt(park, 958, 1030, 65) -
+        0.42 * windowAt(walk, 115, 187, 68) -
+        0.4 * windowAt(walk, 714, 807, 86) -
+        0.33 * windowAt(lap, shoreAt + 617, shoreAt + 750, 110) +
+        0.59 * windowAt(lap, shoreAt + 1280, shoreAt + 1440, 170) -
+        0.29 * windowAt(lap, portAt + 325, portAt + 739, 180) -
+        0.38 * windowAt(lap, meadowsAt + 1030, meadowsAt + 1250, 180) -
+        0.41 * windowAt(lap, palisadesAt + 1450, palisadesAt + 1720, 150) +
+        0.2 * turnView)
     const side = Math.abs(Math.sin(a))
     const radius = 7.16 + side * 0.63 + 1.55 * vista + (rack ? 1.24 : 0)
     const center = rack ? 0.42 : 0
@@ -76,7 +144,7 @@ function driveCamera(camera, cabin, a, e, zoom, drive, rack = false) {
           T.MathUtils.smoothstep(-Math.cos(a), 0.6, 1) *
           (drive.intro?.parking ? roadMix(drive.intro.time, true) : 1)
         : 0
-    camera.position.y += 1.26 * lookAhead + 0.8 * vista
+    camera.position.y += 1.26 * lookAhead + 0.8 * vista + 1.15 * aim * turnView
     const bore = drive.tour
       ? windowAt(tourStation(drive.distance), tunnelAt - 12, jerseyAt + 12, 24)
       : 0
@@ -85,7 +153,11 @@ function driveCamera(camera, cabin, a, e, zoom, drive, rack = false) {
       p.z = T.MathUtils.lerp(p.z, T.MathUtils.clamp(p.z, -4.85, 4.6), bore)
       p.y = T.MathUtils.lerp(p.y, Math.min(p.y, 4.18 - 0.055 * p.z ** 2), bore)
     }
-    camera.lookAt(center - 2.1 * lookAhead, 0.965 + 0.36 * lookAhead + 1.56 * vista, 0)
+    camera.lookAt(
+      center - 2.1 * lookAhead,
+      0.965 + 0.36 * lookAhead + 1.56 * vista + 0.65 * turnView * aim,
+      0,
+    )
     camera.fov = T.MathUtils.radToDeg(
       2 * Math.atan(Math.max(0.363 + 0.14 * vista, (0.29 + side * 0.155 + 0.12 * vista) / aspect)),
     )
@@ -137,6 +209,34 @@ export function createHighway(environment) {
   const tunnel = makeHollandTunnel()
   const jersey = makeJerseyCity()
   world.add(city.group, suburbs.group, waterfront.group, tunnel, jersey.group)
+  const signals = makeTurnSignals()
+  const scenic = [
+    [makeNarrows(), narrowsAt, 910, false, 525],
+    [makeConeyIsland(), coneyAt, 800],
+    [makeParkway(trees.nursery), parkwayAt, 2450],
+    [makeCentralPark(trees.nursery), centralAt, 1200, true],
+    [makeHudsonWalk(trees.nursery), walkAt, 1160, true],
+    [makeTurnBlocks(trees.nursery), turnAt, 1000, true],
+    [makeShore(trees.nursery), shoreAt, 2450],
+    [makePort(trees.nursery), portAt, 2300],
+    [makeMeadows(trees.nursery), meadowsAt, 2450],
+    [makePalisades(trees.nursery), palisadesAt, 3400],
+  ]
+  world.add(signals.group, ...scenic.map(([scene]) => scene.group))
+  function scenery(lap, s, drive) {
+    for (const [scene, start, length, street, reach = 350] of scenic) {
+      const local = (street ? s : lap) - start
+      scene.group.visible = local > -reach && local < length + reach
+      if (!scene.group.visible) continue
+      scene.group.position.set(local, 0, (street ? avenueZ : 0) - drive.offset)
+      scene.update(local, drive.conditions, drive.elapsed, drive.reduced)
+    }
+    signals.group.visible = s > turnAt + 210 && s < turnAt + 790
+    if (signals.group.visible) {
+      signals.group.position.set(s - turnAt, 0, avenueZ - drive.offset)
+      signals.update(s - turnAt, drive)
+    }
+  }
   function district(scene, s, drive) {
     scene.group.visible = s > -270 && s < 670
     if (!scene.group.visible) return
@@ -209,8 +309,28 @@ export function createHighway(environment) {
         }
       : drive.conditions
     lighting.update(conditions)
+    // Lower the foothills into the haze as the route reaches open water.
+    sky.material.uniforms.ridgeStrength.value =
+      1 -
+      Math.max(
+        windowAt(lap, harborStart, turnAt + approachLength + 660, 290),
+        windowAt(lap, shoreAt, meadowsAt + 2300, 310),
+        0.6 * windowAt(lap, palisadesAt + 450, palisadesAt + 2650, 320),
+      )
     // Distant towers should stay visible beyond the short woodland haze.
-    const harbor = windowAt(lap, harborStart, downtownAt + 90, 290)
+    const harbor = Math.max(
+      windowAt(lap, harborStart, narrowsEnd, 290),
+      windowAt(lap, bridgeAt - 365, downtownAt + 90, 290),
+    )
+    const open = Math.max(
+      windowAt(lap, coneyAt, bridgeAt - 365, 180),
+      windowAt(lap, shoreAt, palisadesAt + 3050, 225),
+    )
+    world.fog.density = T.MathUtils.lerp(
+      world.fog.density,
+      0.0037 + 0.0036 * conditions.mist + 0.002 * conditions.rain,
+      open,
+    )
     world.fog.density = T.MathUtils.lerp(
       world.fog.density,
       0.0027 + 0.0016 * conditions.rain + 0.0036 * conditions.mist,
@@ -218,7 +338,10 @@ export function createHighway(environment) {
     )
     const s = tourStation(distance)
     if (drive.tour) {
-      const skyline = windowAt(s, jerseyAt + 20, jerseyAt + 200, 55)
+      const skyline = Math.max(
+        windowAt(s, jerseyAt + 20, turnAt - 75, 65),
+        windowAt(s, centralAt, tunnelAt - 105, 65),
+      )
       world.fog.density = T.MathUtils.lerp(
         world.fog.density,
         0.0047 + 0.004 * conditions.mist + 0.002 * conditions.rain,
@@ -235,12 +358,13 @@ export function createHighway(environment) {
       return null
     }
     road.update(distance, drive.offset, conditions, drive.yaw, drive.braking)
+    scenery(lap, s, drive)
     waterfront.update(lap, drive.offset, conditions, drive.elapsed)
     district(city, s - cityAt, drive)
     district(suburbs, s - suburbsAt, drive)
     tunnel.visible = s > tunnelAt - 265 && s < jerseyAt + 265
     if (tunnel.visible) tunnel.position.set(s - tunnelAt, 0, avenueZ - drive.offset)
-    jersey.group.visible = s > jerseyAt - 265 && s < suburbsAt + 265
+    jersey.group.visible = s > jerseyAt - 265 && s < walkAt + 265
     if (jersey.group.visible) {
       jersey.group.position.set(s - jerseyAt, 0, avenueZ - drive.offset)
       jersey.update(drive.conditions)

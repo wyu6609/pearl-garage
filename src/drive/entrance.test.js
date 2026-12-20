@@ -39,7 +39,7 @@ test('One greeting per trip, even across pause, uneven frames and a partially op
       cues.push(line.key)
     },
     step: (i) => cues.push(i),
-    depart: () => cues.push('depart'),
+    depart: () => assert.fail('Drive should have no standalone launch sound'),
     panel: (key, opened) => cues.push([key, opened]),
   }
   const clip = drive.intro.line
@@ -80,7 +80,6 @@ test('One greeting per trip, even across pause, uneven frames and a partially op
     5,
     6,
     ['frontLeft', false],
-    'depart',
   ])
   const atReveal = highwayAt - startAt + (0.38 * (highwayAt - startAt - 1.02)) / 2
   assert.ok(drive.elapsed >= atReveal && drive.elapsed < atReveal + 0.15 * 1.38)
