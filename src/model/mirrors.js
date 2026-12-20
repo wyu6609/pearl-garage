@@ -47,13 +47,13 @@ export function addMirror({ m, grid, strip, oval, side }, s) {
   strip(m.dark, rim(0.908, -0.013), rim(0.86, -0.002))
   strip(m.mirror, rim(0.86, -0.002), rim(0.62, -0.006))
   strip(m.mirror, rim(0.62, -0.006), rim(0, -0.007))
-  // Narrow clear turn signal wrapped around the outside of the housing.
+  // Smoked turn signal with a gloss-black surround and a dark light guide.
   const lamp = (t, v, d) =>
     front(mix(-0.32, 1.51, t), -0.18 + 0.13 * t + v * (0.35 + 0.65 * Math.sin(Math.PI * t)), d)
   for (const [material, r, depth] of [
     [m.black, 0.117, 0.002],
-    [m.metal, 0.075, 0.0035],
-    [m.chrome, 0.025, 0.0045],
+    [m.gloss, 0.075, 0.0035],
+    [m.smoke, 0.025, 0.0045],
   ]) {
     strip(
       material,
