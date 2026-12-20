@@ -7,8 +7,9 @@ const { lerp, smoothstep } = T.MathUtils
 // 121 mm above the head origin. Keep the seat height independent of stature.
 export const passengerHeight = 64 * 0.0254
 export const upperScale = 0.964
-export const standingHip = passengerHeight - upperScale * (0.555 + 0.086 + 0.121)
-export const thighLength = 0.4175
+const neckHeight = 0.531
+export const standingHip = passengerHeight - upperScale * (neckHeight + 0.086 + 0.121)
+export const thighLength = 0.429
 export const shinLength = standingHip - 0.071 - thighLength
 
 const tau = PI * 2
@@ -144,6 +145,32 @@ function shape(material, draw) {
   return new T.Mesh(geometry, material)
 }
 
+// Fit the skin, ribbons, bodice and belt with the same cross-sections.
+// Blend from the waist into a shorter torso and slope the collarbone
+// down to each arm socket, leaving the base of the neck undistorted.
+function torsoSection(x, y, z) {
+  const upper = smoothstep(y, 0.1, 0.45)
+  const collar = smoothstep(y, 0.354, 0.51)
+  const slope = smoothstep(abs(z), 0.038, 0.188)
+  const waist = 1 - smoothstep(y, 0.196, 0.355)
+  const width =
+    0.955 - 0.065 * upper - 0.045 * collar * slope - 0.054 * waist * smoothstep(y, 0.065, 0.17)
+  return [
+    x * (0.964 - 0.034 * upper),
+    y - (0.555 - neckHeight) * upper - 0.033 * collar * slope,
+    z * width,
+  ]
+}
+
+function fitTorso(mesh) {
+  const { position } = mesh.geometry.attributes
+  for (let i = 0; i < position.count; i++) {
+    position.setXYZ(i, ...torsoSection(position.getX(i), position.getY(i), position.getZ(i)))
+  }
+  mesh.geometry.computeVertexNormals()
+  return mesh
+}
+
 function shoulders(loft, patch, piping) {
   loft(
     [
@@ -153,13 +180,16 @@ function shoulders(loft, patch, piping) {
       [366, 83, 138],
       [394, 85, 138],
       [420, 84, 139],
-      [452, 78, 155],
-      [474, 68, 169],
-      [490, 59, 174],
-      [510, 51, 163],
-      [518, 45, 123],
-      [528, 43, 77],
-      [537, 42, 54],
+      [452, 77, 151],
+      [474, 68, 165],
+      [490, 59, 170],
+      [502, 55, 166],
+      [510, 51, 154],
+      [516, 47, 135],
+      [521, 45, 111],
+      [527, 43, 82],
+      [531, 42, 66],
+      [538, 41, 51],
       [555, 40, 43, 0, 0, 0.9],
       [592, 41, 40, 0, 0, 0.76],
       [631, 43, 39, 0, 0, 0.68],
@@ -351,9 +381,9 @@ function seatBelt() {
   const paths = [
     [
       [70, 432, -212],
-      [27, 505, -174],
-      [0, 516, -143],
-      [-51, 490, -114],
+      [27, 512, -174],
+      [0, 526, -143],
+      [-52, 496, -114],
       [-82, 457, -92],
       [-108, 412, -67],
       [-130, 365, -32],
@@ -366,10 +396,10 @@ function seatBelt() {
     ],
     [
       [0, 16, 177],
-      [-98, 60, 135],
-      [-151, 102, 52],
-      [-151, 102, -54],
-      [-97, 61, -135],
+      [-98, 78, 135],
+      [-151, 114, 52],
+      [-151, 114, -54],
+      [-97, 79, -135],
       [0, 0, -187],
     ],
   ]
@@ -381,6 +411,11 @@ function seatBelt() {
         const tangent = path.getTangentAt(v)
         const axis = new T.Vector3(0, tangent.z, -tangent.y)
         if (path.points.length > 6) axis.lerp(new T.Vector3(0, 0, 1), 1 - smoothstep(v, 0.15, 0.37))
+        else {
+          // Lay the lap section across the fabric as it turns over the thighs.
+          const across = smoothstep(v, 0.05, 0.32) * (1 - smoothstep(v, 0.68, 0.95))
+          axis.lerp(new T.Vector3(-tangent.z, 0, tangent.x), across)
+        }
         return rows[Math.round(v * 36)]
           .clone()
           .addScaledVector(axis.normalize(), (u - 0.5) * 43)
@@ -463,15 +498,15 @@ function skirt(root, material, left, right, spine, top) {
       const swish = flare * (1 - seat) * stride
       const drift = swish * 0.021 * sin(time * 7 - d * 5)
       const width =
-        0.153 +
-        0.018 * seam -
+        0.146 +
+        0.017 * seam -
         0.019 * smoothstep(d, 0.05, 0.21) +
         0.034 * flare +
         0.013 * calf -
         0.019 * seat * flare +
         Math.max(-0.015, abs(separation.z) - 0.083)
       const depth =
-        0.106 +
+        0.103 +
         0.013 * seam -
         0.024 * smoothstep(d, 0.033, 0.189) +
         flare * (0.032 - 0.05 * seat) +
@@ -539,7 +574,7 @@ export function makePassengerBody(face) {
   root.position.y = standingHip
   const spine = joint(root, 0, 0, 0)
   spine.scale.setScalar(upperScale)
-  const neck = joint(spine, 0, 0.555, 0)
+  const neck = joint(spine, 0, neckHeight, 0)
   face.position.set(-0.076, 0.086, 0)
   neck.add(face)
   const matte = new T.MeshStandardMaterial({
@@ -553,41 +588,42 @@ export function makePassengerBody(face) {
     side: T.DoubleSide,
     roughness: 0.58,
   })
-  const belt = seatBelt()
-  const top = shape(satin, bodice)
-  spine.add(shape(matte, shoulders), top, belt)
+  const belt = fitTorso(seatBelt())
+  const top = fitTorso(shape(satin, bodice))
+  spine.add(fitTorso(shape(matte, shoulders)), top, belt)
   const arm = shape(matte, (loft) =>
     loft([
-      [41, 0, 0],
-      [38, 18, 16],
-      [31, 30, 28],
-      [22, 38, 36],
-      [13, 44, 39],
-      [-12, 47, 42],
-      [-55, 45, 43],
-      [-96, 42, 39],
-      [-153, 39, 36],
-      [-206, 36, 34],
-      [-245, 31, 30],
-      [-277, 29, 29],
-      [-287, 29, 29],
-      [-299, 26, 26],
-      [-310, 14, 14],
-      [-314, 0, 0],
+      [38, 0, 0],
+      [36, 14, 12],
+      [30, 24, 22],
+      [22, 31, 29],
+      [12, 36, 33],
+      [-4, 39, 36],
+      [-29, 40, 36],
+      [-62, 38, 35],
+      [-104, 35, 32],
+      [-156, 33, 30],
+      [-206, 31, 28],
+      [-250, 27, 25],
+      [-280, 25, 24],
+      [-289, 25, 24],
+      [-300, 21, 20],
+      [-309, 12, 11],
+      [-311, 0, 0],
     ]),
   )
   const lower = shape(matte, (loft) =>
     loft([
-      [26, 0, 0],
-      [13, 23, 23],
-      [0, 28, 28],
-      [-12, 30, 30],
-      [-42, 34, 32],
-      [-75, 33, 31],
-      [-114, 29, 28],
-      [-167, 23, 24],
-      [-226, 18, 22],
-      [-249, 17, 22],
+      [24, 0, 0],
+      [13, 20, 20],
+      [0, 25, 24],
+      [-15, 27, 26],
+      [-42, 29, 28],
+      [-73, 28, 27],
+      [-114, 25, 24],
+      [-167, 20, 21],
+      [-226, 16, 20],
+      [-249, 16, 20],
       [-266, 0, 0],
     ]),
   )
@@ -609,7 +645,7 @@ export function makePassengerBody(face) {
     const hip = joint(root, 0, 0, 0.083 * s)
     const knee = joint(hip, 0, -thighLength, 0)
     const ankle = joint(knee, 0, -shinLength, 0)
-    const shoulder = joint(spine, 0, 0.475, 0.17 * s)
+    const shoulder = joint(spine, ...torsoSection(-0.006, 0.475, 0.17 * s))
     const elbow = joint(shoulder, 0, -0.286, 0)
     const wrist = joint(elbow, 0, -0.25, 0)
     const segment = (pivot, mesh) => {

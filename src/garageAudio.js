@@ -63,7 +63,7 @@ export function createGarageAudio() {
 
   // A decoded monologue occupies several MB on a phone. Keep only the
   // current clip for resume and let the browser cache the compressed audio.
-  function prepareGreeting({ key }) {
+  function prepareGreeting({ key, passenger }) {
     const context = unlock()
     if (!context || prepared?.key === key) return context
     prepared?.request.abort()
@@ -71,7 +71,8 @@ export function createGarageAudio() {
     const request = new AbortController()
     const clip = { key, request, loading: true }
     prepared = clip
-    fetch(import.meta.env.BASE_URL + 'audio/' + key + '.mp3?mix=2', { signal: request.signal })
+    const mix = passenger ? 3 : 2
+    fetch(import.meta.env.BASE_URL + 'audio/' + key + '.mp3?mix=' + mix, { signal: request.signal })
       .then((response) => {
         if (!response.ok) throw Error('Greeting unavailable')
         return response.arrayBuffer()

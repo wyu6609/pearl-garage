@@ -3,7 +3,7 @@ import { bikeSequence, ease, rackDuration } from './rack.js'
 // The same clock drives the panels, hand contacts, sound and camera. The
 // seated pose stays at aboardAt during Drive. Removal advances past that pose.
 export const helloAt = 6.74
-export const hello = { key: 'ride-hi', duration: 0.69, cues: [[0, 'Hi, babe!']], passenger: true }
+export const hello = { key: 'ride-hi', duration: 0.475, cues: [[0, 'Hi!']], passenger: true }
 export const rackAt = 10.46
 export const aboardAt = rackAt + 0.86
 export const unloadAt = 6.98
@@ -52,7 +52,7 @@ function caption(t) {
   if (t < 2.64) return 'Two helmets for the ride'
   if (t < 4.14) return 'Stowing the helmets'
   if (t < 6.57) return 'Heading to the passenger side'
-  if (t < 7.78) return '“Hi, babe!”'
+  if (t < 7.78) return '“' + hello.cues[0][1] + '”'
   if (t < 10) return 'Getting in'
   return 'Buckling up'
 }

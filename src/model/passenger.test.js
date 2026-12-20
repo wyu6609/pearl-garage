@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { Box3, Group, PerspectiveCamera, Vector3 } from 'three'
 import { panels } from '../inspection.js'
 import { rackDuration } from '../rack.js'
-import { aboardAt, awayAt, bikeOuting, helloAt, ridePanels, unloadAt } from '../ride.js'
+import { aboardAt, awayAt, bikeOuting, hello, helloAt, ridePanels, unloadAt } from '../ride.js'
 import { makePassenger } from './passenger.js'
 import { rideCamera } from './rideCamera.js'
 import { passengerLife } from './passengerLife.js'
@@ -224,8 +224,8 @@ test('removal swings feet out in turn, follows the door and walks beyond the hel
     assert.deepEqual(rideCamera(aboardAt + unloadAt - 0.01, aspect), shot)
     pose(unloadAt - 0.01)
     const box = new Box3().setFromObject(root, true)
-    const lens = new PerspectiveCamera(8, aspect, 0.024, 60)
-    const radius = shot.span / (2 * Math.tan(Math.PI / 45))
+    const lens = new PerspectiveCamera(4, aspect, 0.024, 60)
+    const radius = shot.span / (2 * Math.tan((lens.fov * Math.PI) / 360))
     lens.position.set(
       shot.x - radius * Math.cos(shot.a) * Math.cos(shot.e),
       shot.y + radius * Math.sin(shot.e),
@@ -286,4 +286,36 @@ test('hair tuck follows the temple with a low elbow and comes back to rest', () 
     assert.ok(tuck.x > arrive.x + 0.035 && tuck.z > arrive.z)
     assert.ok(position(start + 2.5).y < -0.4)
   }
+})
+
+test('seated shoulder width, crown height and hand positions fit the smaller frame', () => {
+  const actor = makePassenger(new Group())
+  actor.pose(aboardAt)
+  const { left, right, root } = actor
+  const a = left.shoulder.getWorldPosition(new Vector3())
+  const b = right.shoulder.getWorldPosition(new Vector3())
+  const width = a.distanceTo(b)
+  assert.ok(width > 0.27 && width < 0.29)
+  assert.ok(a.y > 1.07 && a.y < 1.1)
+  const crown = new Box3().setFromObject(root, true).max.y
+  assert.ok(crown > 1.37 && crown < 1.4)
+  assert.ok(actor.palms.every((hand) => hand.y > 0.838 && hand.y < 0.86))
+})
+
+test('a single Hi matches the caption and the smile outlasts the syllable', () => {
+  const ride = bikeOuting(camera())
+  ride.toggle(false)
+  ride.step(helloAt + 0.18, false, false)
+  assert.equal(ride.caption, '“Hi!”')
+  assert.deepEqual(hello.cues, [[0, 'Hi!']])
+  const actor = makePassenger(new Group())
+  const mouth = []
+  actor.face.userData.speak = (jaw, round, smile) => mouth.push({ jaw, round, smile })
+  actor.pose(ride.passenger)
+  actor.pose(helloAt + hello.duration)
+  actor.pose(aboardAt)
+  assert.ok(mouth[0].jaw > 0.5 && mouth[0].smile > 0.75)
+  assert.equal(mouth[1].jaw + mouth[1].round, 0)
+  assert.ok(mouth[1].smile > 0.6)
+  assert.equal(mouth[2].smile, 0)
 })

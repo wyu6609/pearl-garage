@@ -38,6 +38,7 @@ const still = {
   sway: 0,
   breathe: 0,
   settle: 0,
+  smile: 0,
 }
 
 export function passengerLife(drive) {
@@ -60,6 +61,7 @@ export function passengerLife(drive) {
   let yaw = 0.53 * watch,
     pitch = 0,
     tilt = 0,
+    smile = 0.55 * watch,
     eyes = 0.48 * watch
   for (const [start, turn, hold, back, y, p, r] of glances) {
     if (t < start - 0.16 || t > start + turn + hold + back) continue
@@ -71,6 +73,13 @@ export function passengerLife(drive) {
     pitch += p * look
     const focus = band(dt, -0.16, 0.08, end - 0.11, end + 0.14) * road
     eyes += y * (focus * 1.5 - look * 0.67)
+    // Let a little smile follow eye contact, with a soft tilt on the return.
+    if (y > 0.5) {
+      const warm = band(dt, 0.16, turn + 0.25, end + 0.09, end + back) * road
+      smile += (y > 0.7 ? 0.83 : 0.66) * warm
+      tilt += Math.sign(r) * 0.042 * warm
+      pitch += 0.042 * band(dt, end - 0.16, end + 0.14, end + 0.19, end + back) * road
+    }
   }
   // Start moving the lock as the fingertips arrive, then let it settle
   // behind the ear while the hand returns to the lap.
@@ -100,6 +109,7 @@ export function passengerLife(drive) {
     tuck,
     breathe,
     settle,
+    smile,
     sway: -0.27 * yaw + 0.16 * raise + 0.07 * breathe,
   }
 }

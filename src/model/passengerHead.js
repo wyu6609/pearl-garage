@@ -232,13 +232,14 @@ export function makePassengerHead() {
   }
 
   // Separate upper lip, teeth, mouth and lower lip at a common seam.
-  function smile(u, v, jaw = 0, rounded = 0) {
-    const z = (u - 0.5) * (46.5 + 5.8 * jaw - 16 * rounded)
+  function smile(u, v, jaw = 0, rounded = 0, grin = 0) {
+    const z = (u - 0.5) * (46.5 + 5.8 * jaw - 16 * rounded + 5.8 * grin)
     const w = sin(u * PI)
     const y = -63 + 4.2 * (1 - w) + (v - 0.5) * (14 + 3 * bell(abs(z) - 6, 4)) * w ** 0.72
     const gap = jaw * w ** 0.55 * (soft(v, 0.31, 0.62) * 12 - 9)
     const pout = sin(PI * v) ** 0.6 + 0.85 * sin(2 * PI * v) ** 2
-    return face(y + gap, z, 0.94 + w * (1.7 + pout + 3.2 * rounded))
+    const lift = grin * (4.1 * (1 - w) ** 1.25 + 1.3 * v * w)
+    return face(y + gap + lift, z, 0.94 + w * (1.7 + pout + 3.2 * rounded))
   }
   sheet(
     30,
@@ -573,19 +574,24 @@ export function makePassengerHead() {
       head.userData.blink = blinkController(geo.attributes.position, closed, gaze)
     const mesh = new T.Mesh(geo, mat)
     if (finish === 'lips') {
-      // Two visemes share the same lip seam, teeth and rounded cheek surface.
-      geo.morphAttributes.position = [0, 1].map((rounding) => {
+      // Keep the smile independent of the two speech shapes so it lingers after the greeting.
+      geo.morphAttributes.position = [
+        [1, 0, 0],
+        [1, 1, 0],
+        [0, 0, 1],
+      ].map(([jaw, rounding, grin]) => {
         const values = []
         for (let j = 0; j <= 12; j++)
           for (let i = 0; i <= 30; i++) {
-            for (const x of smile(i / 30, j / 12, 1, rounding)) values.push(x * 0.001)
+            for (const x of smile(i / 30, j / 12, jaw, rounding, grin)) values.push(x * 0.001)
           }
         return new T.Float32BufferAttribute(values, 3)
       })
       mesh.updateMorphTargets()
-      head.userData.speak = (wide, round) => {
+      head.userData.speak = (wide, round, grin = 0) => {
         mesh.morphTargetInfluences[0] = wide
         mesh.morphTargetInfluences[1] = round
+        mesh.morphTargetInfluences[2] = grin
       }
     }
     if (finish === 'hair') {

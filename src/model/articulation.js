@@ -76,9 +76,11 @@ export function frameCamera(
       a += Math.atan2(Math.sin(shot.a - a), Math.cos(shot.a - a)) * shot.weight
       framing = blend(framing, shot.span)
       // A longer lens keeps the passenger and roof at a comparable scale.
-      camera.fov = blend(camera.fov, Math.max(8, verticalAngle(framing, 48)))
+      camera.fov = blend(camera.fov, Math.max(4, verticalAngle(framing, 48)))
     }
     radius = framing / (2 * Math.tan((camera.fov * Math.PI) / 360))
+    // Preserve depth precision on trim and ribbons in the long-lens shot.
+    if (follow) camera.near = Math.max(0.024, radius - 12)
   } else {
     let width, height
     if (isHeadlamp(view)) {

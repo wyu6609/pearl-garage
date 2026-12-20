@@ -89,7 +89,7 @@ function print(at, side, leaving) {
         ? 6.59
         : at + 0.213
   let [x, z, yaw] = position(plant, leaving)
-  const spread = side * (plant === 2.7 ? 0.122 : plant === 6.59 ? 0.091 : 0.063)
+  const spread = side * (plant === 2.7 ? 0.122 : plant === 6.59 ? 0.076 : 0.049)
   x += spread * sin(yaw)
   z += spread * cos(yaw)
   if (pivots.has(at)) [x, z, yaw] = pivots.get(at)
@@ -127,7 +127,7 @@ export function footfall(index, t, leaving, foot) {
   foot.lerpVectors(p.foot, q.foot, s)
   // Rock from heel to toe around the contact patch. Feet clear the floor
   // by a few centimetres and the entire transfer fits between two steps.
-  const pivot = angle > 0 ? -0.14 : 0.051
+  const pivot = angle > 0 ? -0.168 : 0.034
   const dx = pivot * (1 - cos(angle)) - 0.071 * sin(angle)
   foot.x += dx * cos(yaw)
   foot.z -= dx * sin(yaw)
