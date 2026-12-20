@@ -6,7 +6,9 @@ export function createGarageAudio() {
     master,
     disposed = false
   const active = new Map()
-  let greeting, loading, speaking
+  const clips = new Map(),
+    pending = new Map()
+  let speaking
   function unlock() {
     if (disposed) return null
     try {
@@ -53,43 +55,44 @@ export function createGarageAudio() {
     }
   }
 
-  // Start decoding on the Drive gesture. Never delay the camera for audio.
-  function prepareGreeting() {
+  // Decode only the selected line on the Drive or Park gesture. Never delay the camera for audio.
+  function prepareGreeting({ key }) {
     const context = unlock()
-    if (!context || greeting || loading) return context
-    loading = new AbortController()
-    fetch(import.meta.env.BASE_URL + 'audio/hello.mp3?mix=2', { signal: loading.signal })
+    if (!context || clips.has(key) || pending.has(key)) return context
+    const loading = new AbortController()
+    pending.set(key, loading)
+    fetch(import.meta.env.BASE_URL + 'audio/' + key + '.mp3?mix=2', { signal: loading.signal })
       .then((response) => {
         if (!response.ok) throw Error('Greeting unavailable')
         return response.arrayBuffer()
       })
       .then((data) => context.decodeAudioData(data))
       .then((buffer) => {
-        if (!disposed) greeting = buffer
+        if (!disposed) clips.set(key, buffer)
       })
       .catch(() => {}) // Try an on-device voice at the wave and retry on the next drive.
       .finally(() => {
-        loading = null
+        pending.delete(key)
       })
     return context
   }
 
-  function hello() {
-    if (disposed) return
+  function say(clip, offset = 0) {
+    if (disposed || offset >= clip.duration || active.has('speech') || speaking) return
+    const greeting = clips.get(clip.key)
     if (greeting && ctx && ctx.state !== 'closed') {
       const source = ctx.createBufferSource()
       const bus = ctx.createGain()
       source.buffer = greeting
       bus.gain.value = 0.42
       source.connect(bus).connect(master)
-      cancel('hello')
-      active.set('hello', { bus, sources: [source] })
+      active.set('speech', { bus, sources: [source] })
       source.onended = () => {
         source.disconnect()
         bus.disconnect()
-        if (active.get('hello')?.bus === bus) active.delete('hello')
+        if (active.get('speech')?.bus === bus) active.delete('speech')
       }
-      source.start()
+      source.start(0, offset)
       return
     }
     // If the clip missed its cue, avoid a late or duplicate greeting.
@@ -98,10 +101,14 @@ export function createGarageAudio() {
       if (!synth || synth.pending || synth.speaking || synth.paused) return
       const voice = synth.getVoices().find((v) => v.localService && /^en\b/i.test(v.lang))
       if (!voice) return
-      const line = new SpeechSynthesisUtterance('Hello!')
+      if (offset > 0.18) return
+      const line = new SpeechSynthesisUtterance(
+        clip.punchline ? clip.setup + ' ' + clip.punchline : 'See ya!',
+      )
       line.voice = voice
       line.lang = voice.lang
-      line.pitch = 1.13
+      line.pitch = 1.06
+      line.rate = 1.1
       line.volume = 0.54
       line.onstart = () => {
         speaking = line
@@ -338,8 +345,8 @@ export function createGarageAudio() {
   function dispose() {
     disposed = true
     stop()
-    loading?.abort()
-    greeting = null
+    for (const request of pending.values()) request.abort()
+    clips.clear()
     const previous = ctx
     ctx = null
     noise = master = null
@@ -349,7 +356,7 @@ export function createGarageAudio() {
   return {
     unlock,
     prepareGreeting,
-    hello,
+    say,
     step,
     panel,
     depart,

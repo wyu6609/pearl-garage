@@ -1,9 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { PerspectiveCamera, Vector3 } from 'three'
-import { createTrip, presets } from './trip.js'
+import { createTrip, advance, presets } from './trip.js'
 import {
   createEntrance,
+  createParking,
+  nextJoke,
   panelPose,
   tickDrive,
   roadMix,
@@ -11,6 +13,7 @@ import {
   startAt,
   highwayAt,
 } from './entrance.js'
+import { jokes, goodbye } from './lines.js'
 import { arrivalCamera } from './arrivalCamera.js'
 import { makeBoarding } from '../model/boarding.js'
 
@@ -23,12 +26,16 @@ test('One greeting per trip, even across pause, uneven frames and a partially op
   const drive = trip({ hatch: 0.8 })
   const cues = []
   const sound = {
-    hello: () => cues.push('hello'),
+    say: (line, offset) => {
+      assert.equal(offset, 0)
+      cues.push(line.key)
+    },
     step: (i) => cues.push(i),
     depart: () => cues.push('depart'),
     panel: (key, opened) => cues.push([key, opened]),
   }
-  let caption = false
+  const clip = drive.intro.line
+  const captions = new Set()
   assert.equal(panelPose(drive.intro).hatch, 0.8)
   for (let i = 0; drive.intro; i++) {
     const t = drive.intro.time
@@ -44,11 +51,12 @@ test('One greeting per trip, even across pause, uneven frames and a partially op
     if (t >= 5.8) assert.equal(opened.frontLeft, 0)
     if (t <= startAt) assert.equal(drive.distance, 0)
     if (roadMix(t) > 0) assert.ok(drive.distance > 0)
-    caption ||= greeting(drive.intro)
+    if (greeting(drive.intro)) captions.add(greeting(drive.intro))
     tickDrive(drive, [0.04, 0.15, 0.084][i % 3], sound)
-    assert.ok(i < 120)
+    assert.ok(i < 150)
   }
-  assert.ok(caption && !greeting(drive.intro))
+  assert.deepEqual([...captions], [clip.setup, clip.punchline])
+  assert.equal(greeting(drive.intro), '')
   assert.deepEqual(cues, [
     ['hatch', false],
     0,
@@ -56,7 +64,7 @@ test('One greeting per trip, even across pause, uneven frames and a partially op
     2,
     3,
     4,
-    'hello',
+    clip.key,
     ['frontLeft', true],
     5,
     6,
@@ -73,7 +81,7 @@ test('Muted and skipped entrances both lead to a moving car', () => {
   for (const skip of [true, false]) {
     const d = trip()
     if (skip) d.intro = null
-    for (let i = 0; i < 90; i++) tickDrive(d, 0.1, null)
+    for (let i = 0; i < 120; i++) tickDrive(d, 0.1, null)
     assert.equal(d.intro, null)
     assert.ok(d.mph > 0)
   }
@@ -101,4 +109,75 @@ test('The waving hand fits portrait and landscape, then the palm reaches the han
   actor.pose(3.24, 0)
   const center = actor.right.wrist.localToWorld(new Vector3(0, -0.08, 0))
   assert.ok(center.distanceTo(new Vector3(0.046, 1.048, 0.916)) < 0.015)
+})
+
+test('Every recorded joke has timed captions and a lip track. No consecutive repeats', () => {
+  let last
+  const seen = new Set()
+  for (let i = 0; i < jokes.length * 3; i++) {
+    const line = nextJoke()
+    assert.notEqual(line, last)
+    last = line
+    seen.add(line.key)
+    assert.ok(line.split > 0 && line.split < line.duration)
+    assert.ok(Math.abs(line.mouth.length / 25 - line.duration) < 0.041)
+  }
+  assert.equal(seen.size, jokes.length)
+})
+
+test('Park after a long drive fades to the grid, stops, opens the door and waves once', () => {
+  const d = createTrip()
+  for (let i = 0; i < 1600; i++) advance(d, 0.05)
+  const intro = (d.intro = createParking(d, from, { hatch: 0.8 }))
+  const cues = []
+  d.audio = { silenceRoad: () => cues.push('silence') }
+  const sound = {
+    say: (line, offset) => {
+      assert.equal(offset, 0)
+      cues.push(line.key)
+    },
+    step: () => {},
+    panel: (key, open) => {
+      assert.equal(d.speed, 0)
+      assert.equal(key, 'frontLeft')
+      cues.push(open ? 'open' : 'close')
+    },
+  }
+  const camera = new PerspectiveCamera(42, 1.6)
+  let road = 1
+  let wasFading = false,
+    saidBye = false
+  for (let i = 0; !intro.finished; i++) {
+    assert.ok(i < 240)
+    const previous = d.distance
+    const time = intro.time
+    if (i % 5 === 0) {
+      d.paused = true
+      tickDrive(d, 0.1, sound)
+      assert.equal(intro.time, time)
+      assert.equal(d.distance, previous)
+      d.paused = false
+    }
+    tickDrive(d, [0.043, 0.15, 0.06][i % 3], sound)
+    assert.ok(d.distance >= previous)
+    const mix = roadMix(intro.time, true)
+    assert.ok(mix <= road)
+    wasFading ||= mix > 0 && mix < 1
+    road = mix
+    if (panelPose(intro).frontLeft) assert.equal(road, 0)
+    if (greeting(intro)) {
+      assert.equal(greeting(intro), goodbye.setup)
+      assert.equal(panelPose(intro).frontLeft, 0)
+      assert.equal(intro.speech.bye, true)
+      saidBye = true
+    }
+    camera.fov = 42
+    arrivalCamera(camera, d, false, ...presets.chase, 7.28)
+    assert.ok(camera.position.length() < 24)
+  }
+  assert.ok(wasFading && saidBye)
+  assert.equal(panelPose(intro).hatch, 0.8)
+  tickDrive(d, 0.15, sound)
+  assert.deepEqual(cues, ['silence', 'open', 'close', goodbye.key])
+  assert.equal(d.mph, 0)
 })

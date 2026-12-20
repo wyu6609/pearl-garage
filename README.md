@@ -43,9 +43,11 @@ Tap the bicycle beside the camera to watch the **Yakima RidgeBack 2** slide into
 
 ### Drive
 
-Select **Drive** to watch the driver walk up, wave hello and climb into Pearl. The camera follows as she pulls out onto a simulated stretch of I-80 West. **Skip** takes you straight to the highway. Reduced motion skips the eight-second sequence automatically.
+Select **Drive** to watch the driver walk up, tell a joke and climb into Pearl. The seven voiced jokes play in shuffled order, with captions timed to each punchline. The camera follows Pearl onto a simulated stretch of I-80 West.
 
-**Controls** includes a **Garage sounds** switch for footsteps, the synthesized greeting, door latches, the hood release and the electric liftgate. Listen for the liftgate motor winding down and the final powered latch as the trunk closes. Garage sounds are on by default. Turn them off before starting a trip to enter Drive silently. The parked hybrid control is independent.
+Choose **Park** to slow down as the highway fades into the garage grid. The driver steps out, shuts the door, waves and says “Cya!” before walking away. The camera returns to your saved view. **Skip** finishes either transition immediately. Reduced motion skips both sequences automatically.
+
+**Controls** includes a **Garage sounds** switch for footsteps, driver dialogue, door latches, the hood release and the electric liftgate. Listen for the liftgate motor winding down and the final powered latch as the trunk closes. Garage sounds are on by default. Turn them off before starting a trip to enter Drive silently. The parked hybrid control is independent.
 
 Once the driver is seated and the door closes, Pearl accelerates to 50 mph in 7.5 seconds. Try **Chase**, **Front**, **Cabin**, **Driver** or **Pedals**, then drag to look around. You can pause the simulation, expand it to fullscreen or choose **Park** to return to the previous garage view. With the canvas focused, Space pauses or resumes, Home restores the chase camera and Escape exits fullscreen or parks.
 
@@ -57,7 +59,7 @@ Once the driver is seated and the door closes, Pearl accelerates to 50 mph in 7.
 
 Drive runs only when selected. It pauses the parked hybrid cycle, mutes the idle audio and leaves the saved ignition, odometer and maintenance log untouched. The road is fictional. The scenery and traffic are generated locally when Drive first opens. The Camry XV80, 11th-generation Accord, sixth-generation CR-V and Focus Mk4 are original, simplified exterior models.
 
-Highway audio starts automatically as the road appears. Tap the **speaker** next to Pause to mute or unmute the current trip, including the greeting. The simulation mixes the existing four-cylinder recording with an electric motor tone, tire and wind noise, and the front and rear wheels crossing uneven pavement. Traffic sounds follow each passing car’s position and relative speed. Both interior cameras soften the outside noise. Pausing, covering the viewer or leaving the tab silences the drive. **Park** releases the audio.
+Highway audio starts automatically as the road appears. Tap the **speaker** next to Pause to mute or unmute the current trip, including the joke and goodbye. The simulation mixes the existing four-cylinder recording with an electric motor tone, tire and wind noise, and the front and rear wheels crossing uneven pavement. Traffic sounds follow each passing car’s position and relative speed. Both interior cameras soften the outside noise. Pausing, covering the viewer or leaving the tab silences the drive. **Park** releases the audio.
 
 Pearl checks for a gap in the left lane, signals, passes a slower vehicle, then signals right and merges once clear. The front, mirror and rear indicators flash in sync with the gauge arrows and relay clicks. The timing depends on traffic. Occasional braking brightens all three rear lamps and dips the nose slightly before Pearl accelerates back to 50 mph. The high center lamp stays dimly lit between braking events to match the garage.
 

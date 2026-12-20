@@ -82,7 +82,7 @@ function travelTime(seconds) {
   return ramp * t ** 3 * (1 - 0.5 * t) + Math.max(0, seconds - ramp)
 }
 
-function placeTraffic(d) {
+function placeTraffic(d, stoppingStep = 0) {
   let ahead = Infinity,
     behind = Infinity
   for (const spot of d.spots) {
@@ -91,7 +91,17 @@ function placeTraffic(d) {
     spot.travel = spot.speed * clock - ripple
     const raw = spot.origin + d.distance - spot.travel
     spot.wrap = Math.floor((raw + circuit / 2) / circuit)
-    spot.x = raw - spot.wrap * circuit
+    let x = raw - spot.wrap * circuit
+    // During the fade a following car may catch Pearl in either lane.
+    // Let it brake into a gap instead of driving through her.
+    if (stoppingStep && Math.abs(spot.z - d.offset) < 2.25 && spot.x > 0 && spot.x < 100) {
+      const limit = 10 + (spot.x - 10) * Math.exp(-2 * stoppingStep)
+      if (x < limit) {
+        spot.travel -= limit - x
+        x = limit
+      }
+    }
+    spot.x = x
     if (spot.z === 0) {
       if (spot.x < 0 && -spot.x < ahead) {
         ahead = -spot.x
@@ -243,6 +253,31 @@ export function advance(drive, dt) {
   drive.braking = drive.speed < previous
   // Let the nose settle back as the brakes release.
   drive.pitch += (-0.0036 * drive.load - drive.pitch) * (1 - Math.exp(-dt * 8))
+}
+
+// The Park animation owns the clock. Keep the current lane and road phase,
+// even if Park interrupts a lane change, speed check or initial acceleration.
+export function coastToStop(d, dt, progress, startingSpeed) {
+  if (d.paused || dt <= 0) return
+  const t = Math.max(0, Math.min(1, progress))
+  const previous = d.speed
+  d.pass = d.slowdown = null
+  d.signal = d.blink = 0
+  d.yaw = t === 1 ? 0 : d.yaw * Math.exp(-6 * dt)
+  d.speed = startingSpeed * (1 - t) ** 2 * (1 + 2 * t)
+  d.mph = d.speed / 0.44704
+  d.distance += (previous + d.speed) * 0.5 * dt
+  d.elapsed += dt
+  d.load = t === 1 ? 0 : (d.speed - previous) / dt
+  d.braking = d.speed < previous
+  d.pitch += (-0.0036 * d.load - d.pitch) * (1 - Math.exp(-dt * 8))
+  d.throttle = Math.max(0, d.throttle - 4 * dt)
+  if (!d.throttle && startingSpeed > 0) {
+    d.transfer = Math.min(1, d.transfer + dt / transferTime)
+    d.foot = d.transfer ** 2 * (3 - 2 * d.transfer)
+  }
+  d.brake = d.foot === 1 ? Math.min(d.brake + 5 * dt, 1, Math.max(0, -d.load / brakeScale)) : 0
+  placeTraffic(d, dt)
 }
 
 export const presets = {

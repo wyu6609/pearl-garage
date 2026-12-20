@@ -19,7 +19,7 @@ import { Photo } from './ui'
 import { PearlGallery } from './PearlGallery'
 import { CinemaControls } from './CinemaControls'
 import { DriveControls, DriveButton } from './DriveControls'
-import { createEntrance, greeting, tickDrive } from './drive/entrance'
+import { createEntrance, createParking, greeting, nextJoke, tickDrive } from './drive/entrance'
 import { createGarageAudio } from './garageAudio'
 import { createTrip, presets } from './drive/trip'
 import { createHybrid } from './hybrid'
@@ -128,7 +128,8 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
       cinematic: !!cinema,
       driveView: drive?.preset,
       entering: !!drive?.intro,
-      sayingHello: greeting(drive?.intro),
+      caption: greeting(drive?.intro),
+      parking: !!drive?.intro?.parking,
       effects,
       drivePaused: drive?.paused,
       driveMph: drive && Math.round(drive.mph),
@@ -198,10 +199,21 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
         consoleView: !drive && view === 'cabin' && !!cabinCamera,
         opened: drive ? {} : assembly.positions,
       })
+      if (drive?.intro?.parking) {
+        if (drive.intro.finished) {
+          if (parked.view !== 'exterior') dissolveView()
+          finishPark()
+          return
+        }
+        if (view === 'cabin') {
+          dissolveView()
+          setDriveView('chase')
+        }
+      }
       placeSwitches()
     } catch {
       if (drive) {
-        park()
+        finishPark()
         reportDriveError()
       } else fail()
       return
@@ -250,11 +262,43 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
       1 - (2 * (e.clientY - rect.top)) / rect.height,
     )
   }
-  function startDrive(make) {
+  // Crossfade out of an interior camera without flying through the glass.
+  // Copy a single freshly rendered frame before WebGL clears its buffer.
+  function dissolveView() {
+    const still = document.createElement('canvas')
+    still.width = canvas.width
+    still.height = canvas.height
+    const paint = still.getContext('2d')
+    if (!paint || !still.animate) return
+    paint.drawImage(canvas, 0, 0)
+    still.style.cssText = 'position:absolute;inset:0;pointer-events:none'
+    still.setAttribute('aria-hidden', 'true')
+    canvas.after(still)
+    const fade = still.animate([{ opacity: 1 }, { opacity: 0 }], {
+      duration: 520,
+      easing: 'ease-in-out',
+    })
+    fade.onfinish = fade.oncancel = () => still.remove()
+  }
+  function startDrive(make, line) {
     if (disposed || drive || cinema || covered) return
     const createAudio = scene.prepareDrive(make)
     carrier.finish()
-    parked = { view, spinning, camera: { ...camera } }
+    const stage = canvas.parentElement
+    parked = {
+      view,
+      spinning,
+      camera: { ...camera },
+      frame:
+        view === 'exterior'
+          ? {
+              width: canvas.clientWidth,
+              height: canvas.clientHeight,
+              top:
+                stage.getBoundingClientRect().top - stage.parentElement.getBoundingClientRect().top,
+            }
+          : null,
+    }
     spinning = false
     markers.ignition.hidden = true
     highlight(null)
@@ -267,6 +311,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
             ? camera
             : { azimuth: cameras.exterior[0], elevation: cameras.exterior[1], zoom: 1 },
           assembly.positions,
+          line,
         )
     drive = { ...createTrip(), reduced: reduced.matches, createAudio, intro }
     setDriveView('chase')
@@ -275,6 +320,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
   }
   function skipIntro() {
     if (!drive?.intro) return
+    if (drive.intro.parking) return finishPark()
     garage.stop()
     drive.intro = null
     drive.paused = false
@@ -289,8 +335,11 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     publish()
   }
   function syncDriveSound() {
-    if (drive?.paused || document.hidden || !inView || covered) garage.stop()
-    drive?.audio?.setActive(!drive.paused && !document.hidden && inView && !covered)
+    const active = !drive?.paused && !document.hidden && inView && !covered
+    if (!active) garage.stop()
+    drive?.audio?.setActive(active)
+    const intro = drive?.intro
+    if (active && drive?.audio && intro?.speech) garage.say(intro.line, intro.speech.time)
   }
   function toggleDriveSound() {
     if (!drive) return
@@ -309,7 +358,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
       trip.audio = null
     } else {
       try {
-        const context = trip.intro ? garage.prepareGreeting() : garage.unlock()
+        const context = trip.intro ? garage.prepareGreeting(trip.intro.line) : garage.unlock()
         if (!context) return failed()
         trip.audio = trip.createAudio(trip.lanes, failed, context)
         syncDriveSound()
@@ -327,6 +376,24 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
   }
   function park() {
     if (!drive) return
+    if (drive.intro || reduced.matches) return finishPark()
+    fingers.clear()
+    highlight(null)
+    drive.paused = false
+    drive.intro = createParking(
+      drive,
+      parked.view === 'exterior'
+        ? parked.camera
+        : { azimuth: cameras.exterior[0], elevation: cameras.exterior[1], zoom: 1 },
+      assembly.positions,
+    )
+    drive.intro.frame = parked.frame
+    if (drive.audio) garage.prepareGreeting(drive.intro.line)
+    canvas.focus({ preventScroll: true })
+    publish()
+    resume()
+  }
+  function finishPark() {
     fingers.clear()
     highlight(null)
     garage.stop()
@@ -589,6 +656,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
   on('keydown', (e) => {
     const key = e.key.length === 1 ? e.key.toLowerCase() : e.key
     if (e.ctrlKey || e.metaKey || e.altKey) return
+    if (drive?.intro) return
     if (drive?.preset === 'cabin' && ['l', 'r', 'm'].includes(key)) {
       e.preventDefault()
       if (!e.repeat) lookInMirror(key === 'l' ? 1 : key === 'r' ? -1 : 0)
@@ -648,9 +716,12 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     requestDraw,
     setCinematic,
     prepareEntrance() {
-      if (!effects) return
-      if (reduced.matches) garage.unlock()
-      else garage.prepareGreeting()
+      const line = reduced.matches ? null : nextJoke()
+      if (effects) {
+        if (line) garage.prepareGreeting(line)
+        else garage.unlock()
+      }
+      return line
     },
     toggleEffects,
     skipIntro,
@@ -903,7 +974,8 @@ export function PearlViewer({ intro, covered, onDetails }) {
       cinematic,
       driveView,
       entering,
-      sayingHello,
+      caption,
+      parking,
       effects,
       drivePaused,
       rackOn,
@@ -982,10 +1054,10 @@ export function PearlViewer({ intro, covered, onDetails }) {
     const controller = controls.current
     setDriveLoad('loading')
     try {
-      controller.prepareEntrance()
+      const line = controller.prepareEntrance()
       const { createHighway } = await import('./drive/world')
       if (controls.current !== controller) return
-      controller.startDrive(createHighway)
+      controller.startDrive(createHighway, line ?? undefined)
       setDriveLoad('idle')
     } catch {
       if (controls.current === controller) driveFailed()
@@ -1108,7 +1180,8 @@ export function PearlViewer({ intro, covered, onDetails }) {
             preset={driveView}
             paused={drivePaused}
             entering={entering}
-            greeting={sayingHello}
+            greeting={caption}
+            parking={parking}
             mph={driveMph}
             gas={gas}
             brake={brake}

@@ -59,6 +59,7 @@ export function DriveControls({
   preset,
   paused,
   entering,
+  parking,
   greeting,
   mph,
   gas,
@@ -127,7 +128,9 @@ export function DriveControls({
   return (
     <div className="drive-hud" data-entering={entering}>
       <p id="drive-help" className="orbit-keyboard">
-        {entering ? (
+        {parking ? (
+          'Pearl is parking. Space pauses or resumes. Skip returns to the garage.'
+        ) : entering ? (
           'Your driver is approaching Pearl. Space pauses or resumes. Skip goes straight to the highway. Escape parks.'
         ) : (
           <>
@@ -139,7 +142,7 @@ export function DriveControls({
       </p>
       {entering ? (
         <div role="status" className="drive-greeting">
-          {greeting && <strong>Hello!</strong>}
+          {greeting && <strong>{greeting}</strong>}
         </div>
       ) : (
         <div className="drive-meter">
@@ -149,7 +152,7 @@ export function DriveControls({
           <b>{paused ? 'Paused' : action}</b>
         </div>
       )}
-      {preset === 'pedals' && (
+      {!entering && preset === 'pedals' && (
         <div className="pedal-pressure" aria-label="Pedal travel" role="group">
           {[
             ['Brake', brake],
@@ -195,7 +198,7 @@ export function DriveControls({
           <button
             type="button"
             className="skip-intro"
-            aria-label="Skip intro"
+            aria-label={parking ? 'Skip parking' : 'Skip intro'}
             onClick={() => controls.current.skipIntro()}
           >
             Skip
@@ -210,14 +213,16 @@ export function DriveControls({
             {full ? <Minimize size={18} /> : <Maximize size={18} />}
           </button>
         )}
-        <button
-          type="button"
-          aria-label="Park"
-          title="Return to garage"
-          onClick={() => controls.current.park()}
-        >
-          <CircleParking size={17} /> Park
-        </button>
+        {!parking && (
+          <button
+            type="button"
+            aria-label="Park"
+            title="Return to garage"
+            onClick={() => controls.current.park()}
+          >
+            <CircleParking size={17} /> Park
+          </button>
+        )}
       </div>
       {!entering && (
         <div className="drive-views" role="group" aria-label="Drive camera">

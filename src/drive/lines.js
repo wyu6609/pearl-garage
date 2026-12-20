@@ -1,0 +1,67 @@
+// Cue times in seconds. Each digit samples the clip’s speech envelope at 25 Hz.
+export const jokes = [
+  {
+    key: 'shortcut',
+    setup: 'Hop in! I know a shortcut.',
+    punchline: 'It only adds ten minutes.',
+    split: 1.447,
+    duration: 2.692,
+    mouth: '04970999889999643697201464300000000004699999689942224988753320221000',
+  },
+  {
+    key: 'hybrid',
+    setup: 'Pearl runs on gas and electricity.',
+    punchline: 'I run on coffee.',
+    split: 1.962,
+    duration: 2.963,
+    mouth: '038999589999497639877533466564012653231311100000003759999971259951134211000',
+  },
+  {
+    key: 'offroad',
+    setup: "Buckle up! We're going off-road.",
+    punchline: 'The Costco parking lot.',
+    split: 1.615,
+    duration: 2.9,
+    mouth: '0770399998006729997677522486432210000000021299954089922798217765444210000',
+  },
+  {
+    key: 'wash',
+    setup: 'Pearl asked for a car wash.',
+    punchline: 'I built her a website.',
+    split: 1.594,
+    duration: 2.723,
+    mouth: '069999579953018822499886465322221000000015639972399968972345642200000',
+  },
+  {
+    key: 'parking',
+    setup: 'I found free parking in Jersey City!',
+    punchline: 'Then I woke up.',
+    split: 1.916,
+    duration: 2.716,
+    mouth: '04239994119932599703778742885334334724221100000006789995289741011100',
+  },
+  {
+    key: 'scenic',
+    setup: "We're taking the scenic route.",
+    punchline: 'I missed the exit.',
+    split: 1.451,
+    duration: 2.457,
+    mouth: '04239991599954398851279864320000000003799942079999532464310000',
+  },
+  {
+    key: 'spoiler',
+    setup: 'Want a spoiler?',
+    punchline: "It's on the back of the car.",
+    split: 1.02,
+    duration: 2.169,
+    mouth: '0599964119998643210000000033489999999715461248653321000',
+  },
+]
+export const goodbye = {
+  key: 'cya',
+  setup: 'Cya!',
+  punchline: '',
+  split: 0,
+  duration: 0.644,
+  mouth: '01398899964310000',
+}

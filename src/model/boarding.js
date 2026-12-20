@@ -7,6 +7,9 @@ const mix = T.MathUtils.lerp,
   smooth = T.MathUtils.smoothstep
 const down = new T.Vector3(0, -1, 0)
 const up = new T.Vector3(0, 1, 0)
+// Roll the forearm into a palm-out position. This keeps the wrist and
+// elbow on the same interpolation arc as the hand passes vertical.
+const palmOut = new T.Quaternion().setFromAxisAngle(up, 2.7)
 const hinge = new T.Vector3(...panels.frontLeft.pivot)
 
 // Each footprint stores the instant of heel strike, position and heading.
@@ -28,6 +31,25 @@ const steps = [
     [3.24, 0.29, 1.2, -0.65],
   ],
 ]
+
+// After the goodbye the scene clock counts down. Plant the outside foot,
+// pivot and take new forward strides instead of reversing the approach.
+const farewell = 2.16
+const away = [
+  [
+    [0, 0.602, 1.49, 1.37],
+    [0.44, 0.87, 1.338, 2.71],
+    [1.2, 2.398, 1.3, PI],
+    [1.96, 3.9, 1.3, PI],
+  ],
+  [
+    [0, 0.366, 1.31, 1.05],
+    [0.82, 1.652, 1.5, PI],
+    [1.58, 3.15, 1.5, PI],
+    [2.34, 4.65, 1.5, PI],
+  ],
+]
+
 function footprint(t, track, target) {
   let i = 0
   while (i + 1 < track.length && t >= track[i + 1][0]) i++
@@ -79,11 +101,27 @@ export function makeBoarding() {
   }
   const pole = new T.Vector3()
   const handle = new T.Vector3()
-  function pose(t, open) {
+  function pose(t, open, speech, exit = false) {
     const S = (start, end) => smooth(t, start, end)
     const band = (a, b, c, d) => S(a, b) * (1 - S(c, d))
-    const walk = 1 - S(1.24, 1.83)
-    const wave = band(1.7, 2.065, 2.72, 3.04)
+    const leaving = exit && t < farewell
+    const elapsed = farewell - t
+    const walk = leaving ? 1 - S(1.36, 1.92) : 1 - S(1.24, 1.83)
+    // During speech the scene clock stops, but the voice clock continues.
+    // Keep the feet planted while the wave eases into open-palm gestures.
+    const voice = speech?.time ?? 0
+    const bye = speech?.bye
+    const progress = Math.min(1, voice / Math.max(0.01, speech?.duration ?? 1))
+    const animation =
+      smooth(voice, 0, 0.24) * (bye ? 1 - smooth(progress, 0.78, 1) : 1 - S(2.16, 2.76))
+    const talk = bye ? 0 : smooth(voice, 0.09, 0.6)
+    const gesture = talk * (1 - S(2.16, 2.8))
+    const wave = band(1.7, 2.065, 2.72, 2.97) * (1 - talk)
+    const cycles = bye ? progress * Math.round(speech.duration * 2.4) : 0
+    const beat = sin(
+      ((exit ? 2 * farewell - t : t) - 2 + (bye ? 0 : voice)) * PI * 4.7 + cycles * 2 * PI,
+    )
+    const emphasis = sin(voice * 5.6 + 0.56 * sin(voice * 2.7))
     const pull = band(2.92, 3.24, 3.55, 3.83)
     const enter = S(3.77, 4.51),
       sit = S(4.3, 4.955),
@@ -91,15 +129,19 @@ export function makeBoarding() {
     const duck = band(3.88, 4.43, 4.53, 4.98)
     const phase = ((t - 0.2) * PI) / 0.38
     const sway = 0.024 * sin(phase) * walk
-    const yaw = 1.45 * band(1.21, 1.91, 2.61, 3.225) - 0.555 * band(3.41, 4.08, 4.36, 4.92)
+    const yaw = leaving
+      ? mix(1.45, PI, smooth(elapsed, 0.13, 0.85))
+      : 1.45 * band(1.21, 1.91, 2.61, 3.225) - 0.555 * band(3.41, 4.08, 4.36, 4.92)
     root.rotation.y = yaw
     const travel = t < 1.52 ? t : 1.52 + 0.2 * (1 - (1 - Math.min(1, (t - 1.52) / 0.4)) ** 2)
-    const x =
-      3.55 -
-      (3.07 * travel) / 1.72 -
-      0.118 * S(2.7, 3.26) -
-      0.29 * S(3.58, 4.16) -
-      0.238 * S(4.27, 4.78)
+    const strideTime = Math.max(0, elapsed - 0.19)
+    const x = leaving
+      ? 0.48 + 1.975 * (strideTime < 0.45 ? strideTime ** 2 / 0.9 : strideTime - 0.225)
+      : 3.55 -
+        (3.07 * travel) / 1.72 -
+        0.118 * S(2.7, 3.26) -
+        0.29 * S(3.58, 4.16) -
+        0.238 * S(4.27, 4.78)
     const z = 1.4 + sway - 0.106 * S(2.7, 3.24) - 0.076 * S(3.58, 4.16) - 0.824 * S(4.13, 4.96)
     let height =
       0.914 -
@@ -110,7 +152,11 @@ export function makeBoarding() {
       0.218 * sit -
       0.061 * duck -
       0.185 * band(3.98, 4.35, 4.43, 4.79)
-    const footAngles = feet.map((f, i) => footprint(t, steps[i], f))
+    const footAngles = feet.map((f, i) =>
+      leaving ? footprint(elapsed, away[i], f) : footprint(t, steps[i], f),
+    )
+    // Swing the trailing shoe around the planted foot on the pivot step.
+    if (leaving) feet[1].z += 0.116 * band(1.34, 1.52, 1.59, 1.72)
     for (const [i, f] of feet.entries()) {
       const lift = i ? S(4.1, 4.65) : S(4.46, 5.12)
       const arc = sin(PI * lift)
@@ -125,21 +171,41 @@ export function makeBoarding() {
       height = Math.min(height, f.y + Math.sqrt(Math.max(0.25, 0.836 ** 2 - dx ** 2 - dz ** 2)))
     }
     root.position.set(x, height, z)
-    const nod = band(2.045, 2.205, 2.215, 2.435)
+    const nod = band(2.045, 2.205, 2.215, 2.435) * (1 - animation)
+    const turn = leaving ? band(1.26, 1.61, 1.79, 2.15) : 0
+    const twist = (leaving ? -1 : 1) * cos(phase) * walk
     spine.rotation.set(
-      -duck * 0.19,
-      0.066 * cos(phase) * walk + 0.16 * wave,
-      0.074 * walk + 0.084 * pull + 0.48 * duck - 0.075 * settle,
+      -duck * 0.19 + animation * 0.029 * sin(voice * 3.7),
+      0.066 * twist + 0.16 * wave + 0.14 * turn + gesture * 0.085 * sin(voice * 2.9),
+      0.074 * walk +
+        0.084 * pull +
+        0.48 * duck -
+        0.075 * settle +
+        animation * (0.027 + emphasis * 0.032),
       'YXZ',
     )
     neck.rotation.set(
-      0.07 * wave,
-      0.61 * band(0.97, 1.38, 1.39, 1.92) - 0.2 * wave - 0.56 * band(2.68, 3.15, 3.43, 3.94),
-      0.12 * nod + 0.23 * pull + 0.08 * duck,
+      0.07 * wave + animation * 0.084 * sin(voice * 4.1),
+      (leaving ? 0.48 * turn : 0.61 * band(0.97, 1.38, 1.39, 1.92)) -
+        0.2 * wave -
+        0.56 * band(2.68, 3.15, 3.43, 3.94) -
+        animation * 0.075 * sin(voice * 2.9),
+      0.12 * nod +
+        0.23 * pull +
+        0.08 * duck +
+        animation * (0.053 * emphasis + 0.039 * sin(9.6 * voice)),
       'YXZ',
     )
-    face.userData.blink(band(1.37, 1.43, 1.44, 1.5) + band(3.68, 3.74, 3.76, 3.83))
-    face.userData.speak(band(2.04, 2.1, 2.18, 2.25), band(2.25, 2.33, 2.55, 2.67))
+    const blink = 1 - smooth(Math.abs((voice % 2.82) - 1.48), 0.01, 0.079)
+    face.userData.blink(
+      band(1.37, 1.43, 1.44, 1.5) + band(3.68, 3.74, 3.76, 3.83) + animation * blink,
+    )
+    if (speech) {
+      const mouth = progress < 1 ? speech.mouth : 0
+      const round = 0.36 + 0.29 * sin(voice * 17.5)
+      face.userData.speak(mouth * (1 - round), mouth * round)
+    } else if (exit) face.userData.speak(0, 0)
+    else face.userData.speak(band(2.04, 2.1, 2.18, 2.25), band(2.25, 2.33, 2.55, 2.67))
     handle
       .set(0.046, 1.048, 0.916)
       .sub(hinge)
@@ -161,15 +227,22 @@ export function makeBoarding() {
       hip.children[1].scale.y = -knee.position.y / 0.425
       knee.children[1].scale.y = -ankle.position.y / 0.412
       solve(hip, aim, pole, -knee.position.y, -ankle.position.y, hip, knee, ankle)
-      const hello = i ? wave : 0,
-        beat = sin((t - 2) * PI * 4.7)
-      const swing = -s * 0.365 * cos(phase) * walk
-      shoulder.rotation.set(-s * (0.067 + 0.12 * walk), 0, swing + 0.1)
-      elbow.rotation.set(0, 0, -0.255 - 0.14 * walk)
-      wrist.rotation.set(0, s * 1.25, 0)
+      const hello = i ? wave : 0
+      const swing = -s * 0.365 * twist
+      const lift = gesture * (i ? 1 : 0.39 + 0.38 * sin(voice * 2.82 + 1.17))
+      const accent = i ? emphasis : cos(voice * 4.45)
+      shoulder.rotation.set(
+        -s * (0.067 + 0.12 * walk + lift * (0.265 - 0.094 * accent)),
+        0,
+        swing + 0.1 - lift * (0.23 + 0.16 * accent),
+      )
+      elbow.rotation.set(0, 0, -0.255 - 0.14 * walk - lift * (1.19 + 0.29 * accent))
+      wrist.rotation.set(0, s * (1.25 + lift * (1.37 + 0.31 * accent)), -0.16 * lift * accent)
       if (hello) {
         a.setFromUnitVectors(down, dir.set(-0.47, 0.075, -0.875).normalize())
-        b.setFromUnitVectors(down, dir.set(-0.315, 0.97, 0.205 + 0.21 * beat).normalize())
+        b.setFromUnitVectors(down, dir.set(-0.315, 0.97, 0.205 + 0.21 * beat).normalize()).multiply(
+          palmOut,
+        )
         c.setFromEuler(new T.Euler(0.15 + 0.48 * beat, 0.05, -PI + 0.12, 'XYZ'))
         shoulder.quaternion.slerp(a, hello)
         elbow.quaternion.slerp(a.invert().multiply(b), hello)

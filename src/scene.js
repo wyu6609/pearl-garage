@@ -307,7 +307,7 @@ export function createScene(canvas) {
       }
     }
     walker.root.visible = true
-    walker.pose(intro.time, open || 0)
+    walker.pose(intro.time, open || 0, intro.speech, !!intro.parking)
     for (const { ankle, shadow: spot } of [walker.left, walker.right]) {
       ankle.localToWorld(point.set(-0.065, -0.083, 0))
       spot.visible = point.y < 0.24
@@ -365,10 +365,10 @@ export function createScene(canvas) {
     }
     const intro = drive?.intro
     const walking = intro && intro.time < seatedAt
-    const road = intro ? roadMix(intro.time) : Number(!!drive)
+    const road = intro ? roadMix(intro.time, intro.parking) : Number(!!drive)
     if (intro) opened = panelPose(intro)
     pose(opened)
-    if (walking) showWalker(intro, opened.frontLeft)
+    if (walking && intro.time >= 0) showWalker(intro, opened.frontLeft)
     else if (walker)
       walker.root.visible = walker.left.shadow.visible = walker.right.shadow.visible = false
     if (rackTime && !rack) {
@@ -394,7 +394,9 @@ export function createScene(canvas) {
     for (const glass of glazing)
       glass.opacity = glass.userData.exteriorTint * (view === 'cabin' ? 0.31 : 1)
     grid.visible = road < 1
-    grid.position.x = intro ? drive.distance : 0
+    // Keep the half-metre grid near the car after a long trip, with the
+    // same phase at rest as the stationary showroom floor.
+    grid.position.x = intro ? (drive.distance - (intro.stopDistance ?? 0)) % 0.5 : 0
     grid.material.uniforms.strength.value = 1 - road
     shadow.position.y = drive ? 0.01 : 0
     vehicle.rotation.y = drive?.yaw ?? 0

@@ -155,7 +155,11 @@ export function createDriveAudio(lanes, onError, ctx) {
     // Bring in passing cars and the road as the gray grid disappears.
     if (intro || revealing) {
       revealing = !!intro
-      master.gain.setTargetAtTime(intro ? 0.82 * roadMix(intro.time) : 0.82, now, 0.045)
+      master.gain.setTargetAtTime(
+        intro ? 0.82 * roadMix(intro.time, intro.parking) : 0.82,
+        now,
+        0.045,
+      )
     }
     const speed = mph / 50
     const load = elapsed < 7.5 ? Math.sin(Math.PI * speed) : Math.max(-0.45, acceleration / 3)
@@ -216,5 +220,10 @@ export function createDriveAudio(lanes, onError, ctx) {
     for (const source of sources) source.stop(ctx.currentTime + 0.03)
     setTimeout(() => master.disconnect(), 40)
   }
-  return { update, setActive, close }
+  // The last frame of pavement can disappear between two audio updates.
+  function silenceRoad() {
+    revealing = true
+    fade(0, 0.06)
+  }
+  return { update, setActive, silenceRoad, close }
 }

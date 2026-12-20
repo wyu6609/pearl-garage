@@ -1,6 +1,72 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createTrip, advance } from './trip.js'
+import { createTrip, advance, coastToStop } from './trip.js'
+
+test('Park brakes to rest over the visible clock and keeps traffic moving', () => {
+  for (const frames of [11, 66, 165]) {
+    const d = createTrip()
+    advance(d, 8)
+    const { speed, distance, elapsed } = d
+    const opposing = d.lanes[1][0]
+    const dt = 2.75 / frames
+    let appliedBrake = false
+    for (let i = 1; i <= frames; i++) {
+      const oldSpeed = d.speed, oldDistance = d.distance, oldTravel = opposing.travel
+      coastToStop(d, dt, i / frames, speed)
+      assert.ok(d.speed < oldSpeed && d.speed >= 0 && d.braking)
+      assert.ok(d.distance > oldDistance && opposing.travel < oldTravel)
+      assert.equal(d.mph, d.speed / 0.44704)
+      assert.ok(!d.throttle || !d.brake)
+      if (d.brake) {
+        appliedBrake = true
+        assert.equal(d.foot, 1)
+      }
+    }
+    assert.ok(appliedBrake)
+    assert.equal(d.speed, 0)
+    assert.equal(d.throttle, 0)
+    assert.ok(Math.abs(d.elapsed - elapsed - 2.75) < 1e-8)
+    assert.ok(Math.abs(d.distance - distance - speed * 2.75 / 2) < 1e-8)
+  }
+})
+
+test('Park interrupts a pass without jumping lanes, flashing or being rear-ended', () => {
+  const d = createTrip()
+  for (let i = 0; i < 1000 && d.offset < 2; i++) advance(d, 0.1)
+  assert.ok(d.pass && d.yaw > 0 && d.signal === 1)
+  const { offset, speed } = d
+  const follower = d.lanes[0][0]
+  follower.origin += 19 - follower.x
+  follower.x = 19
+  for (let i = 1; i <= 165; i++) {
+    const yaw = d.yaw
+    coastToStop(d, 1 / 60, i / 165, speed)
+    assert.equal(d.offset, offset)
+    assert.ok(d.yaw >= 0 && d.yaw <= yaw)
+    assert.equal(d.blink, 0)
+    assert.equal(d.signal, 0)
+    assert.equal(d.pass, null)
+    assert.ok(follower.x >= 10)
+  }
+  assert.equal(d.yaw, 0)
+})
+
+test('Park never advances paused time or starts a stationary car', () => {
+  const d = createTrip()
+  coastToStop(d, 0.1, 0.1 / 2.75, 0)
+  assert.equal(d.distance, 0)
+  assert.equal(d.mph, 0)
+  assert.equal(d.braking, false)
+  advance(d, 3)
+  d.paused = true
+  const frozen = structuredClone(d)
+  coastToStop(d, 10, 1, d.speed)
+  assert.deepEqual(d, frozen)
+  d.paused = false
+  coastToStop(d, 0.1, 0.1 / 2.75, d.speed)
+  assert.ok(d.speed < frozen.speed && d.distance > frozen.distance)
+  assert.equal(d.elapsed, frozen.elapsed + 0.1)
+})
 
 test('Pause freezes the road, signals, lamps and surrounding cars', () => {
   const drive = createTrip()

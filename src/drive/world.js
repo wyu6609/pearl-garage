@@ -13,6 +13,7 @@ import { createDriveAudio } from './audio'
 const up = new T.Vector3(0, 1, 0)
 function driveCamera(camera, cabin, a, e, zoom, drive, rack = false) {
   const aspect = camera.aspect
+  let verticalOffset = 0
   camera.far = 600
   camera.near = cabin ? 0.024 : 0.1
   camera.zoom = zoom
@@ -40,9 +41,14 @@ function driveCamera(camera, cabin, a, e, zoom, drive, rack = false) {
     camera.fov = T.MathUtils.radToDeg(
       2 * Math.atan(Math.max(0.363, (0.29 + side * 0.155) / aspect)),
     )
-    if (drive.intro) arrivalCamera(camera, drive, rack, a, pitch, radius)
+    if (drive.intro) verticalOffset = arrivalCamera(camera, drive, rack, a, pitch, radius)
   }
   camera.updateProjectionMatrix()
+  if (verticalOffset) {
+    // Offset the optical center without tilting the camera or resizing WebGL.
+    camera.projectionMatrix.elements[9] = verticalOffset
+    camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert()
+  }
 }
 
 // A separate depth-sharing pass keeps the studio shaders and lighting intact.
@@ -134,7 +140,8 @@ export function createHighway(environment) {
     const cabin = view === 'cabin'
 
     fade.visible = !!drive.intro
-    if (fade.visible) fade.material.uniforms.mixAmount.value = roadMix(drive.intro.time)
+    if (fade.visible)
+      fade.material.uniforms.mixAmount.value = roadMix(drive.intro.time, drive.intro.parking)
     traffic.update(drive, camera)
     // The footwell fills the frame. Continue the trip and audio but skip
     // both highway render passes and the mirror target while it is selected.

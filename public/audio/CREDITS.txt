@@ -15,4 +15,5 @@ four-cylinder firing harmonics, intake noise and mechanical pulses. The cadence 
 about 1,110 rpm, using the RAV4 Hybrid warm inspection-mode speed as a reference.
 Engine start and idle share a 220 ms crossfade. The timing of engine cycles is simulated.
 
-The “Hello!” greeting uses the CMU Flite RMS synthetic voice with custom pitch, timing and room reflections.
+Driver dialogue is synthesized offline using Kokoro-82M (am_puck and am_fenrir).
+https://huggingface.co/hexgrad/Kokoro-82M

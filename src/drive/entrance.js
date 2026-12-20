@@ -1,26 +1,62 @@
 import { ease } from '../rack.js'
-import { advance } from './trip.js'
+import { advance, coastToStop } from './trip.js'
+import { jokes, goodbye } from './lines.js'
 
-// Seconds on the visible animation clock. All scene changes and audio cues
-// follow it, including when a slow frame crosses a contact or the tab hides.
+// Pose markers are shared by the approach and the return. The visible
+// clock keeps ticking during the dialogue so each clip gets its own timing.
 export const seatedAt = 5.14
 export const startAt = 5.96
 export const highwayAt = 8.12
 const openAt = 3.24,
   closeAt = 5.18
 const steps = [0.2, 0.58, 0.96, 1.34, 1.72, 3.73, 4.14]
-const greetingAt = 2.04
-export const roadMix = (t) => ease(t, 6.98, highwayAt)
-export const greeting = (intro) => !!intro && intro.time >= greetingAt && intro.time < 2.97
+const waveAt = 2.16
+const brakingSeconds = 2.75
+const gridAt = 6.24
+const farewellAt = brakingSeconds + startAt - waveAt
+export const returnPan = 1.26
+export const roadMix = (t, parking = false) =>
+  parking ? ease(t, gridAt, highwayAt) : ease(t, 6.98, highwayAt)
 
-export function createEntrance(camera, positions) {
-  return { time: 0, camera: { ...camera }, initial: { ...positions } }
+let available = [],
+  lastJoke
+export function nextJoke() {
+  if (!available.length) available = [...jokes]
+  const pool = available.filter((line) => line !== lastJoke)
+  lastJoke = pool[Math.floor(Math.random() * pool.length)]
+  available.splice(available.indexOf(lastJoke), 1)
+  return lastJoke
+}
+
+export function greeting(intro) {
+  if (!intro?.speech) return ''
+  const { line, speech } = intro
+  if (speech.time > line.duration + 0.26) return ''
+  return line.punchline && speech.time >= line.split ? line.punchline : line.setup
+}
+
+export function createEntrance(camera, positions, line = nextJoke()) {
+  return { clock: 0, time: 0, line, camera: { ...camera }, initial: { ...positions } }
+}
+
+export function createParking(drive, camera, positions) {
+  return {
+    ...createEntrance(camera, positions, goodbye),
+    parking: true,
+    time: highwayAt,
+    speed: drive.speed,
+    // The symmetric braking curve averages half the initial speed.
+    stopDistance: drive.distance + 0.5 * drive.speed * brakingSeconds,
+  }
 }
 
 export function panelPose(intro) {
   const t = intro.time
   const opened = {}
-  if (t < 0.8) {
+  if (intro.parking && t <= 0) {
+    for (const [key, amount] of Object.entries(intro.initial))
+      opened[key] = amount * ease(-t, 0, returnPan)
+  } else if (!intro.parking && t < 0.8) {
     for (const [key, amount] of Object.entries(intro.initial))
       opened[key] = amount * (1 - ease(t, 0, key === 'hatch' ? 0.8 : 0.58))
   } else {
@@ -29,28 +65,72 @@ export function panelPose(intro) {
   return opened
 }
 
+function parkFrame(drive, dt) {
+  const intro = drive.intro
+  const { clock, speed } = intro
+  const remaining = brakingSeconds - (clock - dt)
+  if (remaining > 0) {
+    coastToStop(drive, Math.min(dt, remaining), Math.min(1, clock / brakingSeconds), speed)
+    if (clock >= brakingSeconds) {
+      intro.stopDistance = drive.distance
+      drive.braking = false
+      drive.pitch = 0
+    }
+  }
+  if (clock < brakingSeconds) return highwayAt + ((startAt - highwayAt) * clock) / brakingSeconds
+  // Leave the car stopped while the door, exit and walk play out.
+  if (clock < farewellAt) return startAt - (clock - brakingSeconds)
+  return waveAt - Math.max(0, clock - farewellAt - intro.line.duration - 0.26)
+}
+
 export function tickDrive(drive, dt, sound) {
   if (drive.paused || dt <= 0) return
   const intro = drive.intro
   if (!intro) return advance(drive, dt)
-  const previous = intro.time
-  const t = (intro.time += dt)
+  const { time: previous, clock: before, line, parking } = intro
+  if (intro.finished) return
+  const cue = parking ? farewellAt : waveAt
+  // Land exactly on the first syllable even if a slow frame spans the cue.
+  const clock = before < cue ? Math.min(cue, before + dt) : before + dt
+  intro.clock = clock
+  const elapsed = clock - cue
+  const t = parking
+    ? parkFrame(drive, clock - before)
+    : clock - Math.min(Math.max(0, elapsed), line.duration - 0.2)
+  intro.time = t
+  intro.speech =
+    elapsed >= 0 && (parking ? t >= waveAt - 0.001 : t < 2.98)
+      ? {
+          time: elapsed,
+          duration: line.duration,
+          bye: !!parking,
+          mouth: Number(line.mouth[Math.floor(elapsed * 25)] || 0) / 9,
+        }
+      : null
   if (sound) {
-    const crossed = (at) => previous < at && t >= at
-    if (previous === 0) {
+    const crossed = parking ? (at) => previous > at && t <= at : (at) => previous < at && t >= at
+    if (!parking && previous === 0) {
       for (const [key, amount] of Object.entries(intro.initial))
         if (amount > 0.02) sound.panel(key, false, key === 'hatch' ? 0.8 : 0.58)
     }
     steps.forEach((at, index) => {
       if (crossed(at)) sound.step(index)
     })
-    if (crossed(greetingAt)) sound.hello()
-    if (crossed(openAt)) sound.panel('frontLeft', true, 3.98 - openAt)
-    if (crossed(closeAt)) sound.panel('frontLeft', false, 5.8 - closeAt)
-    if (crossed(startAt)) sound.depart()
+    if (before < cue && clock >= cue) sound.say(line, elapsed)
+    if (parking) {
+      if (crossed(5.8)) sound.panel('frontLeft', true, 5.8 - closeAt)
+      if (crossed(3.98)) sound.panel('frontLeft', false, 3.98 - openAt)
+    } else {
+      if (crossed(openAt)) sound.panel('frontLeft', true, 3.98 - openAt)
+      if (crossed(closeAt)) sound.panel('frontLeft', false, 5.8 - closeAt)
+      if (crossed(startAt)) sound.depart()
+    }
   }
-  // Start the actual drive while the camera is still in the studio.
-  // Acceleration, wheel speed and the road all use the same distance.
+  if (parking) {
+    if (previous > gridAt && t <= gridAt) drive.audio?.silenceRoad()
+    if (t <= -returnPan) intro.finished = true
+    return
+  }
   if (t > startAt) advance(drive, t - Math.max(startAt, previous))
   if (t >= highwayAt) drive.intro = null
 }

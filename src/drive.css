@@ -282,7 +282,11 @@ body:has(.orbit-stage[data-full='true']) {
   justify-content: center;
 }
 .drive-greeting strong {
-  font-size: clamp(17px, 2vw, 24px);
+  max-width: min(92%, 560px);
+  text-align: center;
+  text-wrap: balance;
+  line-height: 1.24;
+  font-size: clamp(16px, 1.8vw, 22px);
   letter-spacing: -.03em;
   border-radius: 30px;
   padding: 8px 20px;
@@ -389,8 +393,10 @@ body:has(.orbit-stage[data-full='true']) {
     bottom: calc(8px + env(safe-area-inset-bottom));
   }
   .drive-greeting {
-    left: calc(16px + env(safe-area-inset-left));
-    right: auto;
-    bottom: calc(12px + env(safe-area-inset-bottom));
+    bottom: calc(60px + env(safe-area-inset-bottom));
+  }
+  .drive-greeting strong {
+    padding: 6px 14px;
+    font-size: 15px;
   }
 }
