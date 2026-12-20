@@ -1,4 +1,5 @@
 import { BufferAttribute, Color } from 'three'
+import { shape } from './surface.js'
 import { addHeadlamps } from './headlamps'
 import { at, mix, samples } from './parts.js'
 
@@ -42,56 +43,58 @@ export function addNose(kit) {
   const lift = (path, d) => path.map(([z, y]) => [z, y, d])
   const cut = (path, sx, sy, cy, d) => path.map(([z, y]) => [z * sx, cy + (y - cy) * sy, d])
   const radiator = [
-    [0, 909],
-    [351, 909],
-    [378, 905],
-    [405, 891],
-    [534, 762],
-    [547, 735],
-    [545, 704],
-    [530, 664],
-    [496, 677],
-    [457, 684],
-    [0, 687],
+    [0, 906],
+    [385, 906],
+    [417, 901],
+    [444, 885],
+    [567, 763],
+    [583, 735],
+    [582, 711],
+    [565, 663],
+    [529, 676],
+    [486, 682],
+    [0, 685],
   ]
   const crest = [
-    [0, 928, 58],
-    [351, 928, 58],
-    [391, 923, 60],
-    [423, 907, 61],
-    [550, 777, 66],
-    [568, 740, 66],
-    [568, 695, 67],
-    [550, 647, 68],
-    [496, 657, 68],
-    [447, 662, 68],
-    [0, 665, 68],
+    [0, 923, 60],
+    [384, 923, 60],
+    [429, 917, 61],
+    [458, 899, 62],
+    [584, 776, 67],
+    [603, 740, 68],
+    [604, 702, 68],
+    [583, 647, 69],
+    [530, 657, 69],
+    [478, 662, 69],
+    [0, 665, 69],
   ]
   const cheek = [
-    [0, 962, 25],
-    [343, 962, 25],
-    [422, 962, 24],
-    [461, 931, 25],
-    [550, 805, 49],
-    [593, 741, 53],
-    [587, 625, 53],
-    [554, 565, 62],
-    [481, 613, 75],
-    [444, 622, 75],
-    [0, 626, 76],
+    [0, 961, 33],
+    [377, 961, 33],
+    [463, 961, 32],
+    [499, 933, 31],
+    [577, 811, 56],
+    [616, 745, 58],
+    [611, 628, 43],
+    [574, 571, 60],
+    [511, 619, 76],
+    [463, 628, 76],
+    [0, 631, 77],
   ]
-  const opening = [
-    [678, 534],
-    [704, 545],
-    [735, 547],
-    [762, 534],
-    [891, 405],
-    [905, 378],
-    [909, 351],
-  ]
+  // Clip both the recess and the SE honeycomb to the painted aperture.
+  const opening = radiator.slice(1, 8).reverse().map(([z, y]) => [y, z])
   for (const s of [-1, 1]) {
     const sculpt = (mat, ...rows) => {
       for (let i = 1; i < rows.length; i++) band(s, mat, rows[i - 1], rows[i])
+    }
+    // The lower bumper has flat facets. Connect their stations after the
+    // body curvature is applied, keeping the diagonal SE lip straight.
+    const facet = (mat, ...rows) => {
+      const project = (row) => row.map(([z, y, d]) => shape(...face(s * z, y, d)))
+      const sections = rows.map(project)
+      for (let i = 1; i < sections.length; i++) {
+        strip(mat, sections[i - 1], sections[i]).geometry.userData.shaped = true
+      }
     }
     const plane = (mat, shape, depth) => {
       const outside = shape.map(([y, z]) => [z, y, depth])
@@ -107,51 +110,51 @@ export function addNose(kit) {
       m.paint,
       [
         [0, 1046, 0],
-        [443, 1046, 0],
+        [464, 1046, 0],
         [710, 1046, 0],
         [820, 1046, 0],
       ],
       [
-        [0, 1001, 24],
-        [443, 1001, 24],
-        [710, 1019, 16],
+        [0, 999, 31],
+        [464, 999, 31],
+        [710, 1021, 18],
         [820, 1029, 5],
       ],
       [
-        [0, 985, 27],
-        [443, 985, 27],
+        [0, 983, 35],
+        [464, 983, 35],
         [710, 1005, 17],
         [820, 1024, 5],
       ],
       [
-        [0, 973, 25],
-        [443, 973, 25],
-        [710, 995, 15],
+        [0, 974, 33],
+        [464, 974, 33],
+        [710, 999, 20],
         [820, 1018, 3],
       ],
     )
     sculpt(
       m.gloss,
       [
-        [0, 976, 22],
-        [444, 976, 22],
+        [0, 977, 33],
+        [467, 977, 33],
       ],
       [
-        [0, 955, 25],
-        [445, 955, 25],
+        [0, 954, 35],
+        [467, 954, 35],
       ],
     )
     sculpt(
       m.paint,
       [
-        [0, 980, 26],
-        [87, 980, 25],
-        [133, 957, 26],
+        [0, 980, 35],
+        [87, 980, 35],
+        [133, 957, 35],
       ],
       [
         [0, 956, 45],
         [77, 956, 42],
-        [133, 956, 26],
+        [133, 956, 35],
       ],
       [
         [0, 938, 55],
@@ -160,17 +163,6 @@ export function addNose(kit) {
       ],
     )
     plane(m.black, opening, 12)
-    sculpt(
-      m.black,
-      [
-        [457, 688, 12],
-        [534, 679, 12],
-      ],
-      [
-        [457, 684, 12],
-        [530, 664, 12],
-      ],
-    )
     sculpt(m.dark, cut(radiator, 0.98, 0.902, 798, 12), cut(radiator, 0.986, 0.947, 798, 36))
     sculpt(
       m.gloss,
@@ -193,51 +185,66 @@ export function addNose(kit) {
     // the intake, so the painted panel and insert share an actual edge.
     const shoulder = [
       cheek[4],
-      [628, 813, 44],
-      [691, 823, 39],
-      [749, 834, 30],
-      [791, 842, 17],
-      [820, 848, 5],
+      [634, 809, 64],
+      [695, 821, 65],
+      [749, 835, 56],
+      [788, 847, 40],
+      [820, 860, 12],
     ]
     const lamp = [
-      [573, 829, 25],
-      [638, 843, 23],
-      [703, 859, 20],
-      [748, 871, 16],
+      [603, 847, 25],
+      [655, 857, 23],
+      [703, 867, 20],
+      [748, 876, 16],
       [791, 884, 9],
       [820, 894, 1],
     ]
-    sculpt(m.paint, [cheek[3], ...lamp], [cheek[3], ...shoulder])
     const fold = [
       cheek[5],
-      [645, 747, 47.5],
-      [727, 743, 38],
-      [764, 743, 31],
-      [797, 740, 16],
-      [820, 736, 1],
+      [661, 750, 38],
+      [729, 760, 20],
+      [771, 765, 17],
+      [800, 768, 11],
+      [820, 771, 1],
     ]
-    sculpt(m.paint, shoulder, fold)
 
-    const chin = [739, 411, 27]
-    const join = [cheek[10], cheek[9], cheek[8], cheek[7], chin, [790, 424, 12], [820, 438, 2]]
-    addVent(sculpt, fold, join)
-    // Carry the crease over the fender. Match its tangent to the nose and
-    // fade the return before the black arch trim. The trailing panel seam
-    // meets the corner of the wraparound headlamp.
-    grid(m.paint, 20, 10, (u, v) => {
-      const y = mix(0.736, 0.848, v) + 0.047 * u
-      const x = mix(front(y, 0.82) - mix(0.001, 0.005, v), -1.69, u)
-      const offset =
-        (0.001 + 0.009 * Math.pow(v, 1.5)) * Math.sin(u * Math.PI) ** 0.55 * Math.pow(1 - u, 1.65)
-      return [x, y, s * (side(x, y) + offset)]
-    })
-    grid(m.paint, 20, 5, (u, v) => {
-      const y = 0.848 + 0.047 * u + 0.055 * v
-      const x = mix(front(y, 0.82) - 0.005 * (1 - v), -1.69, u)
-      const peak =
-        (0.01 * (1 - v) + 0.0008 * v) * Math.sin(u * Math.PI) ** 0.55 * Math.pow(1 - u, 1.65)
-      return [x, y, s * (side(x, y) + peak)]
-    })
+    const chin = [743, 402, 23]
+    const join = [cheek[10], cheek[9], cheek[8], cheek[7], chin, [790, 419, 13], [820, 438, 2]]
+    // Carry both folds under the lamps and around the fenders. Each row
+    // shares the same vertices on either side of its stamped crease.
+    const wrap = (row, extra) => {
+      const [, level, depth] = row.at(-1)
+      const nose = row.map(([z, y, d]) => shape(...face(s * z, y, d)))
+      const flank = samples(18, (t) => {
+        const y = (level + 37 * t) / 1000
+        const x = mix(front(y, 0.82), -1.69, t)
+        const z = side(x, y) + extra * 4 * t * (1 - t) ** 3
+        return shape(x - 0.001 * depth * (1 - t) ** 2, y, s * z)
+      })
+      return [...nose, ...flank.slice(1)]
+    }
+    const ridge = wrap(shoulder, 0.012)
+    const top = wrap(lamp, 0.002)
+    const corner = shape(...face(cheek[3][0] * s, cheek[3][1], cheek[3][2]))
+    // Taper into one shared vertex at the inner lamp corner.
+    const n = top.length
+    const faces = [1, 0, n + 1]
+    for (let i = 1; i < n; i++) faces.push(i, n + i, i + 1, i + 1, n + i, n + i + 1)
+    kit.mesh(m.paint, [corner, ...top, ...ridge], faces).geometry.userData.shaped = true
+    strip(m.paint, ridge, wrap(fold, 0.002)).geometry.userData.shaped = true
+
+    // The sloping paint line is shared by the vent surround and the
+    // gloss-black valance. The relief falls away as it turns outboard.
+    const diagonal = [
+      cheek[7],
+      [620, 525, 39],
+      [638, 507, 32],
+      [705, 440, 16],
+      [724, 421, 17],
+      chin,
+    ]
+    addVent(sculpt, facet, fold, join, diagonal)
+    // Seam from the amber marker to the arch.
     kit.line(
       m.seam,
       samples(11, (t) => {
@@ -250,20 +257,20 @@ export function addNose(kit) {
     // The white bumper wraps around the black valance without a spike
     // at the outer tip. The sloping border follows the same crease as the vent.
     const roll = [
-      [0, 615, 80],
-      [444, 611, 79],
-      [479, 601, 79],
-      [551, 553, 67],
-      [737, 398, 30],
-      [790, 411, 14],
+      [0, 620, 81],
+      [464, 617, 81],
+      [508, 606, 79],
+      [568, 557, 68],
+      [741, 389, 33],
+      [790, 406, 15],
       [820, 425, 3],
     ]
     const seam = [
       [0, 576, 72],
-      [425, 573, 73],
-      [460, 562, 71],
-      [523, 517, 65],
-      [706, 363, 38],
+      [441, 574, 73],
+      [485, 563, 71],
+      [546, 517, 65],
+      [720, 356, 38],
       [784, 386, 16],
       [820, 396, 4],
     ]
@@ -272,20 +279,22 @@ export function addNose(kit) {
       [439, 320, 47],
       [516, 320, 46],
       [591, 320, 44],
-      [704, 343, 34],
+      [714, 335, 34],
       [774, 354, 17],
       [820, 367, 4],
     ]
+    const rimJoin = [...join.slice(0, 3), ...diagonal, ...join.slice(5)]
+    const rimRoll = diagonal.map(([z]) => lerp(roll[3], roll[4], (z - cheek[7][0]) / (chin[0] - cheek[7][0])))
+    sculpt(m.gloss, rimJoin, [...roll.slice(0, 3), ...rimRoll, ...roll.slice(5)])
     sculpt(
       m.gloss,
-      join,
       roll,
       [
         [0, 598, 82],
-        [433, 594, 82],
-        [472, 585, 81],
-        [540, 539, 70],
-        [727, 385, 33],
+        [454, 598, 82],
+        [500, 587, 81],
+        [561, 541, 70],
+        [733, 376, 35],
         [790, 400, 15],
         [820, 413, 4],
       ],
@@ -438,7 +447,7 @@ export function addNose(kit) {
             [pitch / 2, bridge],
           ]
           return path.map(([dx, h]) => {
-            const height = Math.min(907, y + sign * h)
+            const height = Math.min(radiator[0][1] - 1, y + sign * h)
             const limit = at(height, opening) - 4
             return face(Math.max(-limit, Math.min(limit, z + dx)), height, offset)
           })
@@ -503,91 +512,80 @@ export function addNose(kit) {
 
   // Plain ribbed inserts on Pearl's SE. Follow the changing depth of
   // the corner, with a broad black return where it rolls into the fender.
-  function addVent(sculpt, fold, join) {
+  function addVent(sculpt, facet, fold, join, diagonal) {
     const inside = [
       fold[2],
-      [722, 719, 38],
-      [700, 625, 39],
-      [698, 612, 39],
-      [701, 601, 40],
-      [758, 522, 36],
-      [772, 507, 32],
-      [782, 505, 29],
+      [723, 741, 16],
+      [699, 649, 15],
+      [698, 634, 17],
+      [701, 624, 17],
+      [758, 535, 13],
+      [771, 520, 13],
+      [782, 517, 13],
     ]
     const outside = [
       fold[3],
-      [780, 740, 27],
-      [791, 733, 23],
-      [800, 718, 20],
-      [806, 687, 17],
-      [810, 610, 14],
-      [810, 550, 14],
-      [807, 524, 17],
-      [800, 512, 20],
-      [791, 507, 25],
+      [789, 765, 15],
+      [799, 760, 14],
+      [807, 748, 13],
+      [811, 714, 13],
+      [814, 628, 11],
+      [813, 568, 11],
+      [810, 542, 11],
+      [803, 528, 12],
+      [794, 520, 13],
       inside.at(-1),
     ]
     // Sweep three contiguous painted surfaces into the recess. The upper
     // and lower creases run out at the inboard point of the opening.
-    const upper = [lerp(cheek[5], cheek[6], 0.17), [651, 727, 46], inside[1]]
-    sculpt(m.paint, fold.slice(0, 3), upper)
-    sculpt(
+    const upper = [lerp(cheek[5], cheek[6], 0.16), [661, 733, 31], inside[1]]
+    facet(m.paint, fold.slice(0, 3), upper)
+    facet(
       m.paint,
       upper,
-      [lerp(cheek[5], cheek[6], 0.91), [646, 628, 47], inside[2]],
-      [cheek[6], [645, 618, 46], inside[3]],
+      [lerp(cheek[5], cheek[6], 0.91), [659, 641, 26], inside[2]],
+      [cheek[6], [657, 631, 26], inside[3]],
     )
-    sculpt(
-      m.paint,
-      [cheek[6], ...inside.slice(3)],
-      [
-        cheek[7],
-        lerp(cheek[7], join[4], 0.24),
-        lerp(cheek[7], join[4], 0.38),
-        lerp(cheek[7], join[4], 0.79),
-        lerp(cheek[7], join[4], 0.93),
-        join[4],
-      ],
-    )
-    sculpt(m.paint, outside, [
+    facet(m.paint, [cheek[6], ...inside.slice(3)], diagonal)
+    facet(m.paint, outside, [
       fold[4],
       fold[5],
-      [820, 723, 1],
-      [820, 707, 2],
-      [820, 675, 2],
-      [820, 608, 2],
-      [820, 550, 2],
-      [820, 507, 2],
+      [820, 760, 1],
+      [820, 741, 2],
+      [820, 701, 2],
+      [820, 626, 2],
+      [820, 563, 2],
+      [820, 525, 2],
       join[6],
       join[5],
       join[4],
     ])
     const edge = [...inside.slice().reverse(), ...outside]
     const ring = (inset, dy, relief) =>
-      edge.map(([z, y, d]) => [mix(z, 749, inset), mix(y, 622, dy), relief(d)])
+      edge.map(([z, y, d]) => [mix(z, 752, inset), mix(y, 646, dy), relief(d)])
     const rolled = ring(0.018, 0.012, (d) => d - 0.5)
     const reveal = ring(0.04, 0.023, (d) => d - 2.2)
     const bezel = ring(0.114, 0.054, (d) => d - 3.1)
-    const recess = ring(0.3, 0.16, () => 8)
-    sculpt(m.paint, edge, rolled, reveal)
-    sculpt(m.gloss, reveal, bezel, recess)
+    const recess = ring(0.28, 0.15, () => 4)
+    facet(m.paint, edge, rolled, reveal)
+    facet(m.gloss, reveal, bezel, recess)
     sculpt(
       m.black,
       recess,
-      recess.map(() => [749, 622, 8]),
+      recess.map(() => [752, 646, 4]),
     )
 
     // Clip each horizontal fin to both curved walls of the black pocket.
     const profile = (path) => path.map(([z, y]) => [y, z])
     const inner = profile(recess.slice(0, inside.length))
     const outer = profile(recess.slice(inside.length).reverse())
-    for (let y = 533; y <= 715; y += 12) {
+    for (let y = 545; y <= 738; y += 12) {
       const rib = (h, d) => [
         [at(y + h, inner) + 1, y + h, d],
         [at(y + h, outer) - 1, y + h, d],
       ]
-      sculpt(m.dark, rib(4, 8), rib(1.4, 13))
-      sculpt(m.gloss, rib(1.4, 13), rib(-1.4, 13), rib(-3, 8))
+      sculpt(m.dark, rib(4, 5), rib(1.4, 9))
+      sculpt(m.gloss, rib(1.4, 9), rib(-1.4, 9), rib(-3, 5))
     }
   }
 }

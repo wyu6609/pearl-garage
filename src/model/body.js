@@ -16,8 +16,9 @@ const front = (y, z) =>
     [0.27, -2.16],
     [0.31, -2.199],
     [0.405, -2.212],
-    [0.52, -2.19],
-    [0.74, -2.198],
+    [0.52, -2.203],
+    [0.64, -2.197],
+    [0.74, -2.191],
     [0.86, -2.18],
     [0.98, -2.156],
     [1.047, -2.143],
@@ -317,35 +318,18 @@ function shell(k, optics) {
     const x = mix(front(1.047, 0.82 * u), c[0], t)
     const along = mix(nose, -0.96, t)
     const z = sill(along) * u
-    // The outer rail and the moving panel share this exact boundary. Keep
-    // its original section at the fender while blending in the hood stamping.
-    const rail = at(w, [
-      [0.64 + 0.04 * t, 0.041],
-      [0.74 + 0.052 * t, 0.042],
-      [0.808 + 0.052 * t, 0.039],
-      [0.91 + 0.022 * t, 0.022],
-      [0.973, 0.008],
-      [1, 0],
-    ])
-    const edge =
-      belt(along) +
-      0.021 * t * (1 - u * u) +
-      Math.sin(t * Math.PI) ** 0.86 *
-        (0.014 * (1 - u * u) + rail) *
-        (0.45 + 0.55 * clamp((t - 0.066) / 0.13))
-    if (w >= 0.765) return [x, edge, z]
-
-    // A shallow centre plane runs into two diagonal folds. The folds die
-    // away at the front lip and feather back into the windscreen cowl.
+    // A shallow central dish opens into two broad shoulders. Both folds run
+    // continuously from the grille to the cowl and widen towards the glass.
     const arc = 4 * t * (1 - t)
-    const crest = 0.486 + 0.183 * t
-    const rise = clamp((w - crest + 0.135) / 0.135)
-    const wash = clamp((w - crest) / (0.765 - crest))
-    const radius = Math.min(1, w / (crest - 0.135))
-    const centre = mix(1.047, c[1], t) + arc * (0.023 - 0.009 * radius ** 2)
-    const taper = clamp((t - 0.03) / 0.19)
-    const fold = 0.039 * arc * taper * taper * (3 - 2 * taper) * rise * rise * (2.39 - 1.39 * rise)
-    const y = mix(centre + fold, edge, wash * wash * (3 - 2 * wash))
+    const crest = mix(0.555, 0.695, t)
+    const rise = clamp(1 + (w - crest) / 0.194)
+    const shoulder = rise * rise * (3 - 2 * rise)
+    const crown = arc * (0.017 - 0.008 * w * w + 0.036 * shoulder)
+    // Roll the outer wings into the wheel shoulders. The movable hood and
+    // its fixed neighbours share the same profile on both sides of the gap.
+    const roll = clamp((w - crest) / (1 - crest)) ** 2
+    const edge = belt(along) - mix(1.047, 1.16, t)
+    const y = mix(1.047, c[1], t) + mix(crown, edge, roll)
     return [x, y, z]
   }
   // Split the fenders from the moving bonnet on the two pressed seams.

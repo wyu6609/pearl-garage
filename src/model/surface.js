@@ -30,8 +30,12 @@ export function shape(x, y, z) {
     0.023 * roll
   // Chamfer towards the wheel and roll the lower edges under at both ends.
   const waist = smooth(w, 0.49, 0.94)
+  // Widen the bumper shoulders around the ribbed inserts, blending into
+  // the lamp seats above and the original wheel arch behind them.
+  const cheek = smooth(-x, 1.76, 2.06) * smooth(w, 0.54, 0.8) *
+    smooth(y, 0.305, 0.458) * (1 - smooth(y, 0.79, 0.962))
   const width =
-    w -
+    w + 0.029 * cheek -
     bow * waist * (0.015 + 0.031 * chin + 0.017 * shoulder) -
     stern * waist * (0.023 + 0.058 * chin + 0.023 * heel) -
     rearQuarter * 0.043 * high * waist -

@@ -156,7 +156,13 @@ export function addHeadlamps(kit) {
 
   for (const sign of [-1, 1]) {
     function point(u, y, d) {
-      const h = y * 0.001
+      // Set the inner points farther apart and raise the lower V. Keep the
+      // amber tip seated on the fender and move each LED guide with its lens.
+      const inner = 1 - T.MathUtils.smoothstep(u, 458, 746)
+      u += 39 * inner
+      const lift = 19 * T.MathUtils.clamp((820 - u) / 218, 0, 1) *
+        T.MathUtils.clamp((976 - y) / 151, 0, 1)
+      const h = (y + lift) * 0.001
       if (u <= 820) return [front(h, 0.001 * u) - 0.001 * d, h, sign * 0.001 * u]
       const t = (u - 820) / 330
       const x = front(h, 0.82) + 0.33 * t - (0.011 * t) / (t + 0.13) - 0.001 * d * (1 - 0.7 * t * t)
