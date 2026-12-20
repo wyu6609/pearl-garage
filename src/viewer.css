@@ -31,7 +31,7 @@
   position: relative;
   isolation: isolate;
   border-radius: 16px;
-  height: clamp(185px, min(51vw, 90dvh - 204px), 512px);
+  height: clamp(185px, min(51vw, 90dvh - 262px), 512px);
   background: radial-gradient(ellipse at 50% 60%, #fff, #f5f6f8);
 }
 .orbit-stage canvas {
@@ -84,11 +84,11 @@
   clip-path: inset(50%);
 }
 @media (pointer: fine) and (min-width: 591px) {
-  .orbit-stage:has(canvas:focus-visible) + .orbit-status .orbit-keyboard {
+  .orbit-stage:has(canvas:focus-visible) ~ .orbit-status .orbit-keyboard {
     position: static;
     clip-path: none;
   }
-  .orbit-stage:has(canvas:focus-visible) + .orbit-status .orbit-mouse {
+  .orbit-stage:has(canvas:focus-visible) ~ .orbit-status .orbit-guide {
     display: none;
   }
 }
@@ -176,7 +176,7 @@
     font-size: 20px;
   }
   .orbit-stage {
-    height: max(125px, 100dvh - 116px);
+    height: max(125px, 100dvh - 173px);
   }
   .orbit-status {
     position: absolute;
@@ -279,7 +279,7 @@
     gap: 12px;
   }
   .orbit-stage {
-    height: clamp(175px, min(81vw, 90dvh - 267px), 360px);
+    height: clamp(175px, min(81vw, 90dvh - 322px - env(safe-area-inset-bottom)), 360px);
   }
   .engine-status {
     font-size: 11px;
@@ -348,6 +348,167 @@
     flex-wrap: wrap;
   }
   .orbit-stage {
-    height: max(124px, 100dvh - 165px);
+    height: max(124px, 100dvh - 220px);
+  }
+}
+.viewer-dialog .sheet {
+  position: relative;
+}
+.panel-master {
+  position: absolute;
+  top: 22px;
+  right: 79px;
+  height: 40px;
+  padding: 0 16px;
+  border: 1px solid var(--line);
+  border-radius: 40px;
+  font-weight: 650;
+  font-size: 14px;
+}
+.view-selector {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  margin: 14px auto 0;
+  max-width: 640px;
+  background: #f2f3f5;
+  border-radius: 50px;
+  padding: 3px;
+}
+.view-selector > button,
+.door-picker > button {
+  height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  border-radius: 30px;
+  color: #535862;
+  font-size: 14px;
+  font-weight: 650;
+  width: 100%;
+}
+.view-selector > button[aria-pressed='true'],
+.door-picker > button:is([aria-pressed='true'], [aria-expanded='true']) {
+  background: var(--ink);
+  color: white;
+}
+.door-picker {
+  position: relative;
+}
+.door-picker > button[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+.door-menu {
+  position: absolute;
+  z-index: 2;
+  right: 0;
+  bottom: calc(100% + 8px);
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 5px;
+  width: 248px;
+  background: white;
+  padding: 7px;
+  border: 1px solid var(--line);
+  border-radius: 19px;
+  box-shadow: 0 6px 26px #0d15232e;
+}
+.door-menu button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: #f5f6f7;
+  min-height: 52px;
+  font-size: 14px;
+  border-radius: 13px;
+  font-weight: 640;
+}
+.door-menu button[aria-pressed='true'] {
+  color: #1e4f9a;
+  background: #edf3ff;
+}
+.door-menu button small {
+  font-size: 12px;
+  font-weight: 480;
+  color: #555d67;
+}
+.door-menu button:last-child {
+  grid-column: span 2;
+  min-height: 42px;
+  background: #212226;
+  color: white;
+}
+.orange-cables::before {
+  content: '';
+  display: inline-block;
+  height: 5px;
+  width: 15px;
+  background: #f46419;
+  border-radius: 8px;
+  vertical-align: middle;
+  margin-right: 7px;
+}
+.engine-status span {
+  background: #ffffffed;
+  border-radius: 18px;
+  padding: 5px 10px;
+}
+@media (hover: hover) {
+  .view-selector button:hover,
+  .panel-master:hover {
+    box-shadow: inset 0 0 0 1px #969da5;
+  }
+}
+@media (max-width: 690px) {
+  .view-selector {
+    margin-inline: -7px;
+  }
+  .view-selector > button,
+  .door-picker > button {
+    gap: 0;
+    font-size: clamp(11px, 3.22vw, 13px);
+  }
+  .door-picker > button svg {
+    width: 12px;
+  }
+  .orbit-status {
+    font-size: clamp(11px, 3.15vw, 13px);
+  }
+  .panel-master {
+    right: 62px;
+    top: 20px;
+    font-size: 13px;
+    padding-inline: 13px;
+  }
+}
+@media (max-height: 520px) {
+  .view-selector {
+    margin: 6px auto 0;
+  }
+  .view-selector > button,
+  .door-picker > button {
+    height: 36px;
+  }
+  .panel-master {
+    right: calc(48px + max(14px, env(safe-area-inset-right)));
+    top: 7px;
+    height: 36px;
+    font-size: 13px;
+  }
+  .door-menu {
+    grid-template-columns: repeat(4, 1fr);
+    width: min(420px, 100vw - 48px);
+  }
+  .door-menu button:last-child {
+    grid-column: span 4;
+  }
+}
+@media (max-width: 395px) and (max-height: 520px) {
+  .door-menu {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .door-menu button:last-child {
+    grid-column: span 2;
   }
 }

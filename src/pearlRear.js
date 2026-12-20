@@ -1,4 +1,6 @@
 import { mix, samples } from './model/parts'
+import { addCargo, addLiner } from './model/cargo'
+export { addStruts } from './model/cargo'
 
 // All depths are measured from the curved rear skin, in metres. Positive Z is
 // left when viewed from behind. The hatch, lamps and valance share that datum.
@@ -76,81 +78,105 @@ export function addRear(kit) {
   ]
   // Smooth the long pressed flanks while keeping knife-edge folds at the
   // lower shoulder and overhang. The shared vertex normals avoid faceting.
-  const stamped = skin.map((row) => symmetric(section(row)))
-  for (const [lo, hi] of [
-    [0, 2],
-    [2, 4],
-    [4, 5],
-    [5, 13],
-    [13, skin.length - 1],
-  ]) {
-    const n = stamped[0].length - 1
-    grid(m.paint, n, hi - lo, (u, v) => {
-      const [z, y, d] = stamped[lo + Math.round((hi - lo) * v)][Math.round(u * n)]
-      return pt(z, y, d)
-    })
+  const gate = (fn) => kit.section('hatch', fn)
+  function press(stamped) {
+    for (const [lo, hi] of [
+      [0, 2],
+      [2, 4],
+      [4, 5],
+      [5, 13],
+      [13, skin.length - 1],
+    ]) {
+      const n = stamped[0].length - 1
+      grid(m.paint, n, hi - lo, (u, v) => {
+        const [z, y, d] = stamped[lo + Math.round((hi - lo) * v)][Math.round(u * n)]
+        return pt(z, y, d)
+      })
+    }
   }
+  // The crease near each taillamp is an actual panel boundary. The hatch
+  // skin lifts, leaving the short return onto each fixed quarter panel.
+  both((s) => {
+    press(
+      skin.map((row) =>
+        section(row)
+          .slice(10)
+          .map(([z, y, d]) => [s * z, y, d]),
+      ),
+    )
+    const rim = skin.map(([y, , , , z, d]) => pt(s * z, y, d))
+    strip(
+      m.paint,
+      rim,
+      skin.map(([y, , , , z]) => pt(s * z, y, -0.046)),
+    )
+    grid(m.paint, 8, 6, (u, v) => pt(s * mix(0.681, 0.87, u), mix(1.112, 1.29, v), 0.001))
+  })
+  addCargo(kit, skin)
+  gate(() => {
+    press(skin.map((row) => symmetric(section(row).slice(0, 11))))
+    addLiner(kit, skin)
+    const edge = skin.slice(2).map(([y, , , , z, d]) => [z, y, d + 0.002])
+    both((s) => curve(m.seam, 0.0027, edge, s))
 
-  const edge = skin.slice(2).map(([y, , , , z, d]) => [z, y, d + 0.002])
-  both((s) => curve(m.seam, 0.0027, edge, s))
-
-  // The painted upper moulding follows the inner lens edges. A narrow
-  // recessed black trim line steps around the emblem and dies into the lip.
-  const garnish = [
-    // z, top, lip height, outer depth
-    [0, 1.247, 1.12, 0.069],
-    [0.19, 1.247, 1.119, 0.069],
-    [0.294, 1.246, 1.118, 0.068],
-    [0.321, 1.243, 1.118, 0.067],
-    [0.335, 1.237, 1.118, 0.066],
-    [0.352, 1.226, 1.118, 0.065],
-    [0.398, 1.191, 1.118, 0.062],
-    [0.456, 1.147, 1.118, 0.058],
-    [0.476, 1.133, 1.118, 0.055],
-    [0.495, 1.129, 1.118, 0.053],
-    [0.583, 1.128, 1.117, 0.049],
-    [0.681, 1.124, 1.116, 0.045],
-  ]
-  const step = (h, d) => garnish.map(([z, hi, lo, depth]) => [z, mix(lo, hi, h), depth + d])
-  const top = garnish.map(([z]) => [z, 1.29, 0.002])
-  loft(m.paint, [top, step(1.09, -0.031), step(1.02, -0.013), step(0.97, -0.008)])
-  loft(m.gloss, [step(0.984, -0.007), step(0.94, -0.009), step(0.91, -0.013)])
-  loft(m.paint, [
-    step(0.91, -0.013),
-    step(0.852, -0.013),
-    step(0.7, -0.009),
-    step(0.064, 0.007),
-    step(0, 0.006),
-    step(-0.022, -0.007),
-  ])
-  curve(m.seam, 0.0028, symmetric(step(0, 0.007)))
-  emblem(rear(1.177, 0) + 0.068, 1.177, 0.742, 1)
-  // Housing and glass for the backup camera, hidden under the grab lip.
-  const recess = m.paint.clone()
-  recess.color.set(0xd2d2d1)
-  recess.roughness = 0.63
-  ribbon(
-    recess,
-    symmetric([
-      [0, 1.099, 1.049, 0.069, 0.012],
-      [0.18, 1.099, 1.049, 0.069, 0.012],
-      [0.266, 1.099, 1.049, 0.065, 0.012],
-      [0.292, 1.099, 1.061, 0.065, 0.019],
-      [0.323, 1.099, 1.089, 0.059, 0.052],
-      [0.328, 1.099, 1.091, 0.057, 0.055],
-    ]),
-  )
-  ribbon(
-    m.black,
-    symmetric([
-      [0, 1.104, 1.099, 0.075, 0.071],
-      [0.2, 1.104, 1.099, 0.075, 0.071],
-      [0.3, 1.103, 1.1, 0.07, 0.065],
-      [0.327, 1.103, 1.102, 0.065, 0.065],
-    ]),
-  )
-  box(m.black, pt(0.077, 1.095, 0.073), [0.021, 0.019, 0.032], 0.004)
-  oval(m.window, pt(0.077, 1.092, 0.085), [0.005, 0.007, 0.008])
+    // The painted upper moulding follows the inner lens edges. A narrow
+    // recessed black trim line steps around the emblem and dies into the lip.
+    const garnish = [
+      // z, top, lip height, outer depth
+      [0, 1.247, 1.12, 0.069],
+      [0.19, 1.247, 1.119, 0.069],
+      [0.294, 1.246, 1.118, 0.068],
+      [0.321, 1.243, 1.118, 0.067],
+      [0.335, 1.237, 1.118, 0.066],
+      [0.352, 1.226, 1.118, 0.065],
+      [0.398, 1.191, 1.118, 0.062],
+      [0.456, 1.147, 1.118, 0.058],
+      [0.476, 1.133, 1.118, 0.055],
+      [0.495, 1.129, 1.118, 0.053],
+      [0.583, 1.128, 1.117, 0.049],
+      [0.681, 1.124, 1.116, 0.045],
+    ]
+    const step = (h, d) => garnish.map(([z, hi, lo, depth]) => [z, mix(lo, hi, h), depth + d])
+    const top = garnish.map(([z]) => [z, 1.29, 0.002])
+    loft(m.paint, [top, step(1.09, -0.031), step(1.02, -0.013), step(0.97, -0.008)])
+    loft(m.gloss, [step(0.984, -0.007), step(0.94, -0.009), step(0.91, -0.013)])
+    loft(m.paint, [
+      step(0.91, -0.013),
+      step(0.852, -0.013),
+      step(0.7, -0.009),
+      step(0.064, 0.007),
+      step(0, 0.006),
+      step(-0.022, -0.007),
+    ])
+    curve(m.seam, 0.0028, symmetric(step(0, 0.007)))
+    emblem(rear(1.177, 0) + 0.068, 1.177, 0.742, 1)
+    // Housing and glass for the backup camera, hidden under the grab lip.
+    const recess = m.paint.clone()
+    recess.color.set(0xd2d2d1)
+    recess.roughness = 0.63
+    ribbon(
+      recess,
+      symmetric([
+        [0, 1.099, 1.049, 0.069, 0.012],
+        [0.18, 1.099, 1.049, 0.069, 0.012],
+        [0.266, 1.099, 1.049, 0.065, 0.012],
+        [0.292, 1.099, 1.061, 0.065, 0.019],
+        [0.323, 1.099, 1.089, 0.059, 0.052],
+        [0.328, 1.099, 1.091, 0.057, 0.055],
+      ]),
+    )
+    ribbon(
+      m.black,
+      symmetric([
+        [0, 1.104, 1.099, 0.075, 0.071],
+        [0.2, 1.104, 1.099, 0.075, 0.071],
+        [0.3, 1.103, 1.1, 0.07, 0.065],
+        [0.327, 1.103, 1.102, 0.065, 0.065],
+      ]),
+    )
+    box(m.black, pt(0.077, 1.095, 0.073), [0.021, 0.019, 0.032], 0.004)
+    oval(m.window, pt(0.077, 1.092, 0.085), [0.005, 0.007, 0.008])
+  })
 
   const filament = m.red.clone()
   filament.emissive.set(0xff2015)
@@ -164,7 +190,29 @@ export function addRear(kit) {
   // Separate optical stacks for the hatch and quarter panels. The bezel and
   // outer shoulder roll round the corner to join the side lens at z = .87.
   both((s) => {
-    const band = (mat, rows) => ribbon(mat, rows, s)
+    // Split every lens layer at one common seam. Insert a shared vertex
+    // where a reflector crosses it, preserving its slope on both sides.
+    function split(rows, draw) {
+      const cut = 0.684
+      const inner = [],
+        outer = []
+      for (let i = 0; i < rows.length; i++) {
+        const [z, hi, lo, d, e = d] = rows[i]
+        const row = [z, hi, lo, d, e]
+        if (z > cut && i && rows[i - 1][0] < cut) {
+          const [a, b, c, f, g = f] = rows[i - 1]
+          const k = (cut - a) / (z - a)
+          const join = [cut, mix(b, hi, k), mix(c, lo, k), mix(f, d, k), mix(g, e, k)]
+          inner.push(join)
+          outer.push(join)
+        }
+        if (z <= cut) inner.push(row)
+        if (z >= cut) outer.push(row)
+      }
+      if (inner.length > 1) gate(() => draw(inner))
+      if (outer.length > 1) draw(outer)
+    }
+    const band = (mat, rows) => split(rows, (group) => ribbon(mat, group, s))
     const contour = [
       [0.342, 1.255, 1.254, 0.047, 0.047],
       [0.373, 1.274, 1.232, 0.045, 0.049],
@@ -182,13 +230,30 @@ export function addRear(kit) {
       [0.87, 1.25, 1.1, 0.008, 0.008],
     ]
     band(m.black, contour)
-    for (const top of [true, false]) {
-      const outer = contour.map(([z, hi, lo, d, e]) => pt(s * z, top ? hi : lo, top ? d : e))
-      strip(
-        m.gloss,
-        outer,
-        contour.map(([z, hi, lo]) => pt(s * z, top ? hi : lo, -0.002)),
-      )
+    split(contour, (group) => {
+      for (const top of [true, false]) {
+        const outer = group.map(([z, hi, lo, d, e]) => pt(s * z, top ? hi : lo, top ? d : e))
+        strip(
+          m.gloss,
+          outer,
+          group.map(([z, hi, lo]) => pt(s * z, top ? hi : lo, -0.002)),
+        )
+      }
+    })
+    // Returns close the exposed red lens edge on both halves.
+    for (const [z, draw] of [
+      [0.682, gate],
+      [0.686, (fn) => fn()],
+    ]) {
+      draw(() => {
+        const wall = (d) => [pt(z * s, 1.115, d), pt(z * s, 1.29, d)]
+        strip(m.black, wall(-0.035), wall(0.052))
+        strip(
+          m.ruby,
+          [pt(z * s, 1.222, 0.052), pt(z * s, 1.265, 0.052)],
+          [pt(z * s, 1.222, 0.057), pt(z * s, 1.265, 0.057)],
+        )
+      })
     }
     band(m.smoke, [
       [0.353, 1.255, 1.253, 0.049],
@@ -301,16 +366,18 @@ export function addRear(kit) {
         [z + 0.006, 1.258, 1.253, 0.061],
       ])
     }
-    curve(
-      m.chrome,
-      0.0016,
-      [
-        [0.376, 1.258, 0.057],
-        [0.423, 1.267, 0.057],
-        [0.568, 1.267, 0.056],
-        [0.678, 1.266, 0.056],
-      ],
-      s,
+    gate(() =>
+      curve(
+        m.chrome,
+        0.0016,
+        [
+          [0.376, 1.258, 0.057],
+          [0.423, 1.267, 0.057],
+          [0.568, 1.267, 0.056],
+          [0.678, 1.266, 0.056],
+        ],
+        s,
+      ),
     )
     curve(
       m.black,
@@ -328,97 +395,115 @@ export function addRear(kit) {
     )
   })
 
-  // The plate sits behind the upper lip with four recessed fasteners.
-  const plateX = Math.max(rear(1.039, 0), rear(0.871, 0), rear(0.955, 0)) + 0.014
-  box(m.dark, [plateX, 0.955, 0], [0.016, 0.168, 0.332], 0.007)
-  box(m.black, [plateX + 0.009, 0.955, 0], [0.009, 0.152, 0.315], 0.004)
-  for (const s of [-1, 1]) {
-    box(m.metal, [plateX + 0.015, 1.016, s * 0.092], [0.003, 0.009, 0.012], 0.001)
-    box(m.gunmetal, [plateX + 0.015, 0.892, s * 0.092], [0.002, 0.007, 0.009], 0.001)
-  }
-  // A small vector alphabet keeps the badges sharp without external fonts.
-  const letters = {
-    P: ['00 06 36 45 44 33 03'],
-    E: ['46 06 00 40', '03 33'],
-    A: ['00 26 40', '12 32'],
-    R: ['00 06 36 45 44 33 03', '23 40'],
-    L: ['06 00 40'],
-    V: ['06 20 46'],
-    4: ['26 02 42', '36 30'],
-    H: ['06 00', '03 43', '46 40'],
-    Y: ['06 23 46', '23 20'],
-    B: ['00 06 36 45 44 33 03', '33 42 41 30 00'],
-    I: ['06 46', '26 20', '00 40'],
-    D: ['00 06 36 45 41 30 00'],
-    S: ['46 16 05 04 13 33 42 41 30 00'],
-  }
-  function mark(text, mat, z, y, u, spacing, depth, weight, slant = 0) {
-    const start = z + (u * ((text.length - 1) * spacing + 4)) / 2
-    Array.from(text).forEach((c, i) =>
-      letters[c].forEach((stroke) => {
-        const path = stroke.split(' ').map(([a, b]) => {
-          const dz = start - u * (i * spacing + Number(a) + b * slant)
-          const dy = y + u * (b - 3)
-          return [typeof depth === 'function' ? depth(dy, dz) : depth, dy, dz]
-        })
-        // Flat, square-cut strokes keep millimetre-sized lettering precise.
-        const offset = (sign) =>
-          path.map(([x, y, z], j) => {
-            const prev = path[Math.max(0, j - 1)],
-              next = path[Math.min(path.length - 1, j + 1)]
-            const unit = (a, b) => {
-              const len = Math.hypot(b[1] - a[1], b[2] - a[2])
-              return [(b[2] - a[2]) / len, (a[1] - b[1]) / len]
-            }
-            const a = unit(prev, path[j] === prev ? next : path[j])
-            const b = unit(path[j] === next ? prev : path[j], next)
-            const mult = (sign * weight) / Math.max(0.28, 1 + a[0] * b[0] + a[1] * b[1])
-            return [x, y + mult * (a[0] + b[0]), z + mult * (a[1] + b[1])]
+  gate(() => {
+    // The plate sits behind the upper lip with four recessed fasteners.
+    const plateX = Math.max(rear(1.039, 0), rear(0.871, 0), rear(0.955, 0)) + 0.014
+    box(m.dark, [plateX, 0.955, 0], [0.016, 0.168, 0.332], 0.007)
+    box(m.black, [plateX + 0.009, 0.955, 0], [0.009, 0.152, 0.315], 0.004)
+    for (const s of [-1, 1]) {
+      box(m.metal, [plateX + 0.015, 1.016, s * 0.092], [0.003, 0.009, 0.012], 0.001)
+      box(m.gunmetal, [plateX + 0.015, 0.892, s * 0.092], [0.002, 0.007, 0.009], 0.001)
+    }
+    // A small vector alphabet keeps the badges sharp without external fonts.
+    const letters = {
+      P: ['00 06 36 45 44 33 03'],
+      E: ['46 06 00 40', '03 33'],
+      A: ['00 26 40', '12 32'],
+      R: ['00 06 36 45 44 33 03', '23 40'],
+      L: ['06 00 40'],
+      V: ['06 20 46'],
+      4: ['26 02 42', '36 30'],
+      H: ['06 00', '03 43', '46 40'],
+      Y: ['06 23 46', '23 20'],
+      B: ['00 06 36 45 44 33 03', '33 42 41 30 00'],
+      I: ['06 46', '26 20', '00 40'],
+      D: ['00 06 36 45 41 30 00'],
+      S: ['46 16 05 04 13 33 42 41 30 00'],
+    }
+    function mark(text, mat, z, y, u, spacing, depth, weight, slant = 0) {
+      const start = z + (u * ((text.length - 1) * spacing + 4)) / 2
+      Array.from(text).forEach((c, i) =>
+        letters[c].forEach((stroke) => {
+          const path = stroke.split(' ').map(([a, b]) => {
+            const dz = start - u * (i * spacing + Number(a) + b * slant)
+            const dy = y + u * (b - 3)
+            return [typeof depth === 'function' ? depth(dy, dz) : depth, dy, dz]
           })
-        strip(mat, offset(-1), offset(1))
-      }),
+          const offset = (sign, relief = 0) =>
+            path.map(([x, y, z], j) => {
+              const prev = path[Math.max(0, j - 1)],
+                next = path[Math.min(path.length - 1, j + 1)]
+              const unit = (a, b) => {
+                const len = Math.hypot(b[1] - a[1], b[2] - a[2])
+                return [(b[2] - a[2]) / len, (a[1] - b[1]) / len]
+              }
+              const a = unit(prev, path[j] === prev ? next : path[j])
+              const b = unit(path[j] === next ? prev : path[j], next)
+              const mult = (sign * weight) / Math.max(0.28, 1 + a[0] * b[0] + a[1] * b[1])
+              return [x + relief, y + mult * (a[0] + b[0]), z + mult * (a[1] + b[1])]
+            })
+          if (mat !== m.badge) {
+            strip(mat, offset(-1), offset(1))
+            return
+          }
+          // Raise the lettering off the hatch. A small chamfer catches the
+          // studio lights along each stroke, even at a shallow viewing angle.
+          const bevel = weight * 0.23
+          const profile = [
+            offset(-1, -0.008),
+            offset(-1, -bevel),
+            offset(-0.77),
+            offset(0.77),
+            offset(1, -bevel),
+            offset(1, -0.008),
+          ]
+          for (let i = 1; i < profile.length; i++) strip(mat, profile[i - 1], profile[i])
+          for (const end of [0, path.length - 1])
+            kit.patch(
+              mat,
+              profile.map((row) => row[end]),
+            )
+        }),
+      )
+    }
+    mark('PEARL', m.led, 0, 0.954, 0.0089, 6.4, plateX + 0.017, 0.0042)
+    const raised = (y, z) => rear(y, z) + 0.038 + 0.05 * (y - 0.883)
+    mark('RAV4', m.badge, 0.566, 0.883, 0.006, 6.3, raised, 0.0042, 0.18)
+    mark('SE', m.badge, -0.591, 0.881, 0.0041, 6.4, raised, 0.003, 0.22)
+    mark('HYBRID', m.badge, -0.566, 0.838, 0.00383, 6.8, raised, 0.00235, 0.08)
+    curve(m.badge, 0.0022, [
+      [-0.497, 0.816, 0.037],
+      [-0.563, 0.816, 0.036],
+      [-0.641, 0.816, 0.035],
+    ])
+
+    // An uninterrupted rubber seal closes the lower glass edge.
+    curve(
+      m.black,
+      0.003,
+      symmetric([
+        [0, 1.29, 0.003],
+        [0.29, 1.29, 0.003],
+        [0.52, 1.29, 0.004],
+        [0.658, 1.29, 0.003],
+        [0.682, 1.29, 0.003],
+      ]),
     )
-  }
-  mark('PEARL', m.led, 0, 0.954, 0.0089, 6.4, plateX + 0.017, 0.0042)
-  const raised = (y, z) => rear(y, z) + 0.041
-  mark('RAV4', m.gloss, 0.566, 0.883, 0.006, 6.3, raised, 0.0036, 0.18)
-  mark('SE', m.gloss, -0.591, 0.881, 0.0041, 6.4, raised, 0.0026, 0.22)
-  mark('HYBRID', m.gloss, -0.566, 0.838, 0.00383, 6.8, raised, 0.002, 0.08)
-  curve(m.blue, 0.0022, [
-    [-0.497, 0.816, 0.037],
-    [-0.563, 0.816, 0.036],
-    [-0.641, 0.816, 0.035],
-  ])
-
-  // An uninterrupted rubber seal closes the lower glass edge.
-  curve(
-    m.black,
-    0.003,
-    symmetric([
-      [0, 1.29, 0.003],
-      [0.29, 1.29, 0.003],
-      [0.52, 1.29, 0.004],
-      [0.658, 1.29, 0.003],
-      [0.712, 1.29, 0.003],
-      [0.79, 1.29, 0.003],
-      [0.855, 1.29, 0.003],
-    ]),
-  )
-  // Rear glass wiper and pivot.
-  oval(m.black, pt(-0.046, 1.322, 0.019), [0.022, 0.019, 0.027])
-  curve(m.dark, 0.012, [
-    [-0.046, 1.322, 0.032],
-    [0.048, 1.352, 0.032],
-    [0.157, 1.361, 0.032],
-    [0.221, 1.361, 0.032],
-  ])
-  curve(m.black, 0.009, [
-    [0.031, 1.337, 0.024],
-    [0.157, 1.34, 0.024],
-    [0.284, 1.343, 0.024],
-    [0.437, 1.342, 0.024],
-  ])
-
+    // Rear glass wiper and pivot.
+    oval(m.black, pt(-0.046, 1.322, 0.019), [0.022, 0.019, 0.027])
+    curve(m.dark, 0.012, [
+      [-0.046, 1.322, 0.032],
+      [0.048, 1.352, 0.032],
+      [0.157, 1.361, 0.032],
+      [0.221, 1.361, 0.032],
+    ])
+    curve(m.black, 0.009, [
+      [0.031, 1.337, 0.024],
+      [0.157, 1.34, 0.024],
+      [0.284, 1.343, 0.024],
+      [0.437, 1.342, 0.024],
+    ])
+  })
   // A continuous bumper skin rolls over the sill and returns below the diffuser.
   const outer = [
     [0, 0.746, 0.041],

@@ -1,6 +1,6 @@
 import React from 'react'
-import { CalendarDays, ChevronRight, Info, Gauge, Pencil, Rotate3D } from 'lucide-react'
-import { date, fmt, Photo, Facts } from './ui'
+import { CalendarDays, Check, ChevronRight, Info, Gauge, Pencil, Rotate3D } from 'lucide-react'
+import { date, fmt, Photo, Facts, Disclosure } from './ui'
 import { INTERVAL } from './data'
 
 export function Overview({ plan, odo, edit, open }) {
@@ -114,28 +114,114 @@ export function ServicePlan({ plan, odo, edit, openRecord }) {
   )
 }
 
+const standardEquipment = [
+  'Anti-lock braking system (ABS)',
+  'Electronic stability control (ESC)',
+  'Traction control',
+  'Forward collision warning',
+  'Pedestrian automatic emergency braking',
+  'Lane departure warning',
+  'Lane keep assist',
+  'Adaptive cruise control',
+  'Blind spot monitoring',
+  'Rear cross-traffic alert',
+  'Rear visibility system',
+  'Daytime running lights',
+  'Keyless ignition',
+]
+
 export function VehicleInfo({ odo, edit }) {
   return (
-    <>
-      <Photo name="pearl" className="vehicle-photo" alt="Pearl" />
+    <section className="vehicle-specs">
+      <Photo name="pearl" className="vehicle-photo" alt="Pearl, a white RAV4 with black wheels" />
+      <h3>2022 Toyota RAV4 Hybrid SE AWD</h3>
+      <p className="spec-finish">Blizzard Pearl white · Gloss black mirrors and chrome delete</p>
       <Facts
         items={[
-          ['Model', '2022 RAV4 Hybrid SE AWD'],
-          ['Finish', 'Blizzard Pearl white'],
-          ['Trim', 'Gloss black mirrors and chrome delete'],
-          ['Tires', 'Falken Wildpeak A/T Trail · 225/60R18'],
           ['Odometer', fmt(odo.miles) + ' mi · ' + date(odo.date)],
-          ['Purchase date', 'Sep 20, 2022'],
           ['Recorded fuel range', '466 mi'],
+          ['Purchase date', 'Sep 20, 2022'],
+          ['Tires', 'Falken Wildpeak A/T Trail · 225/60R18'],
         ]}
       />
+      <div className="spec-groups">
+        <Disclosure title="Body and build" subtitle="50 Series · 5 seats · Built in Japan">
+          <Facts
+            items={[
+              ['Model year', '2022'],
+              ['Make', 'Toyota'],
+              ['Model', 'RAV4'],
+              ['Series', '50 Series'],
+              ['Trim', 'SE'],
+              ['Vehicle type', 'Multipurpose passenger vehicle (MPV)'],
+              ['Body class', 'Sport utility vehicle (SUV) / MPV'],
+              ['Doors', '5, including the liftgate'],
+              ['Seats', '5'],
+              ['Manufacturer', 'Toyota Motor Corporation'],
+              ['Assembly country', 'Japan'],
+              ['Curb weight', '3,805 lb'],
+              [
+                'GVWR class',
+                <>
+                  Class 1C
+                  <br />
+                  4,001 to 5,000 lb
+                  <br />
+                  (1,814 to 2,268 kg)
+                </>,
+              ],
+            ]}
+          />
+        </Disclosure>
+        <Disclosure title="Hybrid powertrain" subtitle="2.50 L inline-four · e-CVT · AWD">
+          <Facts
+            items={[
+              ['Engine model', 'A25A-FXS'],
+              ['Motor codes', '3NM + 4NM (Li)'],
+              ['Displacement', '2.50 L'],
+              ['Configuration', '4 cylinders in line'],
+              ['Gasoline engine output', '176 hp'],
+              ['Primary fuel', 'Gasoline'],
+              ['Hybrid type', 'Strong hybrid electric vehicle (HEV)'],
+              ['Traction battery', 'Lithium-ion (Li-ion)'],
+              ['Transmission', 'Electronic continuously variable transmission (e‑CVT)'],
+              ['Drive type', 'AWD (4WD / 4×4)'],
+            ]}
+          />
+        </Disclosure>
+        <Disclosure
+          title="Airbags and seat belts"
+          subtitle="Front, side, curtain, cushion and knee airbags"
+        >
+          <Facts
+            items={[
+              ['Front airbags', 'Driver and front passenger'],
+              ['Side airbags', 'Driver and front passenger'],
+              ['Curtain airbags', 'All rows'],
+              ['Seat cushion airbag', 'Front passenger only'],
+              ['Knee airbag', 'Driver only'],
+              ['Seat belts', 'Manual at all seats'],
+            ]}
+          />
+        </Disclosure>
+        <Disclosure title="Standard equipment" subtitle="Safety, driver assistance and convenience">
+          <ul className="equipment-list">
+            {standardEquipment.map((item) => (
+              <li key={item}>
+                <Check size={16} aria-hidden="true" />
+                {item}
+              </li>
+            ))}
+          </ul>
+        </Disclosure>
+      </div>
       <p className="muted">
-        Mileage is owner-reported. The range is from a saved vehicle screenshot. This dashboard has no
-        live connection to the car.
+        The owner provided the specifications and mileage. The range comes from a saved screenshot. The
+        dashboard has no live connection to Pearl.
       </p>
       <button className="primary wide" onClick={edit}>
         Update mileage
       </button>
-    </>
+    </section>
   )
 }

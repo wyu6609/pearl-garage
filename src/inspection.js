@@ -1,0 +1,46 @@
+// The four door hinges rotate around the vertical axis. Hood and liftgate
+// rotate around the transverse axis. Left is the US driver's side (+Z).
+export const panels = {
+  frontLeft: { label: 'Driver', pivot: [-0.826, 0, 0.825], axis: 'y', angle: -1.15 },
+  frontRight: { label: 'Passenger', pivot: [-0.826, 0, -0.825], axis: 'y', angle: 1.15 },
+  rearLeft: { label: 'Rear left', pivot: [0.22, 0, 0.822], axis: 'y', angle: -1.15 },
+  rearRight: { label: 'Rear right', pivot: [0.22, 0, -0.822], axis: 'y', angle: 1.15 },
+  hood: { label: 'Hood', pivot: [-1.035, 1.154, 0], axis: 'z', angle: -1.07 },
+  hatch: { label: 'Liftgate', pivot: [1.819, 1.584, 0], axis: 'z', angle: 1.6 },
+}
+export const allPanels = Object.keys(panels)
+export const doors = allPanels.filter((key) => panels[key].axis === 'y')
+export const cameras = {
+  exterior: [0.64, 0.082],
+  cabin: [0, -0.31],
+  hood: [0.015, 0.778],
+  hatch: [Math.PI, 0.115],
+  frontLeft: [1.804, 0.206],
+  frontRight: [-1.804, 0.206],
+  rearLeft: [1.8, 0.215],
+  rearRight: [-1.8, 0.215],
+}
+export function createPanels() {
+  const positions = {},
+    targets = {},
+    transitions = {}
+  const motion = window.matchMedia('(prefers-reduced-motion: reduce)')
+  function set(key, open) {
+    if (!!targets[key] === open) return
+    targets[key] = open
+    const from = positions[key] || 0
+    const to = Number(open)
+    const duration = (key === 'hatch' ? 980 : key === 'hood' ? 780 : 620) * Math.abs(to - from)
+    transitions[key] = { from, to, start: performance.now(), duration }
+  }
+  function step(time) {
+    for (const key in transitions) {
+      const { from, to, start, duration } = transitions[key]
+      const t = motion.matches || !duration ? 1 : Math.max(0, Math.min(1, (time - start) / duration))
+      positions[key] = from + (to - from) * t * t * (3 - 2 * t)
+      if (t === 1) delete transitions[key]
+    }
+    return Object.keys(transitions).length > 0
+  }
+  return { positions, targets, set, step }
+}

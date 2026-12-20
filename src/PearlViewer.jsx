@@ -1,17 +1,21 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { Minus, Pause, Play, Plus, RotateCcw, Volume2, VolumeX, Power } from 'lucide-react'
+import { Minus, Pause, Play, Plus, RotateCcw, Volume2, VolumeX, Power, ChevronDown } from 'lucide-react'
 import { Photo } from './ui'
 import { createHybrid } from './hybrid'
+import { cameras, createPanels, allPanels, panels, doors } from './inspection'
 import './viewer.css'
 
-const initial = { azimuth: 0.64, elevation: 0.082, zoom: 1 }
+const views = { exterior: 'Exterior', cabin: 'Cabin', hood: 'Engine', hatch: 'Trunk' }
+const angles = { exterior: [0.035, 0.97], cabin: [-1.1, 0.9], hood: [0.39, 1.22], hatch: [-0.07, 0.38] }
 const minZoom = 0.76
 const maxZoom = 1.9
 const clamp = (x, low, high) => Math.max(low, Math.min(high, x))
 
 // Keep input and animation off React's render path. A still model needs no render loop.
 function connectViewer(canvas, scene, update, fail) {
-  const camera = { ...initial }
+  let view = 'exterior'
+  const assembly = createPanels()
+  const camera = { azimuth: cameras.exterior[0], elevation: cameras.exterior[1], zoom: 1 }
   const fingers = new Map()
   const events = new AbortController()
   let frame,
@@ -24,7 +28,14 @@ function connectViewer(canvas, scene, update, fail) {
     requestDraw()
   })
   function publish() {
-    update({ ready, spinning, zoom: camera.zoom, ...hybrid.state() })
+    update({
+      ready,
+      spinning,
+      view,
+      opened: { ...assembly.targets },
+      zoom: camera.zoom,
+      ...hybrid.state(),
+    })
   }
   function requestDraw() {
     if (!frame) frame = requestAnimationFrame(draw)
@@ -36,9 +47,14 @@ function connectViewer(canvas, scene, update, fail) {
     const dt = Math.min(0.15, elapsed)
     if (spinning) camera.azimuth += Math.min(0.1, dt) * 0.38
     lastTime = time
+    const moving = assembly.step(time)
     let exhaust = false
     try {
-      exhaust = scene.draw(camera.azimuth, camera.elevation, camera.zoom, hybrid.frame(time, dt))
+      exhaust = scene.draw(camera.azimuth, camera.elevation, camera.zoom, {
+        ...hybrid.frame(time, dt),
+        view,
+        opened: assembly.positions,
+      })
     } catch {
       fail()
       return
@@ -47,10 +63,11 @@ function connectViewer(canvas, scene, update, fail) {
       ready = true
       publish()
     }
-    if (spinning || exhaust || hybrid.state().mode === 'gas') requestDraw()
+    if (moving || spinning || exhaust || hybrid.state().mode === 'gas') requestDraw()
   }
   function spin(value) {
     if (spinning === value) return
+    if (value && view !== 'exterior') focus('exterior')
     spinning = value
     lastTime = null
     publish()
@@ -59,7 +76,11 @@ function connectViewer(canvas, scene, update, fail) {
   function adjust(horizontal, vertical, zoomFactor = 1) {
     spin(false)
     camera.azimuth += horizontal
-    camera.elevation = clamp(camera.elevation + vertical, 0.035, 0.97)
+    if (view !== 'exterior' && view !== 'cabin') {
+      const a = cameras[view][0]
+      camera.azimuth = clamp(camera.azimuth, a - 0.64, a + 0.64)
+    }
+    camera.elevation = clamp(camera.elevation + vertical, ...(angles[view] || [-0.09, 0.54]))
     const zoom = clamp(camera.zoom * zoomFactor, minZoom, maxZoom)
     if (zoom !== camera.zoom) {
       camera.zoom = zoom
@@ -67,9 +88,38 @@ function connectViewer(canvas, scene, update, fail) {
     }
     requestDraw()
   }
-  function reset() {
+  function focus(name, raised = false) {
     spin(false)
-    Object.assign(camera, initial)
+    view = name
+    camera.azimuth = cameras[name][0]
+    camera.elevation = raised ? 0.21 : cameras[name][1]
+    camera.zoom = 1
+    publish()
+    requestDraw()
+  }
+  function group(keys, open) {
+    for (const key of keys) assembly.set(key, open)
+    focus('exterior', open)
+  }
+  function reset() {
+    group(allPanels, false)
+  }
+  function inspect(key) {
+    if (!panels[key]) return focus(key)
+    const close = view === key && assembly.targets[key]
+    assembly.set(key, !close)
+    focus(close ? 'exterior' : key)
+  }
+  function tap(x, y) {
+    if (view === 'cabin') return
+    const rect = canvas.getBoundingClientRect()
+    const key = scene.panelAt(
+      (2 * (x - rect.left)) / rect.width - 1,
+      1 - (2 * (y - rect.top)) / rect.height,
+    )
+    if (!key) return
+    assembly.set(key, !assembly.targets[key])
+    if (key === view && !assembly.targets[key]) return focus('exterior')
     publish()
     requestDraw()
   }
@@ -85,20 +135,39 @@ function connectViewer(canvas, scene, update, fail) {
     if (e.button !== 0 || fingers.size >= 2) return
     spin(false)
     canvas.setPointerCapture(e.pointerId)
-    fingers.set(e.pointerId, { x: e.clientX, y: e.clientY })
+    for (const pointer of fingers.values()) pointer.tappable = false
+    fingers.set(e.pointerId, {
+      x: e.clientX,
+      y: e.clientY,
+      startX: e.clientX,
+      startY: e.clientY,
+      tappable: fingers.size === 0,
+    })
   })
   on('pointermove', (e) => {
     const pointer = fingers.get(e.pointerId)
     if (!pointer) return
+    if (pointer.tappable) {
+      if (Math.hypot(pointer.startX - e.clientX, pointer.startY - e.clientY) < 6) return
+      pointer.tappable = false
+    }
     const distance = fingers.size === 2 ? separation() : 0
     const dx = e.clientX - pointer.x
     const dy = e.clientY - pointer.y
     pointer.x = e.clientX
     pointer.y = e.clientY
     if (distance) adjust(0, 0, separation() / distance)
+    else if (view === 'cabin')
+      adjust((dx * Math.PI * 1.12) / canvas.clientWidth, (dy * 1.7) / canvas.clientHeight)
     else adjust((-dx * Math.PI * 1.5) / canvas.clientWidth, dy / canvas.clientHeight)
   })
-  for (const event of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+  on('pointerup', (e) => {
+    const pointer = fingers.get(e.pointerId)
+    fingers.delete(e.pointerId)
+    if (pointer?.tappable && Math.hypot(pointer.startX - e.clientX, pointer.startY - e.clientY) < 6)
+      tap(e.clientX, e.clientY)
+  })
+  for (const event of ['pointercancel', 'lostpointercapture']) {
     on(event, (e) => fingers.delete(e.pointerId))
   }
   on(
@@ -111,8 +180,8 @@ function connectViewer(canvas, scene, update, fail) {
     { passive: false },
   )
   const shortcuts = {
-    ArrowLeft: () => adjust(-Math.PI / 12, 0),
-    ArrowRight: () => adjust(Math.PI / 12, 0),
+    ArrowLeft: () => adjust(((view === 'cabin' ? 1 : -1) * Math.PI) / 12, 0),
+    ArrowRight: () => adjust(((view === 'cabin' ? -1 : 1) * Math.PI) / 12, 0),
     ArrowUp: () => adjust(0, 0.08),
     ArrowDown: () => adjust(0, -0.08),
     '+': () => adjust(0, 0, 1.2),
@@ -131,6 +200,8 @@ function connectViewer(canvas, scene, update, fail) {
   requestDraw()
   return {
     reset,
+    group,
+    inspect,
     toggle: () => spin(!spinning),
     hybrid,
     zoomIn: shortcuts['+'],
@@ -145,10 +216,114 @@ function connectViewer(canvas, scene, update, fail) {
   }
 }
 
+function ViewSelector({ controls, view, opened }) {
+  const [menu, setMenu] = useState(false)
+  const box = useRef(null)
+  const trigger = useRef(null)
+  const allOpen = allPanels.every((key) => opened[key])
+  const allDoors = doors.every((key) => opened[key])
+  const isDoor = doors.includes(view)
+  useEffect(() => {
+    if (!menu) return
+    const outside = (e) => {
+      if (!box.current.contains(e.target)) setMenu(false)
+    }
+    const escape = (e) => {
+      if (e.key !== 'Escape') return
+      e.preventDefault()
+      setMenu(false)
+      trigger.current.focus()
+    }
+    document.addEventListener('pointerdown', outside)
+    document.addEventListener('focusin', outside)
+    document.addEventListener('keydown', escape)
+    return () => {
+      document.removeEventListener('pointerdown', outside)
+      document.removeEventListener('focusin', outside)
+      document.removeEventListener('keydown', escape)
+    }
+  }, [menu])
+  function select(key) {
+    controls.current.inspect(key)
+    setMenu(false)
+    if (doors.includes(key)) trigger.current.focus()
+  }
+  return (
+    <>
+      <button
+        className="panel-master"
+        title={allOpen ? 'Close doors, hood and liftgate' : 'Open doors, hood and liftgate'}
+        onClick={() => controls.current.group(allPanels, !allOpen)}
+      >
+        {allOpen ? 'Close all' : 'Open all'}
+      </button>
+      <div className="view-selector" role="group" aria-label="Explore Pearl">
+        {Object.entries(views).map(([key, label]) => (
+          <button key={key} aria-pressed={view === key} onClick={() => select(key)}>
+            {label}
+          </button>
+        ))}
+        <div ref={box} className="door-picker">
+          <button
+            ref={trigger}
+            aria-expanded={menu}
+            aria-controls={menu ? 'door-menu' : undefined}
+            aria-pressed={isDoor}
+            onClick={() => setMenu(!menu)}
+          >
+            Doors
+            <ChevronDown size={14} />
+          </button>
+          {menu && (
+            <div className="door-menu" role="group" aria-label="Inspect a door" id="door-menu">
+              {doors.map((key) => (
+                <button key={key} aria-pressed={!!opened[key]} onClick={() => select(key)}>
+                  {panels[key].label}
+                  <small>{view === key ? 'Close' : opened[key] ? 'View' : 'Open'}</small>
+                </button>
+              ))}
+              <button
+                onClick={() => {
+                  controls.current.group(doors, !allDoors)
+                  setMenu(false)
+                  trigger.current.focus()
+                }}
+              >
+                {allDoors ? 'Close' : 'Open'} four doors
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    </>
+  )
+}
+
+function Guidance({ view }) {
+  if (view === 'hood')
+    return <span className="orange-cables">Orange cables carry high-voltage power</span>
+  if (view === 'hatch') return 'Cargo area · Tap Trunk again to close'
+  if (doors.includes(view)) return panels[view].label + ' door · Tap the door to close'
+  if (view === 'cabin')
+    return (
+      <>
+        <span className="orbit-mouse">Drag to look around · Scroll to zoom</span>
+        <span className="orbit-touch">Swipe to look around · Pinch to zoom</span>
+      </>
+    )
+  return (
+    <>
+      <span className="orbit-mouse">Click a door, hood or hatch · Drag to rotate · Scroll to zoom</span>
+      <span className="orbit-touch">Tap a panel · Swipe to rotate · Pinch to zoom</span>
+    </>
+  )
+}
+
 export function PearlViewer() {
   const canvas = useRef(null)
   const controls = useRef(null)
-  const [{ ready, spinning, zoom, unavailable, drl, mode, sound, audioError }, setState] = useState({})
+  const [{ ready, spinning, view, opened, zoom, unavailable, drl, mode, sound, audioError }, setState] =
+    useState({})
   useEffect(() => {
     let closed = false
     function disconnect() {
@@ -218,9 +393,11 @@ export function PearlViewer() {
         </p>
       ) : (
         <>
-          <p id="orbit-help" className="orbit-status">
-            <span className="orbit-mouse">Drag to rotate · Scroll to zoom</span>
-            <span className="orbit-touch">Swipe to rotate · Pinch to zoom</span>
+          <ViewSelector controls={controls} view={view} opened={opened} />
+          <p id="orbit-help" className="orbit-status" aria-live="polite">
+            <span className="orbit-guide">
+              <Guidance view={view} />
+            </span>
             <span className="orbit-keyboard">
               Arrow keys rotate and tilt. Plus and minus zoom. Home resets the view.
             </span>

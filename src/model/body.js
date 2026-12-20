@@ -1,7 +1,11 @@
-import { addMirror } from './mirrors'
+import { addDoorSkins } from './doors'
 import { at, batchParts, makeKit, mix, samples } from './parts'
 import { addRear } from '../pearlRear'
 import { addCabin } from './cabin'
+import { addEngine } from './engine'
+import { addDashboard } from './dashboard'
+import { addSeats } from './seats'
+import { addInterior } from './interior'
 import { addNose } from './nose'
 
 // An original, approximate XA50 exterior. Profiles are shared by adjacent
@@ -129,7 +133,7 @@ function shell(k) {
       strip(ys[j] <= split ? m.gloss : m.paint, row(f, w, ys[j - 1]), row(f, w, ys[j]))
   }
   cap(front, 0.82, levels, 0.405)
-  cap(rear, 0.87, [...levels, 1.12, 1.225, 1.29], 0.522)
+  cap(rear, 0.87, levels.filter((h) => h < 0.705).concat(0.705), 0.522)
   box(m.black, [0, 0.313, 0], [4.14, 0.136, 1.234], 0.04)
   for (const s of [-1, 1]) {
     // Split side panels at the wheel openings. Continue above both arches.
@@ -142,34 +146,19 @@ function shell(k) {
         [1.345 + w, rear(y, 0.87)],
       ]
     }
-    for (let n = 0; n < 3; n++) {
-      const skin = [0.405, 0.405, 0.522][n]
-      const joints = levels.indexOf(skin)
+    for (const n of [0, 2]) {
+      const joints = levels.indexOf(n === 0 ? 0.405 : 0.522)
       const part = (mat, heights) => {
         const count = heights.length - 1
-        grid(mat, n === 1 ? 88 : 20, count, (u, v) => {
+        grid(mat, 20, count, (u, v) => {
           const y = heights[Math.round(v * count)]
-          const x = mix(...edges(y)[n], u)
-          return panel(x, y)
+          return panel(mix(...edges(y)[n], u), y)
         })
       }
       part(m.gloss, levels.slice(0, joints + 1))
-      const heights = levels.slice(joints)
-      if (n === 1) {
-        // Resolve the diagonal fold without adding vertices to the bumpers.
-        for (let j = 0; j < 25; j++) heights.push(0.462 + j * 0.013)
-        heights.sort((a, b) => a - b)
-        for (let i = heights.length - 1; i > 0; i--)
-          if (heights[i] - heights[i - 1] < 0.0001) heights.splice(i, 1)
-      }
-      part(m.paint, heights)
+      part(m.paint, levels.slice(joints))
     }
-    // Shoulder panels rise gradually towards the rear lamp.
-    grid(m.paint, 144, 9, (u, v) => {
-      const x = mix(nose, 2.152, u)
-      const y = mix(1.047 - 0.004 * clamp((x - nose) / 0.15), belt(x), v)
-      return panel(x + (rear(y, 0.87) - 2.152) * clamp((x - 1.89) / 0.262), y)
-    })
+    addDoorSkins(k, s, panel, levels, edges, nose)
     for (const cx of centers) {
       const lip = levels.filter((y) => y < 0.844).map((y) => [y, at(y, openArch)])
       const contour = lip
@@ -196,80 +185,6 @@ function shell(k) {
       strip(m.dark, ring(0, 0.009), ring(-0.004, -0.018))
       line(m.dark, ring(0.073, 0.009), 0.003)
     }
-    // Lower scuff guards and the rising crease across the two doors.
-    const crease = [
-      [-0.885, 0.416],
-      [-0.826, 0.419],
-      [-0.765, 0.439],
-      [-0.651, 0.473],
-      [-0.532, 0.481],
-      [0.427, 0.502],
-      [0.522, 0.502],
-      [0.577, 0.493],
-      [0.684, 0.451],
-      [0.836, 0.435],
-      [0.887, 0.422],
-    ]
-    const edge = (dy, d, fixed = false) => crease.map(([x, y]) => panel(x, (fixed ? 0 : y) + dy, d))
-    strip(m.paint, edge(0.032, -0.002), edge(0.01, 0.008))
-    strip(m.seam, edge(0.01, 0.008), edge(0.005, 0.009))
-    strip(m.gloss, edge(0.005, 0.009), edge(-0.005, 0.019))
-    strip(m.gloss, edge(-0.005, 0.019), edge(0.39, 0.018, true))
-    strip(m.gloss, edge(0.39, 0.018, true), edge(0.351, 0.023, true))
-    strip(m.dark, edge(0.351, 0.023, true), edge(0.282, 0.011, true))
-    strip(m.black, edge(0.282, 0.011, true), edge(0.27, -0.002, true))
-    for (const path of [
-      [
-        [-0.96, 1.16],
-        [-0.87, 1.032],
-        [-0.841, 0.93],
-        [-0.837, 0.693],
-        [-0.817, 0.44],
-        [-0.764, 0.32],
-      ],
-      [
-        [0.231, belt(0.231)],
-        [0.195, 1.019],
-        [0.185, 0.72],
-        [0.181, 0.44],
-        [0.19, 0.32],
-      ],
-      [
-        [1.17, belt(1.17)],
-        [1.214, 1.143],
-        [1.231, 0.98],
-        [1.218, 0.918],
-        [1.082, 0.884],
-        [0.948, 0.809],
-        [0.86, 0.598],
-        [0.801, 0.448],
-        [0.767, 0.344],
-      ],
-    ]) {
-      for (let i = 1; i < path.length; i++) {
-        const [x, y] = path[i - 1],
-          [x1, y1] = path[i]
-        line(
-          m.seam,
-          samples(10, (u) => {
-            const py = mix(y, y1, u)
-            return panel(mix(x, x1, u), py, py < 0.466 ? 0.018 : 0.002)
-          }),
-          0.0025,
-        )
-      }
-    }
-    for (const x of [0.046, 1.01]) {
-      const y = belt(x) - 0.117,
-        z = side(x, y)
-      k.oval(m.gunmetal, [x, y, s * z], [0.092, 0.036, 0.007])
-      k.oval(m.paint, [x, y + 0.002, s * (z + 0.004)], [0.091, 0.034, 0.007])
-      k.oval(m.dark, [x, y, s * (z + 0.009)], [0.077, 0.016, 0.008])
-      const grip = box(m.paint, [x, y + 0.004, s * (z + 0.021)], [0.199, 0.031, 0.031], 0.015)
-      grip.rotation.z = 0.06
-      box(m.gloss, [x + 0.066, y + 0.009, s * (z + 0.037)], [0.013, 0.005, 0.002], 0.001)
-    }
-    addMirror(k, s)
     // The smoked lenses turn the rear corner, including the clear outer
     // seam between the lamp and painted quarter panel.
     const lamp = (mat, d, rows, top, bottom) => {
@@ -386,18 +301,25 @@ function shell(k) {
       Math.sin(t * Math.PI) ** 0.78 * (0.014 * (1 - u * u) + ridge)
     return [x, y, z]
   }
-  grid(m.paint, 108, 24, (i, t) => hood(i * 2 - 1, t))
-  line(
-    m.seam,
-    samples(60, (t) => hood((t * 2 - 1) * 0.765, 0)),
-    0.003,
-  )
-  for (const s of [-1, 1])
+  // Split the fenders from the moving bonnet on the two pressed seams.
+  for (const sign of [-1, 1]) {
+    grid(m.paint, 14, 24, (i, t) => hood(sign * mix(0.765, 1, i), t))
+  }
+  k.section('hood', () => {
+    grid(m.paint, 84, 24, (i, t) => hood((i * 2 - 1) * 0.765, t))
     line(
       m.seam,
-      samples(48, (t) => hood(s * (0.742 + 0.228 * t), t)),
+      samples(60, (t) => hood((t * 2 - 1) * 0.765, 0)),
       0.003,
     )
+    for (const s of [-1, 1])
+      line(
+        m.seam,
+        samples(48, (t) => hood(s * 0.765, t)),
+        0.003,
+      )
+  })
+  addEngine(k, hood)
 }
 export function makePearl() {
   const kit = { ...makeKit(), front, rear, belt, sill, cowl, side }
@@ -405,5 +327,8 @@ export function makePearl() {
   addCabin(kit)
   addNose(kit)
   addRear(kit)
+  addInterior(kit)
+  addDashboard(kit)
+  addSeats(kit)
   return batchParts(kit.body)
 }

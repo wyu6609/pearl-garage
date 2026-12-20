@@ -422,8 +422,8 @@ export function addNose(kit) {
       return [mount + offset, 0.91 + size * 0.063 * Math.sin(angle), size * 0.093 * Math.cos(angle)]
     })
   strip(m.paint, ring(0.053, 1.2), ring(0.003, 1.1))
-  strip(bright, ring(0.003, 1.1), ring(0.003, 1.05))
-  strip(graphite, ring(0.003, 1.05), ring(-0.005, 0.98))
+  strip(m.badge, ring(0.003, 1.1), ring(0.003, 1.05))
+  strip(m.badgeInset, ring(0.003, 1.05), ring(-0.005, 0.98))
   emblem(mount, 0.91, 1.04, -1)
 
   function addVent(sculpt) {

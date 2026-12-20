@@ -18,11 +18,16 @@ The repository and published history are public. Keep personal identifiers, orig
 
 The vehicle image was supplied by the owner. The app icon and workshop images are illustrations. The shared-link preview uses the original dashboard photo and omits the owner's records. This independent project is unaffiliated with Toyota.
 
-## Exterior viewer
+## Explore Pearl in 3D
 
-Click Pearl on the overview to open the interactive 3D view. Drag or swipe to orbit, use the scroll wheel or pinch to zoom, or turn on auto-spin. Keyboard controls include the arrow keys, plus, minus and Home. The info button still opens vehicle details.
+Click Pearl on the overview to open the interactive 3D view. Drag or swipe to orbit, use the scroll wheel or pinch to zoom, or turn on auto-spin. Keyboard controls include the arrow keys, plus, minus and Home. Home or **Reset** closes the openings and restores the starting view.
 
-Pearl’s custom Three.js model approximates the RAV4 Hybrid SE exterior with gloss black mirrors, black wheels and a rear hitch. The renderer loads on demand and falls back to the original vehicle photo when WebGL 2 is unavailable. The Three.js license is included in the public folder.
+- Tap a door, the hood or the liftgate to move it, or choose **Open all**. The **Doors** menu has individual views for both rows. Choose a door again to close it.
+- **Engine** opens the hood and centers the 2.5 L engine, inverter and orange high-voltage cables. **Trunk** raises the liftgate for a view of the cargo floor and seatbacks.
+- **Cabin** lets you look around the interior. **Exterior** returns to the outside without changing the openings. The cabin screens show simulated readings.
+- Select the information icon beside Pearl’s name for owner-supplied vehicle specifications. The 176 hp figure describes the gasoline engine alone. The weight class shows a rating range.
+
+Pearl’s custom Three.js model approximates the RAV4 Hybrid SE using photos and vehicle outlines. It includes the gloss black badges, mirrors and spoiler, black wheels and rear hitch. The interior dimensions and component placement are approximate. The renderer loads on demand and falls back to the original vehicle photo when WebGL 2 is unavailable. The Three.js license is included in the public folder.
 
 ### Lights and hybrid idle
 

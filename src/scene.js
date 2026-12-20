@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { frameCamera, rig } from './model/articulation'
 import { makePearl } from './model/body'
 import { createVapor } from './model/vapor'
 import { runningLights } from './model/runningLights'
@@ -92,8 +93,24 @@ export function createScene(canvas) {
   renderer.toneMapping = THREE.NeutralToneMapping
   renderer.toneMappingExposure = 0.93
   const scene = new THREE.Scene()
-  const camera = new THREE.PerspectiveCamera(17.7, 1, 0.075, 60)
-  let lighting, body, lights, vapor
+  const camera = new THREE.PerspectiveCamera(17.7, 1, 0.024, 60)
+  let lighting, body, lights, vapor, pose
+  const fill = new THREE.DirectionalLight(0xfffcf8, 0)
+  const pick = new THREE.Raycaster()
+  const hitSurfaces = []
+  const glazing = new Set()
+  function panelAt(x, y) {
+    pick.setFromCamera({ x, y }, camera)
+    hitSurfaces.length = 0
+    scene.traverseVisible((object) => {
+      if (object.isMesh && !object.material.map?.isCanvasTexture) hitSurfaces.push(object)
+    })
+    const [hit] = pick.intersectObjects(hitSurfaces, false)
+    for (let current = hit?.object; current; current = current.parent) {
+      if (current.userData.panel) return current.userData.panel
+    }
+    return null
+  }
   const dispose = () => {
     vapor?.dispose()
     const geometries = new Set(),
@@ -122,7 +139,12 @@ export function createScene(canvas) {
     environment.dispose()
     pmrem.dispose()
     body = makePearl()
+    pose = rig(body)
+    body.traverse(({ material }) => {
+      if (material?.userData.exteriorTint) glazing.add(material)
+    })
     lights = runningLights(body)
+    scene.add(fill)
     scene.add(body, makeWheels(), groundShadow())
     vapor = createVapor(scene)
     const key = new THREE.DirectionalLight(0xfffcf8, 0.89)
@@ -136,7 +158,12 @@ export function createScene(canvas) {
     throw error
   }
   let width, height
-  function draw(a, e, zoom, { drl = true, dt = 0, engine = 0, shake = 0, phase = 0 } = {}) {
+  function draw(
+    a,
+    e,
+    zoom,
+    { drl = true, dt = 0, engine = 0, shake = 0, phase = 0, view = 'exterior', opened = {} } = {},
+  ) {
     if (width !== canvas.clientWidth || height !== canvas.clientHeight) {
       width = canvas.clientWidth
       height = canvas.clientHeight
@@ -144,22 +171,13 @@ export function createScene(canvas) {
       camera.aspect = width / height
       camera.updateProjectionMatrix()
     }
-    const broadside = Math.abs(Math.sin(a))
-    // A longer lens and a smooth change of framing keep the tires in
-    // view head-on, while leaving room for the full silhouette in profile.
-    const span = Math.max(
-      (4.28 + 1.21 * (1 - (1 - broadside) ** 2)) / camera.aspect,
-      2.63 + Math.max(0, Math.sin(e) - 0.105) * 3.94,
-    )
-    const radius = span / (2 * Math.tan((camera.fov * Math.PI) / 360) * zoom)
-    const heightAtCenter = 0.806
-    const ground = radius * Math.cos(e)
-    camera.position.set(
-      -ground * Math.cos(a),
-      heightAtCenter + radius * Math.sin(e),
-      ground * Math.sin(a),
-    )
-    camera.lookAt(0, heightAtCenter, 0)
+    pose(opened)
+    for (const glass of glazing)
+      glass.opacity = glass.userData.exteriorTint * (view === 'cabin' ? 0.31 : 1)
+    frameCamera(camera, view, a, e, zoom, opened)
+    fill.position.copy(camera.position)
+    fill.position.y += 0.75
+    fill.intensity = view === 'exterior' ? 0 : view === 'cabin' ? 1.18 : 0.64
     // Only the sprung mass reacts to engine torque. The wheels stay on the ground.
     body.rotation.x = shake * (0.0027 * Math.sin(phase * 4.5) + 0.00041 * Math.sin(phase * 37))
     body.rotation.z = shake * (0.00036 * Math.sin(phase * 56) + 0.00145 * Math.sin(phase * 8))
@@ -169,5 +187,5 @@ export function createScene(canvas) {
     renderer.render(scene, camera)
     return dissipating
   }
-  return { draw, dispose }
+  return { draw, dispose, panelAt }
 }

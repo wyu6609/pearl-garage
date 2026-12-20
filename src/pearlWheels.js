@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { badgeFinish } from './model/parts'
 
 const turn = 2 * Math.PI
 const polar = (r, a, z) => [r * Math.cos(a), r * Math.sin(a), z]
@@ -172,11 +173,21 @@ function sidewallType() {
 function badge() {
   const vertices = []
   function oval(w, h, y, z, size) {
-    const p = (a, inset) => [(w - inset) * Math.cos(a), y + (h - inset) * Math.sin(a), z]
+    const p = (a, inset, lift) => [(w - inset) * Math.cos(a), y + (h - inset) * Math.sin(a), z + lift]
+    const profile = [
+      [0, -1.6],
+      [0.35, 0],
+      [size - 0.35, 0],
+      [size, -1.6],
+    ]
     for (let i = 0; i < 24; i++) {
       const a = (turn * i) / 24,
         b = (turn * (i + 1)) / 24
-      quad(vertices, p(a, 0), p(b, 0), p(b, size), p(a, size))
+      for (let j = 1; j < profile.length; j++) {
+        const outer = profile[j - 1],
+          inner = profile[j]
+        quad(vertices, p(a, ...outer), p(b, ...outer), p(b, ...inner), p(a, ...inner))
+      }
     }
   }
   oval(22, 14.8, 0, 98, 2.1)
@@ -274,7 +285,7 @@ function buildWheel() {
       32,
     ),
   ]
-  const metal = [badge()]
+  const metal = []
   for (let i = 0; i < 5; i++) {
     const [x, y] = polar(57.15, ((i + 0.5) * turn) / 5 + Math.PI / 2, 0)
     alloy.push(
@@ -304,7 +315,10 @@ function buildWheel() {
     )
   }
   add('Black alloy', 0x191b1f, 0.245, 0.65, alloy)
-  add('Lug nuts and emblem', 0xb0b3b8, 0.28, 0.58, metal)
+  add('Lug nuts', 0xb0b3b8, 0.28, 0.58, metal)
+  const capLogo = new THREE.Mesh(badge().scale(0.001, 0.001, 0.001), badgeFinish())
+  capLogo.name = 'Gloss black centre emblem'
+  wheel.add(capLogo)
   add('Brake rotor', 0x505359, 0.47, 0.72, [
     lathe(
       [

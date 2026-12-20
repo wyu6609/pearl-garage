@@ -17,8 +17,18 @@ export function at(x, points) {
 export const samples = (n, f) => Array.from({ length: n + 1 }, (_, i) => f(i / n))
 const standard = (color, metalness = 0.1, roughness = 0.36, extra = {}) =>
   new T.MeshStandardMaterial({ color, metalness, roughness, side: T.DoubleSide, ...extra })
+
+// Polished black overlays share the same finish on the body and centre caps.
+export const badgeFinish = () =>
+  standard(0x202123, 0.08, 0.14, { name: 'gloss-black-badges', envMapIntensity: 2.45 })
+
 export function makeKit() {
   const body = new T.Group()
+  const section = (name, build) => {
+    const first = body.children.length
+    build()
+    for (let n = first; n < body.children.length; n++) body.children[n].userData.panel = name
+  }
   const m = {
     paint: standard(0xeae9e4, 0.34, 0.265, { name: 'pearl-paint', vertexColors: true }),
     gloss: standard(0x151617, 0.31, 0.135),
@@ -34,7 +44,8 @@ export function makeKit() {
     led: standard(0xedfaff, 0.25, 0.12, { emissive: 0xcfe6ff, emissiveIntensity: 0.65 }),
     red: standard(0xc20e1b, 0.32, 0.2, { emissive: 0x720304 }),
     ruby: standard(0x630817, 0.26, 0.21),
-    blue: standard(0x2277dc, 0.37, 0.16),
+    badge: badgeFinish(),
+    badgeInset: standard(0x050507, 0.66, 0.47, { envMapIntensity: 0.31 }),
     amber: standard(0xf4770c, 0.25, 0.25),
     seam: standard(0x383b40, 0.13, 0.49),
   }
@@ -113,10 +124,9 @@ export function makeKit() {
     return unit
   }
   const emblem = (x, y, k = 1, s = -1) => {
-    // Curved hybrid enamel and three bevelled, interlocking chrome ovals.
-    oval(m.black, [x, y, 0], [0.018 * k, 0.063 * k, 0.093 * k])
-    oval(m.blue, [x + s * 0.009 * k, y, 0], [0.013 * k, 0.057 * k, 0.086 * k])
-    oval(m.gloss, [x + s * 0.014 * k, y, 0], [0.009 * k, 0.044 * k, 0.069 * k])
+    // A satin recess separates the polished ovals in the black-on-black emblem.
+    oval(m.badgeInset, [x, y, 0], [0.018 * k, 0.063 * k, 0.093 * k])
+    oval(m.badgeInset, [x + s * 0.009 * k, y, 0], [0.012 * k, 0.057 * k, 0.086 * k])
     for (const [r, h, dy, innerR, innerH, offset] of [
       [0.088, 0.059, 0, 0.08, 0.051, 0.001],
       [0.023, 0.051, -0.001, 0.014, 0.037, 0],
@@ -132,20 +142,24 @@ export function makeKit() {
             k * z,
           ]
         })
-      const a = loop(r, h, dy, -0.004),
-        b = loop(r - 0.002, h - 0.002, dy, 0.001)
-      const c = loop(innerR, innerH, dy + offset, 0.002)
-      strip(m.metal, a, b)
-      strip(m.chrome, b, c)
-      strip(m.metal, c, loop(innerR - 0.001, innerH - 0.001, dy + offset, -0.004))
+      // Roll the outer and inner edges to pick up narrow moving reflections.
+      const rows = [
+        loop(r, h, dy, -0.006),
+        loop(r, h, dy, 0),
+        loop(r - 0.0012, h - 0.0012, dy, 0.0014),
+        loop(innerR, innerH, dy + offset, 0.002),
+        loop(innerR - 0.001, innerH - 0.001, dy + offset, 0.0008),
+        loop(innerR - 0.001, innerH - 0.001, dy + offset, -0.006),
+      ]
+      for (let i = 1; i < rows.length; i++) strip(m.badge, rows[i - 1], rows[i])
     }
   }
-  return { m, body, mesh, patch, strip, grid, bands, line, oval, box, emblem }
+  return { m, body, mesh, patch, strip, grid, bands, line, oval, box, emblem, section }
 }
 
 // Batch rigid trim pieces once. This keeps GPU work proportional to the
 // number of finishes, even for the mesh grille and light assemblies.
-export function batchParts(body) {
+function batchGroup(body) {
   const groups = new Map()
   body.updateMatrixWorld(true)
   for (const obj of body.children) {
@@ -167,6 +181,27 @@ export function batchParts(body) {
     const finalGeometry = mergeGeometries(batch)
     body.add(new T.Mesh(finalGeometry, mat))
     for (const geom of batch) geom.dispose()
+  }
+  return body
+}
+
+// Keep each moving panel in body coordinates until the surface shaping has
+// finished. The nested group then offsets the panel to its real hinge axis.
+export function batchParts(body) {
+  const panels = new Map()
+  for (const child of [...body.children]) {
+    const name = child.userData.panel
+    if (!name) continue
+    if (!panels.has(name)) panels.set(name, new T.Group())
+    panels.get(name).add(child)
+  }
+  batchGroup(body)
+  for (const [name, geometry] of panels) {
+    const hinge = new T.Group()
+    hinge.name = name
+    hinge.userData.panel = name
+    hinge.add(batchGroup(geometry))
+    body.add(hinge)
   }
   return body
 }
