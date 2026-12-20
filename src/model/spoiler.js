@@ -1,0 +1,136 @@
+import { mix, samples } from './parts'
+
+// Closed airfoil sections, swept from right to left. Separate end faces
+// preserve a sharp outside corner without flattening the rolled edges.
+function sweep(kit, finish, stations, section) {
+  const rows = stations.map((z) => section(z).map(([x, y]) => [x, y, z]))
+  const n = rows[0].length
+  const faces = []
+  for (let r = 1; r < rows.length; r++) {
+    for (let j = 0; j < n; j++) {
+      const a = (r - 1) * n + j
+      const b = (r - 1) * n + ((j + 1) % n)
+      faces.push(a, a + n, b, b, a + n, b + n)
+    }
+  }
+  kit.mesh(finish, rows.flat(), faces)
+  kit.patch(finish, rows[0])
+  kit.patch(finish, rows.at(-1))
+}
+
+const both = (half) => [
+  ...half
+    .slice(1)
+    .reverse()
+    .map((w) => -w),
+  ...half,
+]
+const smooth = (w, from, to) => {
+  const t = Math.min(1, Math.max(0, (w - from) / (to - from)))
+  return t * t * (3 - 2 * t)
+}
+
+export function addSpoiler(kit, optics) {
+  const { m, rear, strip } = kit
+  const lacquer = m.gloss.clone()
+  lacquer.color.set(0x0b0d10)
+  lacquer.envMapIntensity = 0.72
+  const root = (w) => rear(1.57, w) + 0.003 + 0.017 * smooth(w, 0.68, 0.733)
+  const lip = (w) => 2.053 - 0.043 * (w / 0.74) ** 2 - 0.032 * (w / 0.74) ** 10
+  const deck = (w) => 1.618 - 0.019 * (w / 0.74) ** 2
+
+  // The mounting edge follows the top of the hatch glass. The underside
+  // extends farther down at the two corners and frames the centre lamp.
+  sweep(
+    kit,
+    lacquer,
+    both([
+      0, 0.09, 0.16, 0.185, 0.205, 0.224, 0.25, 0.31, 0.4, 0.5, 0.58, 0.63, 0.666, 0.68, 0.694,
+      0.708, 0.72, 0.73, 0.737, 0.742,
+    ]),
+    (z) => {
+      const w = Math.abs(z)
+      const a = root(w)
+      const x = lip(w)
+      const y = deck(w) - 0.006 * smooth(w, 0.735, 0.742)
+      const corner = smooth(w, 0.565, 0.734)
+      const low = 1.557 - 0.023 * smooth(w, 0.18, 0.224) - 0.02 * corner
+      const heel = mix(a + 0.02, x - 0.061, corner)
+      return [
+        [a, 1.57],
+        [a + 0.003, y - 0.009],
+        [a + 0.009, y - 0.003],
+        [a + 0.023, y],
+        [mix(a, x, 0.5), y + 0.002],
+        [x - 0.009, y + 0.001],
+        [x - 0.003, y],
+        [x, y - 0.004],
+        [x, y - 0.009],
+        [x - 0.004, y - 0.012],
+        [x - 0.009, y - 0.014],
+        [x - 0.012, y - 0.016],
+        [x - 0.015, y - 0.034],
+        [x - 0.019, y - 0.037],
+        [x - 0.028, y - 0.038],
+        [x - 0.044, low + 0.004],
+        [x - 0.054, low],
+        [heel, low + 0.004],
+      ]
+    },
+  )
+
+  // Two genuine openings. The central saddle drops to the deck and the
+  // trailing edge sweeps back and up over the shoulders of the hatch.
+  const blade = (w) => 2.094 + 0.025 * smooth(w, 0.13, 0.26) - 0.044 * (w / 0.75) ** 5
+  const height = (w) => 1.644 + 0.059 * smooth(w, 0.132, 0.213) - 0.005 * (w / 0.75) ** 4
+  const spans = [
+    0, 0.042, 0.09, 0.12, 0.132, 0.142, 0.15, 0.16, 0.172, 0.185, 0.198, 0.21, 0.22, 0.236, 0.26,
+    0.33, 0.43, 0.51, 0.554, 0.583, 0.601, 0.617, 0.636, 0.66, 0.68, 0.706, 0.725, 0.74, 0.746,
+    0.75,
+  ]
+  sweep(kit, lacquer, both(spans), (z) => {
+    const w = Math.abs(z)
+    const outer = smooth(w, 0.495, 0.642)
+    const foot = Math.max(1 - smooth(w, 0.153, 0.218), outer)
+    const x = blade(w) - 0.007 * smooth(w, 0.74, 0.75)
+    const y = height(w) - 0.007 * smooth(w, 0.74, 0.75)
+    const nose = mix(x - 0.112, root(w) + 0.01, outer)
+    const bottom = mix(y - 0.042, deck(w) - 0.009, foot)
+    const toe = mix(x - 0.044, lip(w) - 0.02, foot) + 0.044 * outer
+    return [
+      [nose, bottom + 0.007],
+      [nose + 0.006, bottom + 0.017],
+      [mix(nose, x, 0.46), mix(bottom + 0.014, y, 0.43 + 0.12 * (1 - outer))],
+      [x - 0.032, y - 0.003],
+      [x - 0.012, y],
+      [x - 0.005, y],
+      [x - 0.001, y - 0.002],
+      [x, y - 0.006],
+      [x - 0.003, y - 0.016],
+      [x - 0.008, y - 0.025],
+      [x - 0.013, y - 0.028],
+      [mix(x - 0.023, toe + 0.028, outer), mix(y - 0.029, bottom + 0.02, outer)],
+      [toe + 0.01, bottom + 0.006],
+      [toe, bottom],
+      [nose + 0.012, bottom],
+      [nose + 0.004, bottom + 0.002],
+    ]
+  })
+
+  // Smoked third stop lamp sits under the overhang, separate from the
+  // normal running lights. Its individual reflectors remain unlit.
+  function lens(w, h, depth, material) {
+    const edge = (dy) =>
+      samples(24, (t) => {
+        const z = (2 * t - 1) * w
+        return [lip(Math.abs(z)) - depth, deck(Math.abs(z)) - 0.026 + dy, z]
+      })
+    strip(material, edge(-h), edge(h))
+  }
+  lens(0.182, 0.012, 0.01, m.black)
+  lens(0.165, 0.009, 0.009, optics.ruby)
+  for (let i = -8; i <= 8; i++) {
+    const w = Math.abs(i * 0.019)
+    kit.box(optics.red, [lip(w) - 0.008, deck(w) - 0.026, i * 0.019], [0.003, 0.009, 0.013], 0.001)
+  }
+}

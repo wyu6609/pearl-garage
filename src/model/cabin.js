@@ -1,10 +1,11 @@
+import { addSpoiler } from './spoiler'
 import { addDoorGlass } from './doors'
 import { roofWithOpening } from './moonroof'
 import { at, mix, samples } from './parts.js'
 
 // The greenhouse shares its lower edges with the body and both windscreens.
 export function addCabin(kit, optics) {
-  const { grid, strip, line, m, belt, sill, rear, cowl } = kit
+  const { grid, line, m, belt, sill, rear, cowl } = kit
   const start = cowl(1)[0]
   const nose = -0.328
   const width = (x, y) => {
@@ -162,48 +163,5 @@ export function addCabin(kit, optics) {
     return [x, roof(x, 0)[1] - 0.004 + 0.064 * b, 0.035 * Math.sin(alpha) * (1 - b)]
   })
 
-  kit.section('hatch', () => {
-    // Liftgate spoiler, end caps and recessed high-level stop lamp.
-    function wing(u, v, dy = 0) {
-      const z = (0.73 + 0.014 * Math.sin(Math.PI * v) - 0.007 * v) * u,
-        outer = rear(1.57, z)
-      return [
-        mix(outer - 0.064, outer + 0.147 - 0.044 * u ** 10, v),
-        1.628 - 0.019 * u * u - 0.012 * u ** 8 - 0.018 * v * v + dy,
-        z,
-      ]
-    }
-    grid(m.gloss, 24, 6, (a, b) => wing(a * 2 - 1, b))
-    grid(m.black, 24, 6, (a, b) => wing(a * 2 - 1, b, -0.038))
-    for (const s of [-1, 1]) {
-      // Black spoiler buttresses blend into the side mouldings.
-      grid(m.gloss, 12, 8, (u, v) => {
-        const p = wing(s * 0.98, u, -0.031)
-        const low = glass(s * 0.986, 0.77 + 0.13 * u, 0.004)
-        return p.map((coord, i) => mix(coord, low[i], v))
-      })
-      strip(
-        m.gloss,
-        samples(6, (v) => wing(s, v)),
-        samples(6, (v) => wing(s, v, -0.038)),
-      )
-    }
-    for (const v of [0, 1]) {
-      strip(
-        m.gloss,
-        samples(24, (a) => wing(a * 2 - 1, v)),
-        samples(24, (a) => wing(a * 2 - 1, v, -0.038)),
-      )
-    }
-    strip(
-      optics.ruby,
-      samples(16, (a) => wing((a * 2 - 1) * 0.32, 1.01, -0.009)),
-      samples(16, (a) => wing((a * 2 - 1) * 0.32, 1.01, -0.031)),
-    )
-    line(
-      optics.red,
-      samples(14, (a) => wing((a * 2 - 1) * 0.295, 1.018, -0.02)),
-      0.005,
-    )
-  })
+  kit.section('hatch', () => addSpoiler(kit, optics))
 }

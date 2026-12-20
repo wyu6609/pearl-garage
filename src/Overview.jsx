@@ -1,80 +1,101 @@
-import React from 'react'
-import { CalendarDays, Check, ChevronRight, Info, Gauge, Pencil, Rotate3D } from 'lucide-react'
+import React, { useEffect, useState } from 'react'
+import { CalendarDays, Check, ChevronRight, Info, Gauge, Pencil } from 'lucide-react'
 import { date, fmt, Photo, Facts, Disclosure } from './ui'
 import { INTERVAL } from './data'
+import { PearlViewer } from './PearlViewer'
 
-// Keep the hint dismissed across route changes until the next page load.
-let viewerOpened = false
-
-export function Overview({ plan, odo, edit, open }) {
-  const { target, remaining, estimated, progress } = plan
-  const [showHint, setShowHint] = React.useState(() => !viewerOpened)
-  function openViewer() {
-    viewerOpened = true
-    setShowHint(false)
-    open('viewer')
+const introKey = 'pearl-intro-v1'
+let visited = false
+function firstVisit() {
+  if (visited || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return false
+  try {
+    return !sessionStorage.getItem(introKey)
+  } catch {
+    return true
   }
+}
+
+export function Overview({ plan, odo, edit, open, covered }) {
+  const { target, remaining, estimated, progress } = plan
+  const [intro, setIntro] = useState(firstVisit)
+  const [started] = useState(() => performance.now())
+  const [loaded, setLoaded] = useState(false)
+  useEffect(() => {
+    visited = true
+    try {
+      sessionStorage.setItem(introKey, '1')
+    } catch {
+      // In private browsing the in-memory flag still covers route changes.
+    }
+  }, [])
+  useEffect(() => {
+    if (!intro) return
+    // Allow a short read, then reveal the first rendered frame. Don't let a
+    // slow connection hold up access to mileage or the service forecast.
+    const remaining = (loaded ? 580 : 1850) - (performance.now() - started)
+    const done = setTimeout(() => setIntro(false), Math.max(0, remaining))
+    return () => clearTimeout(done)
+  }, [intro, loaded, started])
+  const skip = intro ? () => setIntro(false) : undefined
   return (
-    <section className="overview">
-      <div className="vehicle-heading">
-        <h1>
-          Pearl
-          <button
-            className="vehicle-info icon-btn"
-            aria-label="Vehicle details"
-            onClick={() => open('vehicle')}
-          >
-            <Info size={19} />
-          </button>
-        </h1>
-        <p>2022 Toyota RAV4 Hybrid SE AWD</p>
+    <section
+      className="overview"
+      data-intro={intro}
+      onPointerDownCapture={skip}
+      onFocusCapture={skip}
+    >
+      <div className="showroom">
+        <div className="vehicle-heading">
+          <h1>
+            Pearl
+            <button
+              className="vehicle-info icon-btn"
+              aria-label="Vehicle details"
+              onClick={() => open('vehicle')}
+            >
+              <Info size={19} />
+            </button>
+          </h1>
+          <p>2022 Toyota RAV4 Hybrid SE AWD</p>
+        </div>
+        <PearlViewer covered={covered} onLoaded={setLoaded} />
       </div>
-      <button
-        className="car-stage"
-        aria-label="Open Pearl’s 360° view"
-        aria-haspopup="dialog"
-        onClick={openViewer}
-      >
-        <Photo
-          name="pearl"
-          alt="Pearl, a white Toyota RAV4 Hybrid with black wheels"
-          className="hero-car"
-        />
-        <span className="orbit-hint" data-pulse={showHint} aria-hidden="true">
-          <Rotate3D size={16} />
-          360°
-        </span>
-      </button>
-      <button
-        className="odometer"
-        onClick={edit}
-        aria-label={'Update mileage, current odometer ' + fmt(odo.miles) + ' miles'}
-      >
-        <Gauge size={20} />
-        <span>Odometer</span>
-        <strong>{fmt(odo.miles)} mi</strong>
-        <Pencil size={15} />
-      </button>
-      <button className="service-summary" onClick={() => open('next')} aria-haspopup="dialog">
-        <span aria-hidden="true" className="ring" style={{ '--progress': progress + '%' }}>
-          <CalendarDays size={22} />
-        </span>
-        <span className="summary-label">
-          <strong>{remaining ? 'Next service' : 'Service due'}</strong>
-          <small>{remaining ? 'Est. ' + estimated : 'Mileage target reached'}</small>
-        </span>
-        <span className="summary-reading">
-          <strong>{fmt(target)} mi</strong>
-          <small>
-            {remaining
-              ? fmt(remaining) + ' mi left'
-              : odo.miles === target
-                ? 'Due now'
-                : fmt(odo.miles - target) + ' mi over'}
-          </small>
-        </span>
-        <ChevronRight size={20} className="summary-arrow" />
-      </button>
+      <div className="garage-summary">
+        <button
+          className="odometer"
+          onClick={edit}
+          aria-label={'Update mileage, current odometer ' + fmt(odo.miles) + ' miles'}
+        >
+          <span aria-hidden="true" className="gauge">
+            <Gauge size={23} />
+          </span>
+          <span className="summary-label">
+            <strong>{fmt(odo.miles)} mi</strong>
+            <small>Odometer</small>
+          </span>
+          <Pencil size={16} className="edit-mileage" />
+        </button>
+        <button className="service-summary" onClick={() => open('next')} aria-haspopup="dialog">
+          <span aria-hidden="true" className="ring" style={{ '--progress': progress + '%' }}>
+            <CalendarDays size={22} />
+          </span>
+          <span className="summary-label">
+            <strong>{remaining ? 'Next service' : 'Service due'}</strong>
+            <small>{remaining ? 'Est. ' + estimated : 'Mileage target reached'}</small>
+          </span>
+          <span className="summary-reading">
+            <strong>{fmt(target)} mi</strong>
+            <small>
+              {remaining
+                ? fmt(remaining) + ' mi left'
+                : odo.miles === target
+                  ? 'Due now'
+                  : fmt(odo.miles - target) + ' mi over'}
+            </small>
+          </span>
+          <ChevronRight size={20} className="summary-arrow" />
+        </button>
+      </div>
     </section>
   )
 }
@@ -227,8 +248,8 @@ export function VehicleInfo({ odo, edit }) {
         </Disclosure>
       </div>
       <p className="muted">
-        The owner provided the specifications and mileage. The range comes from a saved screenshot. The
-        dashboard has no live connection to Pearl.
+        The owner provided the specifications and mileage. The range comes from a saved screenshot.
+        The dashboard has no live connection to Pearl.
       </p>
       <button className="primary wide" onClick={edit}>
         Update mileage

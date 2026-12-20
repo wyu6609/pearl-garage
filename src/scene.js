@@ -74,6 +74,8 @@ function studioGrid(pixelRatio) {
         vec2 line = (1. - smoothstep(vec2(.04), vec2(.91), dist))
                   * (1. - smoothstep(vec2(.065), vec2(.2), pixel));
         float fade = 1. - smoothstep(6., 21., length(tile));
+        // Fade only the grid at the controls, never the tires or paint.
+        fade *= smoothstep(0., 42. * pixelRatio, gl_FragCoord.y);
         gl_FragColor = vec4(.21, .25, .29, .128 * fade * max(line.x, line.y));
       }`,
   })
@@ -120,6 +122,13 @@ function groundShadow() {
       depthWrite: false,
     }),
   )
+  // Soften the cut at the very bottom of a wide, shallow viewport.
+  plane.material.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <opaque_fragment>',
+      'diffuseColor.a *= smoothstep(0., 29., gl_FragCoord.y);\n#include <opaque_fragment>',
+    )
+  }
   plane.rotation.x = -Math.PI / 2
   return plane
 }

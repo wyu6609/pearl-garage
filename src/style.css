@@ -226,119 +226,78 @@ nav svg,
 main {
   padding-bottom: var(--bottom);
 }
-/* The supplied vehicle render has its own floor shadow on #fafafa. */
+/* The heading and the 3D stage share a single surface. The intro only
+   moves elements within reserved space, so the service links stay put. */
 .overview {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
+  --space: calc(100svh - var(--head) - var(--bottom));
+  --stage: clamp(290px, min(51vw, var(--space) - 345px), 590px);
+  --studio-top: #eaebec;
+  --studio-base: #d9dcdf;
+  --dock-height: 104px;
+  min-height: var(--space);
   text-align: center;
-  min-height: calc(100svh - var(--head) - var(--bottom));
-  padding: clamp(32px, 6svh, 76px) 0 clamp(32px, 7svh, 86px);
-  justify-content: center;
-  overflow: hidden;
+  background: #fff;
+}
+.showroom {
+  background: linear-gradient(#f5f6f7, var(--studio-top) 76px, var(--studio-base));
+  overflow: clip;
 }
 .vehicle-heading {
   position: relative;
   z-index: 1;
+  padding: clamp(21px, 3.25svh, 43px) 0 0;
 }
 .vehicle-heading h1 {
-  display: inline-block;
   position: relative;
-  letter-spacing: -0.062em;
-  font-size: clamp(46px, 6.4svh, 64px);
-  line-height: 1.1;
-  font-weight: 720;
+  display: inline-block;
+  font-weight: 745;
+  font-size: clamp(36px, 5.4svh, 58px);
+  letter-spacing: -0.057em;
+  line-height: 1.08;
+}
+.vehicle-heading p {
+  font-size: clamp(15px, 1.9svh, 18px);
+  color: #51545b;
+  margin-top: 5px;
+  letter-spacing: -0.022em;
 }
 .vehicle-info {
   position: absolute;
-  left: calc(100% + 2px);
+  left: 100%;
   top: 50%;
-  transform: translateY(-44%);
-  color: #787c84;
+  transform: translateY(-43%);
+  color: #6d7178;
 }
-.vehicle-heading p {
-  color: #686c73;
-  font-size: clamp(16px, 1.9svh, 19px);
-  margin-top: 7px;
-  letter-spacing: -0.34px;
+.garage-summary {
+  display: grid;
+  grid-template-columns: 0.8fr 1px 1.5fr;
+  align-items: center;
+  max-width: 895px;
+  padding: clamp(17px, 3svh, 32px) 20px;
+  margin: auto;
+  gap: clamp(14px, 2.6vw, 40px);
 }
-.car-stage {
-  margin: clamp(3px, 1svh, 18px) 0 0;
-  display: block;
-  position: relative;
-  width: min(107vw, 80svh, 820px);
-  flex: none;
-  border-radius: 20px;
+.garage-summary::before {
+  content: '';
+  width: 1px;
+  height: 44px;
+  background: var(--line);
+  grid-column: 2;
+  grid-row: 1;
 }
-.hero-car {
-  width: 100%;
-  height: auto;
-  aspect-ratio: 840/470;
+.garage-summary button {
+  display: flex;
+  align-items: center;
+  text-align: left;
+  min-width: 0;
+  gap: clamp(10px, 1.3vw, 18px);
+  padding: 13px 16px;
+  border-radius: 18px;
+  transition: background 0.18s;
 }
 .odometer {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 9px;
-  margin-top: clamp(0px, 1.3svh, 16px);
-  min-height: 46px;
-  cursor: pointer;
-  color: var(--muted);
-  font-size: 16px;
-  letter-spacing: -0.3px;
-  border-radius: 30px;
-  padding: 0 16px;
-}
-.odometer strong {
-  font-size: 19px;
-  letter-spacing: -0.6px;
-  color: var(--ink);
-}
-.odometer svg:first-child {
-  color: #3e434a;
-}
-.odometer svg:last-child {
-  margin-left: 2px;
-  color: #747880;
-}
-.service-summary {
-  background: white;
-  box-shadow:
-    0 5px 22px #171b2608,
-    0 1px 3px #171b2603;
-  display: flex;
-  align-items: center;
-  margin-top: clamp(22px, 4.5svh, 58px);
-  width: min(calc(100% - 36px), 570px);
-  gap: 18px;
-  border-radius: 21px;
-  padding: 24px 25px;
-  border: 1px solid #e6e7e9;
-  text-align: left;
-  transition:
-    box-shadow 0.2s,
-    transform 0.2s;
-}
-.ring {
-  width: 52px;
-  height: 52px;
-  position: relative;
-  display: grid;
-  place-items: center;
-  border-radius: 50%;
-  background: conic-gradient(var(--red) var(--progress), #ececef 0);
-  flex-shrink: 0;
-}
-.ring::before {
-  content: '';
-  position: absolute;
-  inset: 3.5px;
-  background: white;
-  border-radius: 50%;
-}
-.ring svg {
-  position: relative;
-  color: var(--ink);
+  grid-column: 1;
+  grid-row: 1;
 }
 .summary-label,
 .summary-reading {
@@ -349,20 +308,168 @@ main {
   margin-left: auto;
   text-align: right;
 }
-.service-summary strong {
-  color: var(--ink);
-  font-size: 18px;
-  letter-spacing: -0.5px;
+.garage-summary strong {
+  font-size: clamp(17px, 1.55vw, 20px);
+  letter-spacing: -0.033em;
+  line-height: 1.24;
 }
-.service-summary small {
+.garage-summary small {
   font-size: 14px;
   color: var(--muted);
-  letter-spacing: -0.15px;
+  letter-spacing: -0.015em;
 }
+.edit-mileage,
 .summary-arrow {
-  color: #868991;
-  margin-left: 4px;
+  color: #747982;
 }
+.edit-mileage {
+  margin-left: auto;
+}
+.ring,
+.gauge {
+  width: 48px;
+  height: 48px;
+  position: relative;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #f1f2f4;
+  flex-shrink: 0;
+}
+.ring {
+  background: conic-gradient(var(--red) var(--progress), #ececef 0);
+}
+.ring::before {
+  content: '';
+  position: absolute;
+  inset: 3px;
+  border-radius: 50%;
+  background: white;
+}
+.ring svg {
+  position: relative;
+}
+@media (hover: hover) {
+  .garage-summary button:hover {
+    background: #f6f7f8;
+  }
+}
+@media (max-width: 790px) {
+  .overview {
+    --stage: clamp(246px, min(82vw, var(--space) - 366px), 420px);
+    --dock-height: 123px;
+  }
+  .vehicle-heading {
+    padding-top: clamp(20px, 3.6svh, 39px);
+  }
+  .vehicle-heading h1 {
+    font-size: clamp(34px, 5.2svh, 46px);
+  }
+  .garage-summary {
+    max-width: 560px;
+    grid-template-columns: 1fr;
+    padding: 8px 16px 12px;
+    gap: 0;
+  }
+  .garage-summary::before {
+    width: auto;
+    grid-column: 1;
+    grid-row: 2;
+    height: 1px;
+    margin: 0 10px;
+  }
+  .garage-summary button {
+    padding: 14px 7px;
+    gap: 12px;
+  }
+  .garage-summary strong {
+    font-size: 16px;
+  }
+  .garage-summary small {
+    font-size: 13px;
+  }
+  .gauge,
+  .ring {
+    width: 42px;
+    height: 42px;
+  }
+  .ring svg,
+  .gauge svg {
+    width: 20px;
+  }
+  .edit-mileage,
+  .summary-arrow {
+    width: 16px;
+  }
+}
+@media (max-width: 370px) {
+  .garage-summary {
+    padding-inline: 10px;
+  }
+  .garage-summary button {
+    gap: 8px;
+  }
+  .garage-summary strong {
+    font-size: 15px;
+  }
+  .garage-summary small {
+    font-size: 12px;
+  }
+  .vehicle-heading p {
+    font-size: 14px;
+  }
+}
+@media (max-height: 725px) {
+  .overview {
+    --stage: clamp(194px, var(--space) - 344px, 340px);
+  }
+  .vehicle-heading {
+    padding-top: 14px;
+  }
+  .vehicle-heading h1 {
+    font-size: 33px;
+  }
+  .garage-summary {
+    padding-block: 5px;
+  }
+  .garage-summary button {
+    padding-block: 10px;
+  }
+}
+@media (max-height: 520px) {
+  .overview {
+    --stage: clamp(215px, 62svh, 310px);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .overview {
+    transition: background-color .58s ease;
+  }
+  .overview[data-intro='true'] {
+    background-color: var(--studio-base);
+  }
+  .vehicle-heading {
+    transition: transform 0.65s cubic-bezier(0.23, 0.79, 0.18, 1);
+  }
+  .pearl-viewer,
+  .garage-summary,
+  .vehicle-info {
+    transition:
+      opacity 0.5s ease 0.12s,
+      transform 0.56s cubic-bezier(0.2, 0.72, 0.23, 1) 0.1s;
+  }
+  .overview[data-intro='true'] .vehicle-heading {
+    transform: translateY(calc(var(--space) / 2 - 50% - 1.6svh)) scale(1.12);
+  }
+  .overview[data-intro='true'] :is(.pearl-viewer, .garage-summary, .vehicle-info) {
+    opacity: 0;
+    pointer-events: none;
+  }
+  .overview[data-intro='true'] :is(.pearl-viewer, .garage-summary) {
+    transform: translateY(11px);
+  }
+}
+
 /* Detail screens */
 .subpage {
   width: min(1150px, 100% - 2 * var(--side));
@@ -965,14 +1072,9 @@ form input[type='date'] {
   .counts:hover {
     color: #101115;
   }
-  .icon-btn:hover,
-  .odometer:hover {
+  .icon-btn:hover {
     background: #eeeef0;
     color: var(--ink);
-  }
-  .service-summary:hover {
-    box-shadow: 0 8px 32px #171b2610;
-    transform: translateY(-2px);
   }
   .primary:hover {
     background: #34363b;
@@ -985,7 +1087,7 @@ form input[type='date'] {
 }
 @media (prefers-reduced-motion: no-preference) {
   .sheet,
-  main,
+  main:not(:has(.overview)),
   .record-detail {
     animation: enter 0.18s ease-out;
   }
@@ -1234,74 +1336,10 @@ form input[type='date'] {
   .bill .facts div {
     padding: 10px 0;
   }
-  .car-stage {
-    width: min(110vw, 74svh, 730px);
-  }
-  .overview {
-    padding-block: clamp(25px, 5svh, 64px) clamp(34px, 7svh, 84px);
-  }
 }
 @media (max-width: 590px) {
   :root {
     --side: 18px;
-  }
-  .vehicle-heading h1 {
-    font-size: 44px;
-  }
-  .vehicle-heading p {
-    font-size: 15px;
-  }
-  .vehicle-info {
-    left: 100%;
-  }
-  .vehicle-info svg {
-    width: 18px;
-  }
-  .car-stage {
-    width: min(119vw, 69svh);
-    margin-top: clamp(10px, 3.3svh, 34px);
-  }
-  .hero-car {
-    margin: 0 auto;
-  }
-  .odometer {
-    font-size: 15px;
-    gap: 7px;
-    margin-top: clamp(2px, 1.6svh, 16px);
-  }
-  .odometer strong {
-    font-size: 17px;
-  }
-  .odometer svg:last-child {
-    width: 14px;
-    margin-left: 4px;
-  }
-  .service-summary {
-    padding: 18px 14px 18px 16px;
-    gap: 12px;
-    margin-top: clamp(22px, 5svh, 62px);
-    border-radius: 18px;
-  }
-  .service-summary strong {
-    font-size: 16px;
-    letter-spacing: -0.4px;
-  }
-  .service-summary small {
-    font-size: 13px;
-  }
-  .summary-arrow {
-    width: 16px;
-    margin-left: -4px;
-  }
-  .ring {
-    width: 43px;
-    height: 43px;
-  }
-  .ring::before {
-    inset: 3px;
-  }
-  .ring svg {
-    width: 19px;
   }
   .subpage {
     padding-block: 29px 32px;
@@ -1463,36 +1501,6 @@ form input[type='date'] {
   :root {
     --side: 13px;
   }
-  .service-summary {
-    width: calc(100% - 26px);
-    padding: 16px 10px;
-    gap: 8px;
-  }
-  .service-summary strong {
-    font-size: 15px;
-  }
-  .service-summary small {
-    font-size: 12px;
-  }
-  .ring {
-    width: 37px;
-    height: 37px;
-  }
-  .ring svg {
-    width: 17px;
-  }
-  .summary-arrow {
-    margin-left: 0;
-  }
-  .vehicle-heading h1 {
-    font-size: 38px;
-  }
-  .vehicle-heading p {
-    font-size: 14px;
-  }
-  .odometer {
-    font-size: 14px;
-  }
   .mi-unit {
     display: none;
   }
@@ -1548,24 +1556,6 @@ form input[type='date'] {
   }
   .export span {
     display: none;
-  }
-}
-@media (max-height: 685px) {
-  .overview {
-    padding-block: 22px 25px;
-  }
-  .car-stage {
-    margin-top: 5px;
-    width: min(111vw, 66svh);
-  }
-  .vehicle-heading h1 {
-    font-size: 36px;
-  }
-  .odometer {
-    margin-top: 0;
-  }
-  .service-summary {
-    margin-top: 20px;
   }
 }
 

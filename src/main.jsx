@@ -7,7 +7,6 @@ import { Overview, ServicePlan, VehicleInfo } from './Overview'
 import { ServiceLog } from './ServiceLog'
 import { Health, Coverage } from './Archive'
 import './style.css'
-import { PearlViewer } from './PearlViewer'
 import { read, persist } from './storage'
 
 const sections = [
@@ -51,7 +50,6 @@ function Header({ section, add }) {
 }
 const modalTitles = {
   vehicle: 'Vehicle details',
-  viewer: 'Pearl in 3D',
   next: 'Next service',
   entry: 'Log service',
   mileage: 'Update mileage',
@@ -169,7 +167,9 @@ function App() {
     <>
       <Header section={section} add={() => open('entry')} />
       <main key={section}>
-        {section === 'overview' && <Overview plan={plan} odo={odo} open={open} edit={edit} />}
+        {section === 'overview' && (
+          <Overview covered={!!modal} plan={plan} odo={odo} open={open} edit={edit} />
+        )}
         {section === 'maintenance' && (
           <ServiceLog
             key={revision}
@@ -193,13 +193,7 @@ function App() {
         </div>
       )}
       {modal && (
-        <Modal
-          key={modal}
-          title={modalTitles[modal]}
-          close={close}
-          className={modal === 'viewer' ? 'viewer-dialog' : undefined}
-        >
-          {modal === 'viewer' && <PearlViewer />}
+        <Modal key={modal} title={modalTitles[modal]} close={close}>
           {modal === 'vehicle' && <VehicleInfo odo={odo} edit={edit} />}
           {modal === 'next' && <ServicePlan plan={plan} odo={odo} edit={edit} openRecord={openRecord} />}
           {modal === 'visits' && (

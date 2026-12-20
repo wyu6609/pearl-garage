@@ -3,6 +3,8 @@ import {
   Minus,
   Pause,
   Play,
+  SlidersHorizontal,
+  Rotate3D,
   Plus,
   RotateCcw,
   Volume2,
@@ -36,9 +38,11 @@ function connectViewer(canvas, scene, markers, update, fail) {
   const events = new AbortController()
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
   let switches = []
+  let inView = true,
+    covered = false
   let frame,
     lastTime,
-    spinning = true,
+    spinning = !reduced.matches,
     ready = false
 
   const hybrid = createHybrid(() => {
@@ -97,14 +101,14 @@ function connectViewer(canvas, scene, markers, update, fail) {
     })
   }
   function requestDraw() {
-    if (!frame) frame = requestAnimationFrame(draw)
+    if (!frame && inView && !covered && !document.hidden) frame = requestAnimationFrame(draw)
   }
   function draw(time) {
     frame = null
-    if (document.hidden || !canvas.clientWidth || !canvas.clientHeight) return
+    if (document.hidden || !inView || covered || !canvas.clientWidth || !canvas.clientHeight) return
     const elapsed = lastTime ? Math.max(0, (time - lastTime) * 0.001) : 0
     const dt = Math.min(0.15, elapsed)
-    if (spinning) camera.azimuth += Math.min(0.1, dt) * 0.38
+    if (spinning) camera.azimuth += Math.min(0.1, dt) * 0.185
     lastTime = time
     const moving = assembly.step(time)
     let animating = false
@@ -151,6 +155,7 @@ function connectViewer(canvas, scene, markers, update, fail) {
   }
   function focus(name, { raised = false, restore } = {}) {
     spin(false)
+    if (name !== 'cabin') markers.ignition.hidden = true
     highlight(null)
     if (isHeadlamp(name)) exteriorCamera = { ...camera }
     cabinCamera = undefined
@@ -225,7 +230,7 @@ function connectViewer(canvas, scene, markers, update, fail) {
   }
   on('pointerdown', (e) => {
     if (e.button !== 0 || fingers.size >= 2) return
-    spin(false)
+    if (e.pointerType === 'mouse') spin(false)
     canvas.setPointerCapture(e.pointerId)
     for (const pointer of fingers.values()) pointer.tappable = false
     fingers.set(e.pointerId, {
@@ -244,7 +249,17 @@ function connectViewer(canvas, scene, markers, update, fail) {
       return
     }
     if (pointer.tappable) {
-      if (Math.hypot(pointer.startX - e.clientX, pointer.startY - e.clientY) < 6) return
+      const horizontal = Math.abs(pointer.startX - e.clientX)
+      const vertical = Math.abs(pointer.startY - e.clientY)
+      if (Math.hypot(horizontal, vertical) < 6) return
+      // Leave a vertical swipe to the page until the visitor opts into full controls.
+      if (
+        e.pointerType === 'touch' &&
+        view === 'exterior' &&
+        !canvas.closest('[data-expanded="true"]') &&
+        vertical > horizontal
+      )
+        return
       pointer.tappable = false
       highlight(null)
     }
@@ -261,8 +276,13 @@ function connectViewer(canvas, scene, markers, update, fail) {
   on('pointerup', (e) => {
     const pointer = fingers.get(e.pointerId)
     fingers.delete(e.pointerId)
-    if (pointer?.tappable && Math.hypot(pointer.startX - e.clientX, pointer.startY - e.clientY) < 6)
+    if (
+      pointer?.tappable &&
+      Math.hypot(pointer.startX - e.clientX, pointer.startY - e.clientY) < 6
+    ) {
+      spin(false)
       tap(e.clientX, e.clientY, e.pointerType !== 'mouse')
+    }
   })
   on('pointerleave', () => highlight(null))
   for (const event of ['pointercancel', 'lostpointercapture']) {
@@ -271,6 +291,7 @@ function connectViewer(canvas, scene, markers, update, fail) {
   on(
     'wheel',
     (e) => {
+      if (e.ctrlKey || e.metaKey || (document.activeElement !== canvas && !e.shiftKey)) return
       e.preventDefault()
       const delta =
         e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? canvas.clientHeight : 1)
@@ -301,10 +322,31 @@ function connectViewer(canvas, scene, markers, update, fail) {
     shortcuts[key]()
   })
   on('webglcontextlost', fail)
+  function resume() {
+    lastTime = null
+    requestDraw()
+  }
+  const visibility = new IntersectionObserver(([entry]) => {
+    inView = entry.isIntersecting
+    resume()
+  })
+  visibility.observe(canvas)
+  reduced.addEventListener(
+    'change',
+    () => {
+      if (reduced.matches) spin(false)
+    },
+    { signal: events.signal },
+  )
+  document.addEventListener('visibilitychange', resume, { signal: events.signal })
   const resize = new ResizeObserver(requestDraw)
   resize.observe(canvas)
   requestDraw()
   return {
+    setCovered(value) {
+      covered = value
+      resume()
+    },
     reset,
     group,
     inspect,
@@ -315,6 +357,7 @@ function connectViewer(canvas, scene, markers, update, fail) {
     dispose() {
       events.abort()
       resize.disconnect()
+      visibility.disconnect()
       cancelAnimationFrame(frame)
       hybrid.dispose()
       scene.dispose()
@@ -326,7 +369,6 @@ function ViewSelector({ controls, view, opened }) {
   const [menu, setMenu] = useState(false)
   const box = useRef(null)
   const trigger = useRef(null)
-  const allOpen = allPanels.every((key) => opened[key])
   const allDoors = doors.every((key) => opened[key])
   const isDoor = doors.includes(view)
   useEffect(() => {
@@ -355,57 +397,48 @@ function ViewSelector({ controls, view, opened }) {
     if (doors.includes(key)) trigger.current.focus()
   }
   return (
-    <>
-      <button
-        className="panel-master"
-        title={allOpen ? 'Close doors, hood and liftgate' : 'Open doors, hood and liftgate'}
-        onClick={() => controls.current.group(allPanels, !allOpen)}
-      >
-        {allOpen ? 'Close all' : 'Open all'}
-      </button>
-      <div className="view-selector" role="group" aria-label="Explore Pearl">
-        {Object.entries(views).map(([key, label]) => (
-          <button
-            key={key}
-            aria-pressed={view === key || (key === 'exterior' && isHeadlamp(view))}
-            onClick={() => select(key)}
-          >
-            {label}
-          </button>
-        ))}
-        <div ref={box} className="door-picker">
-          <button
-            ref={trigger}
-            aria-expanded={menu}
-            aria-controls={menu ? 'door-menu' : undefined}
-            aria-pressed={isDoor}
-            onClick={() => setMenu(!menu)}
-          >
-            Doors
-            <ChevronDown size={14} />
-          </button>
-          {menu && (
-            <div className="door-menu" role="group" aria-label="Inspect a door" id="door-menu">
-              {doors.map((key) => (
-                <button key={key} aria-pressed={!!opened[key]} onClick={() => select(key)}>
-                  {panels[key].label}
-                  <small>{view === key ? 'Close' : opened[key] ? 'View' : 'Open'}</small>
-                </button>
-              ))}
-              <button
-                onClick={() => {
-                  controls.current.group(doors, !allDoors)
-                  setMenu(false)
-                  trigger.current.focus()
-                }}
-              >
-                {allDoors ? 'Close' : 'Open'} four doors
+    <div className="view-selector" role="group" aria-label="Explore Pearl">
+      {Object.entries(views).map(([key, label]) => (
+        <button
+          key={key}
+          aria-pressed={view === key || (key === 'exterior' && isHeadlamp(view))}
+          onClick={() => select(key)}
+        >
+          {label}
+        </button>
+      ))}
+      <div ref={box} className="door-picker">
+        <button
+          ref={trigger}
+          aria-expanded={menu}
+          aria-controls={menu ? 'door-menu' : undefined}
+          aria-pressed={isDoor}
+          onClick={() => setMenu(!menu)}
+        >
+          Doors
+          <ChevronDown size={14} />
+        </button>
+        {menu && (
+          <div className="door-menu" role="group" aria-label="Inspect a door" id="door-menu">
+            {doors.map((key) => (
+              <button key={key} aria-pressed={!!opened[key]} onClick={() => select(key)}>
+                {panels[key].label}
+                <small>{view === key ? 'Close' : opened[key] ? 'View' : 'Open'}</small>
               </button>
-            </div>
-          )}
-        </div>
+            ))}
+            <button
+              onClick={() => {
+                controls.current.group(doors, !allDoors)
+                setMenu(false)
+                trigger.current.focus()
+              }}
+            >
+              {allDoors ? 'Close' : 'Open'} four doors
+            </button>
+          </div>
+        )}
       </div>
-    </>
+    </div>
   )
 }
 
@@ -431,10 +464,8 @@ function Guidance({ view, consoleView }) {
     )
   return (
     <>
-      <span className="orbit-mouse">
-        Click a headlight or panel · Drag to rotate · Scroll to zoom
-      </span>
-      <span className="orbit-touch">Tap a light or panel · Swipe to turn · Pinch to zoom</span>
+      <span className="orbit-mouse">Drag to rotate · Click a light or panel</span>
+      <span className="orbit-touch">Swipe to rotate · Tap a light or panel</span>
     </>
   )
 }
@@ -456,10 +487,19 @@ function LampIcon() {
   )
 }
 
-export function PearlViewer() {
+export function PearlViewer({ covered, onLoaded }) {
+  const [expanded, setExpanded] = useState(false)
+  const [hint, setHint] = useState(true)
+  const dismissHint = hint ? () => setHint(false) : undefined
+  const coveredRef = useRef(covered)
+  const controlsButton = useRef(null)
   const canvas = useRef(null)
   const dashboard = useRef(null)
   const controls = useRef(null)
+  useEffect(() => {
+    coveredRef.current = covered
+    controls.current?.setCovered(covered)
+  }, [covered])
   const [
     {
       ready,
@@ -477,6 +517,10 @@ export function PearlViewer() {
     },
     setState,
   ] = useState({})
+  const allOpen = ready && allPanels.every((key) => opened[key])
+  useEffect(() => {
+    if (ready || unavailable) onLoaded(true)
+  }, [ready, unavailable, onLoaded])
   useEffect(() => {
     let closed = false
     function disconnect() {
@@ -489,21 +533,40 @@ export function PearlViewer() {
       disconnect()
       setState({ unavailable: true })
     }
-    import('./scene')
-      .then(({ createScene }) => {
+    // Give the heading a paint before geometry construction and shader compilation.
+    const firstPaint = new Promise((resolve) =>
+      requestAnimationFrame(() => requestAnimationFrame(resolve)),
+    )
+    Promise.all([import('./scene'), firstPaint])
+      .then(([{ createScene }]) => {
         if (closed) return
         const scene = createScene(canvas.current)
         const markers = Object.fromEntries(
           [...dashboard.current.children].map((el) => [el.dataset.control, el]),
         )
         controls.current = connectViewer(canvas.current, scene, markers, setState, fail)
+        controls.current.setCovered(coveredRef.current)
       })
       .catch(fail)
     return disconnect
   }, [])
 
   return (
-    <>
+    <section
+      className="pearl-viewer"
+      aria-label="Interactive 3D view"
+      data-expanded={expanded}
+      onPointerDownCapture={dismissHint}
+      onClickCapture={dismissHint}
+      onWheelCapture={dismissHint}
+      onKeyDownCapture={dismissHint}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape' && expanded && !e.target.closest('.door-picker')) {
+          setExpanded(false)
+          controlsButton.current?.focus()
+        }
+      }}
+    >
       <div
         className="orbit-stage"
         data-mode={mode}
@@ -517,7 +580,7 @@ export function PearlViewer() {
             tabIndex={ready ? 0 : -1}
             role="application"
             aria-label="Pearl, a 2022 Toyota RAV4 Hybrid SE in 3D"
-            aria-describedby="orbit-help"
+            aria-describedby={ready ? 'orbit-help' : undefined}
           />
         )}
         <div className="cabin-switches" aria-hidden="true" ref={dashboard}>
@@ -551,109 +614,149 @@ export function PearlViewer() {
             )}
           </div>
         )}
-        {!ready && (
+        {unavailable && (
           <div className="orbit-photo">
             <Photo name="pearl" alt="Pearl, a white RAV4 Hybrid with black trim" />
           </div>
         )}
       </div>
       {!ready ? (
-        <p role="status" className="orbit-status">
-          {unavailable
-            ? 'This 3D view is unavailable. Showing Pearl’s original photo.'
-            : 'Loading 3D view…'}
+        <p role="status" className="viewer-loading">
+          {unavailable ? '3D view unavailable · Showing Pearl’s photo' : 'Loading 3D view…'}
         </p>
       ) : (
         <>
-          <ViewSelector controls={controls} view={view} opened={opened} />
-          <p id="orbit-help" className="orbit-status" aria-live="polite">
-            <span className="orbit-guide">
-              <Guidance view={view} consoleView={consoleView} />
-            </span>
-            <span className="orbit-keyboard">
-              {view === 'exterior' && 'L inspects a headlight. '}
-              {isHeadlamp(view) && 'L returns to the exterior. '}
-              {view === 'cabin' && 'C toggles the center console close-up. '}
-              Arrow keys rotate and tilt. Plus and minus zoom. Home resets the view.
-            </span>
-          </p>
-          <div className="viewer-controls">
-            <div className="hybrid-tools" role="group" aria-label="Simulated vehicle controls">
-              <button
-                type="button"
-                className="beam-switch"
-                aria-label="High beams"
-                aria-pressed={highBeams}
-                disabled={mode === 'off'}
-                title={mode === 'off' ? 'Turn on Hybrid to use high beams' : 'Toggle high beams'}
-                onClick={() => controls.current?.hybrid.toggleHighBeams()}
-              >
-                <LampIcon />
-                High beams
-              </button>
-              <button
-                type="button"
-                className="engine-switch"
-                aria-label="Hybrid power"
-                aria-pressed={mode !== 'off'}
-                title="Switch hybrid power and cabin displays on or off"
-                onClick={() => controls.current?.hybrid.togglePower()}
-              >
-                <Power size={17} /> Hybrid
-              </button>
-              <button
-                type="button"
-                className="sound-switch"
-                aria-label="Hybrid sound"
-                aria-pressed={sound}
-                title={sound ? 'Mute' : 'Play hybrid sound'}
-                onClick={() => controls.current?.hybrid.toggleSound()}
-              >
-                {sound ? <Volume2 size={18} /> : <VolumeX size={18} />} Sound
-              </button>
-            </div>
-            <div className="orbit-tools" role="group" aria-label="3D view controls">
-              <button className="primary" onClick={() => controls.current?.toggle()}>
-                {spinning ? (
-                  <Pause size={15} fill="currentColor" />
-                ) : (
-                  <Play size={15} fill="currentColor" />
-                )}
-                {spinning ? 'Pause' : 'Auto-spin'}
-              </button>
-              <div className="orbit-zoom">
-                <button
-                  className="icon-btn"
-                  aria-label="Zoom out"
-                  title="Zoom out"
-                  disabled={zoom <= minZoom}
-                  onClick={() => controls.current?.zoomOut()}
-                >
-                  <Minus size={18} />
-                </button>
-                <button
-                  className="icon-btn"
-                  aria-label="Zoom in"
-                  title="Zoom in"
-                  disabled={zoom >= maxZoom(view)}
-                  onClick={() => controls.current?.zoomIn()}
-                >
-                  <Plus size={18} />
-                </button>
+          <div className="orbit-dock">
+            <p id="orbit-help" className="orbit-status" aria-live="polite">
+              <span className="orbit-guide">
+                {view === 'exterior' && <Rotate3D size={17} aria-hidden="true" />}
+                <Guidance view={view} consoleView={consoleView} />
+              </span>
+              <span className="orbit-keyboard">
+                {view === 'exterior' && 'L inspects a headlight. '}
+                {isHeadlamp(view) && 'L returns to the exterior. '}
+                {view === 'cabin' && 'C toggles the center console close-up. '}
+                Arrow keys rotate and tilt. Plus and minus zoom. Home resets the view.
+              </span>
+            </p>
+            <button
+              type="button"
+              className="spin-button"
+              data-pulse={hint && !covered}
+              onClick={() => controls.current?.toggle()}
+              aria-label={spinning ? 'Pause 360° auto-spin' : 'Start 360° auto-spin'}
+              title={spinning ? 'Pause 360° auto-spin' : 'Start 360° auto-spin'}
+            >
+              {spinning ? (
+                <Pause size={15} fill="currentColor" />
+              ) : (
+                <Play size={15} fill="currentColor" />
+              )}
+              <span>360°</span>
+            </button>
+            <ViewSelector controls={controls} view={view} opened={opened} />
+            <button
+              type="button"
+              className="expand-controls"
+              aria-label="Controls"
+              ref={controlsButton}
+              aria-expanded={expanded}
+              aria-controls="viewer-controls"
+              onClick={() => setExpanded(!expanded)}
+            >
+              <SlidersHorizontal size={17} /> Controls
+            </button>
+          </div>
+          <div id="viewer-controls" className="viewer-controls" hidden={!expanded}>
+            <div className="controls-inner">
+              <div className="control-row">
+                <div className="hybrid-tools" role="group" aria-label="Simulated vehicle controls">
+                  <button
+                    type="button"
+                    className="beam-switch"
+                    aria-label="High beams"
+                    aria-pressed={highBeams}
+                    disabled={mode === 'off'}
+                    title={
+                      mode === 'off' ? 'Turn on Hybrid to use high beams' : 'Toggle high beams'
+                    }
+                    onClick={() => controls.current?.hybrid.toggleHighBeams()}
+                  >
+                    <LampIcon />
+                    High beams
+                  </button>
+                  <button
+                    type="button"
+                    className="engine-switch"
+                    aria-label="Hybrid power"
+                    aria-pressed={mode !== 'off'}
+                    title="Switch hybrid power and cabin displays on or off"
+                    onClick={() => controls.current?.hybrid.togglePower()}
+                  >
+                    <Power size={17} /> Hybrid
+                  </button>
+                  <button
+                    type="button"
+                    className="sound-switch"
+                    aria-label="Hybrid sound"
+                    aria-pressed={sound}
+                    title={sound ? 'Mute' : 'Play hybrid sound'}
+                    onClick={() => controls.current?.hybrid.toggleSound()}
+                  >
+                    {sound ? <Volume2 size={18} /> : <VolumeX size={18} />} Sound
+                  </button>
+                </div>
+                <div className="orbit-tools" role="group" aria-label="3D view controls">
+                  <button
+                    className="panel-master"
+                    title={
+                      allOpen ? 'Close doors, hood and liftgate' : 'Open doors, hood and liftgate'
+                    }
+                    onClick={() => controls.current.group(allPanels, !allOpen)}
+                  >
+                    {allOpen ? 'Close all' : 'Open all'}
+                  </button>
+                  <div className="orbit-zoom">
+                    <button
+                      className="icon-btn"
+                      aria-label="Zoom out"
+                      title="Zoom out"
+                      disabled={zoom <= minZoom}
+                      onClick={() => controls.current?.zoomOut()}
+                    >
+                      <Minus size={18} />
+                    </button>
+                    <button
+                      className="icon-btn"
+                      aria-label="Zoom in"
+                      title="Zoom in"
+                      disabled={zoom >= maxZoom(view)}
+                      onClick={() => controls.current?.zoomIn()}
+                    >
+                      <Plus size={18} />
+                    </button>
+                  </div>
+                  <button
+                    className="secondary"
+                    title="Reset view"
+                    aria-label="Reset view"
+                    onClick={() => controls.current?.reset()}
+                  >
+                    <RotateCcw size={17} />
+                    <span>Reset</span>
+                  </button>
+                </div>
               </div>
-              <button
-                className="secondary"
-                title="Reset view"
-                aria-label="Reset view"
-                onClick={() => controls.current?.reset()}
-              >
-                <RotateCcw size={17} />
-                <span>Reset</span>
-              </button>
+              <p className="orbit-instructions">
+                <span className="orbit-mouse">
+                  Click the car, then scroll to zoom. Drag up or down to tilt.
+                </span>
+                <span className="orbit-touch">Pinch to zoom · Drag up or down to tilt</span>
+              </p>
             </div>
           </div>
         </>
       )}
-    </>
+    </section>
   )
 }
