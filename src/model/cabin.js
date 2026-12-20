@@ -165,7 +165,7 @@ function addAntenna({ m, loft }, roof) {
   // A recessed rubber gasket beds into the roof beneath a rolled lacquer lip.
   const foot = [2.8, -102, 100, 37.5]
   loft(m.black, [[-3, -101, 99, 37], [1.7, -102.5, 100.5, 38], foot].map(ring))
-  loft(m.gloss, [
+  loft(m.paint, [
     foot,
     [3.6, -103.5, 101.5, 38.5],
     [5.4, -104, 102, 39],
