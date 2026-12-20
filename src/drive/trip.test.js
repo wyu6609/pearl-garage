@@ -157,7 +157,7 @@ test('Pearl signals before moving, clears the slower vehicle, brakes and recover
         passes++
       }
       for (const car of d.spots)
-        assert.ok(Math.abs(car.z - d.offset) > 2.15 || Math.abs(car.x) > 9)
+        assert.ok(car.y > 4 || Math.abs(car.z - d.offset) > 2.15 || Math.abs(car.x) > 9)
     }
     assert.ok(passes > 2 && recoveries > 2)
   }

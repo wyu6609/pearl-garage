@@ -1,4 +1,14 @@
 import * as T from 'three'
+import {
+  junctions,
+  routeLength as loop,
+  rampZ,
+  exitStart,
+  exitEnd,
+  entryStart,
+  entryEnd,
+} from './route.js'
+import { continuation, loopEnd } from './connector.js'
 
 // Build a small nursery once. Stamps give each crown thousands of individual
 // sunlit and shaded leaves without storing or animating them as geometry.
@@ -136,10 +146,44 @@ function nursery(random) {
   return map
 }
 
-const loop = 544
+// Bin the centre lines once at construction. Leave room for tree crowns
+// over the verges without letting them grow through a ramp or a flyover.
+function roadClearance() {
+  const bins = Array.from({ length: loop }, () => [])
+  for (const j of junctions) {
+    for (let s = exitStart; s <= entryEnd; s += 3) {
+      if (s > exitEnd && s < entryStart) continue
+      bins[j.at + s].push(rampZ(s))
+    }
+    for (const dir of [-1, 1]) {
+      const end = j.loop ? (dir > 0 ? loopEnd : 350) : 100
+      for (let t = 0; t <= end; t += 3) {
+        const { s, z } = continuation(j, dir, t)
+        bins[Math.round(j.at + s)].push(z)
+      }
+    }
+  }
+  return (x, z, width) => {
+    const d = T.MathUtils.euclideanModulo(-x, loop)
+    const clearance = width * 0.5 + 4
+    for (const j of junctions) {
+      const gap = Math.abs(d - j.at)
+      if (gap < clearance + 5) return false
+      if (z < 0 && j.loop && gap < 67 + clearance) return false
+    }
+    if (z > 0) return true
+    for (let i = Math.floor(d - clearance); i <= d + clearance; i++) {
+      for (const center of bins[(i + loop) % loop]) {
+        if (Math.abs(z - center) < clearance) return false
+      }
+    }
+    return true
+  }
+}
 
 export function makeWoodland() {
   const group = new T.Group()
+  const clear = roadClearance()
   let seed = 183
   const random = () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296
   const offset = { value: 0 }
@@ -169,7 +213,7 @@ export function makeWoodland() {
           meadow = x + 10 + random() * (shrub ? 20 : 38)
           continue
         }
-        const z = side * ((side === 1 ? 23 : 12) + depth + range * random())
+        const z = side * ((side === 1 ? 24 : 14) + depth + range * random())
         const pine = !shrub && random() < 0.29
         const tile = shrub
           ? 9 + Math.floor(3 * random())
@@ -178,6 +222,7 @@ export function makeWoodland() {
             : 2 + Math.floor(7 * random())
         const height = (h + variation * random()) * (pine ? 1.18 : 1)
         const width = height * (pine ? 0.52 : shrub ? 1.6 : 0.83) * (0.78 + random() * 0.52)
+        if (!clear(x, z, width)) continue
         const tone = pine
           ? [0.55, 0.78, 0.96]
           : random() < 0.083
@@ -225,6 +270,7 @@ export function makeWoodland() {
           `
           const float loopLength = ${loop}.;
           vec2 anchor = vec2(mod(site.x + travel + loopLength * .5, loopLength) - loopLength * .5, site.y);
+          if(abs(anchor.x)>274.){ gl_Position=vec4(2.,2.,2.,1.);return; }
           vec3 transformed;
           ${
             shadow

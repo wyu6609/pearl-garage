@@ -15,10 +15,22 @@ const waveAt = 2.16
 const finalBeat = 0.26
 const brakingSeconds = 2.75
 const gridAt = startAt + 0.28
+const revealAt = startAt + 1.02
+const highwayRate = 1.38
 const farewellAt = brakingSeconds + startAt - waveAt
 export const returnPan = 1.26
 export const roadMix = (t, parking = false) =>
-  parking ? ease(t, gridAt, highwayAt) : ease(t, startAt + 1.02, highwayAt)
+  parking ? ease(t, gridAt, highwayAt) : ease(t, revealAt, highwayAt)
+
+// Integrate the road's smoothstep reveal so a frame spanning either end of
+// the fade travels the same distance as several shorter frames. Only the
+// simulation clock accelerates. Camera, voice and panel cues use real time.
+function departureTime(t) {
+  const duration = highwayAt - revealAt
+  const u = Math.max(0, Math.min(1, (t - revealAt) / duration))
+  const extra = duration * u ** 3 * (1 - 0.5 * u) + Math.max(0, t - highwayAt)
+  return Math.max(0, t - startAt) + (highwayRate - 1) * extra
+}
 
 // Shuffle each scene independently, avoiding a repeat across refills.
 function shuffled(lines) {
@@ -59,7 +71,7 @@ export function createParking(drive, camera, positions) {
     time: highwayAt,
     speed: drive.speed,
     // The symmetric braking curve averages half the initial speed.
-    stopDistance: drive.distance + 0.5 * drive.speed * brakingSeconds,
+    stopDistance: drive.distance + 0.5 * drive.speed * brakingSeconds * highwayRate,
   }
 }
 
@@ -83,7 +95,10 @@ function parkFrame(drive, dt) {
   const { clock, speed } = intro
   const remaining = brakingSeconds - (clock - dt)
   if (remaining > 0) {
-    coastToStop(drive, Math.min(dt, remaining), Math.min(1, clock / brakingSeconds), speed)
+    // Keep the highway's approach rate, then brake to rest over the original
+    // camera move. Changing rates on the first frame would jerk the scenery.
+    const step = Math.min(dt, remaining) * highwayRate
+    coastToStop(drive, step, Math.min(1, clock / brakingSeconds), speed)
     if (clock >= brakingSeconds) {
       intro.stopDistance = drive.distance
       drive.braking = false
@@ -99,7 +114,7 @@ function parkFrame(drive, dt) {
 export function tickDrive(drive, dt, sound) {
   if (drive.paused || dt <= 0) return
   const intro = drive.intro
-  if (!intro) return advance(drive, dt)
+  if (!intro) return advance(drive, dt * highwayRate)
   const { time: previous, clock: before, line, parking } = intro
   if (intro.finished) return
   const cue = parking ? farewellAt : waveAt
@@ -155,6 +170,6 @@ export function tickDrive(drive, dt, sound) {
     if (t <= -returnPan) intro.finished = true
     return
   }
-  if (t > startAt) advance(drive, t - Math.max(startAt, previous))
+  if (t > startAt) advance(drive, departureTime(t) - departureTime(previous))
   if (t >= highwayAt) drive.intro = null
 }

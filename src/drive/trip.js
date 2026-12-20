@@ -1,24 +1,16 @@
 // Positions are in metres. Pearl drives toward -X and the passing lane is
 // on her left (+Z). Advance the planner and the visible cars on one clock.
+import { createLanes, placeTraffic } from './flow.js'
+import { laneWidth as width } from './route.js'
+
 const ramp = 7.5
 const cruise = 50 * 0.44704
-const circuit = 540
-const width = 3.66
 const pick = (min, max) => min + Math.random() * (max - min)
 const accelerate = 1.85
 const transferTime = 0.24
 const brakeScale = 5.5
 const throttleScale = 5.8
 const holding = (speed) => 0.2 * (speed / cruise) ** 2
-
-function lane(z, count, speed, first, jitter) {
-  return Array.from({ length: count }, (_, i) => ({
-    z,
-    speed,
-    wave: pick(0, 2 * Math.PI),
-    origin: first + (circuit * i) / count + (i ? pick(-jitter, jitter) : 0),
-  }))
-}
 
 function maneuver() {
   return {
@@ -31,20 +23,10 @@ function maneuver() {
 
 export function createTrip() {
   const pace = pick(16.6, 17.85)
-  const fast = pick(25.25, 26.25)
   const earlyBrake = Math.random() < 0.32
   const lead = earlyBrake ? pick(86, 96) : pick(67, 82)
   const next = maneuver()
-  // Give the first slower vehicle a usable passing window after the ramp.
-  // Every later window depends on changing gaps in the actual moving lanes.
-  const catchAt = ramp / 2 + (lead - next.approach) / (cruise - pace)
-  const left = (fast - cruise) * catchAt + (cruise * ramp) / 2 - pick(20, 34)
-  const lanes = [
-    lane(width, 4, fast, left, 8),
-    lane(9, 9, -24, -63, 12.6),
-    lane(12.66, 7, -21, -15, 16),
-    lane(0, 4, pace, -lead, 13),
-  ]
+  const lanes = createLanes(pace, lead)
   const drive = {
     paused: false,
     mph: 0,
@@ -54,7 +36,10 @@ export function createTrip() {
     lanes,
     spots: lanes.flat(),
     pace,
-    fast,
+    merge: null,
+    mergeAt: 3.8,
+    trafficTime: 0,
+    trafficDistance: 0,
     next,
     offset: 0,
     yaw: 0,
@@ -71,7 +56,7 @@ export function createTrip() {
     pass: null,
     slowdown: null,
   }
-  placeTraffic(drive)
+  placeTraffic(drive, 0)
   return drive
 }
 
@@ -82,46 +67,13 @@ function travelTime(seconds) {
   return ramp * t ** 3 * (1 - 0.5 * t) + Math.max(0, seconds - ramp)
 }
 
-function placeTraffic(d, stoppingStep = 0) {
-  let ahead = Infinity,
-    behind = Infinity
-  for (const spot of d.spots) {
-    const clock = spot.z === 0 ? travelTime(d.elapsed) : d.elapsed
-    const ripple = spot.speed < 0 ? 2 * Math.sin(clock * 0.27 + spot.wave) : 0
-    spot.travel = spot.speed * clock - ripple
-    const raw = spot.origin + d.distance - spot.travel
-    spot.wrap = Math.floor((raw + circuit / 2) / circuit)
-    let x = raw - spot.wrap * circuit
-    // During the fade a following car may catch Pearl in either lane.
-    // Let it brake into a gap instead of driving through her.
-    if (stoppingStep && Math.abs(spot.z - d.offset) < 2.25 && spot.x > 0 && spot.x < 100) {
-      const limit = 10 + (spot.x - 10) * Math.exp(-2 * stoppingStep)
-      if (x < limit) {
-        spot.travel -= limit - x
-        x = limit
-      }
-    }
-    spot.x = x
-    if (spot.z === 0) {
-      if (spot.x < 0 && -spot.x < ahead) {
-        ahead = -spot.x
-        d.leader = spot
-      } else if (spot.x >= 0) behind = Math.min(behind, spot.x)
-    }
-  }
-  d.ahead = ahead
-  d.behind = behind
-}
-
-function gapIsClear(d, shiftTime, clearance) {
-  // Reserve the entire maneuver, including the distance lost accelerating
-  // after following a slower vehicle. Faster left traffic can only close
-  // from behind. Check each car against its projected closest approach.
-  const delta = cruise - d.speed
-  const lost = delta ** 2 / (2 * accelerate) + delta * (transferTime * d.transfer + 0.2)
-  const duration = (d.ahead + clearance + lost) / (cruise - d.pace) + shiftTime + 0.35
-  const rear = 17 + lost + duration * (d.fast - cruise)
-  return d.lanes[0].every(({ x }) => x <= -17 || x >= rear)
+function gapIsClear(d) {
+  // Reserve the entry gap. Following traffic will match Pearl's speed
+  // once the signal comes on, even during a longer pass.
+  return (
+    !d.merge &&
+    d.lanes[0].every(({ x, speed }) => x <= -17 || x >= 21 + 2.2 * Math.max(0, speed - d.speed))
+  )
 }
 
 function plan(d) {
@@ -135,7 +87,7 @@ function plan(d) {
   if (d.ahead <= d.next.approach) {
     const { clearance, warning, duration } = d.next
     if (d.brake > 0 && d.speed > d.pace) return d.pace
-    if (!gapIsClear(d, warning + duration, clearance)) return d.pace
+    if (!gapIsClear(d)) return d.pace
     d.pass = {
       target: d.leader,
       started: d.elapsed,
@@ -238,7 +190,7 @@ function step(d, dt, frameSpeed) {
     d.distance += d.speed * dt + ((previous - d.speed) * changing) / 2
     d.elapsed += dt
   }
-  placeTraffic(d)
+  placeTraffic(d, travelTime(d.elapsed))
   steer(d)
 }
 
@@ -277,7 +229,7 @@ export function coastToStop(d, dt, progress, startingSpeed) {
     d.foot = d.transfer ** 2 * (3 - 2 * d.transfer)
   }
   d.brake = d.foot === 1 ? Math.min(d.brake + 5 * dt, 1, Math.max(0, -d.load / brakeScale)) : 0
-  placeTraffic(d, dt)
+  placeTraffic(d, travelTime(d.elapsed), dt)
 }
 
 export const presets = {

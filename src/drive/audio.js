@@ -98,6 +98,7 @@ export function createDriveAudio(lanes, onError, ctx) {
     let closest,
       dx = 17
     for (const spot of voice.lane) {
+      if (!spot.car?.visible || spot.y > 4 || Math.abs(spot.car.position.z - ear.z) > 20) continue
       const x = spot.car.position.x - ear.x
       if (Math.abs(x) < Math.abs(dx)) {
         closest = spot
@@ -114,7 +115,7 @@ export function createDriveAudio(lanes, onError, ctx) {
     const direction = (dx * right[0] + dz * right[2]) / range
     const radial = ((velocity - closest.speed) * dx) / range
     const doppler = 343 / (343 + radial)
-    const size = closest.car.userData.radius / 0.337
+    const size = Math.min(1.3, closest.car.userData.radius / 0.337)
     const near = 1 - (dx / 17) ** 2
     const strength = near * near * Math.min(1.18, 5.8 / range) * size
     voice.volume.setTargetAtTime(strength, now, 0.034)

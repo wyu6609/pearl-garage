@@ -82,10 +82,37 @@ test('One greeting per trip, even across pause, uneven frames and a partially op
     ['frontLeft', false],
     'depart',
   ])
-  assert.ok(drive.elapsed >= highwayAt - startAt && drive.elapsed < highwayAt - startAt + 0.15)
+  const atReveal = highwayAt - startAt + (0.38 * (highwayAt - startAt - 1.02)) / 2
+  assert.ok(drive.elapsed >= atReveal && drive.elapsed < atReveal + 0.15 * 1.38)
   const d = drive.distance
   tickDrive(drive, 0.02, sound)
   assert.ok(drive.distance > d)
+})
+
+test('The road speeds up during the reveal without accelerating the intro or HUD', () => {
+  for (const dt of [1 / 60, 0.15]) {
+    const d = trip()
+    const intro = d.intro
+    let rate = 1
+    while (d.intro) {
+      const previous = intro.time
+      const elapsed = d.elapsed
+      tickDrive(d, dt)
+      if (previous < startAt) continue
+      const rolling = intro.time - previous
+      assert.ok(Math.abs(rolling - dt) < 1e-10)
+      const next = (d.elapsed - elapsed) / rolling
+      assert.ok(next >= rate - 1e-9 && next <= 1.38 + 1e-9)
+      if (roadMix(intro.time) === 0) assert.ok(Math.abs(next - 1) < 1e-9)
+      rate = next
+    }
+    assert.ok(rate > 1.37)
+    const overflow = intro.time - highwayAt
+    assert.ok(Math.abs(d.elapsed - (2.16 + 0.38 * 1.14 / 2 + overflow * 1.38)) < 1e-9)
+    const before = d.elapsed
+    tickDrive(d, 0.1)
+    assert.ok(Math.abs(d.elapsed - before - 0.138) < 1e-9)
+  }
 })
 
 test('Muted and skipped entrances both lead to a moving car', () => {
@@ -232,6 +259,34 @@ for (const [scene, lines, pick, count] of [
     assert.equal(d.intro.time < 2.16, parking)
   })
 }
+
+test('Faster highway motion keeps 50 mph, pause, and a smooth timed stop in Park', () => {
+  const d = createTrip()
+  advance(d, 7.5)
+  const distance = d.distance
+  const dt = 2.75 / 128
+  tickDrive(d, dt)
+  const step = d.distance - distance
+  assert.equal(Math.round(d.mph), 50)
+  assert.ok(Math.abs(step - 50 * 0.44704 * 1.38 * dt) < 1e-9)
+  d.paused = true
+  const paused = structuredClone(d)
+  tickDrive(d, 2)
+  assert.deepEqual(d, paused)
+  d.paused = false
+  const intro = (d.intro = createParking(d, from, {}))
+  const stop = intro.stopDistance
+  for (let i = 1; i <= 128; i++) {
+    const before = d.distance
+    const speed = d.speed
+    tickDrive(d, dt)
+    assert.equal(intro.clock, dt * i)
+    assert.ok(d.speed < speed && d.speed >= 0)
+    if (i === 1) assert.ok(Math.abs((d.distance - before) / step - 1) < 0.001)
+  }
+  assert.equal(d.mph, 0)
+  assert.ok(Math.abs(d.distance - stop) < 1e-9)
+})
 
 test('Park after a long drive fades to the grid, stops, opens the door and ends on the last line', () => {
   const d = createTrip()
