@@ -89,11 +89,13 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     requestDraw()
   })
   function placeSwitches() {
-    switches = !drive && view === 'cabin' ? scene.locateControls() : []
+    const atWheel = drive?.preset === 'cabin' && !drive.intro && drive.mirror == null
+    switches = view === 'cabin' && (!drive || atWheel) ? scene.locateControls(!!drive) : []
+    if (!atWheel && !markers.navigation.hidden) markers.navigation.hidden = true
     for (const target of switches) {
       const icon = markers[target.name]
       if (!icon) continue
-      icon.hidden = !target.visible
+      if (icon.hidden === target.visible) icon.hidden = !target.visible
       if (target.visible)
         icon.style.transform =
           'translate3d(' + target.x + 'px,' + target.y + 'px,0) translate(-50%,-50%)'
@@ -142,6 +144,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
       parking: !!drive?.intro?.parking,
       effects,
       drivePaused: drive?.paused,
+      navigation: !!drive?.navigation,
       driveMph: drive && Math.round(drive.mph),
       driveStation: drive && station(drive),
       conditions: drive && { ...drive.conditions },
@@ -259,6 +262,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
   function setDriveView(preset) {
     if (!drive) return
     fingers.clear()
+    drive.tabletView = null
     drive.preset = preset
     drive.mirror = null
     highlight(null)
@@ -270,10 +274,38 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
   }
   function lookInMirror(side) {
     if (side == null || drive.mirror === side) return setDriveView('cabin')
+    drive.tabletView = null
     drive.mirror = side
     Object.assign(camera, scene.mirrorFocus(side, canvas.clientWidth / canvas.clientHeight))
     publish()
     requestDraw()
+  }
+  function toggleNavigation() {
+    if (drive?.preset !== 'cabin' || drive.intro || drive.mirror != null) return
+    if (drive.tabletView) focusTablet()
+    drive.navigation = !drive.navigation
+    canvas.focus({ preventScroll: true })
+    publish()
+    requestDraw()
+  }
+  function focusTablet() {
+    if (drive.tabletView) {
+      Object.assign(camera, drive.tabletView)
+      drive.tabletView = null
+    } else {
+      drive.tabletView = { ...camera }
+      Object.assign(camera, scene.tabletFocus(canvas.clientWidth / canvas.clientHeight))
+    }
+    publish()
+    requestDraw()
+  }
+  function tabletAt(e) {
+    if (!drive?.navigation) return false
+    const rect = canvas.getBoundingClientRect()
+    return scene.tabletAt(
+      (2 * (e.clientX - rect.left)) / rect.width - 1,
+      1 - (2 * (e.clientY - rect.top)) / rect.height,
+    )
   }
   function mirrorAt(e) {
     const rect = canvas.getBoundingClientRect()
@@ -468,7 +500,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     if (spinning) requestDraw()
   }
   function adjust(horizontal, vertical, zoomFactor = 1) {
-    if (drive?.intro) return
+    if (drive?.intro || drive?.tabletView) return
     carrier.cancelLook()
     if (!drive) spin(false)
     const magnification = drive?.preset === 'cabin' ? Math.max(1, camera.zoom) : 1
@@ -578,16 +610,30 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
   }
 
   function on(type, handler, options = {}) {
-    canvas.addEventListener(type, handler, { ...options, signal: events.signal })
+    const settings = { ...options, signal: events.signal }
+    canvas.addEventListener(type, handler, settings)
+    // Keep pan and pinch gestures that start on the enlarged touch target.
+    if (type.startsWith('pointer') || type === 'lostpointercapture' || type === 'wheel')
+      markers.navigation.addEventListener(type, handler, settings)
   }
   function separation() {
     const [a, b] = fingers.values()
     return Math.max(1, Math.hypot(a.x - b.x, a.y - b.y))
   }
+  let keyTap = false
+  markers.navigation.addEventListener(
+    'click',
+    (e) => {
+      if (!e.detail || keyTap) toggleNavigation()
+      keyTap = false
+    },
+    { signal: events.signal },
+  )
   on('pointerdown', (e) => {
     if (drive?.intro || e.button !== 0 || fingers.size >= 2) return
     if (!cinema && !drive && e.pointerType === 'mouse') spin(false)
-    canvas.setPointerCapture(e.pointerId)
+    e.currentTarget.setPointerCapture(e.pointerId)
+    keyTap = false
     for (const pointer of fingers.values()) pointer.tappable = false
     fingers.set(e.pointerId, {
       x: e.clientX,
@@ -602,7 +648,11 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     if (!pointer) {
       if (drive?.preset === 'cabin' && e.pointerType === 'mouse') {
         canvas.style.cursor =
-          drive.mirror != null ? 'zoom-out' : mirrorAt(e) != null ? 'zoom-in' : ''
+          drive.mirror != null || drive.tabletView
+            ? 'zoom-out'
+            : tabletAt(e) || mirrorAt(e) != null
+              ? 'zoom-in'
+              : ''
       }
       if (!drive && view === 'cabin' && e.pointerType === 'mouse')
         highlight(switchAt(e.clientX, e.clientY, false))
@@ -644,7 +694,12 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     )
       return
     if (drive?.preset === 'cabin') {
+      if (e.currentTarget === markers.navigation) {
+        keyTap = true
+        return
+      }
       if (drive.mirror != null) return setDriveView('cabin')
+      if (drive.tabletView || tabletAt(e)) return focusTablet()
       const side = mirrorAt(e)
       if (side != null) lookInMirror(side)
     } else if (!cinema && !drive) {
@@ -686,6 +741,15 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     const key = e.key.length === 1 ? e.key.toLowerCase() : e.key
     if (e.ctrlKey || e.metaKey || e.altKey) return
     if (drive?.intro) return
+    if (
+      drive?.preset === 'cabin' &&
+      drive.mirror == null &&
+      (key === 'g' || (key === 'Enter' && drive.navigation))
+    ) {
+      e.preventDefault()
+      if (!e.repeat) key === 'g' ? toggleNavigation() : focusTablet()
+      return
+    }
     if (drive?.preset === 'cabin' && ['l', 'r', 'm'].includes(key)) {
       e.preventDefault()
       if (!e.repeat) lookInMirror(key === 'l' ? 1 : key === 'r' ? -1 : 0)
@@ -731,6 +795,8 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
   )
   document.addEventListener('visibilitychange', resume, { signal: events.signal })
   const resize = new ResizeObserver(() => {
+    if (drive?.tabletView && canvas.clientWidth && canvas.clientHeight)
+      Object.assign(camera, scene.tabletFocus(canvas.clientWidth / canvas.clientHeight))
     if (drive?.mirror != null && canvas.clientWidth && canvas.clientHeight)
       camera.zoom = scene.mirrorFocus(drive.mirror, canvas.clientWidth / canvas.clientHeight).zoom
     requestDraw()
@@ -1008,6 +1074,7 @@ export function PearlViewer({ intro, covered, onDetails }) {
       parking,
       effects,
       drivePaused,
+      navigation,
       rackOn,
       rackCaption,
       driveMph,
@@ -1191,8 +1258,25 @@ export function PearlViewer({ intro, covered, onDetails }) {
             }
           />
         )}
-        <div className="cabin-switches" aria-hidden="true" ref={dashboard}>
-          <span data-control="ignition" data-label="Start or stop hybrid" data-on={mode !== 'off'}>
+        <div className="cabin-switches" ref={dashboard}>
+          <button
+            type="button"
+            hidden
+            data-control="navigation"
+            aria-pressed={!!navigation}
+            aria-label="Infotainment GPS"
+            title={
+              navigation
+                ? 'Return to the infotainment menu (G)'
+                : 'Show live GPS on the infotainment screen (G)'
+            }
+          />
+          <span
+            aria-hidden="true"
+            data-control="ignition"
+            data-label="Start or stop hybrid"
+            data-on={mode !== 'off'}
+          >
             <Power />
           </span>
         </div>

@@ -183,6 +183,7 @@ export function moveTour(d, s, clock) {
   const traffic = (d.distance + d.tour.phase + 540 * cycle) / d.pace
   if (s >= end) {
     d.clockBias = traffic - clock
+    d.lastCityLap = Math.floor(d.distance / routeLength)
     d.tour = null
     d.routeLabel = null
     d.brakeAt = d.elapsed + 12

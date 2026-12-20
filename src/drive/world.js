@@ -10,6 +10,7 @@ import { makeRain } from './rain.js'
 import { makeRoad } from './road'
 import { makeWoodland } from './woodland'
 import { makeCity } from './city.js'
+import { makeStreetLife } from './streetLife.js'
 import { makeSuburb } from './suburb.js'
 import { makeWaterfront } from './waterfront.js'
 import { makeHollandTunnel } from './holland.js'
@@ -210,6 +211,8 @@ export function createHighway(environment) {
   const jersey = makeJerseyCity()
   world.add(city.group, suburbs.group, waterfront.group, tunnel, jersey.group)
   const signals = makeTurnSignals()
+  const streetLife = makeStreetLife()
+  world.add(streetLife.group)
   const scenic = [
     [makeNarrows(), narrowsAt, 910, false, 525],
     [makeConeyIsland(), coneyAt, 800],
@@ -359,6 +362,7 @@ export function createHighway(environment) {
     }
     road.update(distance, drive.offset, conditions, drive.yaw, drive.braking)
     scenery(lap, s, drive)
+    streetLife.update(lap, s, drive)
     waterfront.update(lap, drive.offset, conditions, drive.elapsed)
     district(city, s - cityAt, drive)
     district(suburbs, s - suburbsAt, drive)

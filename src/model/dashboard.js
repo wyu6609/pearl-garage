@@ -2,18 +2,21 @@ import * as T from 'three'
 import { addConsole } from './console'
 import { batchParts, mix, samples } from './parts'
 import { hub, columnTilt } from './steering.js'
+import { tabletCenter } from './sightlines.js'
+import { drawNavigation, navigationFrame } from '../drive/navigation.js'
 
-// The ignition is the only cabin switch. High beams use the viewer toolbar.
+// Project the touch targets from the dashboard, including after a turn.
 export const switches = {
   ignition: [-0.593, 0.965, 0.195],
+  navigation: [-0.6178, 1.219, 0.102],
 }
 
 // US SE dash, based on Toyota's 2022 RAV4 SE Hybrid interior photo 018.
 // The instrument faces are drawn locally and are illustrative, like the model.
-function display(kit, center, width, height, tilt, draw) {
+function display(kit, center, width, height, tilt, draw, name = '', resolution = 640) {
   const canvas = document.createElement('canvas')
-  canvas.width = 640
-  canvas.height = Math.round((640 * height) / width)
+  canvas.width = resolution
+  canvas.height = Math.round((resolution * height) / width)
   const ctx = canvas.getContext('2d')
   const rect = (x, y, w, h, fill) => {
     ctx.fillStyle = fill
@@ -45,14 +48,16 @@ function display(kit, center, width, height, tilt, draw) {
     new T.PlaneGeometry(width, height),
     new T.MeshBasicMaterial({ map, toneMapped: false }),
   )
+  panel.name = name
   panel.position.set(...center)
   panel.rotation.order = 'ZYX'
   panel.rotation.set(0, Math.PI / 2, tilt)
   kit.body.add(panel)
   // Reuse the same mesh and texture, even when switching cameras or restarting.
   // The fade is a material change. Only new content needs a GPU upload.
-  let previousMode, previousHighBeams, previousMinute, previousDrive, previousBlink
-  return (mode, highBeams, brightness, minute, drive, blink = 0) => {
+  let previousMode, previousHighBeams, previousMinute, previousDrive, previousBlink, previousFrame
+  return (mode, highBeams, brightness, minute, drive, blink = 0, navigation = null) => {
+    const frame = navigation && navigationFrame(navigation)
     const powered = mode !== 'off'
     panel.material.color.setScalar(powered ? brightness : 1)
     if (
@@ -60,7 +65,8 @@ function display(kit, center, width, height, tilt, draw) {
       highBeams === previousHighBeams &&
       minute === previousMinute &&
       drive === previousDrive &&
-      blink === previousBlink
+      blink === previousBlink &&
+      frame === previousFrame
     )
       return
     previousMode = mode
@@ -68,8 +74,10 @@ function display(kit, center, width, height, tilt, draw) {
     previousMinute = minute
     previousDrive = drive
     previousBlink = blink
-    if (powered) draw(surface, mode, drive, blink)
-    else rect(0, 0, 640, canvas.height, glass)
+    previousFrame = frame
+    if (!powered) rect(0, 0, canvas.width, canvas.height, glass)
+    else if (navigation) drawNavigation(ctx, navigation)
+    else draw(surface, mode, drive, blink)
     if (powered && highBeams) highBeamIndicator(ctx, canvas.height * 0.54 - 42)
     map.needsUpdate = true
   }
@@ -151,6 +159,28 @@ function homeScreen({ ctx, rect, label, h }, mode, driving) {
   label(status, 454, 307, 23)
   label('Display', 545, h - 21, 19, '#97ceff')
 }
+// A backlit shortcut on the upper-left bezel. Both faces live on the
+// physical key, so the icon turns and scales with the head unit.
+function navigationKey({ ctx, rect }, mode, active) {
+  const dark = active ? '#03569c' : '#142438'
+  rect(0, 0, 120, 80, dark)
+  ctx.strokeStyle = active ? '#82e4ff' : '#6396c2'
+  ctx.lineWidth = 5
+  ctx.strokeRect(2, 2, 116, 76)
+  ctx.fillStyle = '#effaff'
+  if (active) {
+    for (const x of [35, 63]) for (const y of [16, 43]) rect(x, y, 22, 21, '#effaff')
+  } else {
+    ctx.beginPath()
+    ctx.moveTo(83, 10)
+    ctx.lineTo(62, 70)
+    ctx.lineTo(53, 42)
+    ctx.lineTo(24, 32)
+    ctx.closePath()
+    ctx.fill()
+  }
+}
+
 function instrumentFace({ ctx, rect, label, stroke, h }, mode, driveMph, blink) {
   const ev = mode === 'ev'
   const mph = driveMph ?? 0
@@ -447,11 +477,22 @@ export function addDashboard(kit) {
   box(piano, [-0.654, 1.177, 0], [0.046, 0.157, 0.286], 0.009)
   box(m.gunmetal, [-0.63, 1.176, 0], [0.008, 0.131, 0.245], 0.003)
   box(satin, [-0.628, 1.176, 0], [0.009, 0.127, 0.241], 0.003)
-  const infotainment = display(kit, [-0.621, 1.177, 0], 0.171, 0.103, 0, homeScreen)
+  const infotainment = display(kit, tabletCenter, 0.171, 0.103, 0, homeScreen, 'Infotainment')
+  const shortcut = display(
+    kit,
+    switches.navigation,
+    0.027,
+    0.018,
+    0,
+    navigationKey,
+    'Navigation key',
+    120,
+  )
   for (const s of [-1, 1]) {
     for (let i = 0; i < 4; i++) {
       const y = 1.219 - i * 0.019
       box(piano, [-0.622, y, s * 0.102], [0.007, 0.014, 0.024])
+      if (s === 1 && i === 0) continue
       box(trim, [-0.618, y, s * 0.102], [0.0008, 0.0014, 0.012], 0)
     }
     knob(trim, -0.62, 1.133, s * 0.103, 0.012, 0.012)
@@ -496,7 +537,7 @@ export function addDashboard(kit) {
 
   steeringWheel()
   const updateConsole = addConsole(kit, { pad, trim, thread, knob })
-  return (mode, poweredSeconds, highBeams, driveMph = null, blink = 0) => {
+  return (mode, poweredSeconds, highBeams, driveMph = null, blink = 0, navigation = null) => {
     const powered = mode !== 'off'
     const minute = powered ? Math.floor(Date.now() / 60000) : 0
     const brightness = powered ? T.MathUtils.smoothstep(poweredSeconds, 0, 0.28) : 0
@@ -515,7 +556,8 @@ export function addDashboard(kit) {
       driving ? blink : 0,
     )
     climate(powered ? 'on' : 'off', false, brightness, 0)
-    infotainment(mode, false, tablet, minute, driving)
+    infotainment(mode, false, tablet, minute, driving, 0, navigation)
+    shortcut(driving ? 'on' : 'off', false, tablet, 0, !!navigation)
     return powered && poweredSeconds < 0.42
   }
   function steeringWheel() {

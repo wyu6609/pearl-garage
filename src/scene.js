@@ -11,7 +11,7 @@ import { switches } from './model/dashboard'
 import { createVapor } from './model/vapor'
 import { runningLights } from './model/runningLights'
 import { createMirrors } from './model/reflections'
-import { mirrorFocus } from './model/sightlines'
+import { mirrorFocus, tabletFocus } from './model/sightlines'
 import { makeWheels } from './pearlWheels'
 
 // A neutral cyclorama with broad strip lights. Reflections travel across the
@@ -189,8 +189,10 @@ export function createScene(canvas) {
   const glazing = new Set()
   const point = new THREE.Vector3()
   const targets = Object.entries(switches).map(([name, position]) => ({ name, position }))
-  function locateControls() {
+  function locateControls(driving = false) {
     for (const target of targets) {
+      target.visible = false
+      if (driving !== (target.name === 'navigation')) continue
       point
         .set(...target.position)
         .applyMatrix4(body.matrixWorld)
@@ -213,6 +215,11 @@ export function createScene(canvas) {
   function consoleAt(x, y) {
     pick.setFromCamera({ x, y }, camera)
     return pick.ray.intersectsBox(consoleDeck) || pick.ray.intersectsBox(gearLever)
+  }
+  let tablet
+  function tabletAt(x, y) {
+    pick.setFromCamera({ x, y }, camera)
+    return pick.intersectObject(tablet, false).length > 0
   }
   function mirrorAt(x, y) {
     pick.setFromCamera({ x, y }, camera)
@@ -273,6 +280,7 @@ export function createScene(canvas) {
     environment.dispose()
     pmrem.dispose()
     ;({ body, updateDashboard } = makePearl())
+    tablet = body.getObjectByName('Infotainment')
     pose = rig(body)
     updateDriver = addDriver(body)
     mirrors = createMirrors(body, scene, renderer)
@@ -459,6 +467,7 @@ export function createScene(canvas) {
       highBeams,
       drive?.mph ?? null,
       drive?.blink,
+      drive?.navigation && drive.preset === 'cabin' && !intro ? drive : null,
     )
     const dissipating = vapor.update(dt, view === 'cabin' ? 0 : engine)
     mirrors.update(camera, opened, view === 'cabin', !!drive && !walking, rackTime === rackDuration)
@@ -477,5 +486,16 @@ export function createScene(canvas) {
     highway ??= make(scene.environment)
     return highway.createAudio
   }
-  return { draw, dispose, panelAt, mirrorAt, mirrorFocus, consoleAt, locateControls, prepareDrive }
+  return {
+    draw,
+    dispose,
+    panelAt,
+    mirrorAt,
+    mirrorFocus,
+    tabletAt,
+    tabletFocus,
+    consoleAt,
+    locateControls,
+    prepareDrive,
+  }
 }

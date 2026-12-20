@@ -526,18 +526,19 @@ function block(index, signs) {
     lamps.box(-s, 5.49, -11.15, 0.39, 0.61, 0.39, 0xfff4c5)
     b.box(-s, 5.84, -11.15, 0.61, 0.12, 0.61, steel)
   }
-  for (let j = 0; j < 34; j++) {
-    const cx = -start - 3 - 193 * rand(),
-      z = j % 3 === 2 ? 22.9 + rand() * 1.28 : -12.1 - rand() * 2.4
-    const y = z > 0 ? 0.22 : 0.11,
-      face = [0x76432e, 0xbb7655, 0xf4ba91][j % 3]
-    b.box(cx, y + 1.57, z, 0.24, 0.29, 0.26, face)
-    b.box(cx, y + 1.72, z, 0.26, 0.092, 0.28, steel)
-    b.box(cx, y + 1.12, z, 0.44, 0.69, 0.29, paint[j % 5])
-    for (const side of [-1, 1]) {
-      b.box(cx + side * 0.12, y + 0.41, z + side * 0.08, 0.156, 0.78, 0.174, steel)
-      b.box(cx + side * 0.258, y + 1.07, z - side * 0.076, 0.093, 0.54, 0.107, face)
-    }
+  // A dedicated promenade lane separates bikes from the queues at the kiosks.
+  b.box(x, 0.023, -9.49, 200, 0.084, 1.39, 0x498676)
+  for (const z of [-10.13, -8.85]) b.box(x, 0.067, z, 200, 0.004, 0.071, cream)
+  for (let i = 0; i < 10; i++) {
+    const at = -start - 5 - i * 20
+    b.box(at, 0.071, -9.49, 1.23, 0.004, 0.092, cream)
+    b.quad(
+      [at - 1, 0.074, -9.49],
+      [at - 0.19, 0.074, -9.82],
+      [at - 0.39, 0.074, -9.49],
+      [at - 0.19, 0.074, -9.16],
+      cream,
+    )
   }
   if (!index) {
     parachuteJump(b, lamps)

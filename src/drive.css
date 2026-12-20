@@ -85,7 +85,7 @@
 }
 .pearl-viewer[data-driving='true']
   > :is(.vehicle-heading, .cinema-entry, .orbit-dock, .viewer-controls, .drive-entry),
-.pearl-viewer[data-driving='true'] .cabin-switches {
+.pearl-viewer[data-driving='true'] .cabin-switches [data-control='ignition'] {
   display: none;
 }
 .pearl-viewer[data-driving='true'] {
@@ -613,4 +613,28 @@ body:has(.orbit-stage[data-full='true']) {
       transform: translate(-50%, 4px);
     }
   }
+}
+
+
+/* The visible symbol is on the 3D bezel. Enlarge only its hit area, leaving
+   the middle of the touchscreen free for a closer look at the map. */
+.cabin-switches button[data-control='navigation']:not([hidden]) {
+  display: block;
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 42px;
+  height: 42px;
+  margin-left: -7px;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  border-radius: 9px;
+  pointer-events: auto;
+  touch-action: none;
+  cursor: pointer;
+}
+.cabin-switches button[data-control='navigation']:focus-visible {
+  outline: 2px solid #a0e2ff;
+  box-shadow: 0 0 0 4px #12213a;
 }

@@ -179,8 +179,9 @@ export function DriveControls({
           <>
             Highway, city and suburban drive. Drag to look around. Space pauses or resumes. Home
             resets the chase camera. Select the speedometer to toggle the map. Escape closes the map
-            or exits. In Cabin, tap a mirror or press L, M or R to check traffic. Tap again or
-            repeat the key to face forward.
+            or exits. In Cabin, tap the upper-left infotainment key or press G for GPS. Tap the map
+            or press Enter for a closer look. Tap a mirror or press L, M or R to check traffic. Tap
+            again or repeat the key to face forward.
           </>
         )}
       </p>

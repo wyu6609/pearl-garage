@@ -339,104 +339,6 @@ function waterTaxi() {
   return b.build()
 }
 
-// Two streams on the greenway, with articulated legs and bicycle frames.
-// Pose only the section around Pearl. The shared trip clock keeps each
-// rider in the same place when the camera switches or the drive pauses.
-function promenade() {
-  const bodies = new T.InstancedMesh(
-    new T.DodecahedronGeometry(1),
-    new T.MeshLambertMaterial(),
-    620,
-  )
-  bodies.frustumCulled = false
-  const wheels = new T.InstancedMesh(
-    new T.TorusGeometry(0.31, 0.027, 4, 14),
-    new T.MeshBasicMaterial({ color: 0x20242a }),
-    34,
-  )
-  wheels.frustumCulled = false
-  const t = new T.Object3D(),
-    tint = new T.Color()
-  const clothes = [0x1c495f, 0xef9c48, 0xa83c40, 0x267467, 0xdfc5ae, 0x484956]
-  function limb(color, x, y, z, w, h, d, angle = 0) {
-    t.position.set(x, 0.18 + y, z)
-    t.rotation.z = angle
-    t.scale.set(w, h, d)
-    t.updateMatrix()
-    bodies.setMatrixAt(bodies.count, t.matrix)
-    bodies.setColorAt(bodies.count++, tint.setHex(color))
-  }
-  function update(s, time) {
-    bodies.count = wheels.count = 0
-    for (let i = 0; i < 68; i++) {
-      const ride = i % 3 === 0
-      const d = i % 2 ? 1 : -1
-      const speed = ride ? 4.3 : 1.44
-      const x = -T.MathUtils.euclideanModulo((i * 1160) / 68 + 754 - d * time * speed, 1160)
-      if (Math.abs(x + s) > 113 || x > -1 || x < -1159) continue
-      const z = (ride ? -8.7 : -12.6) + d * 0.62
-      const u = (ride ? 4.2 : 6.1) * time + i
-      const shirt = clothes[i % 6]
-      if (ride) {
-        for (const shift of [-0.54, 0.54])
-          wheels.setMatrixAt(wheels.count++, t.matrix.makeTranslation(x + shift, 0.51, z))
-        limb(0x2e3b40, x, 0.74, z, 0.58, 0.05, 0.06)
-        for (const dx of [-1, 1])
-          limb(0xde5c2b, x + 0.28 * dx, 0.55, z, 0.045, 0.381, 0.045, dx * 0.92)
-        limb(iron, x + 0.43 * d, 0.71, z, 0.047, 0.4, 0.046, 0.2 * d)
-      }
-      const hip = ride ? 0.91 : 0.85
-      limb(
-        shirt,
-        x + (ride ? 0.135 * d : 0),
-        hip + 0.26,
-        z,
-        0.19,
-        0.37,
-        0.247,
-        ride ? -0.49 * d : 0,
-      )
-      limb(0xc58c6d, x + (ride ? 0.33 * d : 0.05 * d), hip + 0.68, z, 0.13, 0.16, 0.135)
-      limb(ride ? 0xf1e6be : 0x493630, x + (ride ? 0.33 * d : 0), hip + 0.76, z, 0.15, 0.12, 0.16)
-      for (const k of [-1, 1]) {
-        const leg = k * Math.sin(u)
-        const elbow = ride ? 0.25 : -leg * 0.38
-        limb(
-          shirt,
-          x + d * (ride ? 0.332 : elbow / 2),
-          hip + 0.243,
-          z + 0.21 * k,
-          0.077,
-          0.33,
-          0.084,
-          d * (ride ? 0.56 : elbow * 1.65),
-        )
-        if (!ride)
-          limb(0x334150, x + d * 0.18 * leg, 0.42, z + k * 0.1, 0.108, 0.458, 0.115, d * leg * 0.42)
-        else {
-          const ax = x + d * 0.33 + k * 0.093 * Math.sin(u),
-            ay = 0.59 + k * 0.173 * Math.cos(u)
-          limb(
-            0x2f3445,
-            (x + ax) / 2,
-            (hip + ay) / 2,
-            z + k * 0.135,
-            0.102,
-            0.255,
-            0.105,
-            Math.atan2(ax - x, hip - ay),
-          )
-          limb(0x313748, ax - d * 0.11, ay - 0.145, z + k * 0.135, 0.085, 0.237, 0.095, -0.64 * d)
-        }
-      }
-    }
-    bodies.instanceMatrix.needsUpdate = true
-    if (bodies.instanceColor) bodies.instanceColor.needsUpdate = true
-    wheels.instanceMatrix.needsUpdate = true
-  }
-  return { bodies, wheels, update }
-}
-
 export function makeHudsonWalk(nursery) {
   const group = new T.Group()
   group.name = 'Hudson River Waterfront Walkway'
@@ -444,8 +346,7 @@ export function makeHudsonWalk(nursery) {
   const clock = waterfrontClock()
   const boat = waterTaxi()
   const outbound = boat.clone()
-  const path = promenade()
-  group.add(clock.group, boat, outbound, path.bodies, path.wheels)
+  group.add(clock.group, boat, outbound)
   let seed = 447
   const random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296
   const sections = []
@@ -624,7 +525,6 @@ export function makeHudsonWalk(nursery) {
     outbound.position.set(-1160 - boat.position.x, 0.06, -118)
     outbound.rotation.y = Math.PI - boat.rotation.y
     boat.material.color.copy(tint)
-    path.update(s, t)
   }
   return { group, update }
 }

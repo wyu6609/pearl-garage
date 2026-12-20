@@ -72,6 +72,8 @@ export function createTrip({ tour = false } = {}) {
     clockBias: 0,
     localPhase: 0,
     wheelDistance: 0,
+    navigation: false,
+    tabletView: null,
     cover: 0,
     paused: false,
     mph: 0,
