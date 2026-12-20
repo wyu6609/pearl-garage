@@ -11,7 +11,9 @@ test('Park brakes to rest over the visible clock and keeps traffic moving', () =
     const dt = 2.75 / frames
     let appliedBrake = false
     for (let i = 1; i <= frames; i++) {
-      const oldSpeed = d.speed, oldDistance = d.distance, oldTravel = opposing.travel
+      const oldSpeed = d.speed,
+        oldDistance = d.distance,
+        oldTravel = opposing.travel
       coastToStop(d, dt, i / frames, speed)
       assert.ok(d.speed < oldSpeed && d.speed >= 0 && d.braking)
       assert.ok(d.distance > oldDistance && opposing.travel < oldTravel)
@@ -26,7 +28,7 @@ test('Park brakes to rest over the visible clock and keeps traffic moving', () =
     assert.equal(d.speed, 0)
     assert.equal(d.throttle, 0)
     assert.ok(Math.abs(d.elapsed - elapsed - 2.75) < 1e-8)
-    assert.ok(Math.abs(d.distance - distance - speed * 2.75 / 2) < 1e-8)
+    assert.ok(Math.abs(d.distance - distance - (speed * 2.75) / 2) < 1e-8)
   }
 })
 
@@ -108,7 +110,7 @@ test('The right foot lifts, crosses to brake, then returns to accelerate', (t) =
   assert.ok(checkedPause)
   assert.deepEqual(modes, ['gas', 'lift', 'brake', 'lift', 'gas'])
   assert.ok(peakThrottle > 0.7 && peakBrake > 0.6)
-  assert.ok(d.throttle > 0 && d.throttle < 0.3 && Math.round(d.mph) === 50)
+  assert.ok(d.throttle > 0 && d.throttle < 0.3 && Math.round(d.mph) === 60)
 })
 
 test('Pearl signals before moving, clears the slower vehicle, brakes and recovers', (t) => {
@@ -121,11 +123,12 @@ test('Pearl signals before moving, clears the slower vehicle, brakes and recover
   for (const dt of [0.25, 0.1, 1 / 24, 1 / 60, 1 / 120]) {
     const d = createTrip()
     let leftAt, rightAt, target, recovery
-    let passes = 0, recoveries = 0
+    let passes = 0,
+      recoveries = 0
     while (d.elapsed < 240) {
       const { mph, offset, distance } = d
       advance(d, dt)
-      assert.ok(d.distance >= distance && d.mph >= 0 && d.mph <= 50.001)
+      assert.ok(d.distance >= distance && d.mph >= 0 && d.mph <= 80.001)
       assert.equal(d.braking, d.mph < mph - 1e-6)
       assert.equal(d.braking, d.brake > 0)
       assert.ok(d.throttle >= 0 && d.throttle <= 1 && d.brake >= 0 && d.brake <= 1)
@@ -134,7 +137,7 @@ test('Pearl signals before moving, clears the slower vehicle, brakes and recover
       if (d.brake) assert.equal(d.foot, 1)
       if (d.load > 0) assert.ok(d.throttle > 0)
       if (d.braking) recovery = true
-      if (recovery && d.mph >= 49.99) {
+      if (recovery && d.mph >= 59.99) {
         recovery = false
         recoveries++
       }
@@ -162,4 +165,39 @@ test('Pearl signals before moving, clears the slower vehicle, brakes and recover
     assert.ok(passes > 2 && recoveries > 2)
   }
   assert.ok(times.size > 1)
+})
+
+test('Highway speed averages near 60 with occasional 75 and rarer 80 mph overtakes', (t) => {
+  let seed = 154
+  t.mock.method(Math, 'random', () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
+    return seed / 4294967296
+  })
+  let moderate = 0,
+    fast = 0,
+    above = 0,
+    miles = 0,
+    seconds = 0
+  for (let run = 0; run < 6; run++) {
+    const d = createTrip()
+    advance(d, 7.5)
+    const start = d.distance
+    let peak = 0
+    for (let frame = 0; frame < 3600; frame++) {
+      const before = d.speed
+      advance(d, 0.1)
+      assert.ok(d.mph <= 80.001 && Math.abs(d.speed - before) < 0.5)
+      if (d.mph > 63) above += 0.1
+      if (d.mph > 65) peak = Math.max(peak, Math.round(d.mph))
+      else if (peak) {
+        if (peak === 75) moderate++
+        if (peak === 80) fast++
+        peak = 0
+      }
+    }
+    miles += (d.distance - start) / 1609.344
+    seconds += d.elapsed - 7.5
+  }
+  assert.ok(Math.abs((miles * 3600) / seconds - 60) < 2)
+  assert.ok(above / seconds < 0.22 && moderate > fast && fast > 0)
 })

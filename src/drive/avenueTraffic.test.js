@@ -1,7 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createAvenueTraffic, moveAvenueTraffic } from './avenueTraffic.js'
-import { avenueZ } from './tour.js'
+import { laneWidth } from './route.js'
+import { avenueZ, cityAt, jerseyAt, suburbsAt, tunnelAt } from './tour.js'
+
+const suburbs = suburbsAt - cityAt
 
 test('Avenue traffic turns onto side streets without crossing Pearl’s lane', (t) => {
   t.mock.method(Math, 'random', () => 0.5)
@@ -11,7 +14,7 @@ test('Avenue traffic turns onto side streets without crossing Pearl’s lane', (
     suburb = 0,
     turning = false,
     cab = false
-  for (let i = 0; i < 1000; i++) {
+  for (let i = 0; 0.8 * i < suburbs + 400; i++) {
     const s = 0.8 * i
     moveAvenueTraffic(lanes, s, i * 0.07)
     for (const car of fleet) {
@@ -19,17 +22,17 @@ test('Avenue traffic turns onto side streets without crossing Pearl’s lane', (
       if (car.hidden) continue
       const station = s - car.x
       if (car.yaw && Math.abs(car.z - avenueZ) > 14) {
-        assert.ok([50, 350, 700].some((x) => Math.abs(x - station) < 4))
+        assert.ok([50, suburbs + 300].some((x) => Math.abs(x - station) < 4))
         turning = true
       }
       if (Math.abs(car.x) > 90) continue
       if (s < 400) city++
-      else suburb++
+      else if (s >= suburbs) suburb++
       cab ||= car.kind === 'car' && car.style === 12
     }
   }
   assert.ok(turning && cab && city > 1.3 * suburb && suburb > 0)
-  moveAvenueTraffic(lanes, 1200, 90)
+  moveAvenueTraffic(lanes, suburbs + 500, 180)
   assert.ok(fleet.every((car) => car.hidden))
 })
 
@@ -63,4 +66,52 @@ test('Both directions hold short of both crossings, then restart one car at a ti
       }
     }
   }
+})
+
+test('Four steady lanes brake through the tunnel and open up in Jersey City', (t) => {
+  let seed = 7
+  t.mock.method(Math, 'random', () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
+    return seed / 4294967296
+  })
+  const lanes = createAvenueTraffic()
+  const fleet = lanes.flat()
+  assert.ok(fleet.length <= 128)
+  const tunnel = tunnelAt - cityAt
+  const jersey = jerseyAt - cityAt
+  const brakes = new Set()
+  const last = new Map()
+  const dt = 0.1
+  let frame = 0
+  for (let s = tunnel; s < suburbs; s += dt * (s < jersey ? 8 : 13)) {
+    const age = 50 + frame * dt
+    moveAvenueTraffic(lanes, s, age + 31, { age })
+    for (const [i, lane] of lanes.entries()) {
+      const visible = lane.filter((c) => !c.hidden).sort((a, b) => a.x - b.x)
+      const near = visible.filter((c) => Math.abs(c.x) < 70)
+      if (s < jersey) assert.ok(near.length >= 3)
+      else assert.ok(near.length >= 2)
+      for (const [k, car] of visible.entries()) {
+        assert.ok(Math.abs(car.x) <= 160)
+        if (k) assert.ok(car.x - visible[k - 1].x > 7.4)
+        assert.equal(car.z, avenueZ + [-1, 1, 2, 3][i] * laneWidth)
+        assert.ok(car.yaw === 0 && !car.blink && !car.signal)
+        assert.equal(Math.sign(car.speed), i < 2 ? 1 : -1)
+        const previous = last.get(car)
+        if (previous && previous.frame === frame - 1) {
+          const movement = s - car.x - previous.station
+          assert.ok(Math.abs(movement - (dt * (previous.speed + car.speed)) / 2) < 0.01)
+        }
+        const station = s - car.x
+        if (station > tunnel && station < jersey) {
+          assert.ok(Math.abs(car.speed) < 14)
+          if (car.braking && Math.abs(car.speed) < 7) brakes.add(i)
+        }
+        last.set(car, { frame, speed: car.speed, station })
+      }
+    }
+    frame++
+  }
+  assert.equal(brakes.size, 4)
+  lanes.flat().forEach((car, i) => assert.equal(car, fleet[i]))
 })

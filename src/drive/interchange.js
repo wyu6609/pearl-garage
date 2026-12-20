@@ -1,5 +1,16 @@
 import * as T from 'three'
-import { junctions, routeLength, rampZ, exitStart, exitEnd, entryStart, entryEnd } from './route.js'
+import {
+  junctions,
+  routeLength,
+  highwayLimitMph,
+  approachLength,
+  bridgeAt,
+  rampZ,
+  exitStart,
+  exitEnd,
+  entryStart,
+  entryEnd,
+} from './route.js'
 import { exitAt, mergeAt } from './tour.js'
 import { continuation, deckHeight, loopEnd } from './connector.js'
 
@@ -93,7 +104,7 @@ function signTexture(surface, type, j) {
       c.fillText('SPEED', 137, 83)
       c.fillText('LIMIT', 137, 142)
       c.font = 'bold 222px sans-serif'
-      c.fillText('50', 137, 337)
+      c.fillText(String(highwayLimitMph), 137, 337)
       return
     }
     if (type === 'exit') {
@@ -277,11 +288,11 @@ function bridge({ box }, loop) {
 // Place highway fittings in the same coordinate system so the gaps in the
 // lights and guardrail travel with the bridges, even across the route seam.
 function furniture({ box }, end, at, poles) {
-  // The last section spans the loop seam. Split its outside rail and
+  // The long waterfront section includes the city exit. Split its rail and
   // edge stripe where the Midtown exit and return lane meet the highway.
   function shoulderRuns(gap) {
-    if (at !== junctions.at(-1).at) return [[235, end]]
-    const start = routeLength - at
+    const start = approachLength - at
+    if (start < 0 || start > end) return [[235, end]]
     return [
       [235, start + exitAt],
       [start + exitAt + gap, start + mergeAt - gap],
@@ -304,6 +315,7 @@ function furniture({ box }, end, at, poles) {
   for (let i = -6; i < Math.floor(end / 45.72) + 1; i++) {
     if (!i) continue
     const x = 45.72 * -i
+    if (Math.abs(at - x - bridgeAt) < 365) continue
     poles.push(at - x)
     box(x, 4.94, median, 0.112, 9, 0.112, 0x8b949a)
     box(x, 9.45, median, 0.086, 0.086, 4.5, 0xc3cace)

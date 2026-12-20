@@ -14,6 +14,28 @@ const remarks = {
     'Oh, wonderful. A van with diplomatic hazard lights.',
     'Three blocks, six coffee shops. Good odds.',
   ],
+  harbor: [
+    'Lady Liberty’s had her hand up forever. Still can’t get a cab.',
+    'Statue of Liberty on the left. She gets the best parking spot.',
+  ],
+  bridge: [
+    'Brooklyn Bridge. Nobody tell my mum I looked down.',
+    'Those cables are doing a lot more work than the guy in the left lane.',
+  ],
+  downtown: [
+    'There’s One World Trade. My neck hurts just looking at it.',
+    'I can see the top of the tower. Still can’t see a parking space.',
+  ],
+  tunnel: [
+    'We’re under the Hudson and somehow still behind the same van.',
+    'Somebody honked ten seconds ago. Still hearing it.',
+    'Look at that. A whole tunnel full of brake lights.',
+  ],
+  jersey: [
+    'Four petrol stations and I picked the expensive one.',
+    'Back in Jersey City. I can almost smell the pizza.',
+    'There’s Chase. I might need a loan for the tolls.',
+  ],
   suburb: [
     'Listen to that. Somebody’s mowing a lawn I can’t afford.',
     'Two cars in the driveway and a garage full of boxes.',
@@ -95,8 +117,17 @@ function nearby(d) {
 }
 
 function topic(d) {
+  if (d.routeLabel === 'Holland Tunnel') return 'tunnel'
   if (d.conditions.rain > 0.4 && Math.random() < 0.38) return 'rain'
   switch (d.routeLabel) {
+    case 'Statue of Liberty':
+      return 'harbor'
+    case 'Brooklyn Bridge':
+      return 'bridge'
+    case 'One World Trade Center':
+      return 'downtown'
+    case 'Jersey City':
+      return 'jersey'
     case 'NYC exit':
       return 'exit'
     case 'Midtown':

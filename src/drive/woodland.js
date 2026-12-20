@@ -1,6 +1,8 @@
 import * as T from 'three'
 import {
   junctions,
+  harborStart,
+  approachLength,
   routeLength as loop,
   rampZ,
   exitStart,
@@ -172,9 +174,12 @@ function roadClearance() {
       if (gap < clearance + 5) return false
       if (z < 0 && j.loop && gap < 67 + clearance) return false
     }
+    if (d > harborStart - 90 - clearance && d < approachLength + 65 + clearance) return false
     if (z > 0) return true
-    if (d >= cityAt - clearance && d <= onRampAt + clearance && z < -23 + clearance) return false
-    if (Math.abs(z - tourZ(d)) < 1.4 * clearance + 5 && d > 160 && d < 1512) return false
+    const s = d - approachLength
+    if (s >= cityAt - clearance && s <= onRampAt + clearance && z < -23 + clearance) return false
+    if (Math.abs(z - tourZ(s)) < 1.4 * clearance + 5 && s > 160 && s < cityAt + onRampAt - 160)
+      return false
     for (let i = Math.floor(d - clearance); i <= d + clearance; i++) {
       for (const center of bins[(i + loop) % loop]) {
         if (Math.abs(z - center) < clearance) return false

@@ -260,15 +260,15 @@ for (const [scene, lines, pick, count] of [
   })
 }
 
-test('Faster highway motion keeps 50 mph, pause, and a smooth timed stop in Park', () => {
+test('Faster highway motion keeps 60 mph, pause, and a smooth timed stop in Park', () => {
   const d = createTrip()
   advance(d, 7.5)
   const distance = d.distance
   const dt = 2.75 / 128
   tickDrive(d, dt)
   const step = d.distance - distance
-  assert.equal(Math.round(d.mph), 50)
-  assert.ok(Math.abs(step - 50 * 0.44704 * 1.38 * dt) < 1e-9)
+  assert.equal(Math.round(d.mph), 60)
+  assert.ok(Math.abs(step - 60 * 0.44704 * 1.38 * dt) < 1e-9)
   d.paused = true
   const paused = structuredClone(d)
   tickDrive(d, 2)

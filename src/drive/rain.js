@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { tunnelAt, jerseyAt, tourStation } from './tour.js'
 import { junctions, routeLength } from './route.js'
 
 // A single draw of narrow rain streaks in road space. Falling drops wrap
@@ -83,7 +84,12 @@ export function makeRain() {
     // Keep the section under a bridge dry as it passes overhead.
     const position = drive.distance % routeLength
     uniforms.bridge.value.set(-100, 0)
-    if (Math.abs(drive.offset) > 25) return
+    if (Math.abs(drive.offset) > 25) {
+      const s = tourStation(drive.distance)
+      uniforms.bridge.value.set(s - (tunnelAt + jerseyAt) / 2, (jerseyAt - tunnelAt) / 2)
+      if (drive.cover === 1 && s > tunnelAt + 32 && s < jerseyAt - 32) mesh.visible = false
+      return
+    }
     for (const j of junctions) {
       const dx = position - j.at - (j.loop ? 2.25 : 0)
       if (Math.abs(dx) < 40) uniforms.bridge.value.set(dx, j.loop ? 3.1 : 6.3)

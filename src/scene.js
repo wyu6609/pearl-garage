@@ -436,7 +436,7 @@ export function createScene(canvas) {
     fill.intensity = view === 'exterior' || isHeadlamp(view) ? 0 : view === 'cabin' ? 1.18 : 0.64
     highway?.lightVehicle(scene, key, rim, ambient, fill, drive, road)
     body.userData.updateWipers(
-      road * (drive?.conditions.rain ?? 0),
+      road * (drive?.conditions.rain ?? 0) * (1 - (drive?.cover ?? 0)),
       drive?.elapsed ?? 0,
       !!drive?.reduced,
     )
@@ -451,7 +451,7 @@ export function createScene(canvas) {
       body.rotation.z = drive.pitch
     }
     const lightAngle = intro ? Math.atan2(camera.position.z, -camera.position.x) : a
-    const night = road * (drive?.conditions.night ?? 0)
+    const night = road * Math.max(drive?.conditions.night ?? 0, drive?.cover ?? 0)
     lights(mode !== 'off', highBeams, lightAngle, canvas.height, view, welcome, drive, night)
     const waking = updateDashboard(
       mode,

@@ -1,5 +1,6 @@
 import { ease } from '../rack.js'
 import { engineMix } from './trip.js'
+import { highwayLimitMph } from './route.js'
 
 // The Drive click unlocks the same context that plays the greeting. The
 // highway mix has its own output and sources so it can be retired on Park.
@@ -156,7 +157,7 @@ export function createDriveAudio(lanes, onError, ctx) {
     nextJoint ??= distance + 45 + Math.random() * 55
     if (distance < nextJoint || velocity < 6) return
     nextJoint = distance + 110 + Math.random() * 165
-    const strength = ((0.46 + Math.random() * 0.46) * velocity) / 22.352
+    const strength = ((0.46 + Math.random() * 0.46) * velocity) / (highwayLimitMph * 0.44704)
     for (const axle of [0, 1]) {
       const t = now + (axle * 2.69) / velocity
       impact.gain.setValueAtTime(0, t)
@@ -183,9 +184,11 @@ export function createDriveAudio(lanes, onError, ctx) {
       revealing = !!intro
       road.gain.setTargetAtTime(roadLevel, now, 0.045)
     }
-    const speed = mph / 50
+    const speed = mph / highwayLimitMph
     const load =
-      elapsed < 7.5 && !drive.braking ? Math.sin(Math.PI * speed) : Math.max(-0.45, acceleration / 3)
+      elapsed < 7.5 && !drive.braking
+        ? Math.sin(Math.PI * speed)
+        : Math.max(-0.45, acceleration / 3)
     const cabin = preset === 'cabin' || preset === 'driver' || preset === 'pedals'
     const gas = engineMix(drive)
     const hum = gas === 1 ? 0 : ease(mph, 0, 1.1) * Math.cos((gas * Math.PI) / 2)
@@ -201,7 +204,7 @@ export function createDriveAudio(lanes, onError, ctx) {
         0.22,
       )
       const level = (cabin ? 0.48 : 0.67) + 0.35 * load
-      engine.gain.setTargetAtTime(level * Math.sin(gas * Math.PI / 2), now, 0.12)
+      engine.gain.setTargetAtTime(level * Math.sin((gas * Math.PI) / 2), now, 0.12)
     }
     if (!roadLevel) return
     if (lit !== !!blink) {
@@ -210,11 +213,16 @@ export function createDriveAudio(lanes, onError, ctx) {
       relay.gain.setValueAtTime(cabin ? 0.38 : 0.17, now)
       relay.gain.exponentialRampToValueAtTime(0.0001, now + 0.057)
     }
-    outside.frequency.setTargetAtTime(cabin ? 930 : 5500, now, 0.09)
+    const tunnel = drive.cover ?? 0
+    outside.frequency.setTargetAtTime((cabin ? 930 : 5500) * (1 - 0.4 * tunnel), now, 0.09)
     const bustle = drive.routeLabel === 'Midtown' ? 0.86 + 0.14 * Math.sin(1.3 * elapsed) : 0
     city.gain.setTargetAtTime(bustle, now, 0.82)
-    shower.gain.setTargetAtTime(conditions.rain * (0.45 + 0.55 * speed), now, 0.18)
-    tires.gain.setTargetAtTime(speed * (0.89 + 0.07 * Math.sin(distance * 0.17)), now, 0.1)
+    shower.gain.setTargetAtTime(conditions.rain * (1 - tunnel) * (0.45 + 0.55 * speed), now, 0.18)
+    tires.gain.setTargetAtTime(
+      speed * (0.89 + 0.45 * tunnel + 0.07 * Math.sin(distance * 0.17)),
+      now,
+      0.1,
+    )
     air.gain.setTargetAtTime(speed ** 2 * (cabin ? 0.35 : 0.8), now, 0.1)
     const velocity = mph * 0.44704
     for (const voice of voices) pass(voice, camera, velocity, now)

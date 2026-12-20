@@ -2,8 +2,17 @@
 // on her left (+Z). Advance the planner and the visible cars on one clock.
 import { createConditions, updateConditions } from './weather.js'
 import { createLanes, placeTraffic } from './flow.js'
-import { laneWidth as width } from './route.js'
-import { cityAt, enterTour, followTour, moveTour, tourSpeed, tourStation } from './tour.js'
+import { highwayLimitMph, laneWidth as width } from './route.js'
+import {
+  cityAt,
+  enterTour,
+  followTour,
+  moveTour,
+  tourSpeed,
+  tourStation,
+  tunnelCover,
+  tourLabel,
+} from './tour.js'
 import { createAvenueTraffic, moveAvenueTraffic } from './avenueTraffic.js'
 import { newIntersection, updateSignal, waitForTraffic } from './intersection.js'
 import { ease } from '../rack.js'
@@ -15,9 +24,10 @@ export function engineMix({ mph, braking }) {
 }
 
 const ramp = 7.5
-const cruise = 50 * 0.44704
+const cruise = highwayLimitMph * 0.44704
 const pick = (min, max) => min + Math.random() * (max - min)
 const accelerate = 1.85
+const passingMph = () => (Math.random() < 0.2 ? 80 : 75)
 const transferTime = 0.24
 const brakeScale = 5.5
 const throttleScale = 5.8
@@ -25,7 +35,7 @@ const holding = (speed) => 0.2 * (speed / cruise) ** 2
 
 function maneuver() {
   return {
-    approach: pick(36, 41),
+    approach: pick(40, 45),
     clearance: pick(13, 17),
     warning: pick(1.3, 1.75),
     duration: pick(2.75, 3.3),
@@ -33,7 +43,7 @@ function maneuver() {
 }
 
 export function createTrip({ tour = false } = {}) {
-  const pace = pick(16.6, 17.85)
+  const pace = pick(21.1, 22.3)
   const earlyBrake = Math.random() < 0.32
   const lead = earlyBrake ? pick(86, 96) : pick(67, 82)
   const next = maneuver()
@@ -46,13 +56,19 @@ export function createTrip({ tour = false } = {}) {
     Object.assign(lanes[5][7], { origin: -54, viaCity: 2 })
     lanes.push(...avenue)
   }
+  const start = pick(290, 530)
+  const mph = passingMph()
+  // The first leg has reserved lanes through to the city. Vary the
+  // acceleration window on that clear approach, ahead of the waterfront.
+  const run = { start, end: start + (mph === 80 ? 198 : 166), mph }
   const drive = {
     avenue,
     intersection: tour ? newIntersection() : null,
-    tour: tour ? { phase: 0, local: 0 } : null,
+    tour: tour ? { phase: 0, local: 0, run } : null,
     clockBias: 0,
     localPhase: 0,
     wheelDistance: 0,
+    cover: 0,
     paused: false,
     mph: 0,
     speed: 0,
@@ -78,6 +94,7 @@ export function createTrip({ tour = false } = {}) {
     load: 0,
     pitch: 0,
     brakeAt: earlyBrake ? pick(8.1, 9.1) : pick(14, 32),
+    boostAt: 0,
     pass: null,
     slowdown: null,
     conditions: createConditions(),
@@ -103,8 +120,33 @@ function gapIsClear(d) {
   )
 }
 
+// Decide once per pass, after clearing the slower car's lane. Time the
+// surge from the current speed so a delayed pass still gets a brief peak.
+function passingSpeed(d) {
+  const pass = d.pass
+  if (!pass.checked && d.offset >= 0.62 * width) {
+    pass.checked = true
+    if (
+      !pass.returning &&
+      d.elapsed >= d.boostAt &&
+      d.lanes[0].every(({ x }) => x >= 0 || x <= -65)
+    ) {
+      pass.peak = passingMph() * 0.44704
+      pass.until = d.elapsed + (pass.peak - d.speed) / accelerate + 1.35
+      d.boostAt = d.elapsed + pick(28, 45)
+    }
+  }
+  if (!pass.peak || d.elapsed >= pass.until) return cruise
+  // Leave room to settle back to cruise before the next car in either lane.
+  if ((pass.target.x >= 0 && d.ahead <= 90) || d.lanes[0].some(({ x }) => x < 0 && x > -36)) {
+    pass.peak = 0
+    return cruise
+  }
+  return pass.peak
+}
+
 function plan(d) {
-  if (d.pass) return cruise
+  if (d.pass) return passingSpeed(d)
   if (d.slowdown) {
     const stop = d.slowdown
     if (d.elapsed < stop.release) return stop.target
@@ -123,9 +165,9 @@ function plan(d) {
       clearance,
       returning: false,
     }
-  } else if (d.elapsed >= d.brakeAt && d.ahead > 53 && d.behind > 26) {
+  } else if (d.elapsed >= d.brakeAt && d.ahead > 60 && d.behind > 26) {
     // Short, independent speed checks only in clear stretches of the home lane.
-    const target = pick(33, 41) * 0.44704
+    const target = pick(47, 53) * 0.44704
     const force = pick(3.55, 4.8)
     d.slowdown = {
       target,
@@ -133,7 +175,7 @@ function plan(d) {
       // Allow for lifting, crossing to the brake and easing into pressure.
       release: d.elapsed + transferTime + 0.32 + (cruise - target) / force + pick(0.45, 1.15),
     }
-    d.brakeAt = d.elapsed + pick(18, 40)
+    d.brakeAt = d.elapsed + pick(29, 57)
     return target
   }
   return cruise
@@ -212,7 +254,7 @@ function step(d, dt, frameSpeed) {
   } else {
     let travel = d.tour ? waitForTraffic(d, station - cityAt, dt) : null
     if (travel == null) {
-      const goal = d.tour ? tourSpeed(station) * 0.44704 : plan(d)
+      const goal = d.tour ? tourSpeed(station, d.tour.run) * 0.44704 : plan(d)
       const rate = pedals(d, goal, dt, frameSpeed)
       const changing = rate ? Math.min(dt, Math.abs((goal - previous) / rate)) : dt
       d.speed = previous + rate * changing
@@ -226,6 +268,9 @@ function step(d, dt, frameSpeed) {
   const s = tourStation(d.distance)
   if (d.avenue) {
     if (s < station) d.intersection = newIntersection()
+    // The harbor is on the through road, visible even on laps that
+    // bypass the Midtown exit because there is no safe lane opening.
+    if (!d.tour) d.routeLabel = s < 0 && tourLabel(s) !== 'I-80 W' ? tourLabel(s) : null
     if (station < 0 && s >= 0) enterTour(d)
     moveAvenueTraffic(d.avenue, s - cityAt, d.elapsed, d.intersection)
   }
@@ -241,6 +286,7 @@ export function advance(drive, dt) {
   const previous = drive.speed
   const steps = Math.ceil(dt * 20)
   for (let i = 0; i < steps; i++) step(drive, dt / steps, previous)
+  drive.cover = drive.tour ? tunnelCover(tourStation(drive.distance)) : 0
   updateConditions(drive.conditions, drive.elapsed)
   drive.mph = drive.speed / 0.44704
   drive.load = (drive.speed - previous) / dt
@@ -276,6 +322,7 @@ export function coastToStop(d, dt, progress, startingSpeed) {
   d.brake = d.foot === 1 ? Math.min(d.brake + 5 * dt, 1, Math.max(0, -d.load / brakeScale)) : 0
   updateConditions(d.conditions, d.elapsed)
   const s = tourStation(d.distance)
+  d.cover = d.tour ? tunnelCover(s) : 0
   if (d.tour) {
     followTour(d, s, true)
     if (d.intersection.age >= 0) updateSignal(d.intersection, s - cityAt, d.speed, dt)

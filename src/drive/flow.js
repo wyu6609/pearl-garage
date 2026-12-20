@@ -1,6 +1,6 @@
 import { ease } from '../rack.js'
 import { greenAt } from './intersection.js'
-import { cityAt, exitAt, mergeAt, tourZ, heading } from './tour.js'
+import { cityAt, exitAt, mergeAt, tourZ, heading, tourStation, tunnelAt, jerseyAt } from './tour.js'
 import { continuation, deckHeight } from './connector.js'
 import {
   laneWidth,
@@ -53,7 +53,7 @@ export function createLanes(pace, lead) {
   // Keep a mix of clear passing windows and pairs of impatient drivers.
   const express = [77, 100, 166, 261, -136, -108].map((x, i) => {
     const close = i === 1 || i === 5
-    const free = close ? pick(34, 37) : pick(26, 31)
+    const free = close ? pick(37, 40) : pick(30.5, 35.5)
     const spot = vehicle(i === 3 ? 'pickup' : 'car', laneWidth, free, x + pick(-5, 5))
     spot.free = free
     spot.spacing = close ? pick(8.6, 10) : pick(18, 27)
@@ -141,7 +141,7 @@ function passing(d, dt, dx, stopping, homeSpeed) {
     const surge = 3.8 * Math.sin(0.26 * d.elapsed + car.wave)
     let goal = Math.min(car.free + surge, leader.speed + 0.76 * (gap - car.spacing))
     if (d.merge?.car === car) {
-      goal = Math.min(goal, 25.5, homeSpeed + 0.55 * (d.ahead + car.x - 14))
+      goal = Math.min(goal, 30, homeSpeed + 0.55 * (d.ahead + car.x - 14))
     }
     if ((d.pass || d.offset > 1.35) && car.x > 0) {
       goal = Math.min(goal, d.speed + 0.86 * (car.x - 12))
@@ -226,16 +226,20 @@ function junctionAt(index) {
 // Reserve three of the right-lane slots for the exit. Close the spaces
 // in Midtown, then open them back up as each driver reacts to the green.
 function cityQueue(d, car, wave, dt) {
-  const s = d.distance - cityAt
+  const station = tourStation(d.distance)
+  const s = station - cityAt
   const rank = car.viaCity
   const squeeze = ease(s, 24, 212) * (1 - ease(s, 225, 390))
   const start = greenAt + (2 - rank) * 1.2
   const roll = rank > 0 ? rank * 1.6 * ease(d.intersection.age, start, start + 3.6) : 0
   const gap = -wrap(car.origin - 6 * Math.sin(wave), rightCircuit)
-  const along = d.distance + gap * (1 - squeeze) + (7.45 * rank + roll) * squeeze
+  const tunnel =
+    ease(station, tunnelAt - 77, tunnelAt + 47) * (1 - ease(station, jerseyAt - 14, jerseyAt + 142))
+  const spacing = gap * (1 - squeeze) + (7.45 * rank + roll) * squeeze
+  const along = station + spacing * (1 - tunnel) + (10.5 + 0.41 * d.speed) * rank * tunnel
   const at = Math.max(exitAt, Math.min(mergeAt, along))
   car.hidden = false
-  car.x = d.distance - along
+  car.x = station - along
   car.style = car.turn ? car.baseStyle : mod(car.baseStyle - 5, 12)
   car.z = tourZ(at)
   car.yaw = heading(at)
@@ -244,7 +248,7 @@ function cityQueue(d, car, wave, dt) {
   car.speed = dt ? Math.max(0, dx / (dt * Math.cos(car.yaw))) : 0
   car.cityTravel = (car.cityTravel ?? 0) + car.speed * dt
   car.travel = car.cityTravel
-  car.braking = d.brake > 0 && (rank < 0 || d.intersection.age < start)
+  car.braking = d.brake > 0 && (rank < 0 || tunnel > 0 || d.intersection.age < start)
   const exit = along > exitAt - 38 && along < exitAt + 72
   const merge = along > mergeAt - 104 && along < mergeAt
   blink(car, exit ? -1 : merge ? 1 : 0, d.elapsed)
@@ -298,7 +302,9 @@ function localTraffic(d, clock, dt) {
     const entering = localS > entryEnd - 111 && localS < entryEnd
     blink(car, exiting ? -1 : entering ? 1 : 0, d.elapsed)
   }
-  if (d.tour && d.distance < mergeAt + 70) {
+  // These slots have reserved gaps on the first approach. On later
+  // laps they follow ordinary highway traffic instead.
+  if (d.tour && d.distance < routeLength && tourStation(d.distance) > -5) {
     for (const car of d.lanes[5]) {
       if (car.viaCity) cityQueue(d, car, 0.19 * clock + car.wave, dt)
     }

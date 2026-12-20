@@ -49,9 +49,10 @@ export function atmosphere(world, sky, poles) {
   function vehicle(scene, key, rim, ambient, fill, drive, reveal) {
     if (!lit && !reveal) return
     lit = reveal > 0
-    const dark = reveal * (drive?.conditions.night ?? 0)
+    const dark = reveal * Math.max(drive?.conditions.night ?? 0, 0.72 * (drive?.cover ?? 0))
     const cloud = reveal * (drive?.conditions.cloud ?? 0)
     const golden = reveal * (drive?.conditions.twilight ?? 0) * (1 - cloud)
+    const tunnel = drive?.cover ?? 0
     let pool = 0
     if (dark && poles) {
       const distance = drive.distance % routeLength
@@ -62,6 +63,7 @@ export function atmosphere(world, sky, poles) {
       }
       pool = dark * Math.exp((-gap * gap) / 108)
     }
+    if (tunnel) pool = tunnel * (0.54 + 0.34 * Math.cos((drive.distance * Math.PI) / 4.2))
     scene.environmentIntensity = lerp(0.81, 0.21, dark) * (1 - 0.19 * cloud)
     key.color.copy(studioKey).lerp(cool, dark).lerp(warm, golden).lerp(lamp, pool)
     rim.color.copy(studioRim).lerp(cool, dark * 0.9)

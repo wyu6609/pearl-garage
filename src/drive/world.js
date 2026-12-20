@@ -11,11 +11,17 @@ import { makeRoad } from './road'
 import { makeWoodland } from './woodland'
 import { makeCity } from './city.js'
 import { makeSuburb } from './suburb.js'
-import { cityAt, suburbsAt, avenueZ, tourStation } from './tour.js'
+import { makeWaterfront } from './waterfront.js'
+import { makeHollandTunnel } from './holland.js'
+import { makeJerseyCity } from './jersey.js'
+import { routeLength, harborStart, libertyAt, downtownAt } from './route.js'
+import { cityAt, suburbsAt, avenueZ, tourStation, tunnelAt, jerseyAt } from './tour.js'
 import { makeTraffic } from './traffic'
 import { createDriveAudio } from './audio'
 
 const up = new T.Vector3(0, 1, 0)
+const smooth = T.MathUtils.smoothstep
+const windowAt = (s, lo, hi, fade) => smooth(s, lo - fade, lo) * (1 - smooth(s, hi, hi + fade))
 function driveCamera(camera, cabin, a, e, zoom, drive, rack = false) {
   const aspect = camera.aspect
   let verticalOffset = 0
@@ -34,8 +40,25 @@ function driveCamera(camera, cabin, a, e, zoom, drive, rack = false) {
       a += 0.345 * (drive.offset / 3.66) * Math.max(0, Math.cos(a)) ** 2
     // Move portrait cameras toward the lane center to keep traffic in sight.
     a -= 0.32 * T.MathUtils.smoothstep(1.5 - aspect, 0, 0.8) * Math.sin(2 * a)
+    // Gently follow the skyline in chase view, keeping Pearl in frame.
+    // A manual orbit, reduced motion or the garage transition takes priority.
+    const lap = drive.distance % routeLength
+    const aim =
+      drive.preset === 'chase' && !drive.reduced
+        ? smooth(-Math.cos(a), 0.75, 0.97) *
+          (1 - smooth(e, 0.21, 0.38)) *
+          (drive.intro?.parking ? roadMix(drive.intro.time, true) : 1)
+        : 0
+    const local = drive.tour ? tourStation(drive.distance) - jerseyAt : -500
+    const vista =
+      aim * (windowAt(lap, harborStart, downtownAt + 34, 175) + 0.74 * windowAt(local, 65, 240, 63))
+    a +=
+      aim *
+      (0.57 * windowAt(lap, libertyAt - 165, libertyAt - 69, 140) -
+        0.14 * windowAt(lap, downtownAt - 240, downtownAt - 60, 135) -
+        0.2 * windowAt(local, 178, 247, 72))
     const side = Math.abs(Math.sin(a))
-    const radius = 7.16 + side * 0.63 + (rack ? 1.24 : 0)
+    const radius = 7.16 + side * 0.63 + 1.55 * vista + (rack ? 1.24 : 0)
     const center = rack ? 0.42 : 0
     const pitch = Math.max(0.058 + side ** 4 * 0.19, e)
     camera.position.set(
@@ -53,10 +76,18 @@ function driveCamera(camera, cabin, a, e, zoom, drive, rack = false) {
           T.MathUtils.smoothstep(-Math.cos(a), 0.6, 1) *
           (drive.intro?.parking ? roadMix(drive.intro.time, true) : 1)
         : 0
-    camera.position.y += 1.26 * lookAhead
-    camera.lookAt(center - 2.1 * lookAhead, 0.965 + 0.36 * lookAhead, 0)
+    camera.position.y += 1.26 * lookAhead + 0.8 * vista
+    const bore = drive.tour
+      ? windowAt(tourStation(drive.distance), tunnelAt - 12, jerseyAt + 12, 24)
+      : 0
+    if (bore) {
+      const p = camera.position
+      p.z = T.MathUtils.lerp(p.z, T.MathUtils.clamp(p.z, -4.85, 4.6), bore)
+      p.y = T.MathUtils.lerp(p.y, Math.min(p.y, 4.18 - 0.055 * p.z ** 2), bore)
+    }
+    camera.lookAt(center - 2.1 * lookAhead, 0.965 + 0.36 * lookAhead + 1.56 * vista, 0)
     camera.fov = T.MathUtils.radToDeg(
-      2 * Math.atan(Math.max(0.363, (0.29 + side * 0.155) / aspect)),
+      2 * Math.atan(Math.max(0.363 + 0.14 * vista, (0.29 + side * 0.155 + 0.12 * vista) / aspect)),
     )
     if (drive.intro) verticalOffset = arrivalCamera(camera, drive, rack, a, pitch, radius)
     if (drive.tour && drive.yaw) {
@@ -102,7 +133,10 @@ export function createHighway(environment) {
     traffic = makeTraffic()
   const city = makeCity()
   const suburbs = makeSuburb(trees.nursery)
-  world.add(city.group, suburbs.group)
+  const waterfront = makeWaterfront()
+  const tunnel = makeHollandTunnel()
+  const jersey = makeJerseyCity()
+  world.add(city.group, suburbs.group, waterfront.group, tunnel, jersey.group)
   function district(scene, s, drive) {
     scene.group.visible = s > -270 && s < 670
     if (!scene.group.visible) return
@@ -163,8 +197,35 @@ export function createHighway(environment) {
     fade.visible = !!drive.intro
     if (fade.visible)
       fade.material.uniforms.mixAmount.value = roadMix(drive.intro.time, drive.intro.parking)
-    lighting.update(drive.conditions)
-    traffic.update(drive, camera, drive.conditions)
+    const lap = distance % routeLength
+    const cover = drive.cover ?? 0
+    const conditions = cover
+      ? {
+          ...drive.conditions,
+          night: T.MathUtils.lerp(drive.conditions.night, 0.71, cover),
+          rain: drive.conditions.rain * (1 - cover),
+          mist: drive.conditions.mist * (1 - cover),
+          twilight: drive.conditions.twilight * (1 - cover),
+        }
+      : drive.conditions
+    lighting.update(conditions)
+    // Distant towers should stay visible beyond the short woodland haze.
+    const harbor = windowAt(lap, harborStart, downtownAt + 90, 290)
+    world.fog.density = T.MathUtils.lerp(
+      world.fog.density,
+      0.0027 + 0.0016 * conditions.rain + 0.0036 * conditions.mist,
+      harbor,
+    )
+    const s = tourStation(distance)
+    if (drive.tour) {
+      const skyline = windowAt(s, jerseyAt + 20, jerseyAt + 200, 55)
+      world.fog.density = T.MathUtils.lerp(
+        world.fog.density,
+        0.0047 + 0.004 * conditions.mist + 0.002 * conditions.rain,
+        skyline,
+      )
+    }
+    traffic.update(drive, camera, conditions)
     rain.update(drive, camera.userData.viewportHeight * camera.aspect < 680)
     // The footwell fills the frame. Continue the trip and audio but skip
     // both highway render passes and the mirror target while it is selected.
@@ -173,10 +234,17 @@ export function createHighway(environment) {
       renderer.clear()
       return null
     }
-    road.update(distance, drive.offset, drive.conditions, drive.yaw, drive.braking)
-    const s = tourStation(distance)
+    road.update(distance, drive.offset, conditions, drive.yaw, drive.braking)
+    waterfront.update(lap, drive.offset, conditions, drive.elapsed)
     district(city, s - cityAt, drive)
     district(suburbs, s - suburbsAt, drive)
+    tunnel.visible = s > tunnelAt - 265 && s < jerseyAt + 265
+    if (tunnel.visible) tunnel.position.set(s - tunnelAt, 0, avenueZ - drive.offset)
+    jersey.group.visible = s > jerseyAt - 265 && s < suburbsAt + 265
+    if (jersey.group.visible) {
+      jersey.group.position.set(s - jerseyAt, 0, avenueZ - drive.offset)
+      jersey.update(drive.conditions)
+    }
     trees.group.position.z = -drive.offset
     trees.update(distance, drive.conditions)
     if (cabin) updateMirrors(renderer, camera, drive)

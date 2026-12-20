@@ -7,6 +7,8 @@ import {
   heading,
   mergeAt,
   onRampAt,
+  tunnelAt,
+  jerseyAt,
   suburbsAt,
   tourStation,
   tourZ,
@@ -15,7 +17,7 @@ import { ease } from '../rack.js'
 
 const white = 0xeceadd
 const yellow = 0xf5c249
-const crossings = [50, 150, 250, 350, 500, 700]
+const crossings = [50, 150, 250, 350, suburbsAt - cityAt + 100, suburbsAt - cityAt + 300]
 
 // One continuous pavement ribbon. The auxiliary lane widens to meet the
 // avenue before the first storefront, then narrows beyond the last lawn.
@@ -139,7 +141,19 @@ export function makeBoulevard(parent, surface) {
     }
     c.putImageData(pixels, 0, 0)
   })
-  const spans = [exitAt, cityAt, cityAt + 200, suburbsAt, suburbsAt + 200, onRampAt, mergeAt]
+  const spans = [
+    exitAt,
+    cityAt,
+    cityAt + 200,
+    tunnelAt,
+    tunnelAt + 210,
+    jerseyAt,
+    jerseyAt + 230,
+    suburbsAt,
+    suburbsAt + 200,
+    onRampAt,
+    mergeAt,
+  ]
   const strips = spans.slice(1).map((end, i) => {
     const mesh = section(spans[i], end, grain)
     group.add(mesh)

@@ -2,11 +2,11 @@ import * as T from 'three'
 
 import { makeBoulevard } from './boulevard.js'
 import { hardware, interchanges } from './interchange.js'
-import { routeLength } from './route.js'
+import { harborStart, harborEnd, routeLength } from './route.js'
 
 // Pearl faces -X in the centre lane. All distances, including the dash
 // spacing and shoulder widths, are in meters.
-const span = 548
+const span = 1080
 const period = 36.576
 const leftEdge = 19.46
 const rightEdge = -8.46
@@ -333,7 +333,7 @@ export function makeRoad() {
     steady.box(0, 0.599, z, span, 0.32, 0.045, 0x898f95)
     for (const y of [0.484, 0.691]) steady.box(0, y, z - dir * 0.04, span, 0.086, 0.076, 0xbac0c3)
     steady.box(0, 0.762, z, span, 0.017, 0.066, 0xe2e2dc)
-    for (let i = -75; i <= 75; i++) {
+    for (let i = -146; i <= 146; i++) {
       posts.box(3.81 * i, 0.39, z + 0.1 * dir, 0.145, 0.78, 0.15, 0x6a6c69)
       if (i % 4 === 0) posts.box(3.81 * i, 0.84, z, 0.08, 0.185, 0.076, 0xfff3ce)
     }
@@ -348,10 +348,29 @@ export function makeRoad() {
   const moveJunctions = interchanges(group, surface, poles)
   const moveBoulevard = makeBoulevard(group, surface)
   const illuminate = roadLighting(group, asphalt, grass, poles)
+  // Keep the original ground UVs, cutting only the gap between the banks.
+  const shore = { value: -1000 }
+  const terrain = group.children.find((mesh) => mesh.material?.map === grass)
+  terrain.material.onBeforeCompile = (shader) => {
+    shader.uniforms.shore = shore
+    shader.vertexShader =
+      'varying float along;\n' +
+      shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        '#include <begin_vertex>\n along = position.x;',
+      )
+    shader.fragmentShader =
+      'varying float along; uniform float shore;\n' +
+      shader.fragmentShader.replace(
+        '#include <clipping_planes_fragment>',
+        `#include <clipping_planes_fragment>\n if (along < shore && along > shore - ${harborEnd - harborStart}.0) discard;`,
+      )
+  }
   return {
     group,
     poles,
     update(meters, offset, conditions, yaw, braking) {
+      shore.value = (meters % routeLength) - harborStart
       illuminate(meters, offset, conditions, yaw, braking)
       group.position.z = -offset
       shade.position.z = offset - 0.37
