@@ -135,8 +135,11 @@ export function createGarageAudio() {
       const pitch = (filter || source).frequency
       const gain = ctx.createGain()
       const start = now + t
-      pitch.setValueAtTime(hz, start)
-      pitch.exponentialRampToValueAtTime(end, start + length)
+      if (Array.isArray(hz)) pitch.setValueCurveAtTime(hz, start, length)
+      else {
+        pitch.setValueAtTime(hz, start)
+        pitch.exponentialRampToValueAtTime(end, start + length)
+      }
       const level = gain.gain
       level.setValueAtTime(0, start)
       level.linearRampToValueAtTime(strength, start + length * attack)
@@ -180,6 +183,12 @@ export function createGarageAudio() {
       layer(source, filter, t, length, hz, end, strength, attack, hold)
     }
     play(tone, band)
+    // A near-instant reversal can cancel a pending latch with no new cue.
+    if (!sources.size) {
+      active.delete(key)
+      bus.disconnect()
+      pan?.disconnect()
+    }
   }
 
   function step(index = 0) {
@@ -197,25 +206,112 @@ export function createGarageAudio() {
     })
   }
 
-  function panel(key, open, duration) {
-    const hatch = key === 'hatch'
-    const pitch = hatch ? 0.83 : key === 'hood' ? 1.15 : key.startsWith('rear') ? 1.09 : 1
+  function liftgate(tone, band, open, travel, latched) {
+    if (latched) {
+      // Electric release, then a low pop as the weather strip springs free.
+      tone(0, 0.093, 475, 730, 0.029, 0.24, 0.76)
+      band(0.051, 0.088, 1740, 870, 1.4, 0.34)
+      tone(0.059, 0.18, 146, 85, 0.096)
+    }
+    if (travel > 0.09) {
+      const start = latched ? Math.min(0.074, travel * 0.2) : 0
+      const run = (travel - start) * 0.97
+      // Model the spindle motor under load. The paired reduction gears run
+      // at slightly different speeds and coast down near the end stops.
+      const motorHz = open
+        ? [84, 145, 169, 173, 170, 172, 169, 165, 147, 94]
+        : [101, 178, 197, 194, 196, 194, 188, 169, 127, 76]
+      for (const [ratio, gain] of [
+        [1, 0.018],
+        [2.015, 0.011],
+        [3.98, 0.006],
+        [6.06, 0.0025],
+      ]) {
+        tone(
+          start,
+          run,
+          motorHz.map((hz) => hz * ratio),
+          null,
+          gain,
+          0.105,
+          0.82,
+        )
+      }
+      band(start, run, open ? 490 : 810, open ? 685 : 460, 2.4, 0.155, 0.15, 0.8)
+      band(start, run, 1420, 1050, 1.65, 0.059, 0.16, 0.72)
+    }
+    if (open) {
+      // Cushioned stop at full extension.
+      const stop = Math.max(0.08, travel - 0.027)
+      band(stop, 0.084, 398, 235, 1.6, 0.31)
+      tone(stop, 0.138, 118, 83, 0.054)
+    } else {
+      // Rubber contact at the striker, powered cinch, final pawl click.
+      const hit = Math.max(0, travel - 0.042)
+      band(hit, 0.14, 386, 159, 0.84, 1.01)
+      tone(hit, 0.27, 101, 66, 0.165)
+      band(hit + 0.021, 0.065, 1760, 880, 1.4, 0.39)
+      tone(hit + 0.067, 0.206, [242, 370, 355, 326, 196], null, 0.024, 0.15, 0.76)
+      band(hit + 0.075, 0.19, 758, 445, 1.9, 0.19, 0.18, 0.71)
+      band(hit + 0.25, 0.06, 2170, 860, 1.3, 0.42)
+      tone(hit + 0.25, 0.102, 223, 139, 0.068)
+    }
+  }
+
+  function hood(tone, band, open, travel, latched) {
+    if (open) {
+      if (latched) {
+        // Spring-loaded release and separate metal safety catch.
+        band(0, 0.063, 3250, 1670, 2, 0.49)
+        tone(0.003, 0.185, 192, 113, 0.115)
+        tone(0.01, 0.223, 609, 487, 0.032)
+        band(0.096, 0.105, 1500, 950, 3, 0.65)
+        tone(0.101, 0.173, 920, 755, 0.02)
+      }
+      if (travel > 0.13) {
+        band(0.07, travel - 0.07, 635, 1190, 3.7, 0.123, 0.3, 0.74)
+        band(travel - 0.025, 0.093, 680, 426, 2, 0.3)
+      }
+    } else {
+      // A broad, thin metal panel landing on its stops. Let the sheet
+      // ring above the initial impact, then catch the latch underneath.
+      const hit = Math.max(0, travel - 0.025)
+      if (hit > 0.08) band(0, hit, 210, 570, 1, 0.17, 0.84, 0.92)
+      band(hit, 0.13, 550, 255, 0.85, 1.13)
+      tone(hit, 0.28, 142, 88, 0.147)
+      tone(hit + 0.003, 0.31, 269, 231, 0.076)
+      tone(hit + 0.004, 0.32, 511, 476, 0.04)
+      band(hit + 0.019, 0.079, 2800, 1480, 1.86, 0.57)
+      band(hit + 0.067, 0.08, 1320, 795, 2.32, 0.33)
+    }
+  }
+
+  function panel(key, open, duration, from = open ? 0 : 1) {
+    if (from === Number(open)) return cancel(key)
+    const latched = open && from < 0.02
+    const rear = key.startsWith('rear')
+    const pitch = rear ? 1.12 : 1
     const side = key.endsWith('Left') ? -0.23 : key.endsWith('Right') ? 0.23 : 0
     const travel = Math.max(0, duration)
-    const volume = active.size > 0 ? 0.64 : 0.94
+    const volume = active.size > Number(active.has(key)) ? 0.64 : 0.94
     effect(key, side, volume, (tone, band) => {
-      if (hatch && travel > 0.08) {
-        // A pair of gas struts, with the hiss strongest mid-stroke.
-        band(0, travel, open ? 1550 : 1120, open ? 1040 : 1650, 1.9, 0.078, 0.27, 0.71)
-        band(0, travel, open ? 570 : 360, open ? 360 : 570, 2.6, 0.12, 0.22, 0.66)
-      }
+      if (key === 'hatch') return liftgate(tone, band, open, travel, latched)
+      if (key === 'hood') return hood(tone, band, open, travel, latched)
       if (open) {
+        if (travel > 0.19) {
+          // Door check strap passing its detent, then settling at the stop.
+          const check = travel * (rear ? 0.54 : 0.62)
+          band(0.025, travel - 0.025, 480, 315, 1.43, 0.1, 0.33, 0.7)
+          tone(check, 0.095, 184 * pitch, 121, 0.047)
+          band(check, 0.055, 950, 610, 1.43, 0.225)
+          band(travel * 0.91, 0.108, 440, 280, 1.2, 0.23)
+        }
+        if (!latched) return
         band(0, 0.045, 3750, 2590, 2.2, 0.32)
         band(0.018, 0.109, 1070 * pitch, 700, 1.45, 0.69)
         tone(0.022, 0.154, 318 * pitch, 255 * pitch, 0.081)
         band(0.064, 0.09, 2090, 1390, 1.92, 0.33)
         tone(0.068, 0.197, 135 * pitch, 95 * pitch, 0.075)
-        if (travel > 0.19) band(travel * 0.88, 0.108, 440, 280, 1.2, 0.23)
       } else {
         // Door seal compresses just before the latch catches. The cabin
         // resonates below it with a short, muffled two-mode decay.
@@ -223,7 +319,7 @@ export function createGarageAudio() {
         if (hit > 0.05) band(0, hit, 230, 660, 1, 0.076, 0.69, 0.9)
         band(hit, 0.135, 310 * pitch, 150, 0.81, 1.1)
         band(hit + 0.006, 0.097, 1340, 650, 1.15, 0.49)
-        tone(hit + 0.004, 0.302, 107 * pitch, 71 * pitch, 0.18, 0.019)
+        tone(hit + 0.004, rear ? 0.24 : 0.302, 107 * pitch, 71 * pitch, rear ? 0.142 : 0.18, 0.019)
         tone(hit + 0.006, 0.183, 189 * pitch, 163 * pitch, 0.085)
         band(hit + 0.021, 0.051, 2790, 1670, 1.9, 0.25)
         band(hit + 0.053, 0.139, 530, 340, 2.7, 0.23)

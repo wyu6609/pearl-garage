@@ -53,9 +53,9 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
   let view = 'exterior'
   const garage = createGarageAudio()
   let effects = true
-  const assembly = createPanels((key, open, duration) => {
+  const assembly = createPanels((key, open, duration, from) => {
     if (!drive && effects && !covered && inView && !document.hidden && garage.unlock())
-      garage.panel(key, open, duration)
+      garage.panel(key, open, duration, from)
   })
   const camera = { azimuth: cameras.exterior[0], elevation: cameras.exterior[1], zoom: 1 }
   const carrier = bikeSequence(camera)

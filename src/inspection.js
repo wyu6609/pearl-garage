@@ -50,9 +50,11 @@ export function createPanels(onMove = () => {}) {
     targets[key] = open
     const from = positions[key] || 0
     const to = Number(open)
-    const duration = (key === 'hatch' ? 980 : key === 'hood' ? 780 : 620) * Math.abs(to - from)
+    // The powered liftgate eases into the upper and lower stops more slowly than a door.
+    const fullTravel = key === 'hatch' ? (open ? 1650 : 1550) : key === 'hood' ? 780 : 620
+    const duration = fullTravel * Math.abs(to - from)
     transitions[key] = { from, to, start: performance.now(), duration }
-    onMove(key, open, motion.matches ? 0 : duration / 1000)
+    onMove(key, open, motion.matches ? 0 : duration / 1000, from)
   }
   function step(time) {
     for (const key in transitions) {

@@ -45,7 +45,7 @@ Tap the bicycle beside the camera to watch the **Yakima RidgeBack 2** slide into
 
 Select **Drive** to watch the driver walk up, wave hello and climb into Pearl. The camera follows as she pulls out onto a simulated stretch of I-80 West. **Skip** takes you straight to the highway. Reduced motion skips the eight-second sequence automatically.
 
-**Controls** includes a **Garage sounds** switch for footsteps, the synthesized greeting, door latches and liftgate struts. Garage sounds are on by default. Turn them off before starting a trip to enter Drive silently. The parked hybrid control is independent.
+**Controls** includes a **Garage sounds** switch for footsteps, the synthesized greeting, door latches, the hood release and the electric liftgate. Listen for the liftgate motor winding down and the final powered latch as the trunk closes. Garage sounds are on by default. Turn them off before starting a trip to enter Drive silently. The parked hybrid control is independent.
 
 Once the driver is seated and the door closes, Pearl accelerates to 50 mph in 7.5 seconds. Try **Chase**, **Front**, **Cabin**, **Driver** or **Pedals**, then drag to look around. You can pause the simulation, expand it to fullscreen or choose **Park** to return to the previous garage view. With the canvas focused, Space pauses or resumes, Home restores the chase camera and Escape exits fullscreen or parks.
 
