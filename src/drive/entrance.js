@@ -1,6 +1,6 @@
 import { ease } from '../rack.js'
 import { advance, coastToStop } from './trip.js'
-import { jokes, goodbye } from './lines.js'
+import { jokes, farewells } from './lines.js'
 
 // Pose markers are shared by the approach and the return. The visible
 // clock keeps ticking during the dialogue so each clip gets its own timing.
@@ -18,21 +18,27 @@ export const returnPan = 1.26
 export const roadMix = (t, parking = false) =>
   parking ? ease(t, gridAt, highwayAt) : ease(t, 6.98, highwayAt)
 
-let available = [],
-  lastJoke
-export function nextJoke() {
-  if (!available.length) available = [...jokes]
-  const pool = available.filter((line) => line !== lastJoke)
-  lastJoke = pool[Math.floor(Math.random() * pool.length)]
-  available.splice(available.indexOf(lastJoke), 1)
-  return lastJoke
+// Shuffle each scene independently, avoiding a repeat across refills.
+function shuffled(lines) {
+  let available = [],
+    last
+  return () => {
+    if (!available.length) available = [...lines]
+    const pool = available.filter((line) => line !== last)
+    last = pool[Math.floor(Math.random() * pool.length)]
+    available.splice(available.indexOf(last), 1)
+    return last
+  }
 }
+export const nextJoke = shuffled(jokes)
+export const nextFarewell = shuffled(farewells)
 
 export function greeting(intro) {
   if (!intro?.speech) return ''
   const { line, speech } = intro
   if (speech.time > line.duration + 0.26) return ''
-  return line.punchline && speech.time >= line.split ? line.punchline : line.setup
+  if (intro.parking && speech.time >= line.wave) return 'Cya!'
+  return speech.time >= line.split ? line.punchline : line.setup
 }
 
 export function createEntrance(camera, positions, line = nextJoke()) {
@@ -41,7 +47,7 @@ export function createEntrance(camera, positions, line = nextJoke()) {
 
 export function createParking(drive, camera, positions) {
   return {
-    ...createEntrance(camera, positions, goodbye),
+    ...createEntrance(camera, positions, nextFarewell()),
     parking: true,
     time: highwayAt,
     speed: drive.speed,
@@ -103,6 +109,8 @@ export function tickDrive(drive, dt, sound) {
       ? {
           time: elapsed,
           duration: line.duration,
+          split: line.split,
+          wave: line.wave,
           bye: !!parking,
           mouth: Number(line.mouth[Math.floor(elapsed * 25)] || 0) / 9,
         }

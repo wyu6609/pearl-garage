@@ -99,16 +99,17 @@ export function createGarageAudio() {
     try {
       const synth = window.speechSynthesis
       if (!synth || synth.pending || synth.speaking || synth.paused) return
-      const voice = synth.getVoices().find((v) => v.localService && /^en\b/i.test(v.lang))
+      const voices = synth.getVoices().filter((v) => v.localService && /^en\b/i.test(v.lang))
+      const voice = voices.find((v) => /^en-GB$/i.test(v.lang)) ?? voices[0]
       if (!voice) return
       if (offset > 0.18) return
       const line = new SpeechSynthesisUtterance(
-        clip.punchline ? clip.setup + ' ' + clip.punchline : 'See ya!',
+        clip.setup + ' ' + clip.punchline + (clip.wave ? ' See ya!' : ''),
       )
       line.voice = voice
       line.lang = voice.lang
-      line.pitch = 1.06
-      line.rate = 1.1
+      line.pitch = 0.84
+      line.rate = 0.97
       line.volume = 0.54
       line.onstart = () => {
         speaking = line

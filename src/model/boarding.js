@@ -114,14 +114,19 @@ export function makeBoarding() {
     const progress = Math.min(1, voice / Math.max(0.01, speech?.duration ?? 1))
     const animation =
       smooth(voice, 0, 0.24) * (bye ? 1 - smooth(progress, 0.78, 1) : 1 - S(2.16, 2.76))
-    const talk = bye ? 0 : smooth(voice, 0.09, 0.6)
+    // Save the parting wave for the spoken sign-off after the punchline.
+    const signOff = bye ? smooth(voice, speech.wave - 0.43, speech.wave) : 0
+    const talk = smooth(voice, 0.09, 0.6) * (1 - signOff)
     const gesture = talk * (1 - S(2.16, 2.8))
-    const wave = band(1.7, 2.065, 2.72, 2.97) * (1 - talk)
-    const cycles = bye ? progress * Math.round(speech.duration * 2.4) : 0
+    const wave = band(1.7, 2.065, 2.72, 2.97) * (exit ? (leaving ? 1 : signOff) : 1 - talk)
+    const cycles = bye
+      ? 2 * T.MathUtils.clamp((voice - speech.wave) / (speech.duration - speech.wave), 0, 1)
+      : 0
     const beat = sin(
       ((exit ? 2 * farewell - t : t) - 2 + (bye ? 0 : voice)) * PI * 4.7 + cycles * 2 * PI,
     )
-    const emphasis = sin(voice * 5.6 + 0.56 * sin(voice * 2.7))
+    const punch = speech ? 1 - smooth(Math.abs(voice - speech.split - 0.21), 0, 0.42) : 0
+    const emphasis = 0.46 * sin(voice * 3.9) + 0.65 * punch
     const pull = band(2.92, 3.24, 3.55, 3.83)
     const enter = S(3.77, 4.51),
       sit = S(4.3, 4.955),
@@ -193,7 +198,7 @@ export function makeBoarding() {
       0.12 * nod +
         0.23 * pull +
         0.08 * duck +
-        animation * (0.053 * emphasis + 0.039 * sin(9.6 * voice)),
+        animation * (0.083 * emphasis + 0.017 * sin(6.8 * voice)),
       'YXZ',
     )
     const blink = 1 - smooth(Math.abs((voice % 2.82) - 1.48), 0.01, 0.079)
