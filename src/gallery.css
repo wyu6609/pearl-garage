@@ -1,4 +1,5 @@
 .orbit-media,
+.spin-button,
 .photo-toggle,
 .photo-dock,
 .photo-nav,
@@ -14,6 +15,7 @@
   justify-self: start;
   gap: 10px;
 }
+.spin-button,
 .photo-toggle,
 .photo-nav button,
 .photo-frame a,
@@ -25,19 +27,24 @@
   font-weight: 620;
   gap: 7px;
 }
-.orbit-media .photo-toggle,
+.orbit-media button,
 .viewer-loading .photo-toggle,
 .photo-nav button {
   border: 1px solid #ffffffa8;
   background: #ffffffd9;
   box-shadow: 0 2px 6px #24262c0a;
 }
-.orbit-media .photo-toggle,
+.orbit-media .photo-toggle span {
+  display: none;
+}
+.orbit-media .spin-button[data-spinning='true'] {
+  color: white;
+  background: var(--ink);
+  border-color: var(--ink);
+}
 .viewer-loading .photo-toggle {
   width: auto;
   padding: 0 15px;
-}
-.viewer-loading .photo-toggle {
   margin: 12px auto 0;
 }
 .pearl-gallery {
@@ -114,16 +121,9 @@
   color: white;
   white-space: nowrap;
 }
-@media (max-width: 1050px) {
-  .orbit-media .photo-toggle {
-    padding: 0;
-    width: 44px;
-  }
-  .orbit-media .photo-toggle span { display: none; }
-}
 @media (max-width: 790px) {
   .orbit-media { gap: 6px; }
-  .orbit-media .photo-toggle {
+  .orbit-media button {
     width: 42px;
     height: 42px;
   }
@@ -151,7 +151,7 @@
 }
 @media (hover: hover) {
   .photo-nav button:hover,
-  .orbit-media .photo-toggle:hover { background: white; }
+  .orbit-media button:hover { background: white; }
   .photo-frame a:hover,
   .photo-frame .photo-toggle:hover { background: #141518e0; }
   .photo-match:hover { background: #34373c; }

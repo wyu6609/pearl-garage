@@ -7,7 +7,7 @@ export function addMirror({ m, grid, strip, oval, side }, s) {
   const h = 1.207,
     center = 0.982
   const shape = (u, v, depth) => [
-    -0.603 + 0.027 * u - depth,
+    -0.603 + (s < 0 ? 0.052 : 0.027) * u - depth,
     h + 0.074 * v + 0.004 * u - 0.009 * u * v,
     s * (center + 0.119 * u + 0.006 * v - 0.006 * u * v),
   ]
@@ -18,12 +18,12 @@ export function addMirror({ m, grid, strip, oval, side }, s) {
     const theta = 2 * Math.PI * a
     const r = 0.068 - 0.028 * Math.sin(Math.PI * b)
     return [
-      -0.707 + 0.037 * b + r * Math.cos(theta),
+      -0.707 + 0.019 * b + r * Math.cos(theta),
       1.099 + 0.08 * b + 0.019 * Math.sin(theta),
       s * (0.855 + 0.105 * b - 0.029 * Math.sin(theta)),
     ]
   })
-  oval(m.black, [-0.662, 1.151, s * 0.969], [0.056, 0.021, 0.055])
+  oval(m.black, [-0.686, 1.151, s * 0.969], [0.056, 0.021, 0.055])
   const width = (v) => Math.pow(Math.max(0, 1 - Math.abs(v) ** 3), 1 / 3)
   const front = (a, v, d = 0) => {
     const w = width(v),

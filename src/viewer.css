@@ -116,7 +116,6 @@
     display: none;
   }
 }
-.spin-button,
 .expand-controls,
 .view-selector {
   border: 1px solid #ffffffa8;
@@ -124,7 +123,6 @@
   background: #ffffffd9;
   border-radius: 36px;
 }
-.spin-button,
 .expand-controls {
   display: flex;
   align-items: center;
@@ -135,11 +133,6 @@
   font-weight: 620;
   padding-inline: 18px;
   white-space: nowrap;
-}
-.spin-button {
-  position: relative;
-}
-.expand-controls {
   grid-area: more;
   justify-self: end;
 }
@@ -246,30 +239,6 @@
   margin-top: 12px;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .spin-button[data-pulse='true']::after {
-    content: '';
-    position: absolute;
-    inset: -1px;
-    border-radius: inherit;
-    pointer-events: none;
-    border: 1.5px solid var(--red);
-    opacity: 0;
-    animation: spin-hint 4.5s 0.95s ease-out infinite;
-  }
-  @keyframes spin-hint {
-    0% {
-      opacity: 0;
-      transform: scale(1);
-    }
-    4% {
-      opacity: 0.68;
-    }
-    24%,
-    100% {
-      opacity: 0;
-      transform: scale(1.24, 1.45);
-    }
-  }
   .controls-inner {
     animation: enter 0.22s ease-out;
   }
@@ -286,7 +255,6 @@
   }
 }
 @media (hover: hover) {
-  .spin-button:hover,
   .expand-controls[aria-expanded='false']:hover {
     background: white;
   }
@@ -300,7 +268,6 @@
     width: calc(100% - 32px);
     gap: 12px;
   }
-  .spin-button,
   .expand-controls {
     padding-inline: 12px;
     font-size: 13px;
@@ -326,7 +293,6 @@
     line-height: 16px;
     min-height: auto;
   }
-  .spin-button,
   .expand-controls {
     padding: 0;
     width: 42px;
@@ -337,14 +303,6 @@
   .expand-controls svg {
     width: 19px;
     height: 19px;
-  }
-  .spin-button {
-    font-size: 13px;
-    gap: 5px;
-    width: 70px;
-  }
-  .spin-button svg {
-    width: 13px;
   }
   .orbit-guide svg {
     display: none;

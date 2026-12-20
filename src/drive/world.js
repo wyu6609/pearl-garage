@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { cabinCamera, pedalCamera } from '../model/driverCamera'
+import { mirrorCenter, mirrorSpan } from '../model/sightlines.js'
 import { makeHorizon } from './horizon'
 import { makeRoad } from './road'
 import { makeWoodland } from './woodland'
@@ -60,13 +61,50 @@ export function createHighway(environment) {
     new T.HemisphereLight(0xe2efff, 0x918679, 1.45),
   )
 
-  const rear = new T.PerspectiveCamera(61, 2, 0.1, 600)
-  rear.position.set(2.26, 1.28, 0)
-  rear.lookAt(15, 1.28, 0)
-  let lastRear = -1,
-    target
+  // Sample the highway at each housing so nearby cars have the correct
+  // parallax. A mirror only needs a new texture when it is in view.
+  const rear = new T.PerspectiveCamera(
+    T.MathUtils.radToDeg(2 * Math.atan(mirrorSpan)),
+    2,
+    0.08,
+    600,
+  )
+  const clip = new T.Matrix4()
+  const frustum = new T.Frustum()
+  const textures = {}
+  const mirrors = [0, 1, -1].map((side) => ({
+    side,
+    origin: mirrorCenter(side),
+    glass: new T.Sphere(new T.Vector3(), 0.13),
+    lastTime: -1,
+    target: null,
+  }))
+  function updateMirrors(renderer, camera, drive) {
+    camera.updateMatrixWorld()
+    frustum.setFromProjectionMatrix(
+      clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
+    )
+    for (const mirror of mirrors) {
+      const { side, origin, glass, lastTime } = mirror
+      glass.center.copy(origin).applyAxisAngle(up, drive.yaw)
+      if (!frustum.intersectsSphere(glass)) continue
+      const age = drive.elapsed - lastTime
+      if (age >= 0 && age < 1 / 12 && (!drive.paused || age === 0)) continue
+      rear.position.copy(glass.center)
+      rear.rotation.set(0, drive.yaw - Math.PI / 2, 0)
+      if (!mirror.target) {
+        const width = side ? 512 : 768
+        mirror.target = new T.WebGLRenderTarget(width, width / 2)
+        textures[side] = mirror.target.texture
+      }
+      renderer.setRenderTarget(mirror.target)
+      renderer.render(world, rear)
+      mirror.lastTime = drive.elapsed
+    }
+    renderer.setRenderTarget(null)
+  }
   function draw(renderer, camera, view, drive) {
-    const { distance, elapsed } = drive
+    const { distance } = drive
     const cabin = view === 'cabin'
 
     traffic.update(drive, camera)
@@ -81,24 +119,16 @@ export function createHighway(environment) {
     road.update(distance, drive.offset)
     trees.group.position.z = -drive.offset
     trees.update(distance)
-    if (cabin && (elapsed < lastRear || Math.abs(elapsed - lastRear) > 0.12)) {
-      rear.position.set(2.26, 1.28, 0).applyAxisAngle(up, drive.yaw)
-      rear.rotation.set(0, drive.yaw - Math.PI / 2, 0)
-      target ??= new T.WebGLRenderTarget(256, 128)
-      renderer.setRenderTarget(target)
-      renderer.render(world, rear)
-      renderer.setRenderTarget(null)
-      lastRear = elapsed
-    }
+    if (cabin) updateMirrors(renderer, camera, drive)
     renderer.render(world, camera)
     // In the interior cameras the entire highway is behind the cabin.
     // Isolate the near pass so distant pavement never cuts across the driver.
     if (cabin) renderer.clearDepth()
     drive.audio?.update(drive, camera)
-    return cabin ? target?.texture : null
+    return cabin ? textures : null
   }
   function dispose() {
-    target?.dispose()
+    for (const mirror of mirrors) mirror.target?.dispose()
     const resources = new Set()
     world.traverse((obj) => {
       if (!obj.isMesh) return

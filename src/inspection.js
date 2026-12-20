@@ -12,6 +12,22 @@ export const allPanels = Object.keys(panels)
 export const doors = allPanels.filter((key) => panels[key].axis === 'y')
 // Headlamps have inspection cameras but no hinges or open/closed state.
 export const isHeadlamp = (view) => view === 'lampLeft' || view === 'lampRight'
+// A seated look around is distinct from an exterior orbit. Clamp the
+// input itself so reversing a drag at either stop immediately works.
+const turn = (82 * Math.PI) / 180
+export function constrainCabin(camera, preset, consoleView = false) {
+  const limits =
+    preset === 'driver'
+      ? [2.1, 3.17, -0.53, 0.26]
+      : preset === 'pedals'
+        ? [-1.255, -0.355, -0.65, 0.18]
+        : consoleView
+          ? [-0.55, 0.55, -1.35, -0.6]
+          : [-turn, turn, preset ? -0.72 : -1.06, preset ? 0.52 : 0.98]
+  camera.azimuth = Math.min(limits[1], Math.max(limits[0], camera.azimuth))
+  camera.elevation = Math.min(limits[3], Math.max(limits[2], camera.elevation))
+}
+
 export const cameras = {
   exterior: [0.64, 0.082],
   lampLeft: [0.52, 0.105],
@@ -40,7 +56,8 @@ export function createPanels() {
   function step(time) {
     for (const key in transitions) {
       const { from, to, start, duration } = transitions[key]
-      const t = motion.matches || !duration ? 1 : Math.max(0, Math.min(1, (time - start) / duration))
+      const t =
+        motion.matches || !duration ? 1 : Math.max(0, Math.min(1, (time - start) / duration))
       positions[key] = from + (to - from) * t * t * (3 - 2 * t)
       if (t === 1) delete transitions[key]
     }

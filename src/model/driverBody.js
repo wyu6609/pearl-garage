@@ -61,6 +61,33 @@ export function makeDriverBody() {
       return [x - lift, y, centre + lateral]
     }
   }
+  // Keep the lap and closed jacket together for the view from inside the collar.
+  for (const side of [-1, 1]) {
+    // Bent thighs clear the steering column on either side.
+    const thigh = [
+      [-0.122, 0.717, 0.05, 0.051, 0.072],
+      [-0.211, 0.732, 0.092, 0.086, 0.081],
+      [-0.282, 0.746, 0.093, 0.085, 0.09],
+      [-0.378, 0.766, 0.086, 0.078, 0.105],
+      [-0.421, 0.77, 0.077, 0.075, 0.111],
+      [-0.438, 0.771, 0.081, 0.077, 0.113],
+      [-0.486, 0.771, 0.074, 0.073, 0.114],
+      [-0.528, 0.768, 0.063, 0.063, 0.114],
+      [-0.551, 0.754, 0.044, 0.046, 0.114],
+      [-0.563, 0.75, 0, 0, 0.114],
+    ]
+    surface(
+      0x2a303c,
+      20,
+      thigh.length - 1,
+      (u, v) => {
+        const [x, y, h, w, d] = thigh[Math.round(v * (thigh.length - 1))]
+        return [x, y + h * cos(u * 2 * PI), centre + side * d + w * sin(u * 2 * PI)]
+      },
+      true,
+    )
+  }
+
   const front = loft(
     jacket,
     [
@@ -80,10 +107,13 @@ export function makeDriverBody() {
       [1.214, -0.098, 0.08, 0.147],
       [1.232, -0.102, 0.067, 0.102],
       [1.24, -0.104, 0.041, 0.041],
+      [1.24, -0.104, 0, 0],
     ],
     0.85,
     40,
   )
+
+  const seatedCount = indices.length
 
   // Open collar, crew neck and the narrow red/white facing inside the jacket.
   surface(
@@ -147,32 +177,6 @@ export function makeDriverBody() {
   ])
     surface(color, 4, 2, (u, v) => front(y + v * h, z + w * u, color === 0x0d162a ? 0.002 : 0.003))
 
-  for (const side of [-1, 1]) {
-    // Bent thighs clear the steering column on either side.
-    const thigh = [
-      [-0.122, 0.717, 0.05, 0.051, 0.072],
-      [-0.211, 0.732, 0.092, 0.086, 0.081],
-      [-0.282, 0.746, 0.093, 0.085, 0.09],
-      [-0.378, 0.766, 0.086, 0.078, 0.105],
-      [-0.421, 0.77, 0.077, 0.075, 0.111],
-      [-0.438, 0.771, 0.081, 0.077, 0.113],
-      [-0.486, 0.771, 0.074, 0.073, 0.114],
-      [-0.528, 0.768, 0.063, 0.063, 0.114],
-      [-0.551, 0.754, 0.044, 0.046, 0.114],
-      [-0.563, 0.75, 0, 0, 0.114],
-    ]
-    surface(
-      0x2a303c,
-      20,
-      thigh.length - 1,
-      (u, v) => {
-        const [x, y, h, w, d] = thigh[Math.round(v * (thigh.length - 1))]
-        return [x, y + h * cos(u * 2 * PI), centre + side * d + w * sin(u * 2 * PI)]
-      },
-      true,
-    )
-  }
-
   // Shoulder and lap webbing meet at the inboard buckle.
   function belt(points, along) {
     const path = new T.CatmullRomCurve3(points.map((p) => new T.Vector3(...p)))
@@ -220,9 +224,6 @@ export function makeDriverBody() {
     new T.Vector3(0.75, 1, 0),
   )
 
-  // At the driver's eye the collar closes around the near plane. Leave
-  // the jacket, lap belt and thighs in view when looking down.
-  const collarEnd = indices.length
   loft(
     0xd99e7e,
     [
@@ -247,7 +248,7 @@ export function makeDriverBody() {
   })
   body.add(new T.Mesh(geometry, material))
   body.userData.firstPerson = (active) => {
-    geometry.setDrawRange(0, active ? collarEnd : Infinity)
+    geometry.setDrawRange(0, active ? seatedCount : Infinity)
     body.position.x = active ? 0.043 : 0
   }
   return body

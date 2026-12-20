@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import { Group, Vector3, PerspectiveCamera } from 'three'
 import { addDriver } from './driver.js'
 import { cabinCamera } from './driverCamera.js'
+import { mirrorCenter, mirrorFocus, mirrorNormal, seatedEye } from './sightlines.js'
+import { constrainCabin } from '../inspection.js'
 import { hub, steeringAngle } from './steering.js'
 import { createTrip, advance, presets } from '../drive/trip.js'
 
@@ -61,8 +63,16 @@ test('Both grips stay on the rim and in view throughout a highway pass', () => {
     return count
   }
   assert.equal(visible(), 0)
-  update(null, false, false)
+  update(drive, false, false)
   assert.equal(visible(), 2)
+  assert.ok(body.getObjectByName('driver-head').visible)
+  for (const pov of [false, true]) {
+    update(null, pov, false)
+    assert.equal(visible(), 0)
+    for (const name of ['driver-head', 'driver-body', 'right-shoe', 'left-shoe'])
+      assert.ok(!body.getObjectByName(name).visible)
+    assert.ok(body.getObjectByName('brake-pad').visible)
+  }
   assert.equal(wheel.quaternion.w, 1)
   body.traverse((obj) => {
     if (!obj.isMesh) return
@@ -102,5 +112,49 @@ test('Right shoe follows each pad through its travel while the left foot stays p
     drive[pressure] = 0
     update(null, false, false)
     assert.ok(start.distanceTo(position(pad)) < 1e-6)
+  }
+})
+
+test('Cabin stops at either shoulder in Park and Drive, including after repeated drags', () => {
+  const limit = (82 * Math.PI) / 180
+  for (const preset of [undefined, 'cabin']) {
+    for (let angle = -360; angle <= 360; angle += 2) {
+      const input = { azimuth: (angle * Math.PI) / 180, elevation: Math.sign(angle) * Math.PI }
+      constrainCabin(input, preset)
+      assert.ok(Math.abs(input.azimuth) <= limit)
+      if (Math.abs(angle) > 82) assert.equal(input.azimuth, Math.sign(angle) * limit)
+      if (preset) assert.ok(input.elevation >= -0.72 && input.elevation <= 0.52)
+      else assert.ok(input.elevation >= -1.06 && input.elevation <= 0.98)
+    }
+  }
+})
+
+test('Each mirror reflects its lane, with the same seated eye at every zoom level', () => {
+  const camera = new PerspectiveCamera()
+  for (const side of [1, -1, 0]) {
+    const point = mirrorCenter(side)
+    const reflection = point
+      .clone()
+      .sub(seatedEye)
+      .normalize()
+      .reflect(mirrorNormal(side).normalize())
+    assert.ok(reflection.x > 0)
+    assert.ok(Math.abs(point.z + (10 * reflection.z) / reflection.x - 3.66 * side) < 0.1)
+    for (const aspect of [390 / 844, 390 / 550, 1280 / 600, 844 / 390]) {
+      const focus = mirrorFocus(side, aspect)
+      const clamped = { ...focus }
+      constrainCabin(clamped, 'cabin')
+      assert.deepEqual(clamped, focus)
+      camera.aspect = aspect
+      for (const zoom of [1, focus.zoom]) {
+        cabinCamera(camera, focus.azimuth, focus.elevation, zoom, true)
+        camera.updateMatrixWorld()
+        assert.ok(camera.position.equals(seatedEye))
+        const projected = point.clone().project(camera)
+        assert.ok(
+          Math.abs(projected.x) < 1e-6 && Math.abs(projected.y) < 1e-6 && Math.abs(projected.z) < 1,
+        )
+      }
+    }
   }
 })

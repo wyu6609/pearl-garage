@@ -31,7 +31,7 @@ function Wheel() {
     </svg>
   )
 }
-export function DriveButton({ trigger, start, load }) {
+export function DriveButton({ trigger, start, load, pulse }) {
   const busy = load === 'loading'
   return (
     <div className="drive-entry">
@@ -41,6 +41,7 @@ export function DriveButton({ trigger, start, load }) {
         aria-label="Drive"
         title="Take Pearl for a highway drive"
         aria-busy={busy}
+        data-pulse={pulse && !busy}
         onClick={start}
       >
         {busy ? <LoaderCircle size={18} /> : <Wheel />}
@@ -125,7 +126,8 @@ export function DriveControls({
     <div className="drive-hud">
       <p id="drive-help" className="orbit-keyboard">
         Highway simulation. Drag to look around. Space pauses or resumes. Home resets the chase
-        camera. Escape exits.
+        camera. Escape exits. In Cabin, tap a mirror or press L, M or R to check traffic. Tap again
+        or repeat the key to face forward.
       </p>
       <div className="drive-meter">
         <strong>{mph}</strong>
@@ -200,7 +202,7 @@ export function DriveControls({
             aria-label={name + ' view'}
             title={
               name === 'Cabin'
-                ? 'Behind the wheel'
+                ? 'Behind the wheel. Tap a mirror to zoom in.'
                 : name === 'Driver'
                   ? 'See the driver from the passenger side'
                   : name + ' view'

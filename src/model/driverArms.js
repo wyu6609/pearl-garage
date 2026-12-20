@@ -271,7 +271,8 @@ export function makeArms(wheel) {
     pair.add(lower, upper)
     // Two-link inverse kinematics. The hand stays parented to the
     // steering wheel while the elbow swings below the shoulder.
-    return () => {
+    return (seatOffset) => {
+      shoulder.x = -0.105 + seatOffset
       wrist.copy(neutral).applyQuaternion(wheel.quaternion).add(hub)
       dir.subVectors(wrist, shoulder)
       const length = dir.length()
@@ -292,8 +293,8 @@ export function makeArms(wheel) {
   return {
     pair,
     hands,
-    update: () => {
-      for (const pose of arms) pose()
+    update: (seatOffset = 0) => {
+      for (const pose of arms) pose(seatOffset)
     },
   }
 }

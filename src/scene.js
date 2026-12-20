@@ -7,6 +7,7 @@ import { switches } from './model/dashboard'
 import { createVapor } from './model/vapor'
 import { runningLights } from './model/runningLights'
 import { createMirrors } from './model/reflections'
+import { mirrorFocus } from './model/sightlines'
 import { makeWheels } from './pearlWheels'
 
 // A neutral cyclorama with broad strip lights. Reflections travel across the
@@ -194,6 +195,10 @@ export function createScene(canvas) {
     pick.setFromCamera({ x, y }, camera)
     return pick.ray.intersectsBox(consoleDeck) || pick.ray.intersectsBox(gearLever)
   }
+  function mirrorAt(x, y) {
+    pick.setFromCamera({ x, y }, camera)
+    return mirrors.sideAt(pick)
+  }
   function panelAt(x, y, touch = false) {
     pick.setFromCamera({ x, y }, camera)
     hitSurfaces.length = 0
@@ -358,7 +363,7 @@ export function createScene(canvas) {
       drive?.blink,
     )
     const dissipating = vapor.update(dt, view === 'cabin' ? 0 : engine)
-    mirrors.update(camera, opened, view === 'cabin')
+    mirrors.update(camera, opened, view === 'cabin', !!drive)
     mirrors.setRoad(drive ? highway.draw(renderer, camera, view, drive) : null)
     renderer.autoClear = !drive
     try {
@@ -372,5 +377,5 @@ export function createScene(canvas) {
     highway ??= make(scene.environment)
     return highway.createAudio
   }
-  return { draw, dispose, panelAt, consoleAt, locateControls, prepareDrive }
+  return { draw, dispose, panelAt, mirrorAt, mirrorFocus, consoleAt, locateControls, prepareDrive }
 }

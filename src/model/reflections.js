@@ -1,20 +1,21 @@
 import * as T from 'three'
-import { allPanels } from '../inspection'
+import { allPanels } from '../inspection.js'
+import { mirrorCenter, mirrorNormal, mirrorSpan as halfHeight } from './sightlines.js'
 
 // Each glass face samples a rear-facing camera attached to its own housing.
 // The reflected eye ray moves every frame. The views of the seats and bodywork
 // only need to be captured again when the doors or liftgate change position.
-const halfHeight = 0.59
 const aspect = 2
 
 export function mirrorGlass(side) {
-  const center = side ? new T.Vector3(-0.596, 1.207, side * 0.972) : new T.Vector3(-0.485, 1.367, 0)
+  const center = mirrorCenter(side)
   const glass = new T.ShaderMaterial({
     name: 'rear-facing-mirror',
     side: T.DoubleSide,
     uniforms: {
       center: { value: center },
       wing: { value: side },
+      aim: { value: mirrorNormal(side) },
       span: { value: new T.Vector2(halfHeight * aspect, halfHeight) },
       reflection: { value: null },
       rearRoad: { value: null },
@@ -33,6 +34,7 @@ export function mirrorGlass(side) {
     `,
     fragmentShader: `
       uniform float wing;
+      uniform vec3 aim;
       uniform vec2 span;
       uniform sampler2D reflection;
       uniform sampler2D rearRoad;
@@ -53,11 +55,11 @@ export function mirrorGlass(side) {
         return c;
       }
       void main() {
-        // Aim both door mirrors inwards, with a convex sweep at the outside edge.
-        float flank = abs(wing);
-        // Aim the interior mirror over the driver's right shoulder.
-        vec3 normal = vec3(1.,-.019,.378*(1.-flank)-.462*wing);
-        normal.yz += offset.yz * mix(.74,1.46,flank);
+        // Slight convexity broadens the field at each outer edge.
+        vec3 normal = aim;
+        float outer = max(0.,wing*offset.z/.102);
+        float sweep = wing > 0. ? 1.28 : 1.88;
+        normal.yz += offset.yz * mix(vec2(.34), vec2(1.4,sweep+.56*outer*outer), abs(wing));
         vec3 ray = reflect(-normalize(toEye), normalize(normal));
         vec2 plane = ray.zy / (max(ray.x,.001) * span);
         vec4 view = texture2D(reflection, .5 + .5 * plane);
@@ -93,10 +95,10 @@ export function createMirrors(body, scene, renderer) {
     reflection.value = target.texture
     mirrors.push({ mesh, center: center.value, target, wing: wing.value })
   })
-  function update(eye, opened, cabin) {
+  function update(eye, opened, cabin, occupied) {
     // Cache in the vehicle's frame of reference. Idling, zooming and orbiting
     // do not require any additional passes over the car.
-    let pose = Number(cabin)
+    let pose = Number(cabin) + 2 * Number(occupied)
     for (const key of allPanels) {
       if (key === 'hood') continue
       const openness = opened[key] || 0
@@ -108,7 +110,7 @@ export function createMirrors(body, scene, renderer) {
       const { mesh, center, target, wing } = mirror
       if (mirror.pose === pose) continue
       mesh.worldToLocal(localEye.copy(eye.position)).sub(center)
-      if (localEye.x - localEye.z * 0.462 * wing <= 0) continue
+      if (localEye.dot(mesh.material.uniforms.aim.value) <= 0) continue
       if (!capturing) {
         for (const other of mirrors) other.mesh.visible = false
         capturing = true
@@ -125,11 +127,23 @@ export function createMirrors(body, scene, renderer) {
       for (const { mesh } of mirrors) mesh.visible = true
     }
   }
-  function setRoad(texture) {
-    for (const { mesh } of mirrors) {
+  function setRoad(textures) {
+    for (const { mesh, wing } of mirrors) {
+      const texture = textures?.[wing] ?? null
       mesh.material.uniforms.rearRoad.value = texture
       mesh.material.uniforms.onRoad.value = !!texture
     }
   }
-  return { update, setRoad, dispose: () => mirrors.forEach(({ target }) => target.dispose()) }
+  function sideAt(raycaster) {
+    for (const { mesh, wing } of mirrors) {
+      if (raycaster.intersectObject(mesh, false).length) return wing
+    }
+    return null
+  }
+  return {
+    update,
+    setRoad,
+    sideAt,
+    dispose: () => mirrors.forEach(({ target }) => target.dispose()),
+  }
 }

@@ -8,6 +8,7 @@
   z-index: 4;
 }
 .drive-entry button {
+  position: relative;
   background: var(--ink);
   color: white;
   display: flex;
@@ -23,6 +24,32 @@
 }
 .drive-entry button:hover {
   background: var(--red);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .drive-entry button[data-pulse='true']::after {
+    content: '';
+    position: absolute;
+    inset: -1px;
+    border-radius: inherit;
+    pointer-events: none;
+    border: 1.5px solid var(--red);
+    opacity: 0;
+    animation: drive-hint 4.5s 0.95s ease-out infinite;
+  }
+  @keyframes drive-hint {
+    0% {
+      opacity: 0;
+      transform: scale(1);
+    }
+    4% {
+      opacity: 0.68;
+    }
+    24%,
+    100% {
+      opacity: 0;
+      transform: scale(1.2, 1.45);
+    }
+  }
 }
 .drive-entry span {
   font-size: 13px;

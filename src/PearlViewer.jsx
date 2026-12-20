@@ -4,8 +4,7 @@ import {
   Info,
   Maximize,
   Minus,
-  Pause,
-  Play,
+  RotateCw,
   SlidersHorizontal,
   Rotate3D,
   Plus,
@@ -21,7 +20,15 @@ import { CinemaControls } from './CinemaControls'
 import { DriveControls, DriveButton } from './DriveControls'
 import { advance, createTrip, presets } from './drive/trip'
 import { createHybrid } from './hybrid'
-import { cameras, createPanels, allPanels, panels, doors, isHeadlamp } from './inspection'
+import {
+  constrainCabin,
+  cameras,
+  createPanels,
+  allPanels,
+  panels,
+  doors,
+  isHeadlamp,
+} from './inspection'
 import './viewer.css'
 
 const views = { exterior: 'Exterior', cabin: 'Cabin', hood: 'Engine', hatch: 'Trunk' }
@@ -185,11 +192,27 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     if (!drive) return
     fingers.clear()
     drive.preset = preset
+    drive.mirror = null
+    highlight(null)
     view = ['cabin', 'driver', 'pedals'].includes(preset) ? 'cabin' : 'exterior'
     ;[camera.azimuth, camera.elevation] = presets[preset]
     camera.zoom = 1
     publish()
     requestDraw()
+  }
+  function lookInMirror(side) {
+    if (side == null || drive.mirror === side) return setDriveView('cabin')
+    drive.mirror = side
+    Object.assign(camera, scene.mirrorFocus(side, canvas.clientWidth / canvas.clientHeight))
+    publish()
+    requestDraw()
+  }
+  function mirrorAt(e) {
+    const rect = canvas.getBoundingClientRect()
+    return scene.mirrorAt(
+      (2 * (e.clientX - rect.left)) / rect.width - 1,
+      1 - (2 * (e.clientY - rect.top)) / rect.height,
+    )
   }
   function startDrive(make) {
     if (disposed || drive || cinema || covered) return
@@ -239,6 +262,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
   function park() {
     if (!drive) return
     fingers.clear()
+    highlight(null)
     drive.audio?.close()
     drive = null
     view = parked.view
@@ -280,25 +304,22 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
   }
   function adjust(horizontal, vertical, zoomFactor = 1) {
     if (!drive) spin(false)
-    camera.azimuth += horizontal
+    const magnification = drive?.preset === 'cabin' ? Math.max(1, camera.zoom) : 1
+    camera.azimuth += horizontal / magnification
     if (view !== 'exterior' && view !== 'cabin') {
       const a = cameras[view][0]
       camera.azimuth = clamp(camera.azimuth, a - 0.64, a + 0.64)
     }
-    camera.elevation = clamp(camera.elevation + vertical, ...(angles[view] || [-0.09, 0.54]))
-    if (drive)
-      camera.elevation = clamp(
-        camera.elevation,
-        ...(view === 'cabin' ? [-0.72, 0.55] : [0.05, 0.85]),
-      )
-    if (drive?.preset === 'pedals') {
-      camera.azimuth = clamp(camera.azimuth, presets.pedals[0] - 0.45, presets.pedals[0] + 0.45)
-      camera.elevation = clamp(camera.elevation, -0.65, 0.18)
-    }
+    camera.elevation = clamp(
+      camera.elevation + vertical / magnification,
+      ...(angles[view] || [-0.09, 0.54]),
+    )
+    if (view === 'cabin') constrainCabin(camera, drive?.preset, !drive && !!cabinCamera)
+    else if (drive) camera.elevation = clamp(camera.elevation, 0.05, 0.85)
     const zoom = clamp(
       camera.zoom * zoomFactor,
       drive ? 0.83 : minZoom,
-      drive ? 1.45 : maxZoom(view),
+      drive?.mirror != null ? 9 : drive?.preset === 'cabin' ? 2.75 : drive ? 1.45 : maxZoom(view),
     )
     if (zoom !== camera.zoom) {
       camera.zoom = zoom
@@ -397,6 +418,10 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
   on('pointermove', (e) => {
     const pointer = fingers.get(e.pointerId)
     if (!pointer) {
+      if (drive?.preset === 'cabin' && e.pointerType === 'mouse') {
+        canvas.style.cursor =
+          drive.mirror != null ? 'zoom-out' : mirrorAt(e) != null ? 'zoom-in' : ''
+      }
       if (!drive && view === 'cabin' && e.pointerType === 'mouse')
         highlight(switchAt(e.clientX, e.clientY, false))
       return
@@ -432,11 +457,15 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     const pointer = fingers.get(e.pointerId)
     fingers.delete(e.pointerId)
     if (
-      !cinema &&
-      !drive &&
-      pointer?.tappable &&
-      Math.hypot(pointer.startX - e.clientX, pointer.startY - e.clientY) < 6
-    ) {
+      !pointer?.tappable ||
+      Math.hypot(pointer.startX - e.clientX, pointer.startY - e.clientY) >= 6
+    )
+      return
+    if (drive?.preset === 'cabin') {
+      if (drive.mirror != null) return setDriveView('cabin')
+      const side = mirrorAt(e)
+      if (side != null) lookInMirror(side)
+    } else if (!cinema && !drive) {
       spin(false)
       tap(e.clientX, e.clientY, e.pointerType !== 'mouse')
     }
@@ -473,6 +502,12 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
   }
   on('keydown', (e) => {
     const key = e.key.length === 1 ? e.key.toLowerCase() : e.key
+    if (e.ctrlKey || e.metaKey || e.altKey) return
+    if (drive?.preset === 'cabin' && ['l', 'r', 'm'].includes(key)) {
+      e.preventDefault()
+      if (!e.repeat) lookInMirror(key === 'l' ? 1 : key === 'r' ? -1 : 0)
+      return
+    }
     if (drive && (key === 'l' || key === 'c' || key === 'Home')) {
       if (key === 'Home') {
         e.preventDefault()
@@ -481,7 +516,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
       return
     }
     if (cinema && (key === 'l' || key === 'c' || key === 'Home')) return
-    if (e.ctrlKey || e.metaKey || e.altKey || !Object.hasOwn(shortcuts, key)) return
+    if (!Object.hasOwn(shortcuts, key)) return
     if ((key === 'l' || key === 'c') && e.repeat) return
     e.preventDefault()
     shortcuts[key]()
@@ -511,7 +546,11 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     { signal: events.signal },
   )
   document.addEventListener('visibilitychange', resume, { signal: events.signal })
-  const resize = new ResizeObserver(requestDraw)
+  const resize = new ResizeObserver(() => {
+    if (drive?.mirror != null && canvas.clientWidth && canvas.clientHeight)
+      camera.zoom = scene.mirrorFocus(drive.mirror, canvas.clientWidth / canvas.clientHeight).zoom
+    requestDraw()
+  })
   resize.observe(canvas)
   requestDraw()
   return {
@@ -901,7 +940,12 @@ export function PearlViewer({ intro, covered, onDetails }) {
         </button>
       </div>
       {ready && !photos && !cinematic && (
-        <DriveButton trigger={driveButton} load={driveLoad} start={startDrive} />
+        <DriveButton
+          trigger={driveButton}
+          load={driveLoad}
+          start={startDrive}
+          pulse={hint && !intro && !covered}
+        />
       )}
       {ready && !photos && (
         <button
@@ -1039,17 +1083,12 @@ export function PearlViewer({ intro, covered, onDetails }) {
               <button
                 type="button"
                 className="spin-button"
-                data-pulse={hint && !covered}
+                data-spinning={spinning}
                 onClick={() => controls.current?.toggle()}
                 aria-label={spinning ? 'Pause 360° auto-spin' : 'Start 360° auto-spin'}
                 title={spinning ? 'Pause 360° auto-spin' : 'Start 360° auto-spin'}
               >
-                {spinning ? (
-                  <Pause size={15} fill="currentColor" />
-                ) : (
-                  <Play size={15} fill="currentColor" />
-                )}
-                <span>360°</span>
+                <RotateCw size={18} aria-hidden="true" />
               </button>
               {photoButton}
             </div>
