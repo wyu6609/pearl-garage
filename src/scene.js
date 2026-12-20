@@ -470,7 +470,14 @@ export function createScene(canvas) {
       drive?.navigation && drive.preset === 'cabin' && !intro ? drive : null,
     )
     const dissipating = vapor.update(dt, view === 'cabin' ? 0 : engine)
-    mirrors.update(camera, opened, view === 'cabin', !!drive && !walking, rackTime === rackDuration)
+    mirrors.update(
+      camera,
+      opened,
+      view === 'cabin',
+      !!drive && !walking,
+      rackTime === rackDuration,
+      drive?.preset === 'cabin' && !intro,
+    )
     mirrors.setRoad(road > 0 ? highway.draw(renderer, camera, view, drive) : null)
     // Wheels start rolling before the highway appears and stop after it fades.
     drive?.audio?.update(drive, camera, road)

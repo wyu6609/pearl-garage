@@ -3,6 +3,7 @@ import { makeBoarding } from '../model/boarding.js'
 import { arrivalCamera } from './arrivalCamera.js'
 import { roadMix } from './entrance.js'
 import { cabinCamera, pedalCamera } from '../model/driverCamera'
+import { frameMirror, mirrorSize, mirrorTarget, mirrorWindow } from '../model/mirrorCapture.js'
 import { mirrorCenter, mirrorSpan } from '../model/sightlines.js'
 import { makeHorizon } from './horizon'
 import { atmosphere } from './atmosphere.js'
@@ -274,19 +275,34 @@ export function createHighway(environment) {
     frustum.setFromProjectionMatrix(
       clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
     )
+    const seated = drive.preset === 'cabin' && !drive.intro
+    const viewportWidth = camera.userData.viewportHeight * camera.aspect
     for (const mirror of mirrors) {
       const { side, origin, glass, lastTime } = mirror
       glass.center.copy(origin).applyAxisAngle(up, drive.yaw)
       if (!frustum.intersectsSphere(glass)) continue
+      const close =
+        seated && (drive.mirror === side || (drive.mirror == null && camera.zoom > 1.65))
+      const crop = mirrorWindow(side, seated)
+      const [width, height] = mirrorSize(side, close, viewportWidth)
+      // A zoom or camera change must refresh immediately even while paused.
       const age = drive.elapsed - lastTime
-      if (age >= 0 && age < 1 / 12 && (!drive.paused || age === 0)) continue
+      if (
+        mirror.crop === crop &&
+        mirror.target?.width === width &&
+        age >= 0 &&
+        age < 1 / (close ? 18 : 12) &&
+        (!drive.paused || age === 0)
+      )
+        continue
       rear.position.copy(glass.center)
       rear.rotation.set(0, drive.yaw - Math.PI / 2, 0)
       if (!mirror.target) {
-        const width = side ? 512 : 768
-        mirror.target = new T.WebGLRenderTarget(width, width / 2)
+        mirror.target = mirrorTarget(width, height)
         textures[side] = mirror.target.texture
-      }
+      } else mirror.target.setSize(width, height)
+      mirror.crop = crop
+      frameMirror(rear, crop)
       renderer.setRenderTarget(mirror.target)
       renderer.render(world, rear)
       mirror.lastTime = drive.elapsed

@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { frameMirror, mirrorTarget, mirrorWindow } from './mirrorCapture.js'
 import { allPanels } from '../inspection.js'
 import { mirrorCenter, mirrorNormal, mirrorSpan as halfHeight } from './sightlines.js'
 
@@ -17,6 +18,7 @@ export function mirrorGlass(side) {
       wing: { value: side },
       aim: { value: mirrorNormal(side) },
       span: { value: new T.Vector2(halfHeight * aspect, halfHeight) },
+      crop: { value: mirrorWindow(side, false) },
       reflection: { value: null },
       rearRoad: { value: null },
       onRoad: { value: false },
@@ -36,6 +38,7 @@ export function mirrorGlass(side) {
       uniform float wing;
       uniform vec3 aim;
       uniform vec2 span;
+      uniform vec4 crop;
       uniform sampler2D reflection;
       uniform sampler2D rearRoad;
       uniform bool onRoad;
@@ -62,9 +65,10 @@ export function mirrorGlass(side) {
         normal.yz += offset.yz * mix(vec2(.34), vec2(1.4,sweep+.56*outer*outer), abs(wing));
         vec3 ray = reflect(-normalize(toEye), normalize(normal));
         vec2 plane = ray.zy / (max(ray.x,.001) * span);
-        vec4 view = texture2D(reflection, .5 + .5 * plane);
+        vec2 uv = (.5 + .5 * plane - crop.xy) / crop.zw;
+        vec4 view = texture2D(reflection, uv, -.35);
         float inside = step(.01,ray.x) * (1. - smoothstep(.83,1.,max(abs(plane.x),abs(plane.y))));
-        vec3 sky = onRoad ? texture2D(rearRoad, clamp(.5 + .5 * plane, .01, .99)).rgb : studio(ray);
+        vec3 sky = onRoad ? texture2D(rearRoad, clamp(uv, .001, .999), -.35).rgb : studio(ray);
         // From outside the wing mirror catches the darker studio wall.
         // Leave the driver's sightline and live highway capture untouched.
         if (!onRoad) {
@@ -96,15 +100,14 @@ export function createMirrors(body, scene, renderer) {
   body.traverse((mesh) => {
     if (mesh.material?.name !== 'rear-facing-mirror') return
     const { center, reflection, wing } = mesh.material.uniforms
-    const width = wing.value ? 512 : 768
-    const target = new T.WebGLRenderTarget(width, width / aspect)
+    const target = wing.value ? mirrorTarget(832, 576) : mirrorTarget(1280, 512)
     reflection.value = target.texture
     mirrors.push({ mesh, center: center.value, target, wing: wing.value })
   })
-  function update(eye, opened, cabin, occupied, loaded) {
+  function update(eye, opened, cabin, occupied, loaded, seated = false) {
     // Cache in the vehicle's frame of reference. Idling, zooming and orbiting
     // do not require any additional passes over the car.
-    let pose = Number(cabin) + 2 * Number(occupied) + 4 * Number(loaded)
+    let pose = Number(cabin) + 2 * Number(occupied) + 4 * Number(loaded) + 8 * Number(seated)
     for (const key of allPanels) {
       if (key === 'hood') continue
       const openness = opened[key] || 0
@@ -121,6 +124,9 @@ export function createMirrors(body, scene, renderer) {
         for (const other of mirrors) other.mesh.visible = false
         capturing = true
       }
+      const crop = mirrorWindow(wing, seated)
+      mesh.material.uniforms.crop.value = crop
+      frameMirror(camera, crop)
       camera.position.copy(center).applyMatrix4(mesh.matrixWorld)
       camera.up.set(0, 1, 0).transformDirection(mesh.matrixWorld)
       camera.lookAt(look.set(1, 0, 0).transformDirection(mesh.matrixWorld).add(camera.position))
