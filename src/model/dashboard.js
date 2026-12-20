@@ -1,8 +1,7 @@
 import * as T from 'three'
 import { mix, samples } from './parts'
 
-// The ignition is the only cabin target. The DRL symbol is a read-only
-// part of the instrument cluster, controlled by the viewer toolbar.
+// The ignition is the only cabin target. Lamp symbols are part of the gauges.
 export const switches = {
   ignition: [-0.593, 0.965, 0.195],
 }
@@ -50,20 +49,41 @@ function display(kit, center, width, height, tilt, draw) {
   kit.body.add(panel)
   // Reuse the same mesh and texture, even when switching cameras or restarting.
   // The fade is a material change. Only new content needs a GPU upload.
-  let previousMode, previousDrl, previousMinute
-  return (mode, drl, brightness, minute) => {
+  let previousMode, previousLamps, previousMinute
+  return (mode, lamps, brightness, minute) => {
     const powered = mode !== 'off'
     panel.material.color.setScalar(powered ? brightness : 1)
-    if (mode === previousMode && drl === previousDrl && minute === previousMinute) return
+    if (mode === previousMode && lamps === previousLamps && minute === previousMinute) return
     previousMode = mode
-    previousDrl = drl
+    previousLamps = lamps
     previousMinute = minute
     if (powered) draw(surface, mode)
     else rect(0, 0, 640, canvas.height, glass)
-    // A discrete lamp can stay on while the display itself is asleep.
-    if (drl) runningLightIndicator(ctx, canvas.height * 0.54 - 42)
+    if (lamps) runningLightIndicator(ctx, canvas.height * 0.54 - 42)
+    if (lamps === 'high') highBeamIndicator(ctx, canvas.height * 0.54 - 42)
     map.needsUpdate = true
   }
+}
+
+function highBeamIndicator(ctx, y) {
+  ctx.save()
+  ctx.translate(501, y)
+  ctx.scale(0.76, 0.76)
+  ctx.strokeStyle = '#5c9feb'
+  ctx.shadowColor = '#216ac7'
+  ctx.shadowBlur = 2
+  ctx.lineCap = 'round'
+  ctx.lineWidth = 5
+  ctx.beginPath()
+  ctx.moveTo(-2, -17)
+  ctx.bezierCurveTo(38, -17, 38, 17, -2, 17)
+  ctx.closePath()
+  for (const dy of [-15, -5, 5, 15]) {
+    ctx.moveTo(-33, dy)
+    ctx.lineTo(-12, dy)
+  }
+  ctx.stroke()
+  ctx.restore()
 }
 
 function runningLightIndicator(ctx, y) {
@@ -461,14 +481,14 @@ export function addDashboard(kit) {
 
   steeringWheel()
   consoleTunnel()
-  return (mode, drl, poweredSeconds) => {
+  return (mode, poweredSeconds, highBeams) => {
     const powered = mode !== 'off'
     const minute = powered ? Math.floor(Date.now() / 60000) : 0
     const brightness = powered ? T.MathUtils.smoothstep(poweredSeconds, 0, 0.28) : 0
     const tablet = powered ? T.MathUtils.smoothstep(poweredSeconds, 0.09, 0.42) : 0
     illumination.emissiveIntensity = brightness * 1.5
     indicator.emissiveIntensity = brightness
-    cluster(mode, drl, brightness, minute)
+    cluster(mode, powered && (highBeams ? 'high' : 'low'), brightness, minute)
     climate(powered ? 'on' : 'off', false, brightness, 0)
     infotainment(mode, false, tablet, minute)
     return powered && poweredSeconds < 0.42

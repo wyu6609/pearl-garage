@@ -1,4 +1,5 @@
 import { addDoorGlass } from './doors'
+import { roofWithOpening } from './moonroof'
 import { at, mix, samples } from './parts.js'
 
 // The greenhouse shares its lower edges with the body and both windscreens.
@@ -48,7 +49,7 @@ export function addCabin(kit, optics) {
       z = u * width(x, y)
     return [x - front * 0.072 * (1 - u * u) + back * (rear(1.57, z) - end), y + rise * (1 - back) + d, z]
   }
-  grid(m.paint, 44, 28, (a, b) => roof(mix(nose, end, a), 2 * b - 1))
+  roofWithOpening(kit, m.paint, roof, nose, end)
 
   function wind(u, v, d = 0) {
     const bottom = cowl(u)
@@ -75,19 +76,20 @@ export function addCabin(kit, optics) {
     pane.userData.exteriorTint = pane.opacity = surface === wind ? 0.7 : 0.86
     pane.depthWrite = false
     pane.forceSinglePass = true
-    grid(pane, 36, 18, (u, v) => surface(2 * u - 1, v, 0.002))
+    if (surface === wind) pane.name = 'windshield'
+    grid(pane, 48, 24, (u, v) => surface(2 * u - 1, v, 0.002))
+    // Keep the black frit behind the outer face, including along the header.
+    const border = surface === wind ? -0.003 : 0.003
     for (const [start, end] of [
       [0, low],
       [high, 1],
     ]) {
-      grid(m.black, 36, 2, (u, v) => surface(2 * u - 1, mix(start, end, v), 0.003))
+      grid(m.black, 48, 2, (u, v) => surface(2 * u - 1, mix(start, end, v), border))
     }
-    for (const s of [-1, 1]) grid(m.black, 5, 18, (u, v) => surface(s * mix(edge(v), 1, u), v, 0.003))
+    for (const s of [-1, 1]) grid(m.black, 5, 24, (u, v) => surface(s * mix(edge(v), 1, u), v, border))
   }
   windshield(wind, m.window, 0.053, 0.966, (v) => 0.97 - 0.037 * v ** 12)
-  // Camera housing behind the windscreen and parked blades along the cowl.
-  grid(m.black, 6, 5, (u, v) => wind((2 * u - 1) * (0.107 - 0.03 * v), mix(0.821, 0.977, v), 0.005))
-  grid(m.smoke, 4, 3, (u, v) => wind((2 * u - 1) * 0.039, mix(0.877, 0.939, v), 0.007))
+  // Only the wiper blades sit outside the windshield.
   for (const [from, to, h] of [
     [-0.89, -0.022, 0.077],
     [-0.058, 0.856, 0.063],
@@ -153,14 +155,6 @@ export function addCabin(kit, optics) {
     )
   }
 
-  // Two panoramic glass panels and their narrow perimeter seal.
-  grid(m.gloss, 24, 24, (a, b) => roof(mix(-0.123, 1.27, a), 0.787 * (b * 2 - 1), 0.004))
-  for (const [x0, x1] of [
-    [-0.108, 0.478],
-    [0.496, 1.255],
-  ]) {
-    grid(m.glass, 14, 24, (a, b) => roof(mix(x0, x1, a), 0.765 * (b * 2 - 1), 0.007))
-  }
   // Shark-fin antenna.
   grid(m.paint, 20, 8, (a, b) => {
     const alpha = 2 * Math.PI * a

@@ -238,7 +238,7 @@ function shell(k, optics) {
       1.143,
     )
     lamp(
-      optics.red,
+      optics.marker,
       0.019,
       [
         [1.947, 1.153, 1.153],

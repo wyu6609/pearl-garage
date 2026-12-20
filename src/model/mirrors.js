@@ -1,4 +1,5 @@
 import { mix, samples } from './parts'
+import { mirrorGlass } from './reflections'
 
 // The cap and lens share a rounded trapezoidal outline. The glass is inset
 // into the trailing edge and angled in towards the driver.
@@ -45,8 +46,9 @@ export function addMirror({ m, grid, strip, oval, side }, s) {
   strip(m.gloss, rim(1, 0), rim(0.969, -0.011))
   strip(m.black, rim(0.969, -0.011), rim(0.908, -0.013))
   strip(m.dark, rim(0.908, -0.013), rim(0.86, -0.002))
-  strip(m.mirror, rim(0.86, -0.002), rim(0.62, -0.006))
-  strip(m.mirror, rim(0.62, -0.006), rim(0, -0.007))
+  const glass = mirrorGlass(s)
+  strip(glass, rim(0.86, -0.002), rim(0.62, -0.006))
+  strip(glass, rim(0.62, -0.006), rim(0, -0.007))
   // Smoked turn signal with a gloss-black surround and a dark light guide.
   const lamp = (t, v, d) =>
     front(mix(-0.32, 1.51, t), -0.18 + 0.13 * t + v * (0.35 + 0.65 * Math.sin(Math.PI * t)), d)

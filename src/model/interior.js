@@ -1,4 +1,6 @@
 import { at, mix, samples } from './parts'
+import { mirrorGlass } from './reflections'
+import { roofWithOpening } from './moonroof'
 
 export function addInterior(kit) {
   const { box, m, strip, grid, line } = kit
@@ -28,7 +30,7 @@ export function addInterior(kit) {
       [1.793, 1.535],
     ])
   const roof = (x, z, h = 0) => [x, roofHeight(x) - 0.052 * Math.pow(z / 0.68, 4) + h, z]
-  grid(liner, 34, 24, (u, v) => roof(mix(-0.388, 1.798, u), 0.665 * (2 * v - 1)))
+  roofWithOpening(kit, liner, (x, u, h) => roof(x, u * 0.665, h), -0.388, 1.798, true)
   for (const s of [-1, 1]) {
     const edge = samples(30, (u) => roof(mix(-0.36, 1.762, u), s * 0.662))
     strip(
@@ -69,10 +71,24 @@ export function addInterior(kit) {
       )
     }
   }
-  // Windshield mirror with a recessed face and two reading lights.
-  box(m.black, [-0.526, 1.498, 0], [0.096, 0.071, 0.108], 0.016)
-  box(m.black, [-0.468, 1.452, 0], [0.045, 0.081, 0.26], 0.017)
-  box(m.mirror, [-0.444, 1.454, 0], [0.005, 0.065, 0.242], 0.002)
+  // Hang the mirror from the overhead console. No mount or cover touches
+  // the windshield, even at the shallowest point below the roof edge.
+  line(
+    m.black,
+    [
+      [-0.333, 1.513, 0],
+      [-0.389, 1.496, 0],
+      [-0.477, 1.435, 0],
+      [-0.51, 1.398, 0],
+    ],
+    0.008,
+  )
+  kit.oval(m.black, [-0.51, 1.398, 0], [0.012, 0.016, 0.016])
+  // Mirror with a recessed face and two reading lights.
+  box(m.black, [-0.513, 1.371, 0], [0.045, 0.081, 0.26], 0.017).rotation.z = -0.133
+  box(m.gloss, [-0.491, 1.368, 0], [0.006, 0.072, 0.249], 0.003).rotation.z = -0.133
+  box(mirrorGlass(0), [-0.487, 1.367, 0], [0.004, 0.064, 0.24], 0.002).rotation.z = -0.133
+  box(m.dark, [-0.495, 1.323, 0], [0.022, 0.009, 0.039], 0.004)
   box(liner, [-0.224, 1.53, 0], [0.239, 0.049, 0.216], 0.018)
   for (const s of [-1, 1]) box(m.chrome, [-0.248, 1.503, s * 0.059], [0.08, 0.006, 0.07], 0.003)
   box(m.black, [-0.165, 1.504, 0], [0.052, 0.007, 0.12], 0.003)

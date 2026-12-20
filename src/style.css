@@ -16,7 +16,7 @@
   background: #fafafa;
   -webkit-font-smoothing: antialiased;
   font-synthesis: none;
-  --red: #e6162c;
+  --red: #e40920;
   --ink: #191a1d;
   --muted: #676b74;
   --line: #e6e7ea;
@@ -152,6 +152,7 @@ header {
 }
 .brand {
   display: inline-flex;
+  color: var(--red);
   align-items: center;
   justify-self: start;
   gap: 11px;
@@ -175,6 +176,18 @@ header {
   justify-self: end;
   padding-inline: 16px 20px;
   font-size: 14px;
+}
+.primary.add,
+.primary.save-record {
+  background: var(--red);
+  color: white;
+}
+.primary.add:is(:hover, :active),
+.primary.save-record:is(:hover, :active) {
+  background: #c4071a;
+}
+.brand:is(:hover, :active) {
+  color: #c4071a;
 }
 nav {
   display: flex;

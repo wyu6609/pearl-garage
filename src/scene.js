@@ -5,6 +5,7 @@ import { makePearl } from './model/body'
 import { switches } from './model/dashboard'
 import { createVapor } from './model/vapor'
 import { runningLights } from './model/runningLights'
+import { createMirrors } from './model/reflections'
 import { makeWheels } from './pearlWheels'
 
 // A neutral cyclorama with broad strip lights. Reflections travel across the
@@ -96,7 +97,7 @@ export function createScene(canvas) {
   renderer.toneMappingExposure = 0.93
   const scene = new THREE.Scene()
   const camera = new THREE.PerspectiveCamera(17.7, 1, 0.024, 60)
-  let lighting, body, lights, vapor, pose, updateDashboard
+  let lighting, body, lights, vapor, pose, updateDashboard, mirrors
   const fill = new THREE.DirectionalLight(0xfffcf8, 0)
   const pick = new THREE.Raycaster()
   const hitSurfaces = []
@@ -141,6 +142,7 @@ export function createScene(canvas) {
     return null
   }
   const dispose = () => {
+    mirrors?.dispose()
     vapor?.dispose()
     const geometries = new Set(),
       materials = new Set()
@@ -169,6 +171,7 @@ export function createScene(canvas) {
     pmrem.dispose()
     ;({ body, updateDashboard } = makePearl())
     pose = rig(body)
+    mirrors = createMirrors(body, scene, renderer)
     body.traverse(({ material }) => {
       if (material?.userData.exteriorTint) glazing.add(material)
     })
@@ -192,7 +195,7 @@ export function createScene(canvas) {
     e,
     zoom,
     {
-      drl = true,
+      highBeams = false,
       dt = 0,
       mode = 'off',
       poweredSeconds = 1,
@@ -221,9 +224,10 @@ export function createScene(canvas) {
     body.rotation.x = shake * (0.0027 * Math.sin(phase * 4.5) + 0.00041 * Math.sin(phase * 37))
     body.rotation.z = shake * (0.00036 * Math.sin(phase * 56) + 0.00145 * Math.sin(phase * 8))
     body.position.y = shake * (0.00062 * Math.sin(phase * 53) + 0.00047 * Math.cos(phase * 31))
-    lights(drl, a, canvas.height)
-    const waking = updateDashboard(mode, drl, poweredSeconds)
+    lights(mode !== 'off', highBeams, a, canvas.height, view)
+    const waking = updateDashboard(mode, poweredSeconds, highBeams)
     const dissipating = vapor.update(dt, view === 'cabin' ? 0 : engine)
+    mirrors.update(camera, opened, view === 'cabin')
     renderer.render(scene, camera)
     return dissipating || waking
   }

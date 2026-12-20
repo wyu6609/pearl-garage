@@ -196,10 +196,9 @@ function badge() {
   return facets(vertices)
 }
 
-function buildWheel() {
-  const wheel = new THREE.Group()
-  // One draw per finish. All four wheels share these buffers and materials.
-  function add(name, color, roughness, metalness, parts) {
+// One draw per finish. Cloned wheel and suspension assemblies share buffers.
+function partBuilder(group) {
+  return (name, color, roughness, metalness, parts) => {
     const geometry = mergeGeometries(
       parts.map((part) => (part.index ? part.toNonIndexed() : part).deleteAttribute('uv')),
     )
@@ -207,8 +206,61 @@ function buildWheel() {
     const material = new THREE.MeshStandardMaterial({ color, roughness, metalness })
     const mesh = new THREE.Mesh(geometry, material)
     mesh.name = name
-    wheel.add(mesh)
+    group.add(mesh)
   }
+}
+
+// Front MacPherson strut, in millimetres relative to the axle. The tube runs
+// inboard of the tire, with the flared spring seat just above the tread.
+function frontStrut() {
+  const strut = new THREE.Group()
+  const add = partBuilder(strut)
+  // The pressed spring pan reaches out over the shoulder, while the narrow
+  // lower tube stays behind the sidewall and clears the full tread width.
+  const perchOffset = 47
+  const profile = (points) => {
+    const part = new THREE.LatheGeometry(
+      points.map(([r, y]) => new THREE.Vector2(r, y)), 40, Math.PI,
+    )
+    const p = part.getAttribute('position')
+    for (let i = 0; i < p.count; i++) {
+      const flare = THREE.MathUtils.smoothstep(p.getY(i), 373, 397)
+      p.setZ(i, p.getZ(i) + flare * perchOffset)
+    }
+    part.computeVertexNormals()
+    return part
+  }
+  const helix = Array.from({ length: 73 }, (_, i) => {
+    const t = i / 72
+    const a = turn * (1.95 * t + 0.05)
+    return new THREE.Vector3(67 * Math.cos(a), 411 + 64 * t, perchOffset + 67 * Math.sin(a))
+  })
+  add('Blue front damper and spring perch', 0x0086f8, 0.24, 0.16, [
+    profile([
+      [0, 52], [28, 52], [30, 57], [30, 373], [33, 378],
+      [58, 385], [79, 392], [82, 396], [82, 404], [79, 407],
+      [74, 407], [72, 401], [0, 401],
+    ]),
+    new THREE.BoxGeometry(63, 82, 38).translate(0, 102, 16),
+  ])
+  add('SE front coil', 0x007bfb, 0.22, 0.16, [
+    new THREE.TubeGeometry(new THREE.CatmullRomCurve3(helix), 72, 9.5, 12),
+  ])
+  add('Front strut boot and mounts', 0x20232a, 0.55, 0.2, [
+    profile([[0, 401], [73, 401], [73, 406], [0, 406]]),
+    profile(Array.from({ length: 17 }, (_, i) => [i % 2 ? 34 : 29, 406 + 4 * i])),
+    profile([[0, 468], [74, 468], [77, 472], [77, 485], [0, 485]]),
+    new THREE.BoxGeometry(53, 150, 52).translate(0, 45, 0),
+    lathe([[0, -158], [32, -158], [32, 10], [0, 10]], 24).translate(0, 0, 158),
+  ])
+  strut.position.set(0, 0, -0.137)
+  strut.rotation.x = -0.042
+  return strut
+}
+
+function buildWheel() {
+  const wheel = new THREE.Group()
+  const add = partBuilder(wheel)
 
   add('Tire casing', 0x25262a, 0.87, 0, [
     lathe([
@@ -354,9 +406,16 @@ export function makeWheels() {
   const group = new THREE.Group()
   group.name = '18-inch SE wheels'
   const wheel = buildWheel()
+  const strut = frontStrut()
   for (const x of [-1.345, 1.345]) {
     for (const side of [-1, 1]) {
       const clone = wheel.clone()
+      if (x < 0) {
+        const front = strut.clone()
+        // Positive caster sets both top mounts slightly aft of the hubs.
+        front.rotation.z = -side * 0.112
+        clone.add(front)
+      }
       clone.position.set(x, 0.364, 0.805 * side)
       if (side < 0) clone.rotation.y = Math.PI
       group.add(clone)

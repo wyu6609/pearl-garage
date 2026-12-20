@@ -53,6 +53,9 @@ function subdivide(rows, spacing) {
 // the small cobalt and violet edges of the coated glass.
 function projectorMaterial() {
   return new T.ShaderMaterial({
+    name: 'pearl-projector',
+    uniforms: { beam: { value: 0 } },
+    userData: { pupils: [] },
     side: T.DoubleSide,
     vertexShader: `
       attribute vec2 disc;
@@ -66,6 +69,7 @@ function projectorMaterial() {
         gl_Position = projectionMatrix * view;
       }`,
     fragmentShader: `
+      uniform float beam;
       varying vec3 eye, n;
       varying vec2 p;
       float spot(vec2 coord,vec2 centre,vec2 scale) {
@@ -94,6 +98,14 @@ function projectorMaterial() {
         glass+=vec3(.6,.9,1.)*fresnel;
         glass+=mix(vec3(.12,.44,.85),vec3(.33,.14,.56),.5+.5*p.y)
              *exp(-abs(radius-.93)*49.);
+        // One bi-LED projector per side. Lifting the cutoff illuminates
+        // the rest of the optic while leaving the two accent rails alone.
+        float high = step(1.5,beam);
+        float aperture = 1.-smoothstep(.66,.985,radius);
+        float cutoff = smoothstep(-.18,.1,p.y+.065*p.x);
+        float mask = mix(.12+.88*cutoff,1.,high);
+        glass += vec3(.71,.87,1.) * step(.5,beam) * aperture
+                 * mask * (1.85 + 2.6*high + 5.*exp(-radius*radius*7.));
         gl_FragColor=vec4(glass,1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -237,6 +249,7 @@ export function addHeadlamps(kit) {
     const centre = 739,
       height = 909
     const axis = point(centre, height, 45)
+    optical.userData.pupils.push([axis[0] - 0.016, axis[1], axis[2]])
     function polar(t, r, d) {
       const a = t * Math.PI * 2,
         du = r * Math.cos(a),

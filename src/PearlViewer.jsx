@@ -1,12 +1,27 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { Minus, Pause, Play, Plus, RotateCcw, Volume2, VolumeX, Power, ChevronDown } from 'lucide-react'
+import {
+  Minus,
+  Pause,
+  Play,
+  Plus,
+  RotateCcw,
+  Volume2,
+  VolumeX,
+  Power,
+  ChevronDown,
+} from 'lucide-react'
 import { Photo } from './ui'
 import { createHybrid } from './hybrid'
 import { cameras, createPanels, allPanels, panels, doors, isHeadlamp } from './inspection'
 import './viewer.css'
 
 const views = { exterior: 'Exterior', cabin: 'Cabin', hood: 'Engine', hatch: 'Trunk' }
-const angles = { exterior: [0.035, 0.97], cabin: [-1.1, 0.9], hood: [0.39, 1.22], hatch: [-0.07, 0.38] }
+const angles = {
+  exterior: [0.035, 1.44],
+  cabin: [-1.1, 1.51],
+  hood: [0.39, 1.22],
+  hatch: [-0.07, 0.38],
+}
 const minZoom = 0.76
 const maxZoom = 1.9
 const clamp = (x, low, high) => Math.max(low, Math.min(high, x))
@@ -23,7 +38,7 @@ function connectViewer(canvas, scene, markers, update, fail) {
   let switches = []
   let frame,
     lastTime,
-    spinning = false,
+    spinning = true,
     ready = false
 
   const hybrid = createHybrid(() => {
@@ -71,7 +86,7 @@ function connectViewer(canvas, scene, markers, update, fail) {
   }
   function draw(time) {
     frame = null
-    if (!canvas.clientWidth || !canvas.clientHeight) return
+    if (document.hidden || !canvas.clientWidth || !canvas.clientHeight) return
     const elapsed = lastTime ? Math.max(0, (time - lastTime) * 0.001) : 0
     const dt = Math.min(0.15, elapsed)
     if (spinning) camera.azimuth += Math.min(0.1, dt) * 0.38
@@ -139,7 +154,8 @@ function connectViewer(canvas, scene, markers, update, fail) {
     group(allPanels, false)
   }
   function inspect(key) {
-    if (key === 'exterior' && isHeadlamp(view)) return focus('exterior', { restore: exteriorCamera })
+    if (key === 'exterior' && isHeadlamp(view))
+      return focus('exterior', { restore: exteriorCamera })
     if (!panels[key]) return focus(key)
     const close = view === key && assembly.targets[key]
     assembly.set(key, !close)
@@ -191,7 +207,8 @@ function connectViewer(canvas, scene, markers, update, fail) {
   on('pointermove', (e) => {
     const pointer = fingers.get(e.pointerId)
     if (!pointer) {
-      if (view === 'cabin' && e.pointerType === 'mouse') highlight(switchAt(e.clientX, e.clientY, false))
+      if (view === 'cabin' && e.pointerType === 'mouse')
+        highlight(switchAt(e.clientX, e.clientY, false))
       return
     }
     if (pointer.tappable) {
@@ -223,7 +240,8 @@ function connectViewer(canvas, scene, markers, update, fail) {
     'wheel',
     (e) => {
       e.preventDefault()
-      const delta = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? canvas.clientHeight : 1)
+      const delta =
+        e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? canvas.clientHeight : 1)
       adjust(0, 0, Math.exp(-clamp(delta, -160, 160) * 0.0018))
     },
     { passive: false },
@@ -379,7 +397,9 @@ function Guidance({ view }) {
     )
   return (
     <>
-      <span className="orbit-mouse">Click a headlight or panel · Drag to rotate · Scroll to zoom</span>
+      <span className="orbit-mouse">
+        Click a headlight or panel · Drag to rotate · Scroll to zoom
+      </span>
       <span className="orbit-touch">Tap a light or panel · Swipe to turn · Pinch to zoom</span>
     </>
   )
@@ -406,8 +426,10 @@ export function PearlViewer() {
   const canvas = useRef(null)
   const dashboard = useRef(null)
   const controls = useRef(null)
-  const [{ ready, spinning, view, opened, zoom, unavailable, drl, mode, sound, audioError }, setState] =
-    useState({})
+  const [
+    { ready, spinning, view, opened, zoom, unavailable, drl, highBeams, mode, sound, audioError },
+    setState,
+  ] = useState({})
   useEffect(() => {
     let closed = false
     function disconnect() {
@@ -435,7 +457,13 @@ export function PearlViewer() {
 
   return (
     <>
-      <div className="orbit-stage" data-mode={mode} data-drl={drl} data-view={view}>
+      <div
+        className="orbit-stage"
+        data-mode={mode}
+        data-drl={drl}
+        data-high-beams={highBeams}
+        data-view={view}
+      >
         {!unavailable && (
           <canvas
             ref={canvas}
@@ -461,13 +489,15 @@ export function PearlViewer() {
             {mode !== 'off' && (
               <span className="drive-mode">
                 <i />
-                {mode === 'gas' ? 'Engine running' : 'EV · Engine off'}
+                {mode === 'gas' ? 'Engine running' : 'Hybrid ready · EV'}
               </span>
             )}
             {view !== 'cabin' && audioError && <span>Sound unavailable</span>}
             {view !== 'cabin' && !audioError && mode !== 'off' && (
               <span
-                title={sound ? 'Four-cylinder simulation with Toyota Prius C recordings' : undefined}
+                title={
+                  sound ? 'Four-cylinder simulation with Toyota Prius C recordings' : undefined
+                }
               >
                 {sound ? '2.5L simulation' : 'Simulated idle'}
               </span>
@@ -503,21 +533,22 @@ export function PearlViewer() {
             <div className="hybrid-tools" role="group" aria-label="Simulated vehicle controls">
               <button
                 type="button"
-                className="drl-switch"
-                aria-label="Daytime running lights"
-                aria-pressed={drl}
-                title="Daytime running lights"
-                onClick={() => controls.current?.hybrid.toggleDrl()}
+                className="beam-switch"
+                aria-label="High beams"
+                aria-pressed={highBeams}
+                disabled={mode === 'off'}
+                title={mode === 'off' ? 'Turn on Hybrid to use high beams' : 'Toggle high beams'}
+                onClick={() => controls.current?.hybrid.toggleHighBeams()}
               >
                 <LampIcon />
-                DRLs
+                High beams
               </button>
               <button
                 type="button"
                 className="engine-switch"
-                aria-label="Simulate hybrid idle"
+                aria-label="Hybrid power"
                 aria-pressed={mode !== 'off'}
-                title="Simulate hybrid idle"
+                title="Switch hybrid power and cabin displays on or off"
                 onClick={() => controls.current?.hybrid.togglePower()}
               >
                 <Power size={17} /> Hybrid

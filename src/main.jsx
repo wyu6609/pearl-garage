@@ -8,6 +8,7 @@ import { ServiceLog } from './ServiceLog'
 import { Health, Coverage } from './Archive'
 import './style.css'
 import { PearlViewer } from './PearlViewer'
+import { read, persist } from './storage'
 
 const sections = [
   ['overview', 'Overview', 'Pearl', CarFront],
@@ -16,22 +17,6 @@ const sections = [
   ['recall', 'Recall & coverage', 'Recall', ShieldCheck],
 ]
 const readRoute = () => sections.find((s) => s[0] === location.hash.slice(1))?.[0] || 'overview'
-const keys = { odo: 'pearl-odo-v1', custom: 'pearl-records-v1' }
-function read(key, fallback) {
-  try {
-    return JSON.parse(localStorage.getItem(keys[key])) ?? fallback
-  } catch {
-    return fallback
-  }
-}
-function persist(key, value) {
-  try {
-    localStorage.setItem(keys[key], JSON.stringify(value))
-    return true
-  } catch {
-    return false
-  }
-}
 function today() {
   const d = new Date()
   return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10)
@@ -318,7 +303,7 @@ function App() {
                 Saved in this browser only. A newer, higher reading updates your odometer. A maintenance
                 entry with mileage starts a new service interval.
               </p>
-              <button className="primary wide" type="submit">
+              <button className="primary wide save-record" type="submit">
                 Save record
               </button>
             </form>
