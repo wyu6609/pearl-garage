@@ -50,21 +50,23 @@ function display(kit, center, width, height, tilt, draw) {
   kit.body.add(panel)
   // Reuse the same mesh and texture, even when switching cameras or restarting.
   // The fade is a material change. Only new content needs a GPU upload.
-  let previousMode, previousHighBeams, previousMinute, previousDrive
-  return (mode, highBeams, brightness, minute, drive) => {
+  let previousMode, previousHighBeams, previousMinute, previousDrive, previousBlink
+  return (mode, highBeams, brightness, minute, drive, blink = 0) => {
     const powered = mode !== 'off'
     panel.material.color.setScalar(powered ? brightness : 1)
     if (
       mode === previousMode &&
       highBeams === previousHighBeams &&
       minute === previousMinute &&
-      drive === previousDrive
+      drive === previousDrive &&
+      blink === previousBlink
     ) return
     previousMode = mode
     previousHighBeams = highBeams
     previousMinute = minute
     previousDrive = drive
-    if (powered) draw(surface, mode, drive)
+    previousBlink = blink
+    if (powered) draw(surface, mode, drive, blink)
     else rect(0, 0, 640, canvas.height, glass)
     if (powered && highBeams) highBeamIndicator(ctx, canvas.height * 0.54 - 42)
     map.needsUpdate = true
@@ -143,7 +145,7 @@ function homeScreen({ ctx, rect, label, h }, mode, driving) {
   label(status, 454, 307, 23)
   label('Display', 545, h - 21, 19, '#97ceff')
 }
-function instrumentFace({ ctx, rect, label, stroke, h }, mode, driveMph) {
+function instrumentFace({ ctx, rect, label, stroke, h }, mode, driveMph, blink) {
   const ev = mode === 'ev'
   const mph = driveMph ?? 0
   const speedAngle = ((mph / 120) * 1.46 - 0.23) * Math.PI
@@ -182,6 +184,26 @@ function instrumentFace({ ctx, rect, label, stroke, h }, mode, driveMph) {
   label('READY', 138, cy + 53, 17, '#6befa7')
   label(driveMph === null ? 'P' : 'D', 276, cy - 76, 18)
   label(clock(), 349, cy - 76, 14)
+  if (blink) {
+    // Mirror the driver's left arrow across the cluster for a right turn.
+    ctx.save()
+    ctx.translate(320 - blink * 85, cy - 76)
+    ctx.scale(blink, 1)
+    ctx.fillStyle = '#66ff98'
+    ctx.shadowColor = '#18e869'
+    ctx.shadowBlur = 5
+    ctx.beginPath()
+    ctx.moveTo(-21, 0)
+    ctx.lineTo(-2, -16)
+    ctx.lineTo(-2, -7)
+    ctx.lineTo(19, -7)
+    ctx.lineTo(19, 7)
+    ctx.lineTo(-2, 7)
+    ctx.lineTo(-2, 16)
+    ctx.closePath()
+    ctx.fill()
+    ctx.restore()
+  }
   label(String(mph), 320, cy - 9, 57)
   label('MPH', 320, cy + 28, 14)
   stroke(
@@ -478,7 +500,7 @@ export function addDashboard(kit) {
 
   steeringWheel()
   const updateConsole = addConsole(kit, { pad, trim, thread, knob })
-  return (mode, poweredSeconds, highBeams, driveMph = null) => {
+  return (mode, poweredSeconds, highBeams, driveMph = null, blink = 0) => {
     const powered = mode !== 'off'
     const minute = powered ? Math.floor(Date.now() / 60000) : 0
     const brightness = powered ? T.MathUtils.smoothstep(poweredSeconds, 0, 0.28) : 0
@@ -487,8 +509,15 @@ export function addDashboard(kit) {
     indicator.emissiveIntensity = brightness
     const driving = powered && driveMph !== null
     updateConsole(powered, driving)
-    // Only the gauge texture changes as Pearl accelerates, once per whole mph.
-    cluster(mode, highBeams, brightness, minute, driving ? Math.round(driveMph) : null)
+    // Only the cluster refreshes for a whole mph change or a signal edge.
+    cluster(
+      mode,
+      highBeams,
+      brightness,
+      minute,
+      driving ? Math.round(driveMph) : null,
+      driving ? blink : 0,
+    )
     climate(powered ? 'on' : 'off', false, brightness, 0)
     infotainment(mode, false, tablet, minute, driving)
     return powered && poweredSeconds < 0.42

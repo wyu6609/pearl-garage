@@ -5,7 +5,6 @@ const paint = [
   0x446484, 0xa32930, 0x40515b, 0xdeddd8, 0xb1bcc0, 0x22578a, 0x38393d, 0x86877e, 0xf3eee7,
 ]
 const rand = (n) => Math.floor(Math.random() * n)
-const circuit = 540
 
 // Keep a fixed-size pool. Every slot in a lane has the same base velocity,
 // with bounded variation so no two cars can ever occupy the same space.
@@ -18,31 +17,6 @@ export function makeTraffic() {
       group.add(car)
     }
   }
-  const spots = []
-  const passingLanes = []
-  function lane(z, count, speed, start) {
-    const first = spots.length
-    for (let i = 0; i < count; i++) {
-      const gap = circuit / count
-      spots.push({
-        z,
-        speed,
-        origin: start + gap * i + (Math.random() - 0.5) * 0.42 * gap,
-        wave: Math.random() * 6.28,
-      })
-    }
-    // Keep references to the live slots. The pace cars in Pearl's own
-    // lane never pass the listener and don't need a sound source.
-    passingLanes.push(spots.slice(first))
-  }
-  // Parallel flow starts with an overtaking car just behind the driver.
-  lane(3.66, 6, 27 + Math.random() * 2, 36)
-  lane(9, 9, -24, -63)
-  lane(12.66, 7, -21, -15)
-  // The car ahead and the one following pace Pearl as she accelerates.
-  for (const x of [-174, -99, -52, 43, 122, 206])
-    spots.push({ z: 0, speed: 0, origin: x, wave: Math.random() * 6.28 })
-
   const shadow = new T.CanvasTexture(
     (() => {
       const paper = document.createElement('canvas')
@@ -69,39 +43,42 @@ export function makeTraffic() {
   // Instances share material, geometry and textures. Wrap in the fog,
   // assigning a different body or paint without allocating new GPU buffers.
   const pool = [...group.children]
-  while (pool.length < spots.length + 4) {
+  function addSpare() {
     const original = pool[pool.length % 12]
     const car = new T.Group()
     car.name = original.name
     car.userData.radius = original.userData.radius
     original.children.forEach((child) => car.add(child.clone()))
     car.userData.wheels = car.children.slice(1, 3)
+    car.visible = false
     group.add(car)
     pool.push(car)
   }
   for (const car of pool) car.visible = false
-  function update(distance, time, camera) {
-    for (const spot of spots) {
-      const { z, speed, origin, wave } = spot
-      // Match the pace cars' variation to Pearl's distance so they cannot
-      // roll backwards as she pulls away from rest.
-      const clock = speed ? time : distance / 22.352
-      const variation = Math.sin(clock * 0.27 + wave) * (speed ? 2 : 9)
-      const travel = (speed ? speed * time : distance) - variation
-      const raw = origin + distance - travel
-      const lap = Math.floor((raw + circuit / 2) / circuit)
-      const x = raw - lap * circuit
-      if (spot.lap !== lap) {
+  let slots
+  function update(drive, camera) {
+    if (drive.spots !== slots) {
+      // On repeat drives recycle the previous trip's fleet before assigning
+      // the new lane slots. Never retain an old audio context or trip.
+      for (const car of group.children) car.visible = false
+      pool.splice(0, pool.length, ...group.children)
+      slots = drive.spots
+      while (pool.length < slots.length + 4) addSpare()
+    }
+    for (const spot of slots) {
+      const { x, speed, wave, travel, wrap } = spot
+      const z = spot.z - drive.offset + Math.sin(drive.elapsed * 0.57 + wave) * 0.072
+      if (spot.lap !== wrap) {
         if (spot.car) {
           spot.car.visible = false
           pool.push(spot.car)
         }
         spot.car = pool.splice(rand(pool.length), 1)[0]
-        spot.lap = lap
+        spot.lap = wrap
         spot.car.rotation.y = speed < 0 ? Math.PI : 0
       }
       const car = spot.car
-      car.position.set(x, 0, z + Math.sin(clock * 0.57 + wave) * 0.072)
+      car.position.set(x, 0, z)
       // Keep the lens clear on a manual orbit across the passing lane.
       car.visible =
         Math.abs(x) < 238 &&
@@ -111,5 +88,5 @@ export function makeTraffic() {
       for (const wheel of car.userData.wheels) wheel.rotation.z = angle
     }
   }
-  return { group, update, passingLanes }
+  return { group, update }
 }

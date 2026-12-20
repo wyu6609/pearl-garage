@@ -284,7 +284,9 @@ export function makeRoad() {
   for (const sign of signs) group.add(sign)
   return {
     group,
-    update(meters) {
+    update(meters, offset) {
+      group.position.z = -offset
+      shade.position.z = offset - 0.37
       asphalt.offset.x = -(meters % period) / period
       grass.offset.x = -(meters % 16) / 16
       uprights.position.x = meters % 15.24

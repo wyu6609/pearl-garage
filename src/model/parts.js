@@ -49,6 +49,16 @@ export function makeKit() {
     amber: standard(0xf4770c, 0.25, 0.25),
     seam: standard(0x383b40, 0.13, 0.49),
   }
+  // A separate lit layer over the existing lenses leaves all of the smoked
+  // optics untouched between flashes. Batch front and rear by vehicle side.
+  const turn = (side) =>
+    standard(0x7b2c00, 0.16, 0.24, {
+      emissive: 0xff9005,
+      emissiveIntensity: 1.45,
+      userData: { turnSide: side, emitters: [] },
+      visible: false,
+    })
+  m.turn = { 1: turn(1), '-1': turn(-1) }
   const add = (geometry, material) => {
     const mesh = new T.Mesh(geometry, material)
     body.add(mesh)

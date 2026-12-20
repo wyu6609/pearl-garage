@@ -215,6 +215,9 @@ export function addHeadlamps(kit) {
     band(pewter, returnLens, 32)
     band(chrome, returnLens, 36, 0.06, 0.16)
     band(chrome, returnLens, 36, 0.86, 0.95)
+    // The turn lamp shines through the fluted chamber below the white DRL.
+    band(m.turn[sign], returnLens, 38, 0.045, 0.96)
+    m.turn[sign].userData.emitters.push(point(561, 904, 54), point(621, 914, 54))
     for (let j = 0; j < 36; j++) {
       const u = 530 + j * 3.39,
         y = 891 + (u - 530) * 0.17

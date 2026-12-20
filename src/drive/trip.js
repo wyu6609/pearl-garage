@@ -1,15 +1,198 @@
-// Integrate the exact area under a smooth acceleration curve. Wheels, road
-// furniture and traffic share one clock, independent of render frequency.
+// Positions are in metres. Pearl drives toward -X and the passing lane is
+// on her left (+Z). Advance the planner and the visible cars on one clock.
 const ramp = 7.5
-const cruise = 50
-const mps = cruise * 0.44704
+const cruise = 50 * 0.44704
+const circuit = 540
+const width = 3.66
+const pick = (min, max) => min + Math.random() * (max - min)
+const accelerate = 1.85
+
+function lane(z, count, speed, first, jitter) {
+  return Array.from({ length: count }, (_, i) => ({
+    z,
+    speed,
+    wave: pick(0, 2 * Math.PI),
+    origin: first + (circuit * i) / count + (i ? pick(-jitter, jitter) : 0),
+  }))
+}
+
+function maneuver() {
+  return {
+    approach: pick(36, 41),
+    clearance: pick(13, 17),
+    warning: pick(1.3, 1.75),
+    duration: pick(2.75, 3.3),
+  }
+}
+
+export function createTrip() {
+  const pace = pick(16.6, 17.85)
+  const fast = pick(25.25, 26.25)
+  const earlyBrake = Math.random() < 0.32
+  const lead = earlyBrake ? pick(86, 96) : pick(67, 82)
+  const next = maneuver()
+  // Give the first slower vehicle a usable passing window after the ramp.
+  // Every later window depends on changing gaps in the actual moving lanes.
+  const catchAt = ramp / 2 + (lead - next.approach) / (cruise - pace)
+  const left = (fast - cruise) * catchAt + (cruise * ramp) / 2 - pick(20, 34)
+  const lanes = [
+    lane(width, 4, fast, left, 8),
+    lane(9, 9, -24, -63, 12.6),
+    lane(12.66, 7, -21, -15, 16),
+    lane(0, 4, pace, -lead, 13),
+  ]
+  const drive = {
+    paused: false,
+    mph: 0,
+    speed: 0,
+    elapsed: 0,
+    distance: 0,
+    lanes,
+    spots: lanes.flat(),
+    pace,
+    fast,
+    next,
+    offset: 0,
+    yaw: 0,
+    signal: 0,
+    blink: 0,
+    braking: false,
+    load: 0,
+    pitch: 0,
+    brakeAt: earlyBrake ? pick(8.1, 9.1) : pick(14, 32),
+    pass: null,
+    slowdown: null,
+  }
+  placeTraffic(drive)
+  return drive
+}
+
+// Exact integral of a smooth start. Slower cars in Pearl's lane ease away
+// from rest too, then keep their own speed as Pearl passes or brakes.
+function travelTime(seconds) {
+  const t = Math.min(1, seconds / ramp)
+  return ramp * t ** 3 * (1 - 0.5 * t) + Math.max(0, seconds - ramp)
+}
+
+function placeTraffic(d) {
+  let ahead = Infinity,
+    behind = Infinity
+  for (const spot of d.spots) {
+    const clock = spot.z === 0 ? travelTime(d.elapsed) : d.elapsed
+    const ripple = spot.speed < 0 ? 2 * Math.sin(clock * 0.27 + spot.wave) : 0
+    spot.travel = spot.speed * clock - ripple
+    const raw = spot.origin + d.distance - spot.travel
+    spot.wrap = Math.floor((raw + circuit / 2) / circuit)
+    spot.x = raw - spot.wrap * circuit
+    if (spot.z === 0) {
+      if (spot.x < 0 && -spot.x < ahead) {
+        ahead = -spot.x
+        d.leader = spot
+      } else if (spot.x >= 0) behind = Math.min(behind, spot.x)
+    }
+  }
+  d.ahead = ahead
+  d.behind = behind
+}
+
+function gapIsClear(d, shiftTime, clearance) {
+  // Reserve the entire maneuver, including the distance lost accelerating
+  // after following a slower vehicle. Faster left traffic can only close
+  // from behind. Check each car against its projected closest approach.
+  const lost = (cruise - d.speed) ** 2 / (2 * accelerate)
+  const duration = (d.ahead + clearance + lost) / (cruise - d.pace) + shiftTime + 0.35
+  const rear = 17 + lost + duration * (d.fast - cruise)
+  return d.lanes[0].every(({ x }) => x <= -17 || x >= rear)
+}
+
+function plan(d) {
+  if (d.pass) return cruise
+  if (d.slowdown) {
+    const stop = d.slowdown
+    if (d.elapsed < stop.release) return stop.target
+    if (d.speed >= cruise) d.slowdown = null
+    return cruise
+  }
+  if (d.ahead <= d.next.approach) {
+    const { clearance, warning, duration } = d.next
+    if (!gapIsClear(d, warning + duration, clearance)) return d.pace
+    d.pass = {
+      target: d.leader,
+      started: d.elapsed,
+      warning,
+      duration,
+      clearance,
+      returning: false,
+    }
+  } else if (d.elapsed >= d.brakeAt && d.ahead > 53 && d.behind > 26) {
+    // Short, independent speed checks only in clear stretches of the home lane.
+    const target = pick(33, 41) * 0.44704
+    const force = pick(3.55, 4.8)
+    d.slowdown = {
+      target,
+      force,
+      release: d.elapsed + (cruise - target) / force + pick(0.45, 1.15),
+    }
+    d.brakeAt = d.elapsed + pick(18, 40)
+    return target
+  }
+  return cruise
+}
+
+function steer(d) {
+  const pass = d.pass
+  if (!pass) return
+  if (!pass.returning && pass.target.x >= pass.clearance) {
+    pass.returning = true
+    pass.started = d.elapsed
+  }
+  const age = d.elapsed - pass.started
+  const sign = pass.returning ? -1 : 1
+  const t = Math.max(0, Math.min(1, (age - pass.warning) / pass.duration))
+  // Quintic easing gives continuous velocity and acceleration at both ends.
+  const shift = t ** 3 * (10 + t * (-15 + 6 * t))
+  const lateral = (sign * width * 30 * t ** 2 * (1 - t) ** 2) / pass.duration
+  d.offset = width * (pass.returning ? 1 - shift : shift)
+  d.yaw = Math.atan2(lateral, d.speed)
+  d.signal = t < 1 ? sign : 0
+  d.blink = age % 0.72 < 0.37 ? d.signal : 0
+  if (t === 1 && pass.returning) {
+    d.pass = null
+    d.next = maneuver()
+    d.brakeAt = Math.max(d.brakeAt, d.elapsed + pick(2.2, 5.5))
+  }
+}
+
+function step(d, dt) {
+  const previous = d.speed
+  if (d.elapsed < ramp) {
+    d.elapsed += dt
+    const t = Math.min(1, d.elapsed / ramp)
+    d.speed = cruise * t * t * (3 - 2 * t)
+    d.distance = cruise * travelTime(d.elapsed)
+  } else {
+    const goal = plan(d)
+    const rate = goal < previous ? -(d.slowdown?.force ?? 2.3) : accelerate
+    const changing = Math.min(dt, Math.abs(goal - previous) / Math.abs(rate))
+    d.speed = changing < dt ? goal : previous + rate * changing
+    d.distance += d.speed * dt + ((previous - d.speed) * changing) / 2
+    d.elapsed += dt
+  }
+  placeTraffic(d)
+  steer(d)
+}
 
 export function advance(drive, dt) {
-  if (drive.paused) return
-  drive.elapsed += dt
-  const t = Math.min(1, drive.elapsed / ramp)
-  drive.mph = cruise * t * t * (3 - 2 * t)
-  drive.distance = mps * (ramp * t * t * t * (1 - 0.5 * t) + Math.max(0, drive.elapsed - ramp))
+  if (drive.paused || dt <= 0) return
+  // Check gaps between rendered frames on slower devices.
+  const previous = drive.speed
+  const steps = Math.ceil(dt * 20)
+  for (let i = 0; i < steps; i++) step(drive, dt / steps)
+  drive.mph = drive.speed / 0.44704
+  drive.load = (drive.speed - previous) / dt
+  drive.braking = drive.load < -0.0001
+  // Let the nose settle back as the brakes release.
+  drive.pitch += (-0.0036 * drive.load - drive.pitch) * (1 - Math.exp(-dt * 8))
 }
 
 export const presets = {

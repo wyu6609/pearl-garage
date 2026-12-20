@@ -52,10 +52,12 @@ export function addMirror({ m, grid, strip, oval, side }, s) {
   // Smoked turn signal with a gloss-black surround and a dark light guide.
   const lamp = (t, v, d) =>
     front(mix(-0.32, 1.51, t), -0.18 + 0.13 * t + v * (0.35 + 0.65 * Math.sin(Math.PI * t)), d)
+  m.turn[s].userData.emitters.push(lamp(0.33, 0, 0.012), lamp(0.72, 0, 0.012))
   for (const [material, r, depth] of [
     [m.black, 0.117, 0.002],
     [m.gloss, 0.075, 0.0035],
     [m.smoke, 0.025, 0.0045],
+    [m.turn[s], 0.073, 0.0055],
   ]) {
     strip(
       material,

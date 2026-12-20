@@ -229,7 +229,7 @@ body:has(.orbit-stage[data-full='true']) {
     display: none;
   }
 }
-@media (max-width: 380px) {
+@media (max-width: 400px) {
   .drive-hud {
     --inset: 8px;
   }

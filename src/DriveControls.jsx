@@ -51,7 +51,17 @@ export function DriveButton({ trigger, start, load }) {
   )
 }
 
-export function DriveControls({ stage, controls, trigger, preset, paused, mph, sound, soundError }) {
+export function DriveControls({
+  stage,
+  controls,
+  trigger,
+  preset,
+  paused,
+  mph,
+  action,
+  sound,
+  soundError,
+}) {
   const [full, setFull] = useState(false)
   useLayoutEffect(() => {
     const el = stage.current
@@ -119,7 +129,7 @@ export function DriveControls({ stage, controls, trigger, preset, paused, mph, s
         <strong>{mph}</strong>
         <span>MPH</span>
         <i />
-        <b>{paused ? 'Paused' : 'I-80 W'}</b>
+        <b>{paused ? 'Paused' : action}</b>
       </div>
       <div className="drive-actions">
         {soundError && (

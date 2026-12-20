@@ -16,19 +16,22 @@ export function smokedOptics(m) {
     return material
   }
   // The taillights and high center lamp light up together. Reflectors stay passive.
-  const running = (color, emission, strength) => {
+  const running = (color, emission, strength, brakeIntensity = strength) => {
     const material = lens(color, 0.2)
     material.emissive.set(emission)
     material.userData.runningIntensity = strength
+    material.userData.brakeIntensity = brakeIntensity
     return material
   }
+  const guide = running(0x4c101c, 0xff0c1c, 1.4, 3.9)
+  guide.userData.emitters = []
   return {
     smoke: lens(0x0d1017, 0.17),
     clear: lens(0x32343c, 0.25),
     ruby: lens(0x220b14, 0.19),
     red: lens(0x400d19, 0.21),
-    tail: running(0x400d19, 0xff0012, 0.54),
-    guide: running(0x4c101c, 0xff0c1c, 1.4),
+    tail: running(0x400d19, 0xff0012, 0.54, 1.38),
+    guide,
     marker: running(0x400d19, 0xe20010, 0.35),
   }
 }
@@ -357,6 +360,16 @@ export function addRear(kit, optics) {
         [0.732 + j * 0.01, y - 0.007, y - 0.009, 0.057 - 0.001 * j],
       ])
     }
+    // The amber segment lives in the outer lamp, between the hatch seam
+    // and the downward sweep of the red guide. Keep the reverse lens clear.
+    band(m.turn[s], [
+      lens(0.692, 1.21, 1.147, 0.06),
+      lens(0.73, 1.205, 1.143, 0.059),
+      lens(0.746, 1.192, 1.141, 0.058),
+      lens(0.766, 1.164, 1.139, 0.056),
+      lens(0.779, 1.139, 1.138, 0.054),
+    ])
+    m.turn[s].userData.emitters.push(pt(s * 0.722, 1.173, 0.072))
     band(ruby, [
       [0.351, 1.254, 1.253, 0.052],
       [0.395, 1.268, 1.223, 0.054],
@@ -404,11 +417,13 @@ export function addRear(kit, optics) {
     ])
     for (let i = 0; i < 21; i++) {
       const z = 0.406 + 0.016 * i
+      guide.userData.emitters.push(pt(s * z, 1.24, 0.071))
       band(guide, [
         [z, 1.258, 1.253, 0.061],
         [z + 0.006, 1.258, 1.253, 0.061],
       ])
     }
+    guide.userData.emitters.push(pt(s * 0.757, 1.232, 0.069), pt(s * 0.8, 1.199, 0.064))
     gate(() =>
       curve(
         ruby,

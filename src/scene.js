@@ -144,6 +144,7 @@ export function createScene(canvas) {
   renderer.toneMapping = THREE.NeutralToneMapping
   renderer.toneMappingExposure = 0.93
   const scene = new THREE.Scene()
+  const vehicle = new THREE.Group()
   const camera = new THREE.PerspectiveCamera(17.7, 1, 0.024, 60)
   let lighting, body, lights, vapor, pose, updateDashboard, mirrors, wheels, grid, highway, shadow
   const studioRatio = Math.min(2, Math.max(1.35, window.devicePixelRatio || 1))
@@ -245,7 +246,8 @@ export function createScene(canvas) {
     scene.add(fill)
     wheels = makeWheels()
     shadow = groundShadow()
-    scene.add(body, wheels, shadow)
+    vehicle.add(body, wheels, shadow)
+    scene.add(vehicle)
     vapor = createVapor(scene)
     const key = new THREE.DirectionalLight(0xfffcf8, 0.89)
     key.position.set(-4, 4.2, 9)
@@ -305,9 +307,10 @@ export function createScene(canvas) {
       glass.opacity = glass.userData.exteriorTint * (view === 'cabin' ? 0.31 : 1)
     grid.visible = !drive
     shadow.position.y = drive ? 0.01 : 0
+    vehicle.rotation.y = drive?.yaw ?? 0
     wheels.userData.roll(drive?.distance ?? 0)
     if (drive) {
-      highway.driveCamera(camera, view === 'cabin', a, e, zoom)
+      highway.driveCamera(camera, view === 'cabin', a, e, zoom, drive)
       mode = drive.mph < 10 ? 'ev' : 'gas'
       engine = 0
       poweredSeconds = 1
@@ -329,10 +332,16 @@ export function createScene(canvas) {
       // Let the suspension absorb small road undulations while the hubs stay planted.
       body.position.y = 0.004 * Math.sin(drive.distance * 0.47)
       body.rotation.x = 0.0022 * Math.sin(drive.distance * 0.32)
-      body.rotation.z = -0.007 * Math.sin((Math.PI * drive.mph) / 50)
+      body.rotation.z = drive.pitch
     }
-    lights(mode !== 'off', highBeams, a, canvas.height, view, welcome)
-    const waking = updateDashboard(mode, poweredSeconds, highBeams, drive?.mph ?? null)
+    lights(mode !== 'off', highBeams, a, canvas.height, view, welcome, drive)
+    const waking = updateDashboard(
+      mode,
+      poweredSeconds,
+      highBeams,
+      drive?.mph ?? null,
+      drive?.blink,
+    )
     const dissipating = vapor.update(dt, view === 'cabin' ? 0 : engine)
     mirrors.update(camera, opened, view === 'cabin')
     mirrors.setRoad(drive ? highway.draw(renderer, camera, view, drive) : null)

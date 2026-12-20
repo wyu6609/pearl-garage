@@ -138,14 +138,25 @@ export function createDriveAudio(lanes, onError) {
     }
   }
 
-  let last = -1
-  function update({ mph, distance, elapsed, preset }, camera) {
+  // Relay click on both edges, quieter outside the cabin. Keep one filtered
+  // noise source rather than scheduling a new sample on every flash.
+  const relay = gain(0, master)
+  const pitch = band(1350, 3.5, 1, relay)
+  let last = -1,
+    lit = false
+  function update({ mph, distance, elapsed, preset, blink, load: acceleration }, camera) {
     if (!active || disposed || elapsed - last < 1 / 40) return
     last = elapsed
     const now = ctx.currentTime
     const speed = mph / 50
-    const load = Math.sin(Math.PI * speed)
+    const load = elapsed < 7.5 ? Math.sin(Math.PI * speed) : Math.max(-0.45, acceleration / 3)
     const cabin = preset === 'cabin'
+    if (lit !== !!blink) {
+      lit = !!blink
+      pitch.value = lit ? 1450 : 980
+      relay.gain.setValueAtTime(cabin ? 0.38 : 0.17, now)
+      relay.gain.exponentialRampToValueAtTime(0.0001, now + 0.057)
+    }
     outside.frequency.setTargetAtTime(cabin ? 930 : 5500, now, 0.09)
     tires.gain.setTargetAtTime(speed * (0.89 + 0.07 * Math.sin(distance * 0.17)), now, 0.1)
     air.gain.setTargetAtTime(speed ** 2 * (cabin ? 0.35 : 0.8), now, 0.1)

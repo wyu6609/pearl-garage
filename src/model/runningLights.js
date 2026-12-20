@@ -28,31 +28,36 @@ function sweepMaterial(material, edge) {
   }
 }
 
-// A soft flare follows only the two round projector pupils. The model
-// occludes both points from the rear and the far one from the side.
-function makeFlare(pupils) {
+// Depth-test the light spill at its source so the body hides far-side lamps.
+function makeFlare(pupils, tint = [0.8, 0.91, 1]) {
   const geometry = new THREE.BufferGeometry().setFromPoints(
     pupils.map((p) => new THREE.Vector3(...shape(...p))),
   )
   const material = new THREE.ShaderMaterial({
-    uniforms: { size: { value: 0 }, intensity: { value: 0 } },
+    uniforms: { size: { value: 0 }, intensity: { value: 0 }, tint: { value: tint } },
     transparent: true,
     depthWrite: false,
     vertexShader: `
       uniform float size;
+      varying float facing;
       void main() {
         vec4 p = modelViewMatrix * vec4(position,1.);
+        // Stop the halo from leaking around a mirror or fender when
+        // the camera sees the back of the lamp.
+        facing = smoothstep(-.65, -.1, sign(position.x) * modelViewMatrix[0][2]);
         gl_Position = projectionMatrix * p;
         gl_PointSize = clamp(size * projectionMatrix[1][1] / -p.z, 4., 230.);
       }`,
     fragmentShader: `
       uniform float intensity;
+      uniform vec3 tint;
+      varying float facing;
       void main() {
         vec2 r = gl_PointCoord - .5;
         float d = dot(r,r);
         float halo = .61*exp(-d*125.) + .17*exp(-d*23.);
         float streak = exp(-r.y*r.y*1700. - r.x*r.x*19.);
-        gl_FragColor = vec4(.8,.91,1.,(halo + .16*streak)*intensity);
+        gl_FragColor = vec4(tint,(halo + .16*streak)*intensity*facing);
       }`,
   })
   const flare = new THREE.Points(geometry, material)
@@ -65,8 +70,10 @@ function makeFlare(pupils) {
 export function runningLights(body) {
   // The hatch and both quarter panels share the same lens materials.
   const rear = new Set()
+  const signals = new Set()
   body.traverse(({ material }) => {
     if (material?.userData.runningIntensity) rear.add(material)
+    if (material?.userData.turnSide) signals.add(material)
   })
   const lens = body.children.find((o) => o.material?.name === 'pearl-drl')?.material
   if (!lens) return () => {}
@@ -76,6 +83,17 @@ export function runningLights(body) {
   sweepMaterial(lens, edge)
   if (prisms) sweepMaterial(prisms, edge)
   const flare = makeFlare(projector.userData.pupils)
+  // In Drive all panels are closed, so one points batch per active lamp
+  // group can follow the body as it pitches under braking.
+  const spill = new Map()
+  for (const mat of [...signals, ...rear]) {
+    const { emitters, turnSide } = mat.userData
+    if (!emitters) continue
+    const points = makeFlare(emitters, turnSide ? [1, 0.53, 0.025] : [1, 0.045, 0.065])
+    points.material.uniforms.intensity.value = turnSide ? 0.91 : 0.21
+    body.add(points)
+    spill.set(mat, points)
+  }
   // Sample the same paths that generated the two guides, including the
   // step at the grille. Even spacing prevents a bright dot at each corner.
   const pts = []
@@ -114,7 +132,7 @@ export function runningLights(body) {
   glow.frustumCulled = false
   glow.renderOrder = 3
   body.add(glow, flare)
-  return (on, high, angle, height, view, welcome) => {
+  return (on, high, angle, height, view, welcome, drive) => {
     // Only the front optics participate in the greeting. Let the projectors
     // follow the light guides, then ease back to the selected power state.
     const t = welcome ?? 1
@@ -122,7 +140,16 @@ export function runningLights(body) {
     const guide = on ? 1 : 1 - settle
     const low = guide * smoothstep(t, 0.4, 0.64)
     edge.value = lerp(0.425, 0.955, smoothstep(t, 0, 0.52))
-    for (const mat of rear) mat.emissiveIntensity = on ? mat.userData.runningIntensity : 0
+    for (const mat of rear) {
+      const { runningIntensity, brakeIntensity } = mat.userData
+      mat.emissiveIntensity = !on ? 0 : drive?.braking ? brakeIntensity : runningIntensity
+    }
+    for (const mat of signals) mat.visible = on && drive?.blink === mat.userData.turnSide
+    for (const [mat, points] of spill) {
+      const amber = mat.userData.turnSide
+      points.visible = on && view === 'exterior' && (amber ? mat.visible : !!drive?.braking)
+      points.material.uniforms.size.value = height * (amber ? 0.135 : 0.093)
+    }
     projector.uniforms.beam.value = on && high ? 2 : low
     lens.emissive.setHex(0xd9edff)
     lens.emissiveIntensity = 3.8 * guide

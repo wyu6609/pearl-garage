@@ -5,7 +5,8 @@ import { makeWoodland } from './woodland'
 import { makeTraffic } from './traffic'
 import { createDriveAudio } from './audio'
 
-function driveCamera(camera, cabin, a, e, zoom) {
+const up = new T.Vector3(0, 1, 0)
+function driveCamera(camera, cabin, a, e, zoom, drive) {
   const aspect = camera.aspect
   camera.far = 600
   camera.near = cabin ? 0.024 : 0.1
@@ -18,8 +19,13 @@ function driveCamera(camera, cabin, a, e, zoom) {
       1.302 + Math.sin(e),
       0.219 + Math.sin(a) * Math.cos(e),
     )
+    camera.position.applyAxisAngle(up, drive.yaw)
+    camera.rotateOnWorldAxis(up, drive.yaw)
     camera.fov = T.MathUtils.radToDeg(2 * Math.atan(Math.max(0.52, 0.82 / aspect)))
   } else {
+    // Nudge the front camera toward the lane center while overtaking so
+    // the slower car stays visible rather than clipping through the lens.
+    if (drive.preset === 'front') a += 0.345 * (drive.offset / 3.66) * Math.max(0, Math.cos(a)) ** 2
     // Move portrait cameras toward the lane center to keep traffic in sight.
     a -= 0.32 * T.MathUtils.smoothstep(1.5 - aspect, 0, 0.8) * Math.sin(2 * a)
     const side = Math.abs(Math.sin(a))
@@ -68,10 +74,13 @@ export function createHighway(environment) {
     const { distance, elapsed } = drive
     const cabin = view === 'cabin'
 
-    road.update(distance)
+    road.update(distance, drive.offset)
+    trees.group.position.z = -drive.offset
     trees.update(distance)
-    traffic.update(distance, elapsed, camera)
+    traffic.update(drive, camera)
     if (cabin && (elapsed < lastRear || Math.abs(elapsed - lastRear) > 0.12)) {
+      rear.position.set(2.26, 1.28, 0).applyAxisAngle(up, drive.yaw)
+      rear.rotation.set(0, drive.yaw - Math.PI / 2, 0)
       target ??= new T.WebGLRenderTarget(256, 128)
       renderer.setRenderTarget(target)
       renderer.render(world, rear)
@@ -98,6 +107,6 @@ export function createHighway(environment) {
     draw,
     driveCamera,
     dispose,
-    createAudio: (onError) => createDriveAudio(traffic.passingLanes, onError),
+    createAudio: createDriveAudio,
   }
 }

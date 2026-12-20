@@ -19,7 +19,7 @@ import { Photo } from './ui'
 import { PearlGallery } from './PearlGallery'
 import { CinemaControls } from './CinemaControls'
 import { DriveControls, DriveButton } from './DriveControls'
-import { advance, presets } from './drive/trip'
+import { advance, createTrip, presets } from './drive/trip'
 import { createHybrid } from './hybrid'
 import { cameras, createPanels, allPanels, panels, doors, isHeadlamp } from './inspection'
 import './viewer.css'
@@ -31,6 +31,8 @@ const angles = {
   hood: [0.39, 1.22],
   hatch: [-0.07, 0.38],
 }
+const driveAction = (trip) =>
+  trip?.braking ? 'Braking' : trip?.pass?.returning ? 'Merging' : trip?.pass ? 'Passing' : 'I-80 W'
 const minZoom = 0.76
 const maxZoom = (view) => (view === 'cabin' ? 3.8 : 1.9)
 const clamp = (x, low, high) => Math.max(low, Math.min(high, x))
@@ -108,6 +110,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
       driveView: drive?.preset,
       drivePaused: drive?.paused,
       driveMph: drive && Math.round(drive.mph),
+      action: driveAction(drive),
       driveSound: !!drive?.audio,
       driveSoundError: drive?.soundError,
       consoleView: !!cabinCamera,
@@ -138,8 +141,9 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     const moving = assembly.step(time)
     if (drive) {
       const speed = Math.round(drive.mph)
+      const action = driveAction(drive)
       advance(drive, Math.min(0.25, elapsed))
-      if (Math.round(drive.mph) !== speed) publish()
+      if (Math.round(drive.mph) !== speed || action !== driveAction(drive)) publish()
     }
     let animating = false
     try {
@@ -187,7 +191,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     markers.ignition.hidden = true
     highlight(null)
     hybrid.setDriving(true)
-    drive = { paused: false, mph: 0, elapsed: 0, distance: 0, reduced: reduced.matches, createAudio }
+    drive = { ...createTrip(), reduced: reduced.matches, createAudio }
     setDriveView('chase')
     resume()
   }
@@ -210,7 +214,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
       trip.audio = null
     } else {
       try {
-        trip.audio = trip.createAudio(failed)
+        trip.audio = trip.createAudio(trip.lanes, failed)
         syncDriveSound()
       } catch {
         return failed()
@@ -753,6 +757,7 @@ export function PearlViewer({ intro, covered, onDetails }) {
       driveView,
       drivePaused,
       driveMph,
+      action,
       driveSound,
       driveSoundError,
       consoleView,
@@ -943,6 +948,7 @@ export function PearlViewer({ intro, covered, onDetails }) {
             preset={driveView}
             paused={drivePaused}
             mph={driveMph}
+            action={action}
             sound={driveSound}
             soundError={driveSoundError}
           />

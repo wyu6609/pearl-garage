@@ -45,7 +45,9 @@ Drive runs only when selected. It pauses the parked hybrid cycle, mutes the idle
 
 Tap the **speaker** next to Pause to hear the drive. Each trip starts muted. The simulation mixes the existing four-cylinder recording with an electric motor tone, tire and wind noise, and the front and rear wheels crossing uneven pavement. Traffic sounds follow each passing car’s position and relative speed. **Cabin** softens the outside noise. Pausing, covering the viewer or leaving the tab silences the drive. **Park** releases the audio.
 
-The highway moves relative to Pearl. Repeating road textures, instanced foliage, shared vehicle geometry and a reusable traffic pool keep the scene bounded. Lane spacing and relative speeds control traffic. There is no collision or steering simulation.
+Pearl checks for a gap in the left lane, signals, passes a slower vehicle, then signals right and merges once clear. The front, mirror and rear indicators flash in sync with the gauge arrows and relay clicks. The timing depends on traffic. Occasional braking brightens all three rear lamps and dips the nose slightly before Pearl accelerates back to 50 mph. The high center lamp stays dimly lit between braking events to match the garage.
+
+The highway moves relative to Pearl. Repeating road textures, instanced foliage, shared vehicle geometry and a reusable traffic pool keep the scene bounded. Lane spacing and relative speeds control traffic. The driving is automatic. Run `node --test src/drive/trip.test.js` to check spacing, indicators, braking and pause behavior.
 
 ### Lights and hybrid idle
 

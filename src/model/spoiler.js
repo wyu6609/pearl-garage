@@ -146,6 +146,7 @@ export function addSpoiler(kit, optics) {
   lens(0.165, 0.009, 0.009, optics.tail)
   for (let i = -8; i <= 8; i++) {
     const w = Math.abs(i * 0.019)
+    optics.guide.userData.emitters.push([depthAt(w, lip(w)) + 0.004, deck(w) - 0.026, i * 0.019])
     kit.box(
       optics.guide,
       [depthAt(w, lip(w) - 0.008), deck(w) - 0.026, i * 0.019],
