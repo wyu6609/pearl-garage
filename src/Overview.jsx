@@ -1,10 +1,10 @@
 import React, { useEffect, useState } from 'react'
-import { CalendarDays, Check, ChevronRight, Info, Gauge, Pencil } from 'lucide-react'
+import { CalendarDays, Check, ChevronRight, Gauge, Pencil } from 'lucide-react'
 import { date, fmt, Photo, Facts, Disclosure } from './ui'
 import { INTERVAL } from './data'
 import { PearlViewer } from './PearlViewer'
 
-const introKey = 'pearl-intro-v1'
+const introKey = 'pearl-intro-v2'
 let visited = false
 function firstVisit() {
   if (visited || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return false
@@ -18,8 +18,6 @@ function firstVisit() {
 export function Overview({ plan, odo, edit, open, covered }) {
   const { target, remaining, estimated, progress } = plan
   const [intro, setIntro] = useState(firstVisit)
-  const [started] = useState(() => performance.now())
-  const [loaded, setLoaded] = useState(false)
   useEffect(() => {
     visited = true
     try {
@@ -30,12 +28,16 @@ export function Overview({ plan, odo, edit, open, covered }) {
   }, [])
   useEffect(() => {
     if (!intro) return
-    // Allow a short read, then reveal the first rendered frame. Don't let a
-    // slow connection hold up access to mileage or the service forecast.
-    const remaining = (loaded ? 580 : 1850) - (performance.now() - started)
-    const done = setTimeout(() => setIntro(false), Math.max(0, remaining))
-    return () => clearTimeout(done)
-  }, [intro, loaded, started])
+    // A change in motion preference also dismisses an intro already in progress.
+    const motion = window.matchMedia('(prefers-reduced-motion: reduce)')
+    const dismiss = () => setIntro(false)
+    motion.addEventListener('change', dismiss)
+    const done = setTimeout(dismiss, 3000)
+    return () => {
+      clearTimeout(done)
+      motion.removeEventListener('change', dismiss)
+    }
+  }, [intro])
   const skip = intro ? () => setIntro(false) : undefined
   return (
     <section
@@ -45,20 +47,7 @@ export function Overview({ plan, odo, edit, open, covered }) {
       onFocusCapture={skip}
     >
       <div className="showroom">
-        <div className="vehicle-heading">
-          <h1>
-            Pearl
-            <button
-              className="vehicle-info icon-btn"
-              aria-label="Vehicle details"
-              onClick={() => open('vehicle')}
-            >
-              <Info size={19} />
-            </button>
-          </h1>
-          <p>2022 Toyota RAV4 Hybrid SE AWD</p>
-        </div>
-        <PearlViewer covered={covered} onLoaded={setLoaded} />
+        <PearlViewer covered={covered} onDetails={() => open('vehicle')} />
       </div>
       <div className="garage-summary">
         <button

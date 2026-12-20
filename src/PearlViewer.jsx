@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import {
   Camera,
+  Info,
   Minus,
   Pause,
   Play,
@@ -508,7 +509,7 @@ function LampIcon() {
   )
 }
 
-export function PearlViewer({ covered, onLoaded }) {
+export function PearlViewer({ covered, onDetails }) {
   const [expanded, setExpanded] = useState(false)
   const [photos, setPhotos] = useState(false)
   const [photoIndex, selectPhoto] = useState(0)
@@ -561,9 +562,6 @@ export function PearlViewer({ covered, onLoaded }) {
     </button>
   )
   useEffect(() => {
-    if (ready || unavailable) onLoaded(true)
-  }, [ready, unavailable, onLoaded])
-  useEffect(() => {
     let closed = false
     function disconnect() {
       closed = true
@@ -610,9 +608,24 @@ export function PearlViewer({ covered, onLoaded }) {
         }
       }}
     >
-      <p className="pearl-quote">
-        <q>{pearlSays(view, consoleView, photos, photoIndex)}</q>
-      </p>
+      <div className="vehicle-heading">
+        <div className="vehicle-copy">
+          <h1>Pearl</h1>
+          <p className="vehicle-model">2022 Toyota RAV4 Hybrid SE AWD</p>
+          <p className="pearl-quote">
+            <q>{pearlSays(view, consoleView, photos, photoIndex)}</q>
+          </p>
+        </div>
+        <button
+          type="button"
+          className="vehicle-info icon-btn"
+          aria-label="Vehicle details"
+          aria-haspopup="dialog"
+          onClick={onDetails}
+        >
+          <Info size={19} />
+        </button>
+      </div>
       <div
         className="orbit-stage"
         hidden={photos}

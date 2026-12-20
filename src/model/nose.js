@@ -14,7 +14,7 @@ export function addNose(kit) {
     material.roughness = roughness
     return material
   }
-  const bright = finish(m.metal, 0x969897, 0.32, 0.37)
+  const bright = finish(m.metal, 0x858788, 0.37, 0.36)
   const graphite = finish(m.gloss, 0x30333a, 0.44, 0.31)
   const backing = finish(m.dark, 0x181a1e, 0.23, 0.41)
   const face = (z, y, d) => [front(y / 1000, Math.abs(z) / 1000) - d / 1000, y / 1000, z / 1000]
@@ -70,12 +70,12 @@ export function addNose(kit) {
   const cheek = [
     [0, 962, 25],
     [343, 962, 25],
-    [410, 962, 24],
-    [467, 932, 20],
-    [579, 825, 19],
-    [642, 738, 31],
-    [615, 618, 22],
-    [747, 416, 18],
+    [422, 962, 24],
+    [461, 931, 25],
+    [550, 805, 49],
+    [593, 741, 53],
+    [587, 625, 53],
+    [554, 565, 62],
     [481, 613, 75],
     [444, 622, 75],
     [0, 626, 76],
@@ -187,41 +187,40 @@ export function addNose(kit) {
     const rollOut = far.map((p, i) => lerp(p, crest[i], 0.72))
     const tangent = rollIn.map((p, i) => lerp(p, rollOut[i], 0.5))
     sculpt(m.paint, inside, near, tangent, far, cheek)
-    sculpt(m.paint, cheek.slice(0, 5), lift(cheek.slice(0, 5), 1))
-    sculpt(m.paint, cheek.slice(7), lift(cheek.slice(7), 1))
+    sculpt(m.paint, cheek.slice(0, 4), lift(cheek.slice(0, 4), 1))
 
-    // The narrow shelf below each lens ends in a triangular point towards
-    // the radiator. Its undercut continues over the outer intake.
-    const peak = [553, 806, 55]
-    const blade = [
-      [671, 816, 40],
-      [763, 830, 24],
+    // The shoulder starts just inside the lamp tip. Both folds end at
+    // the intake, so the painted panel and insert share an actual edge.
+    const shoulder = [
+      cheek[4],
+      [628, 813, 44],
+      [691, 823, 39],
+      [749, 834, 30],
+      [791, 842, 17],
       [820, 848, 5],
     ]
-    const under = [
-      [650, 737, 32],
-      [758, 732, 16],
+    const lamp = [
+      [573, 829, 25],
+      [638, 843, 23],
+      [703, 859, 20],
+      [748, 871, 16],
+      [791, 884, 9],
+      [820, 894, 1],
+    ]
+    sculpt(m.paint, [cheek[3], ...lamp], [cheek[3], ...shoulder])
+    const fold = [
+      cheek[5],
+      [645, 747, 47.5],
+      [727, 743, 38],
+      [764, 743, 31],
+      [797, 740, 16],
       [820, 736, 1],
     ]
-    const mid = [
-      [716, 592, 18],
-      [780, 599, 9],
-      [820, 601, 1],
-    ]
-    const join = [cheek[10], cheek[9], cheek[8], cheek[7], [792, 423, 9], [820, 438, 1]]
-    const above = [
-      [683, 862, 11],
-      [763, 881, 8],
-      [820, 895, 0],
-    ]
-    sculpt(m.paint, [cheek[4], ...above], [peak, ...blade])
-    sculpt(m.paint, [peak, ...blade], [cheek[5], ...under])
-    kit.patch(
-      m.paint,
-      [cheek[4], peak, cheek[5]].map(([z, y, d]) => face(z * s, y, d)),
-    )
-    const lowerSide = [cheek[7], lerp(cheek[7], join[4], 0.46), ...join.slice(4)]
-    sculpt(m.paint, [cheek[5], ...under], [cheek[6], ...mid], lowerSide)
+    sculpt(m.paint, shoulder, fold)
+
+    const chin = [739, 411, 27]
+    const join = [cheek[10], cheek[9], cheek[8], cheek[7], chin, [790, 424, 12], [820, 438, 2]]
+    addVent(sculpt, fold, join)
     // Carry the crease over the fender. Match its tangent to the nose and
     // fade the return before the black arch trim. The trailing panel seam
     // meets the corner of the wraparound headlamp.
@@ -248,22 +247,33 @@ export function addNose(kit) {
       }),
       0.00125,
     )
-    // A narrow rolled lip surrounds the piano-black lower bumper. Round
-    // off its two shoulders before they dive down towards the wheels.
+    // The white bumper wraps around the black valance without a spike
+    // at the outer tip. The sloping border follows the same crease as the vent.
     const roll = [
-      [0, 612, 81],
-      [440, 607, 81],
-      [479, 598, 80],
-      [750, 397, 25],
-      [794, 413, 13],
-      [820, 423, 3],
+      [0, 615, 80],
+      [444, 611, 79],
+      [479, 601, 79],
+      [551, 553, 67],
+      [737, 398, 30],
+      [790, 411, 14],
+      [820, 425, 3],
     ]
-    const bottom = [
-      [0, 332, 37],
-      [452, 332, 36],
-      [508, 332, 37],
-      [704, 333, 33],
-      [771, 348, 19],
+    const seam = [
+      [0, 576, 72],
+      [425, 573, 73],
+      [460, 562, 71],
+      [523, 517, 65],
+      [706, 363, 38],
+      [784, 386, 16],
+      [820, 396, 4],
+    ]
+    const lower = [
+      [0, 320, 47],
+      [439, 320, 47],
+      [516, 320, 46],
+      [591, 320, 44],
+      [704, 343, 34],
+      [774, 354, 17],
       [820, 367, 4],
     ]
     sculpt(
@@ -272,25 +282,24 @@ export function addNose(kit) {
       roll,
       [
         [0, 598, 82],
-        [435, 594, 82],
-        [471, 586, 81],
-        [744, 382, 28],
-        [795, 406, 13],
-        [820, 417, 4],
+        [433, 594, 82],
+        [472, 585, 81],
+        [540, 539, 70],
+        [727, 385, 33],
+        [790, 400, 15],
+        [820, 413, 4],
       ],
-      [
-        [0, 581, 69],
-        [427, 578, 70],
-        [461, 569, 67],
-        [725, 360, 33],
-        [792, 389, 17],
-        [820, 396, 4],
-      ],
-      bottom,
+      seam,
+    )
+    sculpt(m.gloss, seam.slice(4), lower.slice(4))
+    sculpt(
+      m.gloss,
+      lower,
       [
         [0, 269, 49],
         [465, 269, 50],
         [539, 269, 48],
+        [615, 272, 38],
         [705, 283, 27],
         [760, 296, 16],
         [820, 317, 2],
@@ -299,6 +308,7 @@ export function addNose(kit) {
         [0, 263, -20],
         [465, 263, -20],
         [539, 263, -18],
+        [615, 265, -10],
         [704, 272, -5],
         [750, 285, -2],
         [820, 306, 0],
@@ -322,38 +332,33 @@ export function addNose(kit) {
       })
     }
 
-    const shoulderLip = [
-      [0, 581, 76],
-      [427, 578, 76],
-      [455, 564, 73],
-      [662, 410, 48],
-      [673, 389, 46],
-      [668, 357, 44],
-      [618, 314, 43],
-      [0, 310, 43],
-    ]
+    // Form the lower grille surround directly from the lip and chin.
+    // This keeps the diagonal returns flush at oblique viewing angles.
+    const shoulderLip = [...seam.slice(0, 5), ...lower.slice(0, 5).reverse()]
     const mouth = [
       [0, 455],
-      [415, 455],
-      [449, 449],
-      [511, 412],
-      [523, 395],
-      [527, 364],
-      [517, 352],
+      [410, 455],
+      [448, 448],
+      [509, 411],
+      [531, 389],
+      [533, 365],
+      [520, 352],
+      [461, 352],
+      [390, 352],
       [0, 352],
     ]
-    const ledge = lift(mouth, 65)
+    const ledge = lift(mouth, 68)
     const inset = cut(mouth, 0.972, 0.78, 406, 48)
     sculpt(backing, shoulderLip, ledge)
-    sculpt(m.dark, ledge, cut(mouth, 0.99, 0.934, 406, 66), inset)
+    sculpt(m.dark, ledge, cut(mouth, 0.99, 0.934, 406, 69), inset)
     const duct = mouth
-      .slice(0, -1)
+      .slice(0, 7)
       .reverse()
       .map(([z, y]) => [y, z])
     plane(m.black, duct, 48)
     for (let i = 0; i < 3; i++) {
       const y = 374 + i * 30
-      const w = at(y, duct) - 12
+      const w = at(y, duct) - 6
       const slat = (h, d) => [
         [0, y + h, d],
         [w, y + h, d],
@@ -376,52 +381,38 @@ export function addNose(kit) {
         ],
       )
     }
-    // Long brushed-silver chin with a chamfered, forward-facing leading edge.
+    // A satin bevel runs straight across the front. The raked end caps
+    // tuck behind the black bumper at either end of the insert.
     const rim = [
       [0, 330, 71],
-      [450, 330, 70],
-      [548, 328, 67],
-      [615, 296, 52],
+      [420, 330, 70],
+      [521, 328, 68],
+      [548, 326, 65],
     ]
     const lip = [
       [0, 318, 76],
-      [460, 318, 75],
-      [560, 316, 71],
-      [637, 290, 58],
+      [430, 318, 75],
+      [530, 316, 71],
+      [566, 313, 68],
     ]
     const foot = [
       [0, 265, 71],
-      [454, 265, 70],
+      [444, 265, 70],
       [536, 265, 67],
-      [637, 275, 53],
+      [597, 268, 56],
     ]
-    sculpt(m.gloss, lift(rim, 39), rim)
-    sculpt(
-      m.gloss,
-      [rim[2], rim[3]],
-      [
-        [548, 333, 49],
-        [637, 283, 28],
-      ],
-    )
-    sculpt(bright, rim, lip, foot)
-    sculpt(m.metal, foot, [
+    const base = [
       [0, 252, 47],
-      [455, 252, 45],
+      [445, 252, 45],
       [535, 255, 44],
-      [631, 268, 41],
-    ])
-    sculpt(
-      m.dark,
-      [
-        [0, 252, 47],
-        [455, 252, 45],
-        [535, 255, 44],
-        [631, 268, 41],
-      ],
-      lift(foot, -90),
-    )
-    addVent(sculpt)
+      [597, 258, 38],
+    ]
+    const end = [rim[3], lip[3], foot[3], base[3]]
+    sculpt(m.gloss, lift(rim, 39), rim)
+    sculpt(bright, rim, lip, foot)
+    sculpt(bright, foot, base)
+    sculpt(m.dark, base, lift(foot, -90))
+    sculpt(m.dark, end, lift(end, 28))
   }
   addHeadlamps(kit)
 
@@ -510,43 +501,93 @@ export function addNose(kit) {
   strip(m.badgeInset, ring(0.003, 1.05), ring(-0.005, 0.98))
   emblem(mount, 0.91, 1.04, -1)
 
-  function addVent(sculpt) {
-    const contour = [
-      [733, 722],
-      [773, 722],
-      [793, 712],
-      [805, 683],
-      [808, 550],
-      [803, 500],
-      [787, 470],
-      [698, 589],
-      [696, 601],
-      [726, 712],
-      [733, 722],
+  // Plain ribbed inserts on Pearl's SE. Follow the changing depth of
+  // the corner, with a broad black return where it rolls into the fender.
+  function addVent(sculpt, fold, join) {
+    const inside = [
+      fold[2],
+      [722, 719, 38],
+      [700, 625, 39],
+      [698, 612, 39],
+      [701, 601, 40],
+      [758, 522, 36],
+      [772, 507, 32],
+      [782, 505, 29],
     ]
-    const vent = (z, y, d) => [z, y, d - 0.13 * (z - 710) + 0.03 * Math.max(0, y - 580)]
-    const scale = (f, d) =>
-      contour.map(([z, y]) => vent(755 + (z - 755) * f, 602 + (y - 602) * f, d))
-    sculpt(m.paint, scale(1.15, 9), scale(1.055, 28), scale(1, 32))
-    sculpt(m.dark, scale(1, 32), scale(0.98, 32))
-    sculpt(m.gloss, scale(0.98, 32), scale(0.92, 32), scale(0.83, 31))
-    sculpt(m.black, scale(0.83, 31), scale(0, 29))
-    for (let j = 0; j < 16; j++) {
-      const y = 509 + 12 * j
-      const left = at(y, [
-        [509, 775],
-        [595, 705],
-        [689, 733],
-      ])
-      const right = at(y, [
-        [509, 790],
-        [555, 799],
-        [675, 797],
-        [689, 789],
-      ])
-      const rib = (h, d) => [vent(left, y + h, d), vent(right, y + h, d)]
-      sculpt(m.dark, rib(3, 32), rib(1, 35))
-      sculpt(m.gloss, rib(1, 35), rib(-4, 35), rib(-6, 32))
+    const outside = [
+      fold[3],
+      [780, 740, 27],
+      [791, 733, 23],
+      [800, 718, 20],
+      [806, 687, 17],
+      [810, 610, 14],
+      [810, 550, 14],
+      [807, 524, 17],
+      [800, 512, 20],
+      [791, 507, 25],
+      inside.at(-1),
+    ]
+    // Sweep three contiguous painted surfaces into the recess. The upper
+    // and lower creases run out at the inboard point of the opening.
+    const upper = [lerp(cheek[5], cheek[6], 0.17), [651, 727, 46], inside[1]]
+    sculpt(m.paint, fold.slice(0, 3), upper)
+    sculpt(
+      m.paint,
+      upper,
+      [lerp(cheek[5], cheek[6], 0.91), [646, 628, 47], inside[2]],
+      [cheek[6], [645, 618, 46], inside[3]],
+    )
+    sculpt(
+      m.paint,
+      [cheek[6], ...inside.slice(3)],
+      [
+        cheek[7],
+        lerp(cheek[7], join[4], 0.24),
+        lerp(cheek[7], join[4], 0.38),
+        lerp(cheek[7], join[4], 0.79),
+        lerp(cheek[7], join[4], 0.93),
+        join[4],
+      ],
+    )
+    sculpt(m.paint, outside, [
+      fold[4],
+      fold[5],
+      [820, 723, 1],
+      [820, 707, 2],
+      [820, 675, 2],
+      [820, 608, 2],
+      [820, 550, 2],
+      [820, 507, 2],
+      join[6],
+      join[5],
+      join[4],
+    ])
+    const edge = [...inside.slice().reverse(), ...outside]
+    const ring = (inset, dy, relief) =>
+      edge.map(([z, y, d]) => [mix(z, 749, inset), mix(y, 622, dy), relief(d)])
+    const rolled = ring(0.018, 0.012, (d) => d - 0.5)
+    const reveal = ring(0.04, 0.023, (d) => d - 2.2)
+    const bezel = ring(0.114, 0.054, (d) => d - 3.1)
+    const recess = ring(0.3, 0.16, () => 8)
+    sculpt(m.paint, edge, rolled, reveal)
+    sculpt(m.gloss, reveal, bezel, recess)
+    sculpt(
+      m.black,
+      recess,
+      recess.map(() => [749, 622, 8]),
+    )
+
+    // Clip each horizontal fin to both curved walls of the black pocket.
+    const profile = (path) => path.map(([z, y]) => [y, z])
+    const inner = profile(recess.slice(0, inside.length))
+    const outer = profile(recess.slice(inside.length).reverse())
+    for (let y = 533; y <= 715; y += 12) {
+      const rib = (h, d) => [
+        [at(y + h, inner) + 1, y + h, d],
+        [at(y + h, outer) - 1, y + h, d],
+      ]
+      sculpt(m.dark, rib(4, 8), rib(1.4, 13))
+      sculpt(m.gloss, rib(1.4, 13), rib(-1.4, 13), rib(-3, 8))
     }
   }
 }

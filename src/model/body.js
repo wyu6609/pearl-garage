@@ -286,15 +286,9 @@ function shell(k, optics) {
     const x = mix(front(1.047, 0.82 * u), c[0], t)
     const along = mix(nose, -0.96, t)
     const z = sill(along) * u
-    const ridge = at(w, [
-      [0, 0],
-      [0.32 + 0.12 * t, -0.006],
-      [0.383 + 0.1 * t, -0.009],
-      [0.406 + 0.1 * t, -0.006],
-      [0.475 + 0.115 * t, 0.036],
-      [0.49 + 0.115 * t, 0.046],
-      [0.512 + 0.115 * t, 0.049],
-      [0.534 + 0.115 * t, 0.047],
+    // The outer rail and the moving panel share this exact boundary. Keep
+    // its original section at the fender while blending in the hood stamping.
+    const rail = at(w, [
       [0.64 + 0.04 * t, 0.041],
       [0.74 + 0.052 * t, 0.042],
       [0.808 + 0.052 * t, 0.039],
@@ -302,12 +296,25 @@ function shell(k, optics) {
       [0.973, 0.008],
       [1, 0],
     ])
-    const y =
+    const edge =
       belt(along) +
       0.021 * t * (1 - u * u) +
       Math.sin(t * Math.PI) ** 0.86 *
-        (0.014 * (1 - u * u) + ridge) *
+        (0.014 * (1 - u * u) + rail) *
         (0.45 + 0.55 * clamp((t - 0.066) / 0.13))
+    if (w >= 0.765) return [x, edge, z]
+
+    // A shallow centre plane runs into two diagonal folds. The folds die
+    // away at the front lip and feather back into the windscreen cowl.
+    const arc = 4 * t * (1 - t)
+    const crest = 0.486 + 0.183 * t
+    const rise = clamp((w - crest + 0.135) / 0.135)
+    const wash = clamp((w - crest) / (0.765 - crest))
+    const radius = Math.min(1, w / (crest - 0.135))
+    const centre = mix(1.047, c[1], t) + arc * (0.023 - 0.009 * radius ** 2)
+    const taper = clamp((t - 0.03) / 0.19)
+    const fold = 0.039 * arc * taper * taper * (3 - 2 * taper) * rise * rise * (2.39 - 1.39 * rise)
+    const y = mix(centre + fold, edge, wash * wash * (3 - 2 * wash))
     return [x, y, z]
   }
   // Split the fenders from the moving bonnet on the two pressed seams.
