@@ -63,7 +63,10 @@ test('One greeting per trip, even across pause, uneven frames and a partially op
     tickDrive(drive, [0.04, 0.15, 0.084][i % 3], sound)
     assert.ok(i < 180)
   }
-  assert.deepEqual([...captions], [clip.setup, clip.punchline])
+  assert.deepEqual(
+    [...captions],
+    clip.cues.map(([, text]) => text),
+  )
   assert.equal(greeting(drive.intro), '')
   assert.deepEqual(cues, [
     ['hatch', false],
@@ -161,15 +164,19 @@ for (const [scene, lines, pick] of [
       assert.notEqual(line, last)
       last = line
       seen.add(line.key)
-      assert.ok(line.split > 0 && line.split < line.duration)
-      if (scene === 'Park') assert.ok(line.wave > line.split && line.wave < line.duration)
+      assert.equal(line.cues[0][0], 0)
+      let previous = -1
+      for (const [at, text] of line.cues) {
+        assert.ok(text && at > previous && at < line.duration)
+        previous = at
+      }
       assert.ok(Math.abs(line.mouth.length / 25 - line.duration) < 0.041)
     }
     assert.equal(seen.size, lines.length)
   })
 }
 
-test('Park cycles through 20 distinct voiced questions before repeating', () => {
+test('Park cycles through 20 distinct voiced monologues before repeating', () => {
   assert.equal(farewells.length, 20)
   const draw = () => new Set(Array.from({ length: 20 }, () => nextFarewell().key))
   const keys = new Set(farewells.map((line) => line.key))
@@ -177,18 +184,38 @@ test('Park cycles through 20 distinct voiced questions before repeating', () => 
   assert.deepEqual(draw(), keys)
   assert.deepEqual(draw(), keys)
   for (const line of farewells) {
-    assert.match(line.setup + ' ' + line.punchline, /\?/)
+    assert.ok(line.cues.length >= 8 && line.duration > 25)
     const file = new URL(`../../public/audio/${line.key}.mp3`, import.meta.url)
     assert.ok(statSync(file).size > 0, line.key)
     const at = (time) => greeting({ parking: true, line, speech: { time } })
-    assert.equal(at(0), line.setup)
-    assert.equal(at(line.split), line.punchline)
-    assert.equal(at(line.wave), 'Cya!')
+    for (const [start, text] of line.cues) assert.equal(at(start), text)
+    assert.equal(at(line.duration), line.cues.at(-1)[1])
     assert.equal(at(line.duration + 0.3), '')
   }
 })
 
-test('Park after a long drive fades to the grid, stops, opens the door and waves once', () => {
+test('Park follows the voice clock after dropped frames and freezes during a pause', () => {
+  const d = trip()
+  d.intro = createParking(d, from, {})
+  const line = d.intro.line
+  let elapsed = 0
+  const sound = { step() {}, panel() {}, say() {}, speechTime: () => elapsed }
+  while (!d.intro.speech) tickDrive(d, 0.05, sound)
+  elapsed = line.cues[5][0] + 0.04
+  tickDrive(d, 0.016, sound)
+  assert.equal(greeting(d.intro), line.cues[5][1])
+  assert.equal(d.intro.speech.index, 5)
+  assert.ok(Math.abs(d.intro.speech.beat - 0.04) < 1e-6)
+  d.paused = true
+  elapsed = line.duration - 0.02
+  tickDrive(d, 0.016, sound)
+  assert.equal(greeting(d.intro), line.cues[5][1])
+  d.paused = false
+  tickDrive(d, 0.016, sound)
+  assert.equal(greeting(d.intro), line.cues.at(-1)[1])
+})
+
+test('Park after a long drive fades to the grid, stops, opens the door and ends on the last line', () => {
   const d = createTrip()
   for (let i = 0; i < 1600; i++) advance(d, 0.05)
   const intro = (d.intro = createParking(d, from, { hatch: 0.8 }))
@@ -211,9 +238,9 @@ test('Park after a long drive fades to the grid, stops, opens the door and waves
   const camera = new PerspectiveCamera(42, 1.6)
   let road = 1
   let wasFading = false,
-    saidBye = false
+    toldStory = false
   for (let i = 0; !intro.finished; i++) {
-    assert.ok(i < 240)
+    assert.ok(i < (goodbye.duration + 14) / 0.08)
     const previous = d.distance
     const time = intro.time
     if (i % 5 === 0) {
@@ -233,19 +260,43 @@ test('Park after a long drive fades to the grid, stops, opens the door and waves
     if (greeting(intro)) {
       captions.add(greeting(intro))
       assert.equal(panelPose(intro).frontLeft, 0)
-      assert.equal(intro.speech.bye, true)
-      saidBye = true
+      toldStory = true
     }
     camera.fov = 42
     arrivalCamera(camera, d, false, ...presets.chase, 7.28)
     assert.ok(camera.position.length() < 24)
   }
-  assert.ok(wasFading && saidBye)
-  assert.deepEqual([...captions], [goodbye.setup, goodbye.punchline, 'Cya!'])
+  assert.ok(wasFading && toldStory)
+  assert.deepEqual(
+    [...captions],
+    goodbye.cues.map(([, text]) => text),
+  )
   assert.equal(panelPose(intro).hatch, 0.8)
   tickDrive(d, 0.15, sound)
   assert.deepEqual(cues, ['silence', 'open', 'close', goodbye.key])
   assert.equal(d.mph, 0)
+})
+
+test('The driver relaxes both arms after the punchline and walks off without a wave', () => {
+  const actor = makeBoarding()
+  const line = farewells[0]
+  const speech = {
+    time: line.duration,
+    duration: line.duration,
+    split: line.cues.at(-1)[0],
+    index: line.cues.length - 1,
+    beat: line.duration - line.cues.at(-1)[0],
+    mouth: 0,
+  }
+  const palm = new Vector3()
+  for (let i = 0; i <= 120; i++) {
+    actor.pose(2.16 - i / 60, 0, i === 0 ? speech : null, true)
+    for (const arm of [actor.left, actor.right]) {
+      arm.wrist.getWorldPosition(palm)
+      assert.ok(palm.y < 1.06, 'arm raised after the last line')
+    }
+  }
+  assert.ok(actor.root.position.x > 3)
 })
 
 function inDoorFrame(point, open) {

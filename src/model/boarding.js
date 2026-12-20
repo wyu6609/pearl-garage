@@ -32,7 +32,7 @@ const steps = [
   ],
 ]
 
-// After the goodbye the scene clock counts down. Plant the outside foot,
+// After the story the scene clock counts down. Plant the outside foot,
 // pivot and take new forward strides instead of reversing the approach.
 const farewell = 2.16
 const away = [
@@ -63,6 +63,48 @@ function footprint(t, track, target) {
   const tilt = 0.31 * arc * (1 - swing * 1.5)
   target.set(mix(x, dx, s), 0.083 + 0.116 * arc, mix(z, dz, s))
   return [mix(yaw, angle, s), tilt]
+}
+
+// A long farewell has room for quiet stretches. Time the broad gestures to
+// the whole reading and the smaller accents to individual spoken phrases.
+// Use only the voice clock so pauses and dropped frames never shift the pose.
+function reflection({ time, duration, split, beat, index = 0 }) {
+  const hold = (start, end, rise = 0.66, fall = 0.81) =>
+    smooth(time, start, start + rise) * (1 - smooth(time, end - fall, end))
+  const active = hold(0, duration, 0.44, 0.68)
+  const phrase = beat ?? time
+  const accent = 1 - smooth(Math.abs(phrase - 0.36), 0.04, 0.34)
+  const stress = accent * (0.55 + 0.45 * cos(2.4 * index))
+  const question = hold(0.35, duration * 0.113)
+  const answer = hold(duration * 0.195, duration * 0.283)
+  const both = hold(duration * 0.39, duration * 0.46, 0.83, 0.62)
+  const aside = hold(duration * 0.568, duration * 0.657)
+  const thought = hold(duration * 0.77, duration * 0.82)
+  const last = hold(split - 0.25, duration - 0.38)
+
+  const lookAway = hold(duration * 0.135, duration * 0.186, 0.47, 0.52)
+  const lookDown = hold(duration * 0.684, duration * 0.75, 0.61, 0.66)
+  const shift = hold(4, duration * 0.4, 2, 1.7) - hold(duration * 0.55, duration * 0.83, 1.6, 2)
+  const breath = sin(1.47 * time + 0.42 * sin(time * 0.57))
+  // Stagger short blinks independently of the sentence rhythm.
+  const blinkTime = time + 0.55 * sin(0.82 * time) + 0.28 * sin(0.37 * time)
+  const blink = 1 - smooth(Math.abs((blinkTime % 3.68) - 1.72), 0.005, 0.074)
+  return {
+    active,
+    blink: active * blink,
+    tilt: active * (0.041 * shift + 0.006 * breath),
+    turn: active * (0.054 * (answer - question) - 0.072 * lookAway),
+    lean: active * (0.01 * breath + 0.03 * last + 0.014 * stress),
+    glance: active * (0.22 * lookDown - 0.36 * lookAway + 0.018 * sin(1.16 * time)),
+    nod: active * (0.124 * lookDown - 0.045 * lookAway + 0.072 * stress - 0.029 * both),
+    headTilt: active * (0.046 * question - 0.058 * answer + 0.039 * thought),
+    right: active * Math.min(1, 0.96 * question + 0.89 * both + aside + 0.91 * last),
+    left: active * Math.min(1, answer + 0.83 * both + 0.9 * thought),
+    // Open both hands to the sides, or bring one in towards the chest.
+    spread: 0.13 * both,
+    inward: [0.31 * thought, 0.43 * aside],
+    accent: 0.46 * stress + 0.14 * breath + 0.22 * last,
+  }
 }
 
 export function makeBoarding() {
@@ -124,23 +166,16 @@ export function makeBoarding() {
     const elapsed = farewell - t
     const walk = leaving ? 1 - S(1.36, 1.92) : 1 - S(1.24, 1.83)
     // During speech the scene clock stops, but the voice clock continues.
-    // Keep the feet planted while the wave eases into open-palm gestures.
+    // The driver waves on arrival only. On exit, let his hands settle
+    // before the turn and let the walking gait take over.
     const voice = speech?.time ?? 0
-    const bye = speech?.bye
+    const story = exit && speech ? reflection(speech) : null
     const progress = Math.min(1, voice / Math.max(0.01, speech?.duration ?? 1))
-    const animation =
-      smooth(voice, 0, 0.24) * (bye ? 1 - smooth(progress, 0.78, 1) : 1 - S(2.16, 2.76))
-    // Save the parting wave for the spoken sign-off after the punchline.
-    const signOff = bye ? smooth(voice, speech.wave - 0.43, speech.wave) : 0
-    const talk = smooth(voice, 0.09, 0.6) * (1 - signOff)
-    const gesture = talk * (1 - S(2.16, 2.8))
-    const wave = band(1.7, 2.065, 2.72, 2.97) * (exit ? (leaving ? 1 : signOff) : 1 - talk)
-    const cycles = bye
-      ? 2 * T.MathUtils.clamp((voice - speech.wave) / (speech.duration - speech.wave), 0, 1)
-      : 0
-    const beat = sin(
-      ((exit ? 2 * farewell - t : t) - 2 + (bye ? 0 : voice)) * PI * 4.7 + cycles * 2 * PI,
-    )
+    const animation = smooth(voice, 0, 0.24) * (1 - S(2.16, 2.76))
+    const talk = smooth(voice, 0.09, 0.6)
+    const gesture = exit ? 0 : talk * (1 - S(2.16, 2.8))
+    const wave = exit ? 0 : band(1.7, 2.065, 2.72, 2.97) * (1 - talk)
+    const beat = sin((t - 2 + voice) * PI * 4.7)
     const punch = speech ? 1 - smooth(Math.abs(voice - speech.split - 0.21), 0, 0.42) : 0
     const emphasis = 0.46 * sin(voice * 3.9) + 0.65 * punch
     const pull = band(2.92, 3.24, 3.55, 3.83)
@@ -207,38 +242,40 @@ export function makeBoarding() {
       height = Math.min(height, f.y + Math.sqrt(Math.max(0.25, 0.836 ** 2 - dx ** 2 - dz ** 2)))
     }
     root.position.set(x, height, z)
-    const nod = band(2.045, 2.205, 2.215, 2.435) * (1 - animation)
+    const nod = band(2.045, 2.205, 2.215, 2.435) * (1 - (story?.active ?? animation))
     const turn = leaving ? band(1.26, 1.61, 1.79, 2.15) : 0
     const twist = (leaving ? -1 : 1) * cos(phase) * walk
     spine.rotation.set(
-      -duck * 0.19 - 0.105 * closing + animation * 0.029 * sin(voice * 3.7),
+      -duck * 0.19 - 0.105 * closing + (story?.tilt ?? animation * 0.029 * sin(voice * 3.7)),
       0.066 * twist -
         0.36 * closing +
         0.16 * wave +
         0.14 * turn +
-        gesture * 0.085 * sin(voice * 2.9),
+        (story?.turn ?? gesture * 0.085 * sin(voice * 2.9)),
       0.074 * walk +
         0.084 * pull +
         0.48 * duck -
         0.075 * settle +
-        animation * (0.027 + emphasis * 0.032),
+        (story?.lean ?? animation * (0.027 + emphasis * 0.032)),
       'YXZ',
     )
     neck.rotation.set(
-      0.07 * wave + animation * 0.084 * sin(voice * 4.1),
+      0.07 * wave + (story?.headTilt ?? animation * 0.084 * sin(voice * 4.1)),
       (leaving ? 0.48 * turn : 0.61 * band(0.97, 1.38, 1.39, 1.92)) -
         0.2 * wave -
-        0.56 * band(2.68, 3.15, 3.43, 3.94) -
-        animation * 0.075 * sin(voice * 2.9),
+        0.56 * band(2.68, 3.15, 3.43, 3.94) +
+        (story?.glance ?? -animation * 0.075 * sin(voice * 2.9)),
       0.12 * nod +
         0.23 * pull +
         0.08 * duck +
-        animation * (0.083 * emphasis + 0.017 * sin(6.8 * voice)),
+        (story?.nod ?? animation * (0.083 * emphasis + 0.017 * sin(6.8 * voice))),
       'YXZ',
     )
     const blink = 1 - smooth(Math.abs((voice % 2.82) - 1.48), 0.01, 0.079)
     face.userData.blink(
-      band(1.37, 1.43, 1.44, 1.5) + band(3.68, 3.74, 3.76, 3.83) + animation * blink,
+      band(1.37, 1.43, 1.44, 1.5) +
+        band(3.68, 3.74, 3.76, 3.83) +
+        (story?.blink ?? animation * blink),
     )
     if (speech) {
       const mouth = progress < 1 ? speech.mouth : 0
@@ -254,7 +291,6 @@ export function makeBoarding() {
     for (const [i, limb] of [left, right].entries()) {
       const { hip, knee, ankle, shoulder, elbow, wrist } = limb
       const s = i ? -1 : 1
-      wrist.children[0].morphTargetInfluences[0] = settle
       shoulder.position.set(0.0217 * settle, 0.504 + 0.0211 * settle, s * (0.194 - 0.014 * settle))
       elbow.position.y = -0.315 + 0.028 * settle
       wrist.position.y = -0.265 + 0.005 * settle
@@ -275,15 +311,27 @@ export function makeBoarding() {
       solve(hip, aim, pole, -knee.position.y, -ankle.position.y, hip, knee, ankle)
       const hello = i ? wave : 0
       const swing = -s * 0.365 * twist
-      const lift = gesture * (i ? 1 : 0.39 + 0.38 * sin(voice * 2.82 + 1.17))
-      const accent = i ? emphasis : cos(voice * 4.45)
+      const lift = story
+        ? i
+          ? story.right
+          : story.left
+        : gesture * (i ? 1 : 0.39 + 0.38 * sin(voice * 2.82 + 1.17))
+      const accent = story?.accent ?? (i ? emphasis : cos(voice * 4.45))
+      const inward = story ? story.inward[i] * lift : 0
+      // Let the fingers relax at the sides, then open the palm as it rises.
+      const rest = story ? story.active * (1 - lift) : 0
+      wrist.children[0].morphTargetInfluences[0] = settle + 0.32 * rest + 0.4 * inward
       shoulder.rotation.set(
-        -s * (0.067 + 0.12 * walk + lift * (0.265 - 0.094 * accent)),
-        0,
+        -s * (0.067 + 0.12 * walk + lift * (0.265 - 0.094 * accent) + 0.048 * rest),
+        story ? s * (story.spread * lift - inward) : 0,
         swing + 0.1 - lift * (0.23 + 0.16 * accent),
       )
-      elbow.rotation.set(0, 0, -0.255 - 0.14 * walk - lift * (1.19 + 0.29 * accent))
-      wrist.rotation.set(0, s * (1.25 + lift * (1.37 + 0.31 * accent)), -0.16 * lift * accent)
+      elbow.rotation.set(0, 0, -0.255 - 0.14 * walk - lift * (1.19 + 0.29 * accent) - 0.105 * rest)
+      wrist.rotation.set(
+        0,
+        s * (1.25 + lift * (1.37 + 0.31 * accent) - 1.7 * inward),
+        -0.16 * lift * accent,
+      )
       if (hello) {
         a.setFromUnitVectors(down, dir.set(-0.47, 0.075, -0.875).normalize())
         b.setFromUnitVectors(down, dir.set(-0.315, 0.97, 0.205 + 0.21 * beat).normalize()).multiply(

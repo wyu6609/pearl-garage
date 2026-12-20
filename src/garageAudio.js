@@ -6,9 +6,7 @@ export function createGarageAudio() {
     master,
     disposed = false
   const active = new Map()
-  const clips = new Map(),
-    pending = new Map()
-  let speaking
+  let prepared, deferred, speaking
   function unlock() {
     if (disposed) return null
     try {
@@ -46,6 +44,7 @@ export function createGarageAudio() {
     for (const source of voice.sources) source.stop(now + 0.01)
   }
   function stop() {
+    deferred = null
     for (const key of active.keys()) cancel(key)
     // Only stop our own local fallback when it is the sole active utterance.
     if (speaking) {
@@ -55,38 +54,58 @@ export function createGarageAudio() {
     }
   }
 
-  // Decode only the selected line on the Drive or Park gesture. Never delay the camera for audio.
+  // A decoded monologue occupies several MB on a phone. Keep only the
+  // current clip for resume and let the browser cache the compressed audio.
   function prepareGreeting({ key }) {
     const context = unlock()
-    if (!context || clips.has(key) || pending.has(key)) return context
-    const loading = new AbortController()
-    pending.set(key, loading)
-    fetch(import.meta.env.BASE_URL + 'audio/' + key + '.mp3?mix=2', { signal: loading.signal })
+    if (!context || prepared?.key === key) return context
+    prepared?.request.abort()
+    deferred = null
+    const request = new AbortController()
+    const clip = { key, request, loading: true }
+    prepared = clip
+    fetch(import.meta.env.BASE_URL + 'audio/' + key + '.mp3?mix=2', { signal: request.signal })
       .then((response) => {
         if (!response.ok) throw Error('Greeting unavailable')
         return response.arrayBuffer()
       })
       .then((data) => context.decodeAudioData(data))
       .then((buffer) => {
-        if (!disposed) clips.set(key, buffer)
+        clip.buffer = buffer
       })
-      .catch(() => {}) // Try an on-device voice at the wave and retry on the next drive.
+      .catch(() => {}) // Fall back to a local voice when available.
       .finally(() => {
-        pending.delete(key)
+        if (prepared !== clip || disposed) return
+        clip.loading = false
+        // When sound is enabled mid-story, join at the current syllable.
+        if (deferred) {
+          const { line, start } = deferred
+          deferred = null
+          say(line, context.currentTime - start)
+        }
       })
     return context
   }
 
+  function speechTime() {
+    const voice = active.get('speech')
+    if (voice && ctx?.state === 'running') return ctx.currentTime - voice.start
+  }
+
   function say(clip, offset = 0) {
     if (disposed || offset >= clip.duration || active.has('speech') || speaking) return
-    const greeting = clips.get(clip.key)
+    if (prepared?.key === clip.key && prepared.loading) {
+      deferred = { line: clip, start: ctx.currentTime - offset }
+      return
+    }
+    const greeting = prepared?.key === clip.key && prepared.buffer
     if (greeting && ctx && ctx.state !== 'closed') {
       const source = ctx.createBufferSource()
       const bus = ctx.createGain()
       source.buffer = greeting
       bus.gain.value = 0.42
       source.connect(bus).connect(master)
-      active.set('speech', { bus, sources: [source] })
+      active.set('speech', { bus, sources: [source], start: ctx.currentTime - offset })
       source.onended = () => {
         source.disconnect()
         bus.disconnect()
@@ -103,9 +122,7 @@ export function createGarageAudio() {
       const voice = voices.find((v) => /^en-GB$/i.test(v.lang)) ?? voices[0]
       if (!voice) return
       if (offset > 0.18) return
-      const line = new SpeechSynthesisUtterance(
-        clip.setup + ' ' + clip.punchline + (clip.wave ? ' See ya!' : ''),
-      )
+      const line = new SpeechSynthesisUtterance(clip.cues.map(([, text]) => text).join(' '))
       line.voice = voice
       line.lang = voice.lang
       line.pitch = 0.84
@@ -350,8 +367,8 @@ export function createGarageAudio() {
   function dispose() {
     disposed = true
     stop()
-    for (const request of pending.values()) request.abort()
-    clips.clear()
+    prepared?.request.abort()
+    prepared = null
     const previous = ctx
     ctx = null
     noise = master = null
@@ -362,6 +379,7 @@ export function createGarageAudio() {
     unlock,
     prepareGreeting,
     say,
+    speechTime,
     step,
     panel,
     depart,

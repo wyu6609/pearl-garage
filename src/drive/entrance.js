@@ -34,12 +34,17 @@ function shuffled(lines) {
 export const nextJoke = shuffled(jokes)
 export const nextFarewell = shuffled(farewells)
 
+function cueIndex(line, time) {
+  let i = 0
+  while (i + 1 < line.cues.length && line.cues[i + 1][0] <= time) i++
+  return i
+}
+
 export function greeting(intro) {
   if (!intro?.speech) return ''
   const { line, speech } = intro
   if (speech.time > line.duration + 0.26) return ''
-  if (intro.parking && speech.time >= line.wave) return 'Cya!'
-  return speech.time >= line.split ? line.punchline : line.setup
+  return line.cues[speech.index ?? cueIndex(line, speech.time)][1]
 }
 
 export function createEntrance(camera, positions, line = nextJoke()) {
@@ -98,24 +103,33 @@ export function tickDrive(drive, dt, sound) {
   if (intro.finished) return
   const cue = parking ? farewellAt : waveAt
   // Land exactly on the first syllable even if a slow frame spans the cue.
-  const clock = before < cue ? Math.min(cue, before + dt) : before + dt
+  // On slower phones the animation step is capped, but a playing voice
+  // keeps advancing. Follow its clock for the captions, face and walk-off.
+  const played = parking && intro.speech ? sound?.speechTime?.() : null
+  const clock =
+    played != null
+      ? Math.max(before, cue + Math.min(line.duration, played))
+      : before < cue
+        ? Math.min(cue, before + dt)
+        : before + dt
   intro.clock = clock
   const elapsed = clock - cue
   const t = parking
     ? parkFrame(drive, clock - before)
     : clock - Math.min(Math.max(0, elapsed), line.duration - 0.2)
   intro.time = t
-  intro.speech =
-    elapsed >= 0 && (parking ? t >= waveAt - 0.001 : t < 2.98)
-      ? {
-          time: elapsed,
-          duration: line.duration,
-          split: line.split,
-          wave: line.wave,
-          bye: !!parking,
-          mouth: Number(line.mouth[Math.floor(elapsed * 25)] || 0) / 9,
-        }
-      : null
+  intro.speech = null
+  if (elapsed >= 0 && (parking ? t >= waveAt - 0.001 : t < 2.98)) {
+    const index = cueIndex(line, elapsed)
+    intro.speech = {
+      time: elapsed,
+      duration: line.duration,
+      index,
+      beat: elapsed - line.cues[index][0],
+      split: line.cues.at(-1)[0],
+      mouth: Number(line.mouth[Math.floor(elapsed * 25)] || 0) / 9,
+    }
+  }
   if (sound) {
     const crossed = parking ? (at) => previous > at && t <= at : (at) => previous < at && t >= at
     if (!parking && previous === 0) {
