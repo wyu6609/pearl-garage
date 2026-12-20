@@ -37,6 +37,10 @@ The overview opens directly into the interactive 3D view. Pearl’s name, model 
 
 Pearl’s custom Three.js model approximates the RAV4 Hybrid SE using photos and vehicle outlines. Gloss-black trim connects the smoked taillights and matches the door handles, badges, mirrors and two-level spoiler. The raised outer sections flank an inset center above the stop lamp. Both openings are modeled through the spoiler and move with the liftgate. The tinted windows lighten in the cabin view. The model also includes black wheels, a rear hitch and a yellow, orange and red grille badge on a gloss-black base. The interior dimensions and component placement are approximate. The renderer loads on the overview and falls back to the original vehicle photo when WebGL 2 is unavailable. The Three.js license is included in the public folder.
 
+### Bike rack
+
+Tap the bicycle beside the camera to watch the **Yakima RidgeBack 2** slide into Pearl’s 2-inch hitch. The arms unfold and two Trek road bikes settle into the cradles, facing opposite directions. Tap again to unload them. Drag during the sequence to take over the camera. Reduced motion skips the animation. The rack stays on for **Drive** and **Cinematic mode**. Opening the liftgate or resetting the view clears it. The rack and bikes are modeled from photo references, with approximate dimensions.
+
 ### Drive
 
 Select **Drive** to leave the studio for an endless, simulated stretch of I-80 West. Pearl accelerates to 50 mph in 7.5 seconds. Try **Chase**, **Front**, **Cabin**, **Driver** or **Pedals**, then drag to look around. You can pause the simulation, expand it to fullscreen or choose **Park** to return to the previous garage view. With the canvas focused, Space pauses or resumes, Home restores the chase camera and Escape exits fullscreen or parks.
@@ -53,7 +57,7 @@ Tap the **speaker** next to Pause to hear the drive. Each trip starts muted. The
 
 Pearl checks for a gap in the left lane, signals, passes a slower vehicle, then signals right and merges once clear. The front, mirror and rear indicators flash in sync with the gauge arrows and relay clicks. The timing depends on traffic. Occasional braking brightens all three rear lamps and dips the nose slightly before Pearl accelerates back to 50 mph. The high center lamp stays dimly lit between braking events to match the garage.
 
-The highway moves relative to Pearl. Repeating road textures, instanced foliage, shared vehicle geometry and a reusable traffic pool keep the scene bounded. Lane spacing and relative speeds control traffic. The driving is automatic. Run `node --test src/drive/trip.test.js src/model/driver.test.js` to check spacing, indicators, braking, steering, hand placement, pedal travel, foot contact, head-turn limits, mirror alignment and pause behavior.
+The highway moves relative to Pearl. Repeating road textures, instanced foliage, shared vehicle geometry and a reusable traffic pool keep the scene bounded. Lane spacing and relative speeds control traffic. The driving is automatic. Run `node --test src/drive/trip.test.js src/model/driver.test.js src/model/bikeRack.test.js` to check spacing, indicators, braking, steering, hand placement, pedal travel, foot contact, head-turn limits, mirror alignment and pause behavior.
 
 ### Lights and hybrid idle
 

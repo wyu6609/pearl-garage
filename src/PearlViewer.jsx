@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
 import {
+  Bike,
   Camera,
   Info,
   Maximize,
@@ -20,6 +21,7 @@ import { CinemaControls } from './CinemaControls'
 import { DriveControls, DriveButton } from './DriveControls'
 import { advance, createTrip, presets } from './drive/trip'
 import { createHybrid } from './hybrid'
+import { bikeSequence } from './rack'
 import {
   constrainCabin,
   cameras,
@@ -49,6 +51,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
   let view = 'exterior'
   const assembly = createPanels()
   const camera = { azimuth: cameras.exterior[0], elevation: cameras.exterior[1], zoom: 1 }
+  const carrier = bikeSequence(camera)
   let exteriorCamera, cabinCamera
   let cinema = null,
     drive = null,
@@ -113,6 +116,8 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     update({
       ready,
       spinning,
+      rackOn: carrier.active,
+      rackCaption: carrier.caption,
       cinematic: !!cinema,
       driveView: drive?.preset,
       drivePaused: drive?.paused,
@@ -148,6 +153,9 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     }
     lastTime = time
     const moving = assembly.step(time)
+    const caption = carrier.caption
+    const loadingBikes = carrier.step(dt, !!assembly.positions.hatch, reduced.matches)
+    if (carrier.caption !== caption) publish()
     if (drive) {
       const speed = Math.round(drive.mph)
       const action = driveAction(drive)
@@ -166,6 +174,8 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
         welcome: welcome.current === 'waiting' ? 0 : welcome.current,
         view,
         drive,
+        rackTime: carrier.time,
+        rackCloseUp: carrier.closeUp,
         consoleView: !drive && view === 'cabin' && !!cabinCamera,
         opened: drive ? {} : assembly.positions,
       })
@@ -186,7 +196,14 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
       return
     }
     const idling = hybrid.state().mode === 'gas' && (view !== 'cabin' || !reduced.matches)
-    if (moving || (spinning && welcome.current !== 'waiting') || animating || idling) requestDraw()
+    if (
+      moving ||
+      loadingBikes ||
+      (spinning && welcome.current !== 'waiting') ||
+      animating ||
+      idling
+    )
+      requestDraw()
   }
   function setDriveView(preset) {
     if (!drive) return
@@ -217,6 +234,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
   function startDrive(make) {
     if (disposed || drive || cinema || covered) return
     const createAudio = scene.prepareDrive(make)
+    carrier.finish()
     parked = { view, spinning, camera: { ...camera } }
     spinning = false
     markers.ignition.hidden = true
@@ -278,6 +296,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     fingers.clear()
     highlight(null)
     if (active) {
+      carrier.finish()
       cinema = { view, spinning, camera: { ...camera } }
       if (view !== 'exterior') camera.azimuth = cameras.exterior[0]
       view = 'exterior'
@@ -296,6 +315,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
   }
   function spin(value) {
     if (spinning === value) return
+    if (value) carrier.cancelLook()
     if (value && view !== 'exterior') focus('exterior')
     spinning = value
     lastTime = null
@@ -303,6 +323,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     if (spinning) requestDraw()
   }
   function adjust(horizontal, vertical, zoomFactor = 1) {
+    carrier.cancelLook()
     if (!drive) spin(false)
     const magnification = drive?.preset === 'cabin' ? Math.max(1, camera.zoom) : 1
     camera.azimuth += horizontal / magnification
@@ -328,6 +349,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     requestDraw()
   }
   function focus(name, { raised = false, restore } = {}) {
+    carrier.cancelLook()
     spin(false)
     if (name !== 'cabin') markers.ignition.hidden = true
     highlight(null)
@@ -342,16 +364,29 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     requestDraw()
   }
   function group(keys, open) {
+    if (open && keys.includes('hatch')) carrier.clear()
     for (const key of keys) assembly.set(key, open)
     focus('exterior', { raised: open })
   }
   function reset() {
+    carrier.clear()
     group(allPanels, false)
+  }
+  function toggleRack() {
+    if (drive || cinema) return
+    assembly.set('hatch', false)
+    if (view !== 'exterior') focus('exterior')
+    spin(false)
+    carrier.toggle(reduced.matches)
+    lastTime = null
+    publish()
+    requestDraw()
   }
   function inspect(key) {
     if (key === 'exterior' && isHeadlamp(view))
       return focus('exterior', { restore: exteriorCamera })
     if (!panels[key]) return focus(key)
+    if (key === 'hatch') carrier.clear()
     const close = view === key && assembly.targets[key]
     assembly.set(key, !close)
     focus(close ? 'exterior' : key)
@@ -389,6 +424,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
       if (view === 'exterior') inspect(key)
       return
     }
+    if (key === 'hatch') carrier.clear()
     assembly.set(key, !assembly.targets[key])
     if (key === view && !assembly.targets[key]) return focus('exterior')
     publish()
@@ -564,6 +600,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     setDriveView,
     pauseDrive,
     toggleDriveSound,
+    toggleRack,
     park,
     reset,
     group,
@@ -807,6 +844,8 @@ export function PearlViewer({ intro, covered, onDetails }) {
       cinematic,
       driveView,
       drivePaused,
+      rackOn,
+      rackCaption,
       driveMph,
       gas,
       brake,
@@ -1070,7 +1109,11 @@ export function PearlViewer({ intro, covered, onDetails }) {
             <p id="orbit-help" className="orbit-status" aria-live="polite">
               <span className="orbit-guide">
                 {view === 'exterior' && <Rotate3D size={17} aria-hidden="true" />}
-                <Guidance view={view} consoleView={consoleView} />
+                {view === 'exterior' && rackCaption ? (
+                  rackCaption
+                ) : (
+                  <Guidance view={view} consoleView={consoleView} />
+                )}
               </span>
               <span className="orbit-keyboard">
                 {view === 'exterior' && 'L inspects a headlight. '}
@@ -1091,6 +1134,20 @@ export function PearlViewer({ intro, covered, onDetails }) {
                 <RotateCw size={18} aria-hidden="true" />
               </button>
               {photoButton}
+              <button
+                type="button"
+                className="rack-button"
+                aria-label="Bike rack"
+                aria-pressed={!!rackOn}
+                title={
+                  rackOn
+                    ? 'Remove bikes and Yakima RidgeBack 2'
+                    : 'Mount Yakima RidgeBack 2 and two Trek bikes'
+                }
+                onClick={() => controls.current?.toggleRack()}
+              >
+                <Bike size={19} aria-hidden="true" />
+              </button>
             </div>
             <ViewSelector controls={controls} view={view} opened={opened} />
             <button

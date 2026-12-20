@@ -2,6 +2,8 @@ import * as THREE from 'three'
 import { isHeadlamp } from './inspection'
 import { frameCamera, rig } from './model/articulation'
 import { addDriver } from './model/driver'
+import { makeBikeRack } from './model/bikeRack'
+import { rackDuration, ease } from './rack'
 import { makePearl } from './model/body'
 import { switches } from './model/dashboard'
 import { createVapor } from './model/vapor'
@@ -89,7 +91,7 @@ function studioGrid(pixelRatio) {
 }
 
 // A few soft contact shadows keep the wheels planted without a shadow pass.
-function groundShadow() {
+function groundShadow(carrier = false) {
   const surface = document.createElement('canvas')
   surface.width = 512
   surface.height = 256
@@ -108,12 +110,18 @@ function groundShadow() {
     ctx.fillRect(-1, -1, 2, 2)
     ctx.restore()
   }
-  spot(0, 0, 2.78, 1.33, 0.66)
-  for (const s of [-1, 1]) {
-    spot(s * 0.95, 0, 1.69, 1.13, 0.85)
-    for (const z of [-0.805, 0.805]) {
-      spot(1.345 * s, z, 0.56, 0.369, 0.87)
-      spot(1.345 * s, z, 0.31, 0.214, 0.99)
+  if (carrier) {
+    spot(-0.21, 0, 0.54, 0.31, 0.47)
+    spot(0.04, 0, 0.57, 1.14, 0.31)
+    for (const z of [-0.5, 0.5]) spot(0.065, z, 0.45, 0.44, 0.27)
+  } else {
+    spot(0, 0, 2.78, 1.33, 0.66)
+    for (const s of [-1, 1]) {
+      spot(s * 0.95, 0, 1.69, 1.13, 0.85)
+      for (const z of [-0.805, 0.805]) {
+        spot(1.345 * s, z, 0.56, 0.369, 0.87)
+        spot(1.345 * s, z, 0.31, 0.214, 0.99)
+      }
     }
   }
   const plane = new THREE.Mesh(
@@ -149,6 +157,8 @@ export function createScene(canvas) {
   const vehicle = new THREE.Group()
   const camera = new THREE.PerspectiveCamera(17.7, 1, 0.024, 60)
   let updateDriver,
+    rack,
+    rackShadow,
     lighting,
     body,
     lights,
@@ -287,6 +297,8 @@ export function createScene(canvas) {
     zoom,
     {
       drive = null,
+      rackTime = 0,
+      rackCloseUp = 0,
       consoleView = false,
       welcome = null,
       highBeams = false,
@@ -322,6 +334,21 @@ export function createScene(canvas) {
       camera.updateProjectionMatrix()
     }
     pose(opened)
+    if (rackTime && !rack) {
+      rack = makeBikeRack(body)
+      rackShadow = groundShadow(true)
+      rackShadow.layers.set(1)
+      shadow.add(rackShadow)
+      // The parent shadow already lies flat on the road.
+      rackShadow.rotation.x = 0
+      rackShadow.position.set(2.75, 0, 0.002)
+    }
+    if (rackShadow) {
+      rackShadow.visible = rackTime > 0
+      rackShadow.material.opacity =
+        ease(rackTime, 0, 0.7) * (0.42 + 0.58 * ease(rackTime, 1.42, rackDuration))
+    }
+    rack?.(rackTime)
     updateDriver(drive, view === 'cabin' && drive?.preset !== 'driver', consoleView)
     for (const glass of glazing)
       glass.opacity = glass.userData.exteriorTint * (view === 'cabin' ? 0.31 : 1)
@@ -330,7 +357,7 @@ export function createScene(canvas) {
     vehicle.rotation.y = drive?.yaw ?? 0
     wheels.userData.roll(drive?.distance ?? 0)
     if (drive) {
-      highway.driveCamera(camera, view === 'cabin', a, e, zoom, drive)
+      highway.driveCamera(camera, view === 'cabin', a, e, zoom, drive, rackTime > 0)
       mode = drive.mph < 10 ? 'ev' : 'gas'
       engine = 0
       poweredSeconds = 1
@@ -339,7 +366,17 @@ export function createScene(canvas) {
     } else {
       camera.near = 0.024
       camera.far = 60
-      frameCamera(camera, view, a, e, zoom, opened, consoleView)
+      frameCamera(
+        camera,
+        view,
+        a,
+        e,
+        zoom,
+        opened,
+        consoleView,
+        ease(rackTime, 0, 1.4),
+        rackCloseUp,
+      )
     }
     fill.position.copy(camera.position)
     fill.position.y += 0.75
@@ -363,7 +400,7 @@ export function createScene(canvas) {
       drive?.blink,
     )
     const dissipating = vapor.update(dt, view === 'cabin' ? 0 : engine)
-    mirrors.update(camera, opened, view === 'cabin', !!drive)
+    mirrors.update(camera, opened, view === 'cabin', !!drive, rackTime === rackDuration)
     mirrors.setRoad(drive ? highway.draw(renderer, camera, view, drive) : null)
     renderer.autoClear = !drive
     try {

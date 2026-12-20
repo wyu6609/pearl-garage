@@ -22,7 +22,7 @@ export function rig(body) {
 }
 
 // Adapt the framing to both the available width and height.
-export function frameCamera(camera, view, a, e, zoom, opened, consoleView) {
+export function frameCamera(camera, view, a, e, zoom, opened, consoleView, rack = 0, closeUp = 0) {
   const aspect = camera.aspect
   const verticalAngle = (span, distance) => (Math.atan(span / (2 * distance)) * 360) / Math.PI
   let radius,
@@ -45,14 +45,16 @@ export function frameCamera(camera, view, a, e, zoom, opened, consoleView) {
     const sides = Math.max(...doors.map((key) => opened[key] || 0))
     const tall = Math.max(opened.hood || 0, opened.hatch || 0)
     const extraWidth = Math.max((opened.hatch || 0) * 0.69, sides * (1.06 - 0.42 * broadside))
-    x = (opened.hatch || 0) * 0.2
-    y += 0.195 * tall
+    x = (opened.hatch || 0) * 0.2 + rack * 0.43
+    x += (2.46 - x) * closeUp
+    y += 0.195 * tall + 0.088 * closeUp
     const span = Math.max(
-      (4.28 + 1.21 * (1 - (1 - broadside) ** 2) + extraWidth) / aspect,
-      2.63 + 0.56 * tall + Math.max(0, Math.sin(e) - 0.105) * (3.94 + sides * 0.7),
+      (4.28 + 1.21 * (1 - (1 - broadside) ** 2) + extraWidth + rack * 1.05 * broadside) / aspect,
+      2.63 + 0.56 * tall + Math.max(0, Math.sin(e) - 0.105) * (3.94 + sides * 0.7 + rack),
     )
     camera.fov = 17.7
-    radius = span / (2 * Math.tan((camera.fov * Math.PI) / 360) * zoom)
+    const framing = span + (Math.max(2.07, 2.98 / aspect) - span) * closeUp
+    radius = framing / (2 * Math.tan((camera.fov * Math.PI) / 360) * zoom)
   } else {
     let width, height
     if (isHeadlamp(view)) {

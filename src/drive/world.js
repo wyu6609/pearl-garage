@@ -8,7 +8,7 @@ import { makeTraffic } from './traffic'
 import { createDriveAudio } from './audio'
 
 const up = new T.Vector3(0, 1, 0)
-function driveCamera(camera, cabin, a, e, zoom, drive) {
+function driveCamera(camera, cabin, a, e, zoom, drive, rack = false) {
   const aspect = camera.aspect
   camera.far = 600
   camera.near = cabin ? 0.024 : 0.1
@@ -25,14 +25,15 @@ function driveCamera(camera, cabin, a, e, zoom, drive) {
     // Move portrait cameras toward the lane center to keep traffic in sight.
     a -= 0.32 * T.MathUtils.smoothstep(1.5 - aspect, 0, 0.8) * Math.sin(2 * a)
     const side = Math.abs(Math.sin(a))
-    const radius = 7.16 + side * 0.63
+    const radius = 7.16 + side * 0.63 + (rack ? 1.24 : 0)
+    const center = rack ? 0.42 : 0
     const pitch = Math.max(0.058 + side ** 4 * 0.19, e)
     camera.position.set(
-      -radius * Math.cos(a) * Math.cos(pitch),
+      center - radius * Math.cos(a) * Math.cos(pitch),
       1 + radius * Math.sin(pitch),
       radius * Math.sin(a) * Math.cos(pitch),
     )
-    camera.lookAt(0, 0.965, 0)
+    camera.lookAt(center, 0.965, 0)
     camera.fov = T.MathUtils.radToDeg(
       2 * Math.atan(Math.max(0.363, (0.29 + side * 0.155) / aspect)),
     )

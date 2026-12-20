@@ -1,4 +1,5 @@
 .orbit-media,
+.rack-button,
 .spin-button,
 .photo-toggle,
 .photo-dock,
@@ -15,6 +16,7 @@
   justify-self: start;
   gap: 10px;
 }
+.rack-button,
 .spin-button,
 .photo-toggle,
 .photo-nav button,
@@ -37,6 +39,7 @@
 .orbit-media .photo-toggle span {
   display: none;
 }
+.orbit-media .rack-button[aria-pressed='true'],
 .orbit-media .spin-button[data-spinning='true'] {
   color: white;
   background: var(--ink);
