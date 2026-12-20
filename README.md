@@ -22,6 +22,10 @@ The vehicle image was supplied by the owner. The app icon and workshop images ar
 
 ## Explore Pearl in 3D
 
+The intro draws from ten one-liners. With session storage available, consecutive refreshes in the same tab use different lines. As the title clears, the LED guides sweep outward from the grille and the projectors light up. The 1.9-second sequence leaves the saved Hybrid setting and audio untouched. Interacting with the viewer cancels the sequence. Reduced motion skips it.
+
+Use the **Cinematic mode** icon above Pearl to watch a slow exterior orbit. It fills the browser window on devices without native fullscreen. Tap or move the pointer to reveal pause and exit. Drag to pause and rotate, or use Space with the canvas focused. Escape or the exit icon restores the previous view, zoom and spin state. Cinematic mode starts paused with reduced motion enabled.
+
 The overview opens directly into the interactive 3D view. Pearl’s name, model and caption fade in and out whenever you load or refresh the overview. Switching sections skips the intro. Hover over the area above the car or tab to the info button to bring them back. Touchscreens keep the info button visible. Mileage and next service sit below the viewer. Press **360°**, drag, swipe, zoom or choose a detail view to stop rotation. Use **360°** to start it again. A red ring pulses every 4.5 seconds until the first interaction. The phone slider icon opens the extra controls. Open **Controls** for the lights, hybrid simulation, audio, panel and camera controls. On touchscreens, swipe horizontally to rotate. A vertical swipe scrolls the page in the default exterior view. Open **Controls** to tilt and pinch freely. Keyboard controls include the arrow keys, plus, minus and Home. Home or **Reset** closes the openings and restores the starting view.
 
 - Tap a door, the hood or the liftgate to move it, or choose **Open all**. The **Doors** menu has individual views for both rows. Choose a door again to close it.

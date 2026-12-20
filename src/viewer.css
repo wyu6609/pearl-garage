@@ -1,4 +1,5 @@
 .pearl-viewer {
+  position: relative;
   background: linear-gradient(
     var(--studio-top),
     #e1e3e5 calc(var(--stage) * 0.42),
@@ -552,4 +553,93 @@
   width: 68%;
   height: 68%;
   stroke-width: 2.4;
+}
+
+/* A single fullscreen shortcut, outside the drag surface and the title hover area. */
+.pearl-viewer .cinema-entry {
+  position: absolute;
+  right: max(12px, (100% - 1000px) / 2);
+  top: 9px;
+  width: 44px;
+  height: 44px;
+  color: #535960;
+  z-index: 4;
+}
+@media (hover: hover) {
+  .cinema-entry:hover {
+    color: var(--ink);
+    background: #ffffff96;
+  }
+}
+@media (hover: none), (any-pointer: coarse) {
+  .pearl-viewer .cinema-entry {
+    top: 4px;
+    left: max(8px, (100% - 1000px) / 2);
+    right: auto;
+  }
+}
+.overview[data-intro='true'] .cinema-entry {
+  visibility: hidden;
+}
+html:has(.pearl-viewer[data-cinematic='true']),
+body:has(.pearl-viewer[data-cinematic='true']) {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+.pearl-viewer[data-cinematic='true'] {
+  /* Preserve the stage's place in the page while it's fullscreen. */
+  padding-block-start: var(--stage);
+}
+.pearl-viewer[data-cinematic='true'] .orbit-stage {
+  position: fixed;
+  z-index: 100;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  margin: 0;
+  border-radius: 0;
+  background: linear-gradient(var(--studio-top), #e1e3e5 42%, var(--studio-base));
+}
+.pearl-viewer[data-cinematic='true'] .orbit-stage canvas {
+  touch-action: none;
+  outline: none;
+}
+.cinema-tools {
+  position: absolute;
+  top: calc(16px + env(safe-area-inset-top));
+  right: calc(16px + env(safe-area-inset-right));
+  display: flex;
+  padding: 3px;
+  background: #ffffffdb;
+  border: 1px solid #ffffffab;
+  border-radius: 32px;
+  box-shadow: 0 4px 20px #2228300b;
+}
+.cinema-tools .icon-btn {
+  width: 44px;
+  height: 44px;
+  color: #2d3035;
+}
+.cinema-tools .icon-btn:hover {
+  background: #171a2009;
+}
+.orbit-stage[data-idle] .cinema-tools:not(:has(:focus-visible)) {
+  opacity: 0;
+  pointer-events: none;
+}
+.orbit-stage[data-idle] canvas {
+  cursor: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .pearl-viewer[data-cinematic='true'] .orbit-stage canvas {
+    animation: cinema-enter 0.52s cubic-bezier(0.2, 0.72, 0.23, 1);
+  }
+  @keyframes cinema-enter {
+    from { opacity: 0.35; transform: scale(0.97); }
+    to { opacity: 1; transform: scale(1); }
+  }
+  .cinema-tools {
+    transition: opacity 0.28s ease;
+  }
 }

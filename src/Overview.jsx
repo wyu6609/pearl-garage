@@ -30,7 +30,7 @@ export function Overview({ plan, odo, edit, open, covered, showIntro }) {
       onFocusCapture={skip}
     >
       <div className="showroom">
-        <PearlViewer covered={covered} onDetails={() => open('vehicle')} />
+        <PearlViewer intro={intro} covered={covered} onDetails={() => open('vehicle')} />
       </div>
       <div className="garage-summary">
         <button

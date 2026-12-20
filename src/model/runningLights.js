@@ -1,6 +1,33 @@
 import * as THREE from 'three'
 import { shape } from './surface'
 
+const { smoothstep, lerp } = THREE.MathUtils
+
+// The guide, prisms and their halo share one moving edge in body coordinates.
+// Both sides light up from the grille out without splitting the batched meshes.
+const sweepShader = `
+  uniform float edge;
+  varying float lit;
+  float guideLight(float z) { return smoothstep(-.025,.025,edge-abs(z)); }
+`
+function sweepMaterial(material, edge) {
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.edge = edge
+    shader.vertexShader =
+      sweepShader +
+      shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        '#include <begin_vertex>\nlit = guideLight(position.z);',
+      )
+    shader.fragmentShader =
+      'varying float lit;\n' +
+      shader.fragmentShader.replace(
+        '#include <emissivemap_fragment>',
+        '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= lit;',
+      )
+  }
+}
+
 // A soft flare follows only the two round projector pupils. The model
 // occludes both points from the rear and the far one from the side.
 function makeFlare(pupils) {
@@ -45,6 +72,9 @@ export function runningLights(body) {
   if (!lens) return () => {}
   const prisms = body.children.find((o) => o.material?.name === 'pearl-drl-prisms')?.material
   const projector = body.children.find((o) => o.material?.name === 'pearl-projector').material
+  const edge = { value: 1 }
+  sweepMaterial(lens, edge)
+  if (prisms) sweepMaterial(prisms, edge)
   const flare = makeFlare(projector.userData.pupils)
   // Sample the same paths that generated the two guides, including the
   // step at the grille. Even spacing prevents a bright dot at each corner.
@@ -56,47 +86,59 @@ export function runningLights(body) {
   const glow = new THREE.Points(
     new THREE.BufferGeometry().setFromPoints(pts),
     new THREE.ShaderMaterial({
-      uniforms: { strength: { value: 1 }, height: { value: 500 } },
+      uniforms: { edge, strength: { value: 1 }, height: { value: 500 } },
       transparent: true,
       depthWrite: false,
       blending: THREE.NormalBlending,
-      vertexShader: `
+      vertexShader:
+        sweepShader +
+        `
         uniform float height;
         void main(){
+          lit=guideLight(position.z);
           vec4 p=modelViewMatrix*vec4(position,1.);
           gl_Position=projectionMatrix*p;
           gl_PointSize=clamp(height*.097*projectionMatrix[1][1]/-p.z,5.,180.);
         }`,
       fragmentShader: `
+        varying float lit;
         uniform float strength;
         void main(){
           vec2 delta=gl_PointCoord-.5;
           float square=dot(delta,delta);
           float halo=.041*exp(-square*113.)+.012*exp(-square*26.);
-          gl_FragColor=vec4(mix(vec3(.73,.86,1.),vec3(.97,.99,1.),exp(-square*91.)),strength*halo);
+          gl_FragColor=vec4(mix(vec3(.73,.86,1.),vec3(.97,.99,1.),exp(-square*91.)),lit*strength*halo);
         }`,
     }),
   )
   glow.frustumCulled = false
   glow.renderOrder = 3
   body.add(glow, flare)
-  return (on, high, angle, height, view) => {
+  return (on, high, angle, height, view, welcome) => {
+    // Only the front optics participate in the greeting. Let the projectors
+    // follow the light guides, then ease back to the selected power state.
+    const t = welcome ?? 1
+    const settle = smoothstep(t, 0.73, 1)
+    const guide = on ? 1 : 1 - settle
+    const low = guide * smoothstep(t, 0.4, 0.64)
+    edge.value = lerp(0.425, 0.955, smoothstep(t, 0, 0.52))
     for (const mat of rear) mat.emissiveIntensity = on ? mat.userData.runningIntensity : 0
-    projector.uniforms.beam.value = on ? (high ? 2 : 1) : 0
+    projector.uniforms.beam.value = on && high ? 2 : low
     lens.emissive.setHex(0xd9edff)
-    lens.emissiveIntensity = on ? 3.8 : 0
+    lens.emissiveIntensity = 3.8 * guide
     lens.color.setHex(on ? 0xf6fdff : 0xa7b4c4)
     if (prisms) {
       prisms.emissive.setHex(0xc3dfff)
-      prisms.emissiveIntensity = on ? 0.56 : 0
+      prisms.emissiveIntensity = 0.56 * guide
     }
-    const facing = THREE.MathUtils.smoothstep(Math.cos(angle), -0.25, 0.84)
+    const facing = smoothstep(Math.cos(angle), -0.25, 0.84)
     const outward = view === 'exterior' || view === 'lampLeft' || view === 'lampRight'
-    flare.visible = on && outward && facing > 0
-    flare.material.uniforms.size.value = height * (high ? 0.29 : 0.149)
-    flare.material.uniforms.intensity.value = facing * facing * (high ? 1 : 0.47)
-    glow.visible = on && outward && facing > 0
+    flare.visible = low > 0 && outward && facing > 0
+    flare.material.uniforms.size.value = height * (high ? 0.29 : lerp(0.255, 0.149, settle))
+    flare.material.uniforms.intensity.value =
+      low * facing * facing * (high ? 1 : lerp(1, 0.47, settle))
+    glow.visible = guide > 0 && outward && facing > 0
     glow.material.uniforms.height.value = height
-    glow.material.uniforms.strength.value = facing
+    glow.material.uniforms.strength.value = guide * facing * lerp(1.7, 1, settle)
   }
 }

@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import {
   Camera,
   Info,
+  Maximize,
   Minus,
   Pause,
   Play,
@@ -16,6 +17,7 @@ import {
 } from 'lucide-react'
 import { Photo } from './ui'
 import { PearlGallery } from './PearlGallery'
+import { CinemaControls } from './CinemaControls'
 import { createHybrid } from './hybrid'
 import { cameras, createPanels, allPanels, panels, doors, isHeadlamp } from './inspection'
 import './viewer.css'
@@ -32,11 +34,12 @@ const maxZoom = (view) => (view === 'cabin' ? 3.8 : 1.9)
 const clamp = (x, low, high) => Math.max(low, Math.min(high, x))
 
 // Keep input and animation off React's render path. A still model needs no render loop.
-function connectViewer(canvas, scene, markers, update, fail) {
+function connectViewer(canvas, scene, markers, update, fail, welcome) {
   let view = 'exterior'
   const assembly = createPanels()
   const camera = { azimuth: cameras.exterior[0], elevation: cameras.exterior[1], zoom: 1 }
   let exteriorCamera, cabinCamera
+  let cinema = null
   const fingers = new Map()
   const events = new AbortController()
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
@@ -96,6 +99,7 @@ function connectViewer(canvas, scene, markers, update, fail) {
     update({
       ready,
       spinning,
+      cinematic: !!cinema,
       consoleView: !!cabinCamera,
       view,
       opened: { ...assembly.targets },
@@ -111,13 +115,22 @@ function connectViewer(canvas, scene, markers, update, fail) {
     if (document.hidden || !inView || covered || !canvas.clientWidth || !canvas.clientHeight) return
     const elapsed = lastTime ? Math.max(0, (time - lastTime) * 0.001) : 0
     const dt = Math.min(0.15, elapsed)
-    if (spinning) camera.azimuth += Math.min(0.1, dt) * 0.185
+    // Keep Pearl facing the viewer until the title has cleared and both
+    // lamps have finished their welcome. Count visible frames only.
+    if (typeof welcome.current === 'number' && ready) {
+      welcome.current += Math.min(dt, 0.1) / 1.9
+      if (welcome.current >= 1) welcome.current = null
+    }
+    if (spinning && welcome.current === null) {
+      camera.azimuth += Math.min(0.1, dt) * (cinema ? 0.112 : 0.185)
+    }
     lastTime = time
     const moving = assembly.step(time)
     let animating = false
     try {
       animating = scene.draw(camera.azimuth, camera.elevation, camera.zoom, {
         ...hybrid.frame(time, dt),
+        welcome: welcome.current === 'waiting' ? 0 : welcome.current,
         view,
         opened: assembly.positions,
       })
@@ -131,7 +144,28 @@ function connectViewer(canvas, scene, markers, update, fail) {
       publish()
     }
     const idling = hybrid.state().mode === 'gas' && (view !== 'cabin' || !reduced.matches)
-    if (moving || spinning || animating || idling) requestDraw()
+    if (moving || (spinning && welcome.current !== 'waiting') || animating || idling) requestDraw()
+  }
+  function setCinematic(active) {
+    if (!!cinema === active) return
+    fingers.clear()
+    highlight(null)
+    if (active) {
+      cinema = { view, spinning, camera: { ...camera } }
+      if (view !== 'exterior') camera.azimuth = cameras.exterior[0]
+      view = 'exterior'
+      camera.elevation = 0.105
+      camera.zoom = 1
+      spinning = !reduced.matches
+    } else {
+      view = cinema.view
+      spinning = cinema.spinning && !reduced.matches
+      Object.assign(camera, cinema.camera)
+      cinema = null
+    }
+    lastTime = null
+    publish()
+    requestDraw()
   }
   function spin(value) {
     if (spinning === value) return
@@ -233,7 +267,7 @@ function connectViewer(canvas, scene, markers, update, fail) {
   }
   on('pointerdown', (e) => {
     if (e.button !== 0 || fingers.size >= 2) return
-    if (e.pointerType === 'mouse') spin(false)
+    if (!cinema && e.pointerType === 'mouse') spin(false)
     canvas.setPointerCapture(e.pointerId)
     for (const pointer of fingers.values()) pointer.tappable = false
     fingers.set(e.pointerId, {
@@ -258,6 +292,7 @@ function connectViewer(canvas, scene, markers, update, fail) {
       // Leave a vertical swipe to the page until the visitor opts into full controls.
       if (
         e.pointerType === 'touch' &&
+        !cinema &&
         view === 'exterior' &&
         !canvas.closest('[data-expanded="true"]') &&
         vertical > horizontal
@@ -280,6 +315,7 @@ function connectViewer(canvas, scene, markers, update, fail) {
     const pointer = fingers.get(e.pointerId)
     fingers.delete(e.pointerId)
     if (
+      !cinema &&
       pointer?.tappable &&
       Math.hypot(pointer.startX - e.clientX, pointer.startY - e.clientY) < 6
     ) {
@@ -319,6 +355,7 @@ function connectViewer(canvas, scene, markers, update, fail) {
   }
   on('keydown', (e) => {
     const key = e.key.length === 1 ? e.key.toLowerCase() : e.key
+    if (cinema && (key === 'l' || key === 'c' || key === 'Home')) return
     if (e.ctrlKey || e.metaKey || e.altKey || !Object.hasOwn(shortcuts, key)) return
     if ((key === 'l' || key === 'c') && e.repeat) return
     e.preventDefault()
@@ -337,7 +374,11 @@ function connectViewer(canvas, scene, markers, update, fail) {
   reduced.addEventListener(
     'change',
     () => {
-      if (reduced.matches) spin(false)
+      if (reduced.matches) {
+        welcome.current = null
+        spin(false)
+        requestDraw()
+      }
     },
     { signal: events.signal },
   )
@@ -350,6 +391,8 @@ function connectViewer(canvas, scene, markers, update, fail) {
       covered = value
       resume()
     },
+    requestDraw,
+    setCinematic,
     reset,
     group,
     inspect,
@@ -449,6 +492,38 @@ function ViewSelector({ controls, view, opened }) {
   )
 }
 
+// Pick once per page load so the same line returns on hover and navigation.
+function chooseIntro() {
+  const lines = [
+    'I asked for a car wash. I got a website.',
+    'My owner calls this a stock RAV4. Cute.',
+    'I run on gas, electricity and compliments.',
+    'I came with AWD. The website was extra.',
+    'I’m a hybrid. He’s the one who needs a charge.',
+    'I carry two bikes. Nobody logs my miles on Strava.',
+    'I got a spoiler. The ending’s still Costco.',
+    'Yes, the black trim was a whole thing.',
+    'My good side? Give me 360 degrees.',
+    'My owner tracks oil changes in Git.',
+  ]
+  const key = 'pearl-last-quote'
+  let previous
+  try {
+    previous = sessionStorage.getItem(key)
+  } catch {
+    // Storage is optional in private browsing.
+  }
+  const choices = lines.filter((line) => line !== previous)
+  const line = choices[Math.floor(Math.random() * choices.length)]
+  try {
+    sessionStorage.setItem(key, line)
+  } catch {
+    // The line still stays the same for this page.
+  }
+  return line
+}
+const openingLine = chooseIntro()
+
 function pearlSays(view, consoleView, photos, photoIndex) {
   if (photos) {
     return photoIndex === 0
@@ -461,7 +536,7 @@ function pearlSays(view, consoleView, photos, photoIndex) {
   if (view === 'hatch') return 'My owner thinks I’m a pickup.'
   if (doors.includes(view)) return 'There goes the air conditioning.'
   if (view === 'cabin') return 'Did you move my seat again?'
-  return 'I asked for a car wash. I got a website.'
+  return openingLine
 }
 
 function Guidance({ view, consoleView }) {
@@ -509,20 +584,36 @@ function LampIcon() {
   )
 }
 
-export function PearlViewer({ covered, onDetails }) {
+export function PearlViewer({ intro, covered, onDetails }) {
   const [expanded, setExpanded] = useState(false)
   const [photos, setPhotos] = useState(false)
   const [photoIndex, selectPhoto] = useState(0)
   const viewer = useRef(null)
+  const stage = useRef(null)
+  const cinemaButton = useRef(null)
   const suspended = covered || photos
   const [hint, setHint] = useState(true)
-  const dismissHint = hint ? () => setHint(false) : undefined
+  const welcome = useRef(intro ? 'waiting' : null)
+  function dismissHint() {
+    if (hint) setHint(false)
+    if (welcome.current !== null) {
+      welcome.current = null
+      controls.current?.requestDraw()
+    }
+  }
   const coveredRef = useRef(suspended)
   const controlsButton = useRef(null)
   const canvas = useRef(null)
   const dashboard = useRef(null)
   const controls = useRef(null)
   useEffect(() => {
+    if (!intro && welcome.current === 'waiting') {
+      welcome.current = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? null : 0
+      controls.current?.requestDraw()
+    }
+  }, [intro])
+  useEffect(() => {
+    if (suspended) welcome.current = null
     coveredRef.current = suspended
     controls.current?.setCovered(suspended)
   }, [suspended])
@@ -536,6 +627,7 @@ export function PearlViewer({ covered, onDetails }) {
     {
       ready,
       spinning,
+      cinematic,
       consoleView,
       view,
       opened,
@@ -584,12 +676,18 @@ export function PearlViewer({ covered, onDetails }) {
         const markers = Object.fromEntries(
           [...dashboard.current.children].map((el) => [el.dataset.control, el]),
         )
-        controls.current = connectViewer(canvas.current, scene, markers, setState, fail)
+        controls.current = connectViewer(canvas.current, scene, markers, setState, fail, welcome)
         controls.current.setCovered(coveredRef.current)
       })
       .catch(fail)
     return disconnect
   }, [])
+
+  function enterCinema() {
+    controls.current?.setCinematic(true)
+    // The same stage fills the viewport even if native fullscreen is unavailable.
+    if (document.fullscreenEnabled) stage.current.requestFullscreen?.().catch(() => {})
+  }
 
   return (
     <section
@@ -597,12 +695,19 @@ export function PearlViewer({ covered, onDetails }) {
       className="pearl-viewer"
       aria-label={photos ? 'Real photos' : 'Interactive 3D view'}
       data-expanded={expanded}
+      data-cinematic={!!cinematic}
       onPointerDownCapture={dismissHint}
       onClickCapture={dismissHint}
       onWheelCapture={dismissHint}
       onKeyDownCapture={dismissHint}
       onKeyDown={(e) => {
-        if (!photos && e.key === 'Escape' && expanded && !e.target.closest('.door-picker')) {
+        if (
+          !cinematic &&
+          !photos &&
+          e.key === 'Escape' &&
+          expanded &&
+          !e.target.closest('.door-picker')
+        ) {
           setExpanded(false)
           controlsButton.current?.focus()
         }
@@ -626,7 +731,20 @@ export function PearlViewer({ covered, onDetails }) {
           <Info size={19} />
         </button>
       </div>
+      {ready && !photos && (
+        <button
+          type="button"
+          ref={cinemaButton}
+          className="icon-btn cinema-entry"
+          title="Cinematic mode"
+          aria-label="Cinematic mode"
+          onClick={enterCinema}
+        >
+          <Maximize size={18} />
+        </button>
+      )}
       <div
+        ref={stage}
         className="orbit-stage"
         hidden={photos}
         data-mode={mode}
@@ -640,7 +758,7 @@ export function PearlViewer({ covered, onDetails }) {
             tabIndex={ready ? 0 : -1}
             role="application"
             aria-label="Pearl, a 2022 Toyota RAV4 Hybrid SE in 3D"
-            aria-describedby={ready ? 'orbit-help' : undefined}
+            aria-describedby={cinematic ? 'cinema-help' : ready ? 'orbit-help' : undefined}
           />
         )}
         <div className="cabin-switches" aria-hidden="true" ref={dashboard}>
@@ -648,7 +766,15 @@ export function PearlViewer({ covered, onDetails }) {
             <Power />
           </span>
         </div>
-        {ready && (
+        {cinematic && (
+          <CinemaControls
+            stage={stage}
+            controls={controls}
+            trigger={cinemaButton}
+            spinning={spinning}
+          />
+        )}
+        {ready && !cinematic && (
           <div className="engine-status" data-mode={mode} role="status" aria-atomic="true">
             {mode === 'off' && view === 'cabin' && (
               <span className="drive-mode">
@@ -685,10 +811,14 @@ export function PearlViewer({ covered, onDetails }) {
           index={photoIndex}
           select={selectPhoto}
           onClose={() => setPhotos(false)}
-          onMatch={ready ? (photo) => {
-            controls.current.matchPhoto(photo)
-            setPhotos(false)
-          } : undefined}
+          onMatch={
+            ready
+              ? (photo) => {
+                  controls.current.matchPhoto(photo)
+                  setPhotos(false)
+                }
+              : undefined
+          }
         />
       ) : !ready ? (
         <p role="status" className="viewer-loading">

@@ -117,7 +117,7 @@ function projectorMaterial() {
         float aperture = 1.-smoothstep(.66,.985,radius);
         float cutoff = smoothstep(-.18,.1,p.y+.065*p.x);
         float mask = mix(.12+.88*cutoff,1.,high);
-        glass += vec3(.71,.87,1.) * step(.5,beam) * aperture
+        glass += vec3(.71,.87,1.) * clamp(beam,0.,1.) * aperture
                  * mask * (1.85 + 2.6*high + 5.*exp(-radius*radius*7.));
         gl_FragColor=vec4(glass,1.);
         #include <tonemapping_fragment>

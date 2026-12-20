@@ -258,6 +258,7 @@ export function createScene(canvas) {
     e,
     zoom,
     {
+      welcome = null,
       highBeams = false,
       dt = 0,
       mode = 'off',
@@ -287,7 +288,7 @@ export function createScene(canvas) {
     body.rotation.x = shake * (0.0027 * Math.sin(phase * 4.5) + 0.00041 * Math.sin(phase * 37))
     body.rotation.z = shake * (0.00036 * Math.sin(phase * 56) + 0.00145 * Math.sin(phase * 8))
     body.position.y = shake * (0.00062 * Math.sin(phase * 53) + 0.00047 * Math.cos(phase * 31))
-    lights(mode !== 'off', highBeams, a, canvas.height, view)
+    lights(mode !== 'off', highBeams, a, canvas.height, view, welcome)
     const waking = updateDashboard(mode, poweredSeconds, highBeams)
     const dissipating = vapor.update(dt, view === 'cabin' ? 0 : engine)
     mirrors.update(camera, opened, view === 'cabin')
