@@ -1,4 +1,5 @@
-import { roadMix } from './entrance.js'
+import { ease } from '../rack.js'
+import { engineMix } from './trip.js'
 
 // The Drive click unlocks the same context that plays the greeting. The
 // highway mix has its own output and sources so it can be retired on Park.
@@ -23,7 +24,8 @@ export function createDriveAudio(lanes, onError, ctx) {
     return node
   }
   const master = gain(0, ctx.destination)
-  const outside = filter('lowpass', 5500, 0, master)
+  const road = gain(0, master)
+  const outside = filter('lowpass', 5500, 0, road)
   const noise = ctx.createBuffer(1, ctx.sampleRate * 4, ctx.sampleRate)
   const data = noise.getChannelData(0)
   for (let i = 0; i < data.length; i++) data[i] = 2 * Math.random() - 1
@@ -61,13 +63,25 @@ export function createDriveAudio(lanes, onError, ctx) {
     band(625, 1.15, 0.067, tread)
     band(1180, 0.6, 0.051, pan(side, air))
   }
-  // A very soft electric motor during pull-away. Pitch the existing four-
-  // cylinder recording up under load, then back down as the e-CVT settles.
-  const motor = ctx.createOscillator()
+  // Slight detuning gives the fifth and upper partials a slow shimmer.
+  // Keep them phase-continuous through the change from studio to road.
   const electric = gain(0, master)
-  motor.connect(electric)
-  motor.start()
-  sources.push(motor)
+  const choir = [
+    [328, 0.58],
+    [492, 0.88],
+    [493.3, 0.24],
+    [656, 0.56],
+    [658.1, 0.14],
+    [984, 0.24],
+    [1312, 0.09],
+  ].map(([hz, level]) => {
+    const tone = ctx.createOscillator()
+    tone.frequency.value = hz
+    tone.connect(gain(level, electric))
+    tone.start()
+    sources.push(tone)
+    return tone.detune
+  })
   const engine = gain(0, master)
   const intake = filter('lowpass', 710, 0, engine)
   let idle
@@ -129,7 +143,7 @@ export function createDriveAudio(lanes, onError, ctx) {
   }
 
   // Two damped impacts across a pavement joint, separated by the wheelbase.
-  const impact = gain(0, master)
+  const impact = gain(0, road)
   band(85, 1.5, 1.45, impact)
   band(350, 0.85, 0.32, impact)
   let nextJoint
@@ -148,30 +162,43 @@ export function createDriveAudio(lanes, onError, ctx) {
 
   // Relay click on both edges, quieter outside the cabin. Keep one filtered
   // noise source rather than scheduling a new sample on every flash.
-  const relay = gain(0, master)
+  const relay = gain(0, road)
   const pitch = band(1350, 3.5, 1, relay)
   let revealing = true,
     last = -1,
     lit = false
-  function update(
-    { mph, distance, elapsed, preset, blink, load: acceleration, intro, conditions },
-    camera,
-  ) {
-    if (!active || disposed || elapsed - last < 1 / 40) return
+  function update(drive, camera, roadLevel) {
+    const { mph, distance, elapsed, preset, blink, load: acceleration, intro, conditions } = drive
+    // Always process the final stop, even if it falls between audio updates.
+    if (!active || disposed || elapsed === last || (mph > 0 && elapsed - last < 1 / 40)) return
     last = elapsed
     const now = ctx.currentTime
     // Bring in passing cars and the road as the gray grid disappears.
     if (intro || revealing) {
       revealing = !!intro
-      master.gain.setTargetAtTime(
-        intro ? 0.82 * roadMix(intro.time, intro.parking) : 0.82,
-        now,
-        0.045,
-      )
+      road.gain.setTargetAtTime(roadLevel, now, 0.045)
     }
     const speed = mph / 50
-    const load = elapsed < 7.5 ? Math.sin(Math.PI * speed) : Math.max(-0.45, acceleration / 3)
+    const load =
+      elapsed < 7.5 && !drive.braking ? Math.sin(Math.PI * speed) : Math.max(-0.45, acceleration / 3)
     const cabin = preset === 'cabin' || preset === 'driver' || preset === 'pedals'
+    const gas = engineMix(drive)
+    const hum = gas === 1 ? 0 : ease(mph, 0, 1.1) * Math.cos((gas * Math.PI) / 2)
+    if (gas < 1) {
+      const cents = 440 * Math.min(mph / 22, 1)
+      for (const pitch of choir) pitch.setTargetAtTime(cents, now, 0.07)
+    }
+    electric.gain.setTargetAtTime((cabin ? 0.009 : 0.017) * hum, now, mph ? 0.065 : 0.025)
+    if (idle) {
+      idle.playbackRate.setTargetAtTime(
+        (1200 + 340 * speed + 980 * load + 28 * Math.sin(elapsed * 0.91)) / 1110,
+        now,
+        0.22,
+      )
+      const level = (cabin ? 0.48 : 0.67) + 0.35 * load
+      engine.gain.setTargetAtTime(level * Math.sin(gas * Math.PI / 2), now, 0.12)
+    }
+    if (!roadLevel) return
     if (lit !== !!blink) {
       lit = !!blink
       pitch.value = lit ? 1450 : 980
@@ -182,16 +209,6 @@ export function createDriveAudio(lanes, onError, ctx) {
     shower.gain.setTargetAtTime(conditions.rain * (0.45 + 0.55 * speed), now, 0.18)
     tires.gain.setTargetAtTime(speed * (0.89 + 0.07 * Math.sin(distance * 0.17)), now, 0.1)
     air.gain.setTargetAtTime(speed ** 2 * (cabin ? 0.35 : 0.8), now, 0.1)
-    motor.frequency.setTargetAtTime(320 + mph * 9, now, 0.12)
-    electric.gain.setTargetAtTime(0.0035 * Math.max(0, 1 - mph / 18), now, 0.16)
-    if (idle) {
-      idle.playbackRate.setTargetAtTime(
-        (1200 + 340 * speed + 980 * load + 28 * Math.sin(elapsed * 0.91)) / 1110,
-        now,
-        0.22,
-      )
-      engine.gain.setTargetAtTime(mph < 10 ? 0 : (cabin ? 0.48 : 0.67) + 0.35 * load, now, 0.19)
-    }
     const velocity = mph * 0.44704
     for (const voice of voices) pass(voice, camera, velocity, now)
     bump(distance, velocity, now)
@@ -212,7 +229,7 @@ export function createDriveAudio(lanes, onError, ctx) {
       ctx.resume().catch(() => {
         if (!disposed && active) onError()
       })
-      if (!revealing) fade(0.82, 0.15)
+      fade(0.82, 0.15)
     } else {
       fade(0, 0.035)
       impact.gain.cancelScheduledValues(ctx.currentTime)
@@ -232,7 +249,7 @@ export function createDriveAudio(lanes, onError, ctx) {
   // The last frame of pavement can disappear between two audio updates.
   function silenceRoad() {
     revealing = true
-    fade(0, 0.06)
+    road.gain.setTargetAtTime(0, ctx.currentTime, 0.015)
   }
   return { update, setActive, silenceRoad, close }
 }

@@ -143,7 +143,6 @@ export function createHighway(environment) {
     if (drive.preset === 'pedals') {
       camera.updateMatrixWorld()
       renderer.clear()
-      drive.audio?.update(drive, camera)
       return null
     }
     road.update(distance, drive.offset, drive.conditions, drive.yaw, drive.braking)
@@ -154,7 +153,6 @@ export function createHighway(environment) {
     // In the interior cameras the entire highway is behind the cabin.
     // Isolate the near pass so distant pavement never cuts across the driver.
     if (cabin || drive.intro) renderer.clearDepth()
-    drive.audio?.update(drive, camera)
     return cabin ? textures : null
   }
   function dispose() {

@@ -3,6 +3,13 @@
 import { createConditions, updateConditions } from './weather.js'
 import { createLanes, placeTraffic } from './flow.js'
 import { laneWidth as width } from './route.js'
+import { ease } from '../rack.js'
+
+// The display and audio share the same handoff. Pearl can coast on
+// electric power sooner when slowing down than under acceleration.
+export function engineMix({ mph, braking }) {
+  return braking ? ease(mph, 13, 22) : ease(mph, 7, 13)
+}
 
 const ramp = 7.5
 const cruise = 50 * 0.44704

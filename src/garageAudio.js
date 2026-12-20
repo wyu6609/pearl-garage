@@ -357,9 +357,7 @@ export function createGarageAudio() {
   }
   function depart() {
     effect('departure', -0.09, 1, (tone, band) => {
-      // Subtle inverter harmonics behind the tire wash.
-      tone(0, 1.31, 249, 547, 0.011, 0.32, 0.57)
-      tone(0, 1.26, 501, 1098, 0.003, 0.36, 0.52)
+      // Tire wash only. The continuous hybrid sound follows wheel speed.
       band(0.01, 1.31, 138, 238, 1.05, 0.32, 0.39, 0.58)
       band(0.03, 1.32, 560, 1130, 0.78, 0.116, 0.44, 0.67)
     })

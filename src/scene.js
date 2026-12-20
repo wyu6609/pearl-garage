@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { panelPose, seatedAt, startAt, roadMix } from './drive/entrance.js'
+import { engineMix } from './drive/trip.js'
 import { isHeadlamp } from './inspection'
 import { frameCamera, rig } from './model/articulation'
 import { addDriver } from './model/driver'
@@ -410,7 +411,7 @@ export function createScene(canvas) {
       const powerAt = startAt - 0.32
       if (!intro || intro.time >= powerAt) {
         poweredSeconds = !intro || mode !== 'off' ? 1 : intro.time - powerAt
-        mode = drive.mph < 10 ? 'ev' : 'gas'
+        mode = engineMix(drive) < 0.5 ? 'ev' : 'gas'
       }
       engine = 0
       shake = 0
@@ -462,6 +463,8 @@ export function createScene(canvas) {
     const dissipating = vapor.update(dt, view === 'cabin' ? 0 : engine)
     mirrors.update(camera, opened, view === 'cabin', !!drive && !walking, rackTime === rackDuration)
     mirrors.setRoad(road > 0 ? highway.draw(renderer, camera, view, drive) : null)
+    // Wheels start rolling before the highway appears and stop after it fades.
+    drive?.audio?.update(drive, camera, road)
     renderer.autoClear = !road
     try {
       renderer.render(scene, camera)
