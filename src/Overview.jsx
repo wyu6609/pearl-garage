@@ -4,28 +4,11 @@ import { date, fmt, Photo, Facts, Disclosure } from './ui'
 import { INTERVAL } from './data'
 import { PearlViewer } from './PearlViewer'
 
-const introKey = 'pearl-intro-v2'
-let visited = false
-function firstVisit() {
-  if (visited || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return false
-  try {
-    return !sessionStorage.getItem(introKey)
-  } catch {
-    return true
-  }
-}
-
-export function Overview({ plan, odo, edit, open, covered }) {
+export function Overview({ plan, odo, edit, open, covered, showIntro }) {
   const { target, remaining, estimated, progress } = plan
-  const [intro, setIntro] = useState(firstVisit)
-  useEffect(() => {
-    visited = true
-    try {
-      sessionStorage.setItem(introKey, '1')
-    } catch {
-      // In private browsing the in-memory flag still covers route changes.
-    }
-  }, [])
+  const [intro, setIntro] = useState(
+    () => showIntro && !window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+  )
   useEffect(() => {
     if (!intro) return
     // A change in motion preference also dismisses an intro already in progress.
