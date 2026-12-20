@@ -303,13 +303,20 @@ export function makeWoodland() {
     mesh.name = shadow ? 'Woodland shadows' : 'Highway woodland'
     mesh.frustumCulled = false
     group.add(mesh)
+    return material
   }
-  layer(false)
-  layer(true)
+  const leaves = layer(false)
+  const shadows = layer(true)
+  const dark = new T.Color(0x31425a)
+  const gold = new T.Color(0xf19860)
   return {
     group,
-    update(distance) {
+    update(distance, { night, cloud, twilight, rain }) {
       offset.value = distance % loop
+      leaves.color.setHex(0xffffff).lerp(dark, night)
+        .lerp(gold, 0.38 * twilight * (1-cloud))
+        .multiplyScalar(1 - 0.39*cloud - 0.19*rain)
+      shadows.opacity = 0.51 * (1 - 0.64*cloud) * (1 - 0.6*night)
     },
   }
 }

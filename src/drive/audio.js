@@ -51,6 +51,10 @@ export function createDriveAudio(lanes, onError, ctx) {
   // Filter independent left/right tire textures through the cabin together.
   const tires = gain(0, outside)
   const air = gain(0, outside)
+  // Reuse the existing road noise buffer for wet tires and a softer roof hiss.
+  const shower = gain(0, outside)
+  band(2550, 0.75, 0.067, shower)
+  band(620, 1.2, 0.072, shower)
   for (const side of [-0.68, 0.68]) {
     const tread = pan(side, tires)
     band(116, 0.85, 0.25, tread)
@@ -149,7 +153,10 @@ export function createDriveAudio(lanes, onError, ctx) {
   let revealing = true,
     last = -1,
     lit = false
-  function update({ mph, distance, elapsed, preset, blink, load: acceleration, intro }, camera) {
+  function update(
+    { mph, distance, elapsed, preset, blink, load: acceleration, intro, conditions },
+    camera,
+  ) {
     if (!active || disposed || elapsed - last < 1 / 40) return
     last = elapsed
     const now = ctx.currentTime
@@ -172,6 +179,7 @@ export function createDriveAudio(lanes, onError, ctx) {
       relay.gain.exponentialRampToValueAtTime(0.0001, now + 0.057)
     }
     outside.frequency.setTargetAtTime(cabin ? 930 : 5500, now, 0.09)
+    shower.gain.setTargetAtTime(conditions.rain * (0.45 + 0.55 * speed), now, 0.18)
     tires.gain.setTargetAtTime(speed * (0.89 + 0.07 * Math.sin(distance * 0.17)), now, 0.1)
     air.gain.setTargetAtTime(speed ** 2 * (cabin ? 0.35 : 0.8), now, 0.1)
     motor.frequency.setTargetAtTime(320 + mph * 9, now, 0.12)

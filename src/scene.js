@@ -180,6 +180,9 @@ export function createScene(canvas) {
   let driveRatio = Math.min(1.5, window.devicePixelRatio || 1),
     slow = 0
   const fill = new THREE.DirectionalLight(0xfffcf8, 0)
+  const key = new THREE.DirectionalLight(0xfffcf8, 0.89)
+  const rim = new THREE.DirectionalLight(0xf7f9ff, 0.82)
+  const ambient = new THREE.HemisphereLight(0xf4f6ff, 0xd5d1cb, 0.51)
   const pick = new THREE.Raycaster()
   const hitSurfaces = []
   const glazing = new Set()
@@ -282,11 +285,9 @@ export function createScene(canvas) {
     vehicle.add(body, wheels, shadow)
     scene.add(vehicle)
     vapor = createVapor(scene)
-    const key = new THREE.DirectionalLight(0xfffcf8, 0.89)
     key.position.set(-4, 4.2, 9)
-    const rim = new THREE.DirectionalLight(0xf7f9ff, 0.82)
     rim.position.set(4, 4.55, -9)
-    scene.add(key, rim, new THREE.HemisphereLight(0xf4f6ff, 0xd5d1cb, 0.51))
+    scene.add(key, rim, ambient)
     renderer.setPixelRatio(studioRatio)
     camera.layers.enable(1)
     grid = studioGrid(studioRatio)
@@ -429,6 +430,12 @@ export function createScene(canvas) {
     fill.position.copy(camera.position)
     fill.position.y += 0.75
     fill.intensity = view === 'exterior' || isHeadlamp(view) ? 0 : view === 'cabin' ? 1.18 : 0.64
+    highway?.lightVehicle(scene, key, rim, ambient, fill, drive, road)
+    body.userData.updateWipers(
+      road * (drive?.conditions.rain ?? 0),
+      drive?.elapsed ?? 0,
+      !!drive?.reduced,
+    )
     // Only the sprung mass reacts to engine torque. The wheels stay on the ground.
     body.rotation.x = shake * (0.0027 * Math.sin(phase * 4.5) + 0.00041 * Math.sin(phase * 37))
     body.rotation.z = shake * (0.00036 * Math.sin(phase * 56) + 0.00145 * Math.sin(phase * 8))
@@ -440,7 +447,8 @@ export function createScene(canvas) {
       body.rotation.z = drive.pitch
     }
     const lightAngle = intro ? Math.atan2(camera.position.z, -camera.position.x) : a
-    lights(mode !== 'off', highBeams, lightAngle, canvas.height, view, welcome, drive)
+    const night = road * (drive?.conditions.night ?? 0)
+    lights(mode !== 'off', highBeams, lightAngle, canvas.height, view, welcome, drive, night)
     const waking = updateDashboard(
       mode,
       poweredSeconds,

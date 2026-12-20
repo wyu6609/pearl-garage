@@ -275,7 +275,7 @@ function bridge({ box }, loop) {
 
 // Place highway fittings in the same coordinate system so the gaps in the
 // lights and guardrail travel with the bridges, even across the route seam.
-function furniture({ box }, end) {
+function furniture({ box }, end, at, poles) {
   for (const [lo, hi] of [
     [-300, -235],
     [-84, 84],
@@ -300,6 +300,7 @@ function furniture({ box }, end) {
   for (let i = -6; i < Math.floor(end / 45.72) + 1; i++) {
     if (!i) continue
     const x = 45.72 * -i
+    poles.push(at - x)
     box(x, 4.94, median, 0.112, 9, 0.112, 0x8b949a)
     box(x, 9.45, median, 0.086, 0.086, 4.5, 0xc3cace)
     for (const side of [-1, 1]) {
@@ -351,7 +352,7 @@ function signs(group, { box }, texture, j) {
 
 // Geometries for the two ramp types are shared across the entire route.
 // Only junctions within the fog distance of the camera reach the renderer.
-export function interchanges(parent, surface) {
+export function interchanges(parent, surface, poles = []) {
   const cache = new Map()
   function texture(type, j) {
     const key = j?.number || type
@@ -380,7 +381,7 @@ export function interchanges(parent, surface) {
     const next = junctions[i + 1]?.at ?? junctions[0].at + routeLength
     const end = next - j.at - 300
     const details = hardware()
-    furniture(details, end)
+    furniture(details, end, j.at, poles)
     signs(group, details, texture, j)
     group.add(details.build())
     if (!ramps.has(j.loop)) {

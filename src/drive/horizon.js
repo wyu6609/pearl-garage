@@ -5,11 +5,7 @@ import * as THREE from 'three'
 const width = 2880
 const height = 768
 const horizon = 720
-const sunX = (180 + (Math.atan2(0.6, 0.8) * 180) / Math.PI) * 8
-const sunY = horizon - 14 * 8
-const haze = '#c0d6e1'
 const smooth = (t) => t * t * (3 - 2 * t)
-const clamp = (t) => Math.min(1, Math.max(0, t))
 
 // Generate a repeatable strip of clouds. The first and last columns of
 // each noise octave meet behind the car, even when looking straight back.
@@ -44,14 +40,8 @@ function cirrus(ctx, random) {
   const brush = strip.getContext('2d')
   const pixels = brush.createImageData(w, h)
   for (let i = 0; i < field.length; i++) {
-    const y = Math.floor(i / w)
-    const fade = clamp(y / 45) * clamp((h - y) / 18)
-    const density = smooth(clamp((field[i] - 0.55) * 5))
-    const shade = clamp((field[i - w] || 0) - 0.61) * 150
-    pixels.data[4 * i] = 255 - shade
-    pixels.data[4 * i + 1] = 251 - 0.75 * shade
-    pixels.data[4 * i + 2] = 241 - 0.4 * shade
-    pixels.data[4 * i + 3] = density * fade * 196
+    pixels.data[4 * i] = field[i] * 255
+    pixels.data[4 * i + 3] = 255
   }
   brush.putImageData(pixels, 0, 0)
   ctx.drawImage(strip, 0, horizon - 440, width, 440)
@@ -82,69 +72,139 @@ function ridge(ctx, random, base, color) {
   ctx.lineTo(width, height)
   const fog = ctx.createLinearGradient(0, horizon - base * 1.24, 0, horizon + 1)
   fog.addColorStop(0, color)
-  fog.addColorStop(1, haze)
+  fog.addColorStop(1, '#000000')
   ctx.fillStyle = fog
   ctx.fill()
 }
 
-export function makeHorizon() {
+// Red stores cloud density, green stores the ridge silhouettes and blue
+// stores starlight. The same texture serves all weather and camera views.
+function skyMask() {
   const canvas = document.createElement('canvas')
   canvas.width = width
   canvas.height = height
   const ctx = canvas.getContext('2d', { alpha: false })
-  const sky = ctx.createLinearGradient(0, horizon, 0, 0)
-  sky.addColorStop(0, haze)
-  sky.addColorStop(0.13, '#93c4e1')
-  sky.addColorStop(0.35, '#66a3d0')
-  sky.addColorStop(0.67, '#417daf')
-  sky.addColorStop(1, '#31699e')
-  ctx.fillStyle = sky
-  ctx.fillRect(0, 0, width, height)
-
   let seed = 5643
   function random() {
     seed = (Math.imul(1664525, seed) + 1013904223) >>> 0
     return seed / 4294967296
   }
   cirrus(ctx, random)
-  ridge(ctx, random, 65, '#89adc4')
-  ridge(ctx, random, 48, '#7595ad')
-  ridge(ctx, random, 30, '#598296')
-  ridge(ctx, random, 15, '#476c77')
-
-  const glow = ctx.createRadialGradient(sunX, sunY, 0, sunX, sunY, 480)
-  glow.addColorStop(0, '#ffffff')
-  glow.addColorStop(0.006, '#fffff4')
-  glow.addColorStop(0.012, '#fff8d8ee')
-  glow.addColorStop(0.044, '#fff2cca6')
-  glow.addColorStop(0.16, '#ffeac564')
-  glow.addColorStop(0.48, '#ffe4bf28')
-  glow.addColorStop(1, '#ffe4bf00')
-  ctx.fillStyle = glow
-  ctx.fillRect(0, 0, width, height)
-
-  const edge = ctx.createLinearGradient(0, horizon - 11, 0, horizon)
-  edge.addColorStop(0, haze + '00')
-  edge.addColorStop(1, haze)
-  ctx.fillStyle = edge
-  ctx.fillRect(0, horizon - 11, width, height - horizon + 11)
-
+  ctx.globalCompositeOperation = 'lighter'
+  for (let i = 0; i < 3200; i++) {
+    const x = random() * width
+    const y = Math.asin(random()) * (2 / Math.PI)
+    const intensity = random() ** 4
+    const radius = 0.34 + intensity * 0.7
+    ctx.fillStyle = 'rgba(0,0,255,' + (0.2 + 0.8 * intensity) + ')'
+    ctx.beginPath()
+    ctx.arc(x, horizon * (1 - y), radius, 0, Math.PI * 2)
+    ctx.fill()
+  }
+  ctx.globalCompositeOperation = 'source-over'
+  ridge(ctx, random, 65, '#005000')
+  ridge(ctx, random, 48, '#008000')
+  ridge(ctx, random, 30, '#00bd00')
+  ridge(ctx, random, 15, '#00ff00')
   const map = new THREE.CanvasTexture(canvas)
-  map.colorSpace = THREE.SRGBColorSpace
   map.wrapS = THREE.RepeatWrapping
-  map.repeat.y = width / (2 * height)
-  map.offset.y = 1 - map.repeat.y
-  const dome = new THREE.Mesh(
-    new THREE.SphereGeometry(450, 72, 32),
-    new THREE.MeshBasicMaterial({
-      map,
-      side: THREE.BackSide,
-      depthWrite: false,
-      fog: false,
-      toneMapped: false,
-    }),
-  )
+  return map
+}
+
+export function makeHorizon() {
+  const mask = skyMask()
+  const uniforms = {
+    mask: { value: mask },
+    haze: { value: new THREE.Color(0xc0d6e1).convertLinearToSRGB() },
+    night: { value: 0 },
+    twilight: { value: 0 },
+    cloud: { value: 0 },
+    rain: { value: 0 },
+    mist: { value: 0 },
+    sun: { value: new THREE.Vector2(0.53, 16) },
+  }
+  const material = new THREE.ShaderMaterial({
+    uniforms,
+    side: THREE.BackSide,
+    depthWrite: false,
+    toneMapped: false,
+    vertexShader: `
+      varying vec2 sky;
+      void main() {
+        sky = vec2(uv.x, (uv.y - 0.5) * 180.0);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: `
+      uniform sampler2D mask;
+      uniform vec3 haze;
+      uniform vec2 sun;
+      uniform float night, twilight, cloud, rain, mist;
+      varying vec2 sky;
+
+      // Azimuth wraps behind Pearl. Elevation is in degrees.
+      float angularDistance(vec2 light) {
+        float x = fract(sky.x - light.x + 0.5) - 0.5;
+        return length(vec2(x * 360.0 * cos(radians(light.y)), sky.y - light.y));
+      }
+      void main() {
+        float h = max(sky.y, 0.0);
+        vec3 data = texture2D(mask, vec2(sky.x, (sky.y + 6.0) / 96.0)).rgb;
+        float cover = max(cloud, rain);
+        float high = 1.0 - exp(-0.036 * h);
+        float low = 1.0 - exp(-0.13 * h);
+        vec3 blue = mix(vec3(.58,.80,.95), vec3(.16,.37,.61), high);
+        vec3 midnight = mix(vec3(.11,.19,.32), vec3(.009,.019,.074), low);
+        vec3 skyColor = mix(blue, midnight, night);
+        vec3 sunset = mix(vec3(1.,.59,.32), vec3(.58,.45,.63), smoothstep(1.,14.,h));
+        sunset = mix(sunset, vec3(.1,.2,.41), smoothstep(9.,36.,h));
+        skyColor = mix(skyColor, sunset, twilight);
+        vec3 gray = mix(vec3(.68,.72,.76), vec3(.33,.4,.5), high);
+        gray *= 1.0 - .29 * rain;
+        gray = mix(gray, vec3(.036,.06,.12), night);
+        skyColor = mix(skyColor, gray, cover);
+        skyColor = mix(haze, skyColor, 1.0 - exp(-.2 * h));
+
+        float solar = angularDistance(sun);
+        float lunar = angularDistance(vec2(.496, 6.7));
+        float day = (1.0 - night) * (1.0 - cover);
+        float clearNight = night * (1.0 - twilight) * (1.0 - cover);
+        skyColor += day * vec3(.49,.31,.14) * exp(-solar * .088);
+        skyColor += clearNight * vec3(.32,.41,.57) * exp(-lunar * .25);
+        skyColor += clearNight * vec3(.82,.93,1.) * data.b * smoothstep(1.,6.,h);
+        skyColor = mix(skyColor, vec3(1.,.99,.85), day * (1.0 - smoothstep(.42,.54,solar)));
+        skyColor = mix(skyColor, vec3(.91,.96,1.), clearNight * (1.0 - smoothstep(.62,.74,lunar)));
+
+        // The denser portions become a continuous, darker cloud ceiling
+        // in rain, while a few thin wisps remain under a clear sky.
+        float layers = smoothstep(.49 - .19*cover,.74 - .13*cover,data.r);
+        float veil = smoothstep(0.,5.,h) * (1.0 - smoothstep(35.,55.,h));
+        vec3 vapor = mix(vec3(1.,.99,.96), vec3(.21,.28,.38), night);
+        vapor = mix(vapor,vec3(1.,.73,.55),twilight);
+        vapor = mix(vapor, gray * (2.16 - 1.72 * data.r), cover);
+        skyColor = mix(skyColor, vapor, layers * veil * (.87 - .47 * clearNight));
+        vec3 hills = mix(vec3(.21,.36,.42),vec3(.013,.025,.048),night);
+        skyColor = mix(skyColor, mix(haze, hills, data.g), smoothstep(0.,.12,data.g));
+        skyColor = mix(haze,skyColor,smoothstep(0.,1.3,h)*(1.0 - mist*.94));
+        gl_FragColor = sRGBTransferEOTF(vec4(skyColor,1.0));
+        #include <colorspace_fragment>
+      }`,
+  })
+  material.addEventListener('dispose', () => mask.dispose())
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(450, 72, 32), material)
   dome.rotation.y = Math.PI
-  dome.renderOrder = -10
+  // Draw after the opaque road and traffic so only visible sky pixels
+  // need the atmospheric shader, also when rendering a small mirror.
+  dome.renderOrder = 20
+  dome.userData.update = ({ night, twilight, cloud, rain, mist, hour }, fogColor) => {
+    uniforms.haze.value.copy(fogColor).convertLinearToSRGB()
+    uniforms.night.value = night
+    uniforms.twilight.value = twilight
+    uniforms.cloud.value = cloud
+    uniforms.rain.value = rain
+    uniforms.mist.value = mist
+    // Pearl heads west. Dawn lights the rearview and dusk lights the road.
+    const arc = THREE.MathUtils.clamp((hour - 6) / 12, 0, 1)
+    uniforms.sun.value.set(0.015 + arc * 0.5, 4.5 + 46 * Math.sin(Math.PI * arc))
+  }
   return dome
 }

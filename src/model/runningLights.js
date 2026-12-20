@@ -132,7 +132,7 @@ export function runningLights(body) {
   glow.frustumCulled = false
   glow.renderOrder = 3
   body.add(glow, flare)
-  return (on, high, angle, height, view, welcome, drive) => {
+  return (on, high, angle, height, view, welcome, drive, night = 0) => {
     // Only the front optics participate in the greeting. Let the projectors
     // follow the light guides, then ease back to the selected power state.
     const t = welcome ?? 1
@@ -147,8 +147,10 @@ export function runningLights(body) {
     for (const mat of signals) mat.visible = on && drive?.blink === mat.userData.turnSide
     for (const [mat, points] of spill) {
       const amber = mat.userData.turnSide
-      points.visible = on && view === 'exterior' && (amber ? mat.visible : !!drive?.braking)
-      points.material.uniforms.size.value = height * (amber ? 0.135 : 0.093)
+      points.visible =
+        on && view === 'exterior' && (amber ? mat.visible : drive?.braking || night > 0)
+      if (!amber) points.material.uniforms.intensity.value = drive?.braking ? 0.21 : 0.063 * night
+      points.material.uniforms.size.value = height * (amber ? 0.135 : 0.093 + 0.038 * night)
     }
     projector.uniforms.beam.value = on && high ? 2 : low
     lens.emissive.setHex(0xd9edff)
@@ -163,7 +165,7 @@ export function runningLights(body) {
     flare.visible = low > 0 && outward && facing > 0
     flare.material.uniforms.size.value = height * (high ? 0.29 : lerp(0.255, 0.149, settle))
     flare.material.uniforms.intensity.value =
-      low * facing * facing * (high ? 1 : lerp(1, 0.47, settle))
+      low * facing * facing * (high ? 1 : lerp(1, 0.47 + 0.34 * night, settle))
     glow.visible = guide > 0 && outward && facing > 0
     glow.material.uniforms.height.value = height
     glow.material.uniforms.strength.value = guide * facing * lerp(1.7, 1, settle)

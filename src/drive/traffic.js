@@ -41,7 +41,19 @@ function optics(kind, index) {
       new T.Float32BufferAttribute([...a, ...b].flat(), 3),
     )
   const h = kind === 'pickup' || kind === 'van' ? 0.077 : 0.05
+  const lenses = []
+  for (const sign of [-1, 1]) {
+    lenses.push(
+      new T.Vector3(
+        front[0] + (car ? -0.06 : -0.013),
+        front[1],
+        sign * (front[2] - (car ? 0.13 : 0.205)),
+      ),
+      new T.Vector3(brake[0] + 0.022, brake[1], sign * brake[2]),
+    )
+  }
   return {
+    lenses,
     turn: pair(
       face(front, 1, 0.071, 0.047, car ? -0.038 : 0),
       face(rear, 1, 0.071, 0.049, car ? 0.042 : 0),
@@ -51,6 +63,150 @@ function optics(kind, index) {
       face(brake, 1, 0.082, h, car ? 0.025 : 0),
     ),
   }
+}
+
+// The traffic bodies are single vertex-coloured meshes. Light the existing
+// lens strips in place so they still wrap around the corners at night.
+function lightLenses(material, power) {
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.lampPower = power
+    shader.vertexShader =
+      'varying vec3 lens;\n' +
+      shader.vertexShader.replace(
+        '#include <color_vertex>',
+        `#include <color_vertex>
+      lens = vec3(0.0);
+      // Linear colour ranges of cars.js and trucks.js LEDs, red optics
+      // and amber marker lights. Paint, chrome and glass remain unlit.
+      if (color.b > 0.99 && color.g > 0.88 && color.r > 0.73)
+        lens = vec3(1.0,1.14,1.34);
+      if (color.r > 0.72 && color.g < 0.02 && color.b < 0.04)
+        lens = vec3(0.47,0.004,0.012);
+      if (color.r > 0.99 && color.g > 0.31 && color.g < 0.34 && color.b < 0.03)
+        lens = vec3(0.52,0.13,0.004);`,
+      )
+    shader.fragmentShader =
+      'uniform float lampPower; varying vec3 lens;\n' +
+      shader.fragmentShader.replace(
+        '#include <emissivemap_fragment>',
+        '#include <emissivemap_fragment>\n totalEmissiveRadiance += lampPower * lens;',
+      )
+  }
+}
+
+// A single draw for the whole fleet. Each instance pairs a view-facing
+// halo with a rain reflection that lies on the pavement. Compute the
+// viewing direction in the shader so each mirror gets its own highlights.
+function makeLampGlow(group, count, power) {
+  const geometry = new T.InstancedBufferGeometry()
+  geometry.setAttribute(
+    'position',
+    new T.Float32BufferAttribute(
+      [-1, -1, 0, 1, -1, 0, -1, 1, 0, 1, 1, 0, -1, -1, 1, 1, -1, 1, -1, 1, 1, 1, 1, 1],
+      3,
+    ),
+  )
+  geometry.setIndex([0, 1, 2, 2, 1, 3, 4, 5, 6, 6, 5, 7])
+  function buffer(name, size) {
+    const data = new T.InstancedBufferAttribute(new Float32Array(count * 4 * size), size)
+    data.setUsage(T.DynamicDrawUsage)
+    geometry.setAttribute(name, data)
+    return data
+  }
+  const center = buffer('center', 3),
+    beam = buffer('beam', 4)
+  const material = new T.ShaderMaterial({
+    transparent: true,
+    blending: T.AdditiveBlending,
+    depthWrite: false,
+    side: T.DoubleSide,
+    forceSinglePass: true,
+    fog: true,
+    uniforms: {
+      ...T.UniformsUtils.clone(T.UniformsLib.fog),
+      power,
+      wet: { value: 0 },
+      roadOrigin: { value: new T.Vector2() },
+    },
+    vertexShader: `
+      attribute vec3 center;
+      attribute vec4 beam;
+      uniform float fogDensity, power, wet;
+      uniform vec2 roadOrigin;
+      varying vec3 tint;
+      varying vec2 uvLamp, pavement;
+      varying float intensity;
+      void main() {
+        vec2 delta = cameraPosition.xz - center.xz;
+        float dist = max(length(delta),0.001);
+        vec2 toward = delta/dist;
+        float facing = smoothstep(0.02,0.89,dot(beam.xy,toward));
+        float falloff = dist*fogDensity;
+        intensity = power*beam.w*facing*exp(-0.7*falloff*falloff);
+        tint = beam.z < 0.0 ? vec3(0.76,0.89,1.0) : vec3(1.0,0.014,0.032);
+        uvLamp = position.xy;
+        pavement = vec2(0.0);
+        vec4 view = viewMatrix * vec4(center,1.);
+        if (position.z < 0.5) {
+          // Guarantee a luminous core at distance without a screen-space filter.
+          view.xy += position.xy * vec2(1.0,0.76) * (0.88+dist*0.011);
+          view.z += 0.035;
+        } else {
+          vec3 ground = center;
+          ground.y = 0.027;
+          float reach = min(beam.z < 0.0 ? 9.0 : 6.0,dist*0.84);
+          ground.xz += toward * (position.y+1.0)*0.5*reach
+            + vec2(-toward.y,toward.x)*0.48*position.x;
+          pavement = ground.xz - roadOrigin;
+          view = viewMatrix * vec4(ground,1.);
+          // Do not project elevated traffic onto the highway below.
+          intensity *= wet * 0.41 * (1.0-smoothstep(1.5,2.0,center.y));
+        }
+        gl_Position = intensity > 0.0005 ? projectionMatrix*view : vec4(2.,2.,2.,1.);
+      }`,
+    fragmentShader: `
+      varying vec3 tint;
+      varying vec2 uvLamp, pavement;
+      varying float intensity;
+      void main() {
+        float r2 = dot(uvLamp,uvLamp);
+        float glow = 0.58*exp(-160.*r2)+0.27*exp(-12.*r2)+0.06*exp(-3.*r2);
+        if (any(notEqual(pavement,vec2(0.0)))) {
+          float grain = fract(52.982*fract(dot(floor(pavement*vec2(23.,12.)),vec2(0.06711,0.00584))));
+          glow = exp(-3.5*r2)*(0.3+grain);
+        }
+        gl_FragColor = vec4(tint,intensity*glow);
+        #include <colorspace_fragment>
+      }`,
+  })
+  const mesh = new T.Mesh(geometry, material)
+  mesh.frustumCulled = false
+  mesh.renderOrder = 1
+  group.add(mesh)
+  const p = new T.Vector3()
+  const begin = ({ distance, offset }, rain) => {
+    geometry.instanceCount = 0
+    material.uniforms.wet.value = rain
+    material.uniforms.roadOrigin.value.set(distance, -offset)
+    mesh.visible = power.value > 0.001
+    if (mesh.visible) center.needsUpdate = beam.needsUpdate = true
+  }
+  function add(car, lenses, braking, blink) {
+    if (!mesh.visible) return
+    const { x, y, z } = car.position
+    const dx = Math.cos(car.rotation.y),
+      dz = -Math.sin(car.rotation.y)
+    for (const lens of lenses) {
+      const side = Math.sign(lens.z)
+      const dir = Math.sign(lens.x)
+      p.copy(lens).applyQuaternion(car.quaternion)
+      const i = geometry.instanceCount++
+      const level = dir < 0 ? 1.04 : braking ? 1.28 : 0.66
+      center.setXYZ(i, x + p.x, y + p.y, z + p.z)
+      beam.setXYZW(i, dir * dx, dir * dz, dir, blink === side ? level * 0.4 : level)
+    }
+  }
+  return { begin, add }
 }
 
 function shadowMesh() {
@@ -88,22 +244,25 @@ export function makeTraffic() {
   library.visible = false
   group.add(library)
   const fleet = {}
+  const power = { value: 0 }
+  let glow
   for (const [i, kind] of ['car', 'semi', 'box', 'pickup', 'van'].entries()) {
     const lights = {}
     fleet[kind] = Array.from({ length: i ? 4 : paint.length }, (_, n) => {
       const index = i ? 0 : n % 4
       const model = i ? trucks(kind, paint[(i + n * 3) % paint.length], n) : cars(index, paint[n])
       const body = model.children[0]
+      if (n === 0) lightLenses(body.material, power)
       body.geometry.computeBoundingBox()
       const bounds = body.geometry.boundingBox.clone().expandByScalar(0.32)
       if (!lights[index]) {
         lights[index] = optics(kind, index)
         library.add(new T.Mesh(lights[index].turn, amber), new T.Mesh(lights[index].stop, red))
       }
-      const { turn, stop } = lights[index]
+      const { turn, stop, lenses } = lights[index]
       library.add(model)
       const { radius, wheels } = model.userData
-      return { name: model.name, body, bounds, radius, wheels, turn, stop }
+      return { name: model.name, body, bounds, radius, wheels, turn, stop, lenses }
     })
   }
 
@@ -146,7 +305,10 @@ export function makeTraffic() {
     box = new T.Box3()
   const center = new T.Vector3(0, 1, 0)
   let slots
-  function update(drive, camera) {
+  function update(drive, camera, { night = 0, twilight = 0, rain = 0, mist = 0, cloud = 0 } = {}) {
+    power.value = Math.max(night, 0.7 * twilight, 0.84 * rain, 0.9 * mist, 0.24 * cloud)
+    glow ??= makeLampGlow(group, drive.spots.length, power)
+    glow.begin(drive, rain)
     if (slots !== drive.spots) {
       slots = drive.spots
       for (let i = 0; i < slots.length; i++) {
@@ -187,6 +349,7 @@ export function makeTraffic() {
       turn.visible = !!spot.blink
       if (turn.visible) turn.scale.z = spot.blink
       stop.visible = !!spot.braking
+      glow.add(car, model.lenses, spot.braking, spot.blink)
     }
   }
   return { group, update }

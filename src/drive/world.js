@@ -5,6 +5,8 @@ import { roadMix } from './entrance.js'
 import { cabinCamera, pedalCamera } from '../model/driverCamera'
 import { mirrorCenter, mirrorSpan } from '../model/sightlines.js'
 import { makeHorizon } from './horizon'
+import { atmosphere } from './atmosphere.js'
+import { makeRain } from './rain.js'
 import { makeRoad } from './road'
 import { makeWoodland } from './woodland'
 import { makeTraffic } from './traffic'
@@ -79,20 +81,11 @@ export function createHighway(environment) {
   const road = makeRoad(),
     trees = makeWoodland(),
     traffic = makeTraffic()
-  const sun = new T.DirectionalLight(0xfff2da, 2.05)
-  sun.position.set(-4, 5, 3)
+  const sky = makeHorizon()
+  const rain = makeRain()
+  const lighting = atmosphere(world, sky, road.poles)
   world.environment = environment
-  world.environmentIntensity = 0.54
-  world.fog = new T.FogExp2(0xc0d6e1, 0.0093)
-  world.add(
-    makeHorizon(),
-    road.group,
-    trees.group,
-    traffic.group,
-    sun,
-    new T.HemisphereLight(0xe2efff, 0x918679, 1.45),
-  )
-
+  world.add(sky, road.group, trees.group, traffic.group, rain.mesh)
   // Sample the highway at each housing so nearby cars have the correct
   // parallax. A mirror only needs a new texture when it is in view.
   const rear = new T.PerspectiveCamera(
@@ -142,7 +135,9 @@ export function createHighway(environment) {
     fade.visible = !!drive.intro
     if (fade.visible)
       fade.material.uniforms.mixAmount.value = roadMix(drive.intro.time, drive.intro.parking)
-    traffic.update(drive, camera)
+    lighting.update(drive.conditions)
+    traffic.update(drive, camera, drive.conditions)
+    rain.update(drive, camera.userData.viewportHeight * camera.aspect < 680)
     // The footwell fills the frame. Continue the trip and audio but skip
     // both highway render passes and the mirror target while it is selected.
     if (drive.preset === 'pedals') {
@@ -151,9 +146,9 @@ export function createHighway(environment) {
       drive.audio?.update(drive, camera)
       return null
     }
-    road.update(distance, drive.offset)
+    road.update(distance, drive.offset, drive.conditions, drive.yaw, drive.braking)
     trees.group.position.z = -drive.offset
-    trees.update(distance)
+    trees.update(distance, drive.conditions)
     if (cabin) updateMirrors(renderer, camera, drive)
     renderer.render(world, camera)
     // In the interior cameras the entire highway is behind the cabin.
@@ -177,6 +172,7 @@ export function createHighway(environment) {
   return {
     draw,
     driveCamera,
+    lightVehicle: lighting.vehicle,
     makeBoarding,
     dispose,
     createAudio: createDriveAudio,

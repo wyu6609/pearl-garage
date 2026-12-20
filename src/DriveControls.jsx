@@ -8,8 +8,29 @@ import {
   LoaderCircle,
   Volume2,
   VolumeX,
+  Sun,
+  Moon,
+  Sunrise,
+  Sunset,
+  Cloud,
+  CloudRain,
+  CloudFog,
 } from 'lucide-react'
 import './drive.css'
+
+const weatherIcons = { Overcast: Cloud, Rain: CloudRain, Fog: CloudFog }
+
+function Conditions({ localTime, weather, night, twilight, morning }) {
+  const daylight = twilight ? (morning ? Sunrise : Sunset) : night ? Moon : Sun
+  const Icon = weatherIcons[weather] ?? daylight
+  const description = 'Simulated weather, ' + weather.toLowerCase()
+  return (
+    <small className="drive-weather" title={description}>
+      <Icon size={17} role="img" aria-label={description} />
+      {localTime}
+    </small>
+  )
+}
 
 function Wheel() {
   return (
@@ -62,6 +83,11 @@ export function DriveControls({
   parking,
   greeting,
   mph,
+  localTime,
+  weather,
+  night,
+  twilight,
+  morning,
   gas,
   brake,
   action,
@@ -146,10 +172,22 @@ export function DriveControls({
         </div>
       ) : (
         <div className="drive-meter">
-          <strong>{mph}</strong>
-          <span>MPH</span>
-          <i />
-          <b>{paused ? 'Paused' : action}</b>
+          <div className="drive-speed">
+            <strong>{mph}</strong>
+            <span>MPH</span>
+          </div>
+          <div className="drive-info">
+            <b>{paused ? 'Paused' : action}</b>
+            {weather && localTime && (
+              <Conditions
+                localTime={localTime}
+                weather={weather}
+                night={night}
+                twilight={twilight}
+                morning={morning}
+              />
+            )}
+          </div>
         </div>
       )}
       {!entering && preset === 'pedals' && (

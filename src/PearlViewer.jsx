@@ -133,6 +133,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
       effects,
       drivePaused: drive?.paused,
       driveMph: drive && Math.round(drive.mph),
+      conditions: drive && { ...drive.conditions },
       gas: Math.round((drive?.throttle ?? 0) * 100),
       brake: Math.round((drive?.brake ?? 0) * 100),
       action: driveAction(drive),
@@ -168,6 +169,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     const loadingBikes = carrier.step(dt, !!assembly.positions.hatch, reduced.matches)
     if (carrier.caption !== caption) publish()
     if (drive) {
+      const { localTime, weather } = drive.conditions
       const speed = Math.round(drive.mph)
       const action = driveAction(drive)
       const gas = Math.round(100 * drive.throttle)
@@ -182,6 +184,8 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
       if (
         introChange ||
         pedalChange ||
+        localTime !== drive.conditions.localTime ||
+        weather !== drive.conditions.weather ||
         Math.round(drive.mph) !== speed ||
         action !== driveAction(drive)
       )
@@ -981,6 +985,7 @@ export function PearlViewer({ intro, covered, onDetails }) {
       rackOn,
       rackCaption,
       driveMph,
+      conditions,
       gas,
       brake,
       action,
@@ -1183,6 +1188,11 @@ export function PearlViewer({ intro, covered, onDetails }) {
             greeting={caption}
             parking={parking}
             mph={driveMph}
+            localTime={conditions.localTime}
+            weather={conditions.weather}
+            night={conditions.night >= 0.5}
+            twilight={conditions.twilight > 0.4}
+            morning={conditions.morning}
             gas={gas}
             brake={brake}
             action={action}

@@ -1,3 +1,4 @@
+import { addWipers } from './wipers.js'
 import { addSpoiler } from './spoiler'
 import { addDoorGlass } from './doors'
 import { roofWithOpening } from './moonroof'
@@ -90,17 +91,7 @@ export function addCabin(kit, optics) {
     for (const s of [-1, 1]) grid(m.black, 5, 24, (u, v) => surface(s * mix(edge(v), 1, u), v, border))
   }
   windshield(wind, m.window, 0.053, 0.966, (v) => 0.97 - 0.037 * v ** 12)
-  // Only the wiper blades sit outside the windshield.
-  for (const [from, to, h] of [
-    [-0.89, -0.022, 0.077],
-    [-0.058, 0.856, 0.063],
-  ]) {
-    line(
-      m.dark,
-      samples(16, (t) => wind(mix(from, to, t), h + 0.017 * Math.sin(t * Math.PI), 0.008)),
-      0.006,
-    )
-  }
+  addWipers(kit, wind)
   kit.section('hatch', () =>
     windshield(glass, m.glass, 0.042, 0.951, (v) => 0.906 + 0.043 * v - 0.061 * v ** 9),
   )

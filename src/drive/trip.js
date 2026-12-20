@@ -1,5 +1,6 @@
 // Positions are in metres. Pearl drives toward -X and the passing lane is
 // on her left (+Z). Advance the planner and the visible cars on one clock.
+import { createConditions, updateConditions } from './weather.js'
 import { createLanes, placeTraffic } from './flow.js'
 import { laneWidth as width } from './route.js'
 
@@ -55,6 +56,7 @@ export function createTrip() {
     brakeAt: earlyBrake ? pick(8.1, 9.1) : pick(14, 32),
     pass: null,
     slowdown: null,
+    conditions: createConditions(),
   }
   placeTraffic(drive, 0)
   return drive
@@ -200,6 +202,7 @@ export function advance(drive, dt) {
   const previous = drive.speed
   const steps = Math.ceil(dt * 20)
   for (let i = 0; i < steps; i++) step(drive, dt / steps, previous)
+  updateConditions(drive.conditions, drive.elapsed)
   drive.mph = drive.speed / 0.44704
   drive.load = (drive.speed - previous) / dt
   drive.braking = drive.speed < previous
@@ -229,6 +232,7 @@ export function coastToStop(d, dt, progress, startingSpeed) {
     d.foot = d.transfer ** 2 * (3 - 2 * d.transfer)
   }
   d.brake = d.foot === 1 ? Math.min(d.brake + 5 * dt, 1, Math.max(0, -d.load / brakeScale)) : 0
+  updateConditions(d.conditions, d.elapsed)
   placeTraffic(d, travelTime(d.elapsed), dt)
 }
 

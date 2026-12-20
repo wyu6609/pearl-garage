@@ -59,6 +59,10 @@ Once the driver is seated and the door closes, Pearl accelerates to a displayed 
 
 Drive runs only when selected. It pauses the parked hybrid cycle, mutes the idle audio and leaves the saved ignition, odometer and maintenance log untouched. The scenery and traffic are generated locally when Drive first opens.
 
+The highway follows the device’s local clock. Dawn runs from 5:30 to 6:30 AM and dusk from 5:30 to 6:30 PM. At night, streetlights, headlights and taillights illuminate the road. The garage keeps its studio lighting.
+
+Each trip randomly starts with clear skies, overcast, rain or fog. The icon beside the AM/PM clock shows the simulated weather. On longer trips, conditions change gradually about every 65 to 100 seconds. Rain brings wet pavement, windshield droplets, wipers and tire hiss. Reduced motion keeps the windshield clear and the wipers parked. Weather stays on the device and requires no location access.
+
 The fictional 5.04 km route has three lanes in each direction and six signed interchanges inspired by northern New Jersey. Watch cars leave the right lane, wind around elevated loops, cross over the highway and merge in from ramps. Tractor-trailers, delivery trucks, cargo vans and pickups share the road with simplified models of the Camry XV80, 11th-generation Accord, sixth-generation CR-V and Focus Mk4. Faster drivers sometimes follow closely, signal into the center lane and pull left again to pass.
 
 Highway audio starts automatically as the road appears. Tap the **speaker** next to Pause to mute or unmute the current trip, including both monologues. The simulation mixes the existing four-cylinder recording with an electric motor tone, tire and wind noise, and the front and rear wheels crossing uneven pavement. Traffic sounds follow each passing car’s position and relative speed. Both interior cameras soften the outside noise. Pausing, covering the viewer or leaving the tab silences the drive. **Park** releases the audio.
