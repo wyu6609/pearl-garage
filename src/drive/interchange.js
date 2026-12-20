@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { junctions, routeLength, rampZ, exitStart, exitEnd, entryStart, entryEnd } from './route.js'
+import { exitAt, mergeAt } from './tour.js'
 import { continuation, deckHeight, loopEnd } from './connector.js'
 
 // Flat-shaded batches for rails, posts and sign structures. Fixed rails and
@@ -276,11 +277,18 @@ function bridge({ box }, loop) {
 // Place highway fittings in the same coordinate system so the gaps in the
 // lights and guardrail travel with the bridges, even across the route seam.
 function furniture({ box }, end, at, poles) {
-  for (const [lo, hi] of [
-    [-300, -235],
-    [-84, 84],
-    [235, end],
-  ]) {
+  // The last section spans the loop seam. Split its outside rail and
+  // edge stripe where the Midtown exit and return lane meet the highway.
+  function shoulderRuns(gap) {
+    if (at !== junctions.at(-1).at) return [[235, end]]
+    const start = routeLength - at
+    return [
+      [235, start + exitAt],
+      [start + exitAt + gap, start + mergeAt - gap],
+      [start + mergeAt, end],
+    ]
+  }
+  for (const [lo, hi] of [[-300, -235], [-84, 84], ...shoulderRuns(118)]) {
     const x = -(lo + hi) / 2,
       len = hi - lo
     box(x, 0.589, rail, len, 0.32, 0.06, 0x899196)
@@ -290,11 +298,7 @@ function furniture({ box }, end, at, poles) {
       if (Math.round((s - lo) / 3.81) % 4 === 0) box(-s, 0.83, rail, 0.08, 0.19, 0.08, 0xfff4d6)
     }
   }
-  for (const [lo, hi] of [
-    [-300, -235],
-    [-150, 150],
-    [235, end],
-  ]) {
+  for (const [lo, hi] of [[-300, -235], [-150, 150], ...shoulderRuns(76)]) {
     box(-(lo + hi) / 2, 0.012, shoulder, hi - lo, 0.009, 0.15, white)
   }
   for (let i = -6; i < Math.floor(end / 45.72) + 1; i++) {

@@ -119,6 +119,7 @@ export function makeHorizon() {
     night: { value: 0 },
     twilight: { value: 0 },
     cloud: { value: 0 },
+    cloudShift: { value: 0 },
     rain: { value: 0 },
     mist: { value: 0 },
     sun: { value: new THREE.Vector2(0.53, 16) },
@@ -138,7 +139,7 @@ export function makeHorizon() {
       uniform sampler2D mask;
       uniform vec3 haze;
       uniform vec2 sun;
-      uniform float night, twilight, cloud, rain, mist;
+      uniform float night, twilight, cloud, cloudShift, rain, mist;
       varying vec2 sky;
 
       // Azimuth wraps behind Pearl. Elevation is in degrees.
@@ -152,7 +153,7 @@ export function makeHorizon() {
         float cover = max(cloud, rain);
         float high = 1.0 - exp(-0.036 * h);
         float low = 1.0 - exp(-0.13 * h);
-        vec3 blue = mix(vec3(.58,.80,.95), vec3(.16,.37,.61), high);
+        vec3 blue = mix(vec3(.42,.76,1.), vec3(.10,.34,.66), high);
         vec3 midnight = mix(vec3(.11,.19,.32), vec3(.009,.019,.074), low);
         vec3 skyColor = mix(blue, midnight, night);
         vec3 sunset = mix(vec3(1.,.59,.32), vec3(.58,.45,.63), smoothstep(1.,14.,h));
@@ -161,26 +162,30 @@ export function makeHorizon() {
         vec3 gray = mix(vec3(.68,.72,.76), vec3(.33,.4,.5), high);
         gray *= 1.0 - .29 * rain;
         gray = mix(gray, vec3(.036,.06,.12), night);
-        skyColor = mix(skyColor, gray, cover);
-        skyColor = mix(haze, skyColor, 1.0 - exp(-.2 * h));
+        float ceiling = smoothstep(.32,1.,cover);
+        skyColor = mix(skyColor, gray, ceiling);
+        skyColor = mix(haze, skyColor, 1.0 - exp(-.3 * h));
 
         float solar = angularDistance(sun);
         float lunar = angularDistance(vec2(.496, 6.7));
         float day = (1.0 - night) * (1.0 - cover);
         float clearNight = night * (1.0 - twilight) * (1.0 - cover);
-        skyColor += day * vec3(.49,.31,.14) * exp(-solar * .088);
+        skyColor += day * (vec3(.31,.16,.045) * exp(-solar * .15)
+          + vec3(.35,.19,.07) * exp(-solar * .88));
         skyColor += clearNight * vec3(.32,.41,.57) * exp(-lunar * .25);
         skyColor += clearNight * vec3(.82,.93,1.) * data.b * smoothstep(1.,6.,h);
-        skyColor = mix(skyColor, vec3(1.,.99,.85), day * (1.0 - smoothstep(.42,.54,solar)));
+        skyColor = mix(skyColor, vec3(1.,.99,.90), day * (1.0 - smoothstep(.66,.78,solar)));
         skyColor = mix(skyColor, vec3(.91,.96,1.), clearNight * (1.0 - smoothstep(.62,.74,lunar)));
 
-        // The denser portions become a continuous, darker cloud ceiling
-        // in rain, while a few thin wisps remain under a clear sky.
-        float layers = smoothstep(.49 - .19*cover,.74 - .13*cover,data.r);
+        // Slide only the cloud channel, leaving the hills and stars fixed.
+        // Sample above the ridges to preserve the shape of low clouds.
+        float density = texture2D(mask,vec2(sky.x + cloudShift, (.78*h + 19.)/96.)).r;
+        float layers = smoothstep(.67 - .39*cover,.81 - .25*cover,density);
         float veil = smoothstep(0.,5.,h) * (1.0 - smoothstep(35.,55.,h));
         vec3 vapor = mix(vec3(1.,.99,.96), vec3(.21,.28,.38), night);
         vapor = mix(vapor,vec3(1.,.73,.55),twilight);
-        vapor = mix(vapor, gray * (2.16 - 1.72 * data.r), cover);
+        vapor *= 1.0 - .16 * smoothstep(.6,.85,density) * cover;
+        vapor = mix(vapor, gray * (2.16 - 1.72 * density), ceiling);
         skyColor = mix(skyColor, vapor, layers * veil * (.87 - .47 * clearNight));
         vec3 hills = mix(vec3(.21,.36,.42),vec3(.013,.025,.048),night);
         skyColor = mix(skyColor, mix(haze, hills, data.g), smoothstep(0.,.12,data.g));
@@ -195,16 +200,18 @@ export function makeHorizon() {
   // Draw after the opaque road and traffic so only visible sky pixels
   // need the atmospheric shader, also when rendering a small mirror.
   dome.renderOrder = 20
-  dome.userData.update = ({ night, twilight, cloud, rain, mist, hour }, fogColor) => {
+  dome.userData.update = ({ night, twilight, cloud, cloudShift = 0, rain, mist, hour }, fogColor) => {
     uniforms.haze.value.copy(fogColor).convertLinearToSRGB()
     uniforms.night.value = night
     uniforms.twilight.value = twilight
     uniforms.cloud.value = cloud
+    uniforms.cloudShift.value = cloudShift
     uniforms.rain.value = rain
     uniforms.mist.value = mist
-    // Pearl heads west. Dawn lights the rearview and dusk lights the road.
+    // Compress the sun's apparent arc into the narrow strip of sky above
+    // the chase camera. Local time still controls daylight and twilight.
     const arc = THREE.MathUtils.clamp((hour - 6) / 12, 0, 1)
-    uniforms.sun.value.set(0.015 + arc * 0.5, 4.5 + 46 * Math.sin(Math.PI * arc))
+    uniforms.sun.value.set(0.476 + arc * 0.031, 4.4 + 2.4 * Math.sin(Math.PI * arc))
   }
   return dome
 }

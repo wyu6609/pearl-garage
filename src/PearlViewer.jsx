@@ -21,6 +21,7 @@ import { CinemaControls } from './CinemaControls'
 import { DriveControls, DriveButton } from './DriveControls'
 import { createEntrance, createParking, greeting, nextJoke, tickDrive } from './drive/entrance'
 import { createGarageAudio } from './garageAudio'
+import { newConversation, updateRemarks } from './drive/remarks.js'
 import { createTrip, presets } from './drive/trip'
 import { createHybrid } from './hybrid'
 import { bikeSequence } from './rack'
@@ -43,7 +44,14 @@ const angles = {
   hatch: [-0.07, 0.38],
 }
 const driveAction = (trip) =>
-  trip?.braking ? 'Braking' : trip?.pass?.returning ? 'Merging' : trip?.pass ? 'Passing' : 'I-80 W'
+  trip?.routeLabel ??
+  (trip?.braking
+    ? 'Braking'
+    : trip?.pass?.returning
+      ? 'Merging'
+      : trip?.pass
+        ? 'Passing'
+        : 'I-80 W')
 const minZoom = 0.76
 const maxZoom = (view) => (view === 'cabin' ? 3.8 : 1.9)
 const clamp = (x, low, high) => Math.max(low, Math.min(high, x))
@@ -129,6 +137,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
       driveView: drive?.preset,
       entering: !!drive?.intro,
       caption: greeting(drive?.intro),
+      remark: drive?.remark,
       parking: !!drive?.intro?.parking,
       effects,
       drivePaused: drive?.paused,
@@ -176,12 +185,15 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
       const brake = Math.round(100 * drive.brake)
       const entering = !!drive.intro
       const speaking = greeting(drive.intro)
+      const previousRemark = drive.remark
       tickDrive(drive, entering ? dt : Math.min(0.25, elapsed), drive.audio ? garage : null)
+      updateRemarks(drive, drive.audio ? garage : null)
       const introChange = entering !== !!drive.intro || speaking !== greeting(drive.intro)
       const pedalChange =
         drive.preset === 'pedals' &&
         (gas !== Math.round(100 * drive.throttle) || brake !== Math.round(100 * drive.brake))
       if (
+        previousRemark !== drive.remark ||
         introChange ||
         pedalChange ||
         localTime !== drive.conditions.localTime ||
@@ -317,7 +329,13 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
           assembly.positions,
           line,
         )
-    drive = { ...createTrip(), reduced: reduced.matches, createAudio, intro }
+    drive = {
+      ...createTrip({ tour: true }),
+      chat: newConversation(),
+      reduced: reduced.matches,
+      createAudio,
+      intro,
+    }
     setDriveView('chase')
     if (effects) toggleDriveSound()
     resume()
@@ -350,6 +368,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     const trip = drive
     const failed = () => {
       if (trip !== drive || disposed) return
+      garage.endRemark()
       trip.audio?.close()
       trip.audio = null
       trip.soundError = true
@@ -384,6 +403,8 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     fingers.clear()
     highlight(null)
     drive.paused = false
+    garage.endRemark()
+    drive.remark = null
     drive.intro = createParking(
       drive,
       parked.view === 'exterior'
@@ -979,6 +1000,7 @@ export function PearlViewer({ intro, covered, onDetails }) {
       driveView,
       entering,
       caption,
+      remark,
       parking,
       effects,
       drivePaused,
@@ -1186,6 +1208,7 @@ export function PearlViewer({ intro, covered, onDetails }) {
             paused={drivePaused}
             entering={entering}
             greeting={caption}
+            remark={remark}
             parking={parking}
             mph={driveMph}
             localTime={conditions.localTime}

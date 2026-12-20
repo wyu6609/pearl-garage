@@ -13,6 +13,9 @@ export function steeringAngle(drive) {
     ? 0
     : Math.min(1, speed / 10) *
       (0.018 * Math.sin(distance * 0.091) + 0.008 * Math.sin(distance * 0.19))
+  if (drive.tour && drive.curvature) {
+    return trim + 15 * Math.atan(2.69 * drive.curvature) * Math.min(1, speed / 4)
+  }
   if (!pass || !yaw) return trim
   const t = (elapsed - pass.started - pass.warning) / pass.duration
   if (t <= 0 || t >= 1) return trim

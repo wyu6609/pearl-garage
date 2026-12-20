@@ -4,6 +4,7 @@ import * as T from 'three'
 import { createTrip, advance } from './trip.js'
 import { createConditions, updateConditions } from './weather.js'
 import { atmosphere } from './atmosphere.js'
+import { makeRain } from './rain.js'
 
 const local = (hour, minute = 0) => new Date(2026, 11, 20, hour, minute).getTime()
 
@@ -30,12 +31,45 @@ test('Device-local time distinguishes midnight, noon and both twilight periods',
   }
 })
 
+test('Fresh and reloaded drives rotate through dry skies before rain', async (t) => {
+  const saved = new Map()
+  const original = globalThis.window
+  t.after(() => {
+    if (original === undefined) delete globalThis.window
+    else globalThis.window = original
+  })
+  globalThis.window = {
+    localStorage: {
+      getItem: (key) => saved.get(key) ?? null,
+      setItem: (key, value) => saved.set(key, value),
+    },
+  }
+  const starts = []
+  for (let i = 0; i < 11; i++) {
+    const weather = await import('./weather.js?reload=' + i)
+    starts.push(weather.createConditions(local(12)).weather)
+  }
+  assert.deepEqual(starts.slice(0, 3), ['Clear', 'Partly cloudy', 'Overcast'])
+  assert.equal(new Set(starts).size, 5)
+  assert.equal(starts.filter((v) => v === 'Rain').length, 1)
+  for (let i = 1; i < starts.length; i++) assert.notEqual(starts[i], starts[i - 1])
+  globalThis.window = {
+    get localStorage() {
+      throw Error('Blocked')
+    },
+  }
+  const blocked = await import('./weather.js?blocked')
+  assert.equal(blocked.createConditions().weather, 'Clear')
+  assert.equal(blocked.createConditions().weather, 'Partly cloudy')
+})
+
 test('Every forecast can start a drive and each change blends to a different one', () => {
   for (const [roll, expected] of [
     [0, 'Clear'],
-    [0.48, 'Overcast'],
-    [0.72, 'Rain'],
-    [0.94, 'Fog'],
+    [0.48, 'Partly cloudy'],
+    [0.72, 'Overcast'],
+    [0.9, 'Rain'],
+    [0.98, 'Fog'],
   ]) {
     const state = createConditions(local(12), roll)
     assert.equal(state.weather, expected)
@@ -51,10 +85,29 @@ test('Every forecast can start a drive and each change blends to a different one
         assert.equal(state[key], (from[key] + to[key]) / 2)
       updateConditions(state, end, local(12))
       assert.equal(state.weather, to.name)
-      assert.ok(state.changeAt - end >= 90 && state.changeAt - end <= 140)
+      assert.ok(state.changeAt - end >= 42 && state.changeAt - end <= 62)
       for (const key of ['cloud', 'rain', 'mist']) assert.equal(state[key], to[key])
     }
   }
+})
+
+test('Rain and cloud motion follow the trip across the exit and boulevard', () => {
+  const rain = makeRain()
+  const conditions = createConditions(local(13), 0.9)
+  const start = conditions.cloudShift
+  const d = { conditions, distance: 500, elapsed: 27, offset: -90, speed: 11, yaw: -0.42 }
+  updateConditions(conditions, d.elapsed, local(13))
+  assert.notEqual(conditions.cloudShift, start)
+  rain.update(d, true)
+  const { lane, lateral } = rain.mesh.material.uniforms
+  assert.ok(rain.mesh.visible)
+  assert.equal(lane.value, -90)
+  assert.equal(lateral.value, d.speed * Math.tan(d.yaw))
+  d.conditions = createConditions(local(13), 0)
+  rain.update(d, true)
+  assert.equal(rain.mesh.visible, false)
+  rain.mesh.geometry.dispose()
+  rain.mesh.material.dispose()
 })
 
 test('Pause freezes the simulation. Resuming samples clock changes without rerolling weather', (t) => {

@@ -13,6 +13,8 @@ import {
   Sunrise,
   Sunset,
   Cloud,
+  CloudSun,
+  CloudMoon,
   CloudRain,
   CloudFog,
 } from 'lucide-react'
@@ -22,7 +24,12 @@ const weatherIcons = { Overcast: Cloud, Rain: CloudRain, Fog: CloudFog }
 
 function Conditions({ localTime, weather, night, twilight, morning }) {
   const daylight = twilight ? (morning ? Sunrise : Sunset) : night ? Moon : Sun
-  const Icon = weatherIcons[weather] ?? daylight
+  const Icon =
+    weather === 'Partly cloudy'
+      ? night
+        ? CloudMoon
+        : CloudSun
+      : (weatherIcons[weather] ?? daylight)
   const description = 'Simulated weather, ' + weather.toLowerCase()
   return (
     <small className="drive-weather" title={description}>
@@ -60,7 +67,7 @@ export function DriveButton({ trigger, start, load, pulse }) {
         type="button"
         ref={trigger}
         aria-label="Drive"
-        title="Take Pearl for a highway drive"
+        title="Drive through Midtown and the suburbs on the way back to I-80"
         aria-busy={busy}
         data-pulse={pulse && !busy}
         onClick={start}
@@ -82,6 +89,7 @@ export function DriveControls({
   entering,
   parking,
   greeting,
+  remark,
   mph,
   localTime,
   weather,
@@ -157,12 +165,12 @@ export function DriveControls({
         {parking ? (
           'Pearl is parking. Space pauses or resumes. Skip returns to the garage.'
         ) : entering ? (
-          'Your driver is approaching Pearl. Space pauses or resumes. Skip goes straight to the highway. Escape parks.'
+          'Your driver is approaching Pearl. Space pauses or resumes. Skip starts driving immediately. Escape parks.'
         ) : (
           <>
-            Highway simulation. Drag to look around. Space pauses or resumes. Home resets the chase
-            camera. Escape exits. In Cabin, tap a mirror or press L, M or R to check traffic. Tap
-            again or repeat the key to face forward.
+            Highway, city and suburban drive. Drag to look around. Space pauses or resumes. Home
+            resets the chase camera. Escape exits. In Cabin, tap a mirror or press L, M or R to
+            check traffic. Tap again or repeat the key to face forward.
           </>
         )}
       </p>
@@ -188,6 +196,12 @@ export function DriveControls({
               />
             )}
           </div>
+        </div>
+      )}
+      {!entering && remark && (
+        <div role="status" aria-atomic="true" className="drive-remark" data-nearby={!!remark.pan}>
+          <b>{remark.speaker}</b>
+          <span>{remark.text}</span>
         </div>
       )}
       {!entering && preset === 'pedals' && (

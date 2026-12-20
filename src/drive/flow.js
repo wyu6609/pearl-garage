@@ -1,3 +1,6 @@
+import { ease } from '../rack.js'
+import { greenAt } from './intersection.js'
+import { cityAt, exitAt, mergeAt, tourZ, heading } from './tour.js'
 import { continuation, deckHeight } from './connector.js'
 import {
   laneWidth,
@@ -102,7 +105,7 @@ function blink(spot, direction, time) {
 // left again. Reserve the original gap in the passing lane until they return.
 function weave(d, stopping) {
   const lane = d.lanes[0]
-  if (!stopping && !d.merge && !d.pass && d.elapsed >= d.mergeAt && d.ahead > 57) {
+  if (!d.tour && !stopping && !d.merge && !d.pass && d.elapsed >= d.mergeAt && d.ahead > 57) {
     const car = lane.find((s) => s.x <= -13 && s.x > -58 && d.ahead + s.x > 42)
     if (car) d.merge = { car, start: d.elapsed, back: false, hold: pick(4.1, 6.2) }
   }
@@ -220,7 +223,34 @@ function junctionAt(index) {
   )
 }
 
-function localTraffic(d, clock) {
+// Reserve three of the right-lane slots for the exit. Close the spaces
+// in Midtown, then open them back up as each driver reacts to the green.
+function cityQueue(d, car, wave, dt) {
+  const s = d.distance - cityAt
+  const rank = car.viaCity
+  const squeeze = ease(s, 24, 212) * (1 - ease(s, 225, 390))
+  const start = greenAt + (2 - rank) * 1.2
+  const roll = rank > 0 ? rank * 1.6 * ease(d.intersection.age, start, start + 3.6) : 0
+  const gap = -wrap(car.origin - 6 * Math.sin(wave), rightCircuit)
+  const along = d.distance + gap * (1 - squeeze) + (7.45 * rank + roll) * squeeze
+  const at = Math.max(exitAt, Math.min(mergeAt, along))
+  car.hidden = false
+  car.x = d.distance - along
+  car.style = car.turn ? car.baseStyle : mod(car.baseStyle - 5, 12)
+  car.z = tourZ(at)
+  car.yaw = heading(at)
+  const dx = along - (car.lastStation ?? along)
+  car.lastStation = along
+  car.speed = dt ? Math.max(0, dx / (dt * Math.cos(car.yaw))) : 0
+  car.cityTravel = (car.cityTravel ?? 0) + car.speed * dt
+  car.travel = car.cityTravel
+  car.braking = d.brake > 0 && (rank < 0 || d.intersection.age < start)
+  const exit = along > exitAt - 38 && along < exitAt + 72
+  const merge = along > mergeAt - 104 && along < mergeAt
+  blink(car, exit ? -1 : merge ? 1 : 0, d.elapsed)
+}
+
+function localTraffic(d, clock, dt) {
   const index = nearestJunction(d.distance)
   const junction = junctions[mod(index, junctions.length)]
   const center = junctionAt(index)
@@ -235,6 +265,10 @@ function localTraffic(d, clock) {
     car.x = x
     car.travel = travel
     car.style = mod(car.baseStyle + 5 * Math.round((d.distance - station) / rightCircuit), 12)
+    if (car.viaCity) {
+      car.z = -laneWidth
+      car.yaw = car.braking = car.blink = car.signal = 0
+    }
     if (!car.turn) continue
     // The next junction may become nearest while a car is still passing
     // the previous one. Select the junction by car for the shared pavement.
@@ -263,6 +297,11 @@ function localTraffic(d, clock) {
     const exiting = localS > exitStart - 19 && localS < exitStart + 87
     const entering = localS > entryEnd - 111 && localS < entryEnd
     blink(car, exiting ? -1 : entering ? 1 : 0, d.elapsed)
+  }
+  if (d.tour && d.distance < mergeAt + 70) {
+    for (const car of d.lanes[5]) {
+      if (car.viaCity) cityQueue(d, car, 0.19 * clock + car.wave, dt)
+    }
   }
   for (; aux < d.lanes[6].length; aux++) {
     const car = d.lanes[6][aux]
@@ -308,5 +347,5 @@ export function placeTraffic(d, clock, stoppingStep = 0) {
   }
   passing(d, dt, dx, stoppingStep, dt ? (d.pace * (clock - d.trafficClock)) / dt : 0)
   d.trafficClock = clock
-  localTraffic(d, clock)
+  localTraffic(d, clock + d.localPhase / d.pace, dt)
 }

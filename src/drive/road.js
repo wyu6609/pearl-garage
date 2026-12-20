@@ -1,5 +1,6 @@
 import * as T from 'three'
 
+import { makeBoulevard } from './boulevard.js'
 import { hardware, interchanges } from './interchange.js'
 import { routeLength } from './route.js'
 
@@ -244,7 +245,8 @@ function roadLighting(group, asphalt, grass, poles) {
   group.traverse(({ material }) => {
     if (!material || material.transparent) return
     if (material.map === grass) verge = material.color
-    else if (material.map && material.map !== asphalt) signs.push(material.color)
+    else if (material.map && material.map !== asphalt && !material.vertexColors)
+      signs.push(material.color)
     else {
       material.onBeforeCompile = apply
       if (material.map === asphalt) material.addEventListener('dispose', () => strip.dispose())
@@ -344,6 +346,7 @@ export function makeRoad() {
   group.add(steady.build(), uprights)
   const poles = []
   const moveJunctions = interchanges(group, surface, poles)
+  const moveBoulevard = makeBoulevard(group, surface)
   const illuminate = roadLighting(group, asphalt, grass, poles)
   return {
     group,
@@ -356,6 +359,7 @@ export function makeRoad() {
       grass.offset.x = -(meters % 16) / 16
       uprights.position.x = meters % 15.24
       moveJunctions(meters)
+      moveBoulevard(meters)
     },
   }
 }

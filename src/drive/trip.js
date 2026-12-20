@@ -3,6 +3,9 @@
 import { createConditions, updateConditions } from './weather.js'
 import { createLanes, placeTraffic } from './flow.js'
 import { laneWidth as width } from './route.js'
+import { cityAt, enterTour, followTour, moveTour, tourSpeed, tourStation } from './tour.js'
+import { createAvenueTraffic, moveAvenueTraffic } from './avenueTraffic.js'
+import { newIntersection, updateSignal, waitForTraffic } from './intersection.js'
 import { ease } from '../rack.js'
 
 // The display and audio share the same handoff. Pearl can coast on
@@ -29,13 +32,27 @@ function maneuver() {
   }
 }
 
-export function createTrip() {
+export function createTrip({ tour = false } = {}) {
   const pace = pick(16.6, 17.85)
   const earlyBrake = Math.random() < 0.32
   const lead = earlyBrake ? pick(86, 96) : pick(67, 82)
   const next = maneuver()
   const lanes = createLanes(pace, lead)
+  const avenue = tour ? createAvenueTraffic() : null
+  if (avenue) {
+    // Two cars and a van take the same ramps and queue with Pearl.
+    Object.assign(lanes[5][0], { origin: -598, kind: 'van', viaCity: -1 })
+    Object.assign(lanes[5][1], { origin: -32, viaCity: 1 })
+    Object.assign(lanes[5][7], { origin: -54, viaCity: 2 })
+    lanes.push(...avenue)
+  }
   const drive = {
+    avenue,
+    intersection: tour ? newIntersection() : null,
+    tour: tour ? { phase: 0, local: 0 } : null,
+    clockBias: 0,
+    localPhase: 0,
+    wheelDistance: 0,
     paused: false,
     mph: 0,
     speed: 0,
@@ -66,6 +83,7 @@ export function createTrip() {
     conditions: createConditions(),
   }
   placeTraffic(drive, 0)
+  if (avenue) moveAvenueTraffic(avenue, -cityAt, 0)
   return drive
 }
 
@@ -183,23 +201,37 @@ function pedals(d, goal, dt, frameSpeed) {
 }
 
 function step(d, dt, frameSpeed) {
+  const station = tourStation(d.distance)
   const previous = d.speed
   if (d.elapsed < ramp) {
     d.elapsed += dt
     const t = Math.min(1, d.elapsed / ramp)
     d.speed = Math.min(cruise, cruise * t * t * (3 - 2 * t))
     d.throttle = holding(d.speed) + (6 * cruise * t * (1 - t)) / (ramp * throttleScale)
-    d.distance = cruise * travelTime(d.elapsed)
+    d.wheelDistance = d.distance = cruise * travelTime(d.elapsed)
   } else {
-    const goal = plan(d)
-    const rate = pedals(d, goal, dt, frameSpeed)
-    const changing = rate ? Math.min(dt, Math.abs((goal - previous) / rate)) : dt
-    d.speed = previous + rate * changing
-    if (rate && Math.abs(goal - d.speed) < 1e-6) d.speed = goal
-    d.distance += d.speed * dt + ((previous - d.speed) * changing) / 2
+    let travel = d.tour ? waitForTraffic(d, station - cityAt, dt) : null
+    if (travel == null) {
+      const goal = d.tour ? tourSpeed(station) * 0.44704 : plan(d)
+      const rate = pedals(d, goal, dt, frameSpeed)
+      const changing = rate ? Math.min(dt, Math.abs((goal - previous) / rate)) : dt
+      d.speed = previous + rate * changing
+      if (rate && Math.abs(goal - d.speed) < 1e-6) d.speed = goal
+      travel = d.speed * dt + ((previous - d.speed) * changing) / 2
+    }
+    d.wheelDistance += travel
+    d.distance += travel * (d.tour ? Math.cos(d.yaw) : 1)
     d.elapsed += dt
   }
-  placeTraffic(d, travelTime(d.elapsed))
+  const s = tourStation(d.distance)
+  if (d.avenue) {
+    if (s < station) d.intersection = newIntersection()
+    if (station < 0 && s >= 0) enterTour(d)
+    moveAvenueTraffic(d.avenue, s - cityAt, d.elapsed, d.intersection)
+  }
+  const clock = travelTime(d.elapsed)
+  const traffic = d.tour ? moveTour(d, s, clock) : clock + d.clockBias
+  placeTraffic(d, traffic)
   steer(d)
 }
 
@@ -212,7 +244,7 @@ export function advance(drive, dt) {
   updateConditions(drive.conditions, drive.elapsed)
   drive.mph = drive.speed / 0.44704
   drive.load = (drive.speed - previous) / dt
-  drive.braking = drive.speed < previous
+  drive.braking = drive.speed < previous || (drive.speed === 0 && drive.brake > 0)
   // Let the nose settle back as the brakes release.
   drive.pitch += (-0.0036 * drive.load - drive.pitch) * (1 - Math.exp(-dt * 8))
 }
@@ -221,14 +253,17 @@ export function advance(drive, dt) {
 // even if Park interrupts a lane change, speed check or initial acceleration.
 export function coastToStop(d, dt, progress, startingSpeed) {
   if (d.paused || dt <= 0) return
-  const t = Math.max(0, Math.min(1, progress))
+  // Snap a fractional final frame to rest, even late in a long trip.
+  const t = progress >= 1 - 1e-10 ? 1 : Math.max(0, progress)
   const previous = d.speed
   d.pass = d.slowdown = null
   d.signal = d.blink = 0
-  d.yaw = t === 1 ? 0 : d.yaw * Math.exp(-6 * dt)
+  if (!d.tour) d.yaw = t === 1 ? 0 : d.yaw * Math.exp(-6 * dt)
   d.speed = startingSpeed * (1 - t) ** 2 * (1 + 2 * t)
   d.mph = d.speed / 0.44704
-  d.distance += (previous + d.speed) * 0.5 * dt
+  const travel = (previous + d.speed) * 0.5 * dt
+  d.wheelDistance += travel
+  d.distance += travel * (d.tour ? Math.cos(d.yaw) : 1)
   d.elapsed += dt
   d.load = t === 1 ? 0 : (d.speed - previous) / dt
   d.braking = d.speed < previous
@@ -240,7 +275,13 @@ export function coastToStop(d, dt, progress, startingSpeed) {
   }
   d.brake = d.foot === 1 ? Math.min(d.brake + 5 * dt, 1, Math.max(0, -d.load / brakeScale)) : 0
   updateConditions(d.conditions, d.elapsed)
-  placeTraffic(d, travelTime(d.elapsed), dt)
+  const s = tourStation(d.distance)
+  if (d.tour) {
+    followTour(d, s, true)
+    if (d.intersection.age >= 0) updateSignal(d.intersection, s - cityAt, d.speed, dt)
+  }
+  if (d.avenue) moveAvenueTraffic(d.avenue, s - cityAt, d.elapsed, d.intersection)
+  placeTraffic(d, d.tour ? d.trafficClock + dt : travelTime(d.elapsed) + d.clockBias, dt)
 }
 
 export const presets = {

@@ -8,6 +8,7 @@ import {
   entryStart,
   entryEnd,
 } from './route.js'
+import { cityAt, onRampAt, tourZ } from './tour.js'
 import { continuation, loopEnd } from './connector.js'
 
 // Build a small nursery once. Stamps give each crown thousands of individual
@@ -172,6 +173,8 @@ function roadClearance() {
       if (z < 0 && j.loop && gap < 67 + clearance) return false
     }
     if (z > 0) return true
+    if (d >= cityAt - clearance && d <= onRampAt + clearance && z < -23 + clearance) return false
+    if (Math.abs(z - tourZ(d)) < 1.4 * clearance + 5 && d > 160 && d < 1512) return false
     for (let i = Math.floor(d - clearance); i <= d + clearance; i++) {
       for (const center of bins[(i + loop) % loop]) {
         if (Math.abs(z - center) < clearance) return false
@@ -311,12 +314,15 @@ export function makeWoodland() {
   const gold = new T.Color(0xf19860)
   return {
     group,
+    nursery: leaves.map,
     update(distance, { night, cloud, twilight, rain }) {
       offset.value = distance % loop
-      leaves.color.setHex(0xffffff).lerp(dark, night)
-        .lerp(gold, 0.38 * twilight * (1-cloud))
-        .multiplyScalar(1 - 0.39*cloud - 0.19*rain)
-      shadows.opacity = 0.51 * (1 - 0.64*cloud) * (1 - 0.6*night)
+      leaves.color
+        .setHex(0xffffff)
+        .lerp(dark, night)
+        .lerp(gold, 0.38 * twilight * (1 - cloud))
+        .multiplyScalar(1 - 0.39 * cloud - 0.19 * rain)
+      shadows.opacity = 0.51 * (1 - 0.64 * cloud) * (1 - 0.6 * night)
     },
   }
 }

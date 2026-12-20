@@ -6,7 +6,7 @@ export function createGarageAudio() {
     master,
     disposed = false
   const active = new Map()
-  let prepared, deferred, speaking
+  let prepared, deferred, speaking, comment
   function unlock() {
     if (disposed) return null
     try {
@@ -43,7 +43,14 @@ export function createGarageAudio() {
     gain.linearRampToValueAtTime(0, now + 0.009)
     for (const source of voice.sources) source.stop(now + 0.01)
   }
+  function endRemark() {
+    cancel('horn')
+    if (!comment) return
+    comment = null
+    window.speechSynthesis?.cancel()
+  }
   function stop() {
+    endRemark()
     deferred = null
     for (const key of active.keys()) cancel(key)
     // Only stop our own local fallback when it is the sole active utterance.
@@ -355,6 +362,48 @@ export function createGarageAudio() {
       }
     })
   }
+  // Keep the longer recorded greetings separate from quick local banter.
+  // Short horns share the garage effects bus and follow the passing side.
+  function remark(line) {
+    if (disposed || !ctx || ctx.state !== 'running' || active.has('speech') || speaking || comment)
+      return
+    if (line.honk) {
+      effect('horn', line.pan, 0.8, (tone) => {
+        for (const hz of [407, 503]) {
+          tone(0, 0.163, hz, hz * 0.992, 0.032, 0.09, 0.69)
+          tone(0, 0.159, hz * 2, hz * 1.985, 0.011, 0.08, 0.65)
+          tone(0, 0.142, hz * 3, hz * 2.98, 0.004, 0.11, 0.6)
+        }
+      })
+    }
+    try {
+      const synth = window.speechSynthesis
+      if (!synth || synth.speaking || synth.pending || synth.paused) return
+      const voices = synth.getVoices().filter((v) => v.localService && /^en[-_]/i.test(v.lang))
+      const lang = line.pan ? 'en-US' : 'en-GB'
+      const matching = voices.filter((v) => v.lang.replace('_', '-') === lang)
+      const voice = line.pan
+        ? matching[Math.floor(Math.random() * matching.length)] || voices.at(-1)
+        : matching.find((v) => /Daniel|Oliver|Arthur|George|Ryan/i.test(v.name)) ||
+          matching[0] ||
+          voices[0]
+      if (!voice) return
+      const utterance = new SpeechSynthesisUtterance(line.text)
+      utterance.lang = voice.lang
+      utterance.voice = voice
+      utterance.rate = line.pan ? 1.08 : 1.01
+      utterance.pitch = line.pan ? 0.96 + Math.random() * 0.19 : 0.86
+      utterance.volume = line.pan ? 0.52 : 0.65
+      utterance.onend = utterance.onerror = () => {
+        if (comment === utterance) comment = null
+      }
+      comment = utterance
+      synth.speak(utterance)
+    } catch {
+      comment = null // Captions still work if no voice is installed.
+    }
+  }
+
   function depart() {
     effect('departure', -0.09, 1, (tone, band) => {
       // Tire wash only. The continuous hybrid sound follows wheel speed.
@@ -381,6 +430,8 @@ export function createGarageAudio() {
     step,
     panel,
     depart,
+    remark,
+    endRemark,
     stop,
     dispose,
     get context() {

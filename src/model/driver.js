@@ -47,6 +47,15 @@ export function addDriver(body) {
       lastAngle = steering
     }
     const time = drive && !drive.reduced ? drive.elapsed : 0
+    const line = drive?.remark
+    if (line && !line.pan && !drive.reduced) {
+      const t = (time - line.start) / 1.38
+      const k = Math.floor(t * 15)
+      const vowel = line.text[k] ?? ' '
+      const open = /[a-z]/i.test(vowel) ? 0.15 + 0.56 * Math.sin(t * 14) ** 2 : 0
+      const rounded = /[ouw]/i.test(vowel) ? 0.82 : 0.2
+      face.userData.speak(open * (1 - rounded), open * rounded)
+    } else face.userData.speak(0, 0)
     const pass = drive?.pass
     const glance =
       pass && !drive.reduced

@@ -21,6 +21,7 @@ export function makeRain() {
     travel: { value: 0 },
     speed: { value: 0 },
     lane: { value: 0 },
+    lateral: { value: 0 },
     strength: { value: 0 },
     dark: { value: 0 },
     bridge: { value: new T.Vector2() },
@@ -33,13 +34,13 @@ export function makeRain() {
     uniforms,
     vertexShader: `
       attribute vec4 drop;
-      uniform float clock,travel,speed,lane;
+      uniform float clock,travel,speed,lane,lateral;
       uniform vec2 bridge;
       varying float opacity;
       void main() {
         vec3 point = vec3(mod(64.*drop.x+travel,64.)-32.,
                           mod(10.*drop.y-clock*(6.5+3.*drop.w),10.),
-                          mod(26.*drop.z+clock*.8,26.)-13.-lane);
+                          mod(26.*drop.z+clock*.8-lane,26.)-13.);
         vec3 delta = point-cameraPosition;
         float dist = length(delta);
         float fade = smoothstep(1.2,3.,dist)*(1.-smoothstep(14.,30.,dist));
@@ -48,7 +49,7 @@ export function makeRain() {
           gl_Position=vec4(2.,2.,2.,1.);
           return;
         }
-        vec3 velocity = vec3(speed,-6.5-3.*drop.w,.8);
+        vec3 velocity = vec3(speed,-6.5-3.*drop.w,.8-lateral);
         vec3 sideways = normalize(cross(delta,velocity));
         point -= velocity * (.011+.008*drop.w)*position.y;
         point += sideways * position.x * (.003+.00044*dist);
@@ -76,11 +77,13 @@ export function makeRain() {
     uniforms.travel.value = drive.distance % 64
     uniforms.speed.value = drive.speed
     uniforms.lane.value = drive.offset
+    uniforms.lateral.value = drive.speed * Math.tan(drive.yaw)
     uniforms.strength.value = rain
     uniforms.dark.value = night
     // Keep the section under a bridge dry as it passes overhead.
     const position = drive.distance % routeLength
     uniforms.bridge.value.set(-100, 0)
+    if (Math.abs(drive.offset) > 25) return
     for (const j of junctions) {
       const dx = position - j.at - (j.loop ? 2.25 : 0)
       if (Math.abs(dx) < 40) uniforms.bridge.value.set(dx, j.loop ? 3.1 : 6.3)

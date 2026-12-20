@@ -1,14 +1,14 @@
 // Distances along the westbound lanes, in metres. A compact fictional loop
 // lets the driver see several interchanges on a short trip.
 export const laneWidth = 3.66
-export const routeLength = 5040
+export const routeLength = 6640
 export const junctions = [
-  { at: 386, number: '53', name: 'Wayne', loop: true },
-  { at: 1170, number: '47', name: 'Parsippany', loop: false },
-  { at: 2015, number: '39', name: 'Denville', loop: true },
-  { at: 2850, number: '34', name: 'Dover', loop: false },
-  { at: 3590, number: '28', name: 'Lake Hopatcong', loop: false },
-  { at: 4480, number: '19', name: 'Hackettstown', loop: true },
+  { at: 1986, number: '53', name: 'Wayne', loop: true },
+  { at: 2770, number: '47', name: 'Parsippany', loop: false },
+  { at: 3615, number: '39', name: 'Denville', loop: true },
+  { at: 4450, number: '34', name: 'Dover', loop: false },
+  { at: 5190, number: '28', name: 'Lake Hopatcong', loop: false },
+  { at: 6080, number: '19', name: 'Hackettstown', loop: true },
 ]
 export const exitStart = -235,
   exitEnd = -45

@@ -9,6 +9,9 @@ import { atmosphere } from './atmosphere.js'
 import { makeRain } from './rain.js'
 import { makeRoad } from './road'
 import { makeWoodland } from './woodland'
+import { makeCity } from './city.js'
+import { makeSuburb } from './suburb.js'
+import { cityAt, suburbsAt, avenueZ, tourStation } from './tour.js'
 import { makeTraffic } from './traffic'
 import { createDriveAudio } from './audio'
 
@@ -27,7 +30,8 @@ function driveCamera(camera, cabin, a, e, zoom, drive, rack = false) {
   } else {
     // Nudge the front camera toward the lane center while overtaking so
     // the slower car stays visible rather than clipping through the lens.
-    if (drive.preset === 'front') a += 0.345 * (drive.offset / 3.66) * Math.max(0, Math.cos(a)) ** 2
+    if (drive.preset === 'front' && !drive.tour)
+      a += 0.345 * (drive.offset / 3.66) * Math.max(0, Math.cos(a)) ** 2
     // Move portrait cameras toward the lane center to keep traffic in sight.
     a -= 0.32 * T.MathUtils.smoothstep(1.5 - aspect, 0, 0.8) * Math.sin(2 * a)
     const side = Math.abs(Math.sin(a))
@@ -39,11 +43,26 @@ function driveCamera(camera, cabin, a, e, zoom, drive, rack = false) {
       1 + radius * Math.sin(pitch),
       radius * Math.sin(a) * Math.cos(pitch),
     )
-    camera.lookAt(center, 0.965, 0)
+    // Lift the chase view gently above the queue so the crossings stay
+    // visible over the roofs. Keep manual side views and Park unchanged.
+    const age = drive.intersection?.age ?? -1
+    const lookAhead =
+      drive.preset === 'chase' && !drive.reduced
+        ? T.MathUtils.smoothstep(age, 2, 9) *
+          (1 - T.MathUtils.smoothstep(age, 26, 33)) *
+          T.MathUtils.smoothstep(-Math.cos(a), 0.6, 1) *
+          (drive.intro?.parking ? roadMix(drive.intro.time, true) : 1)
+        : 0
+    camera.position.y += 1.26 * lookAhead
+    camera.lookAt(center - 2.1 * lookAhead, 0.965 + 0.36 * lookAhead, 0)
     camera.fov = T.MathUtils.radToDeg(
       2 * Math.atan(Math.max(0.363, (0.29 + side * 0.155) / aspect)),
     )
     if (drive.intro) verticalOffset = arrivalCamera(camera, drive, rack, a, pitch, radius)
+    if (drive.tour && drive.yaw) {
+      camera.position.applyAxisAngle(up, drive.yaw)
+      camera.rotateOnWorldAxis(up, drive.yaw)
+    }
   }
   camera.updateProjectionMatrix()
   if (verticalOffset) {
@@ -81,6 +100,15 @@ export function createHighway(environment) {
   const road = makeRoad(),
     trees = makeWoodland(),
     traffic = makeTraffic()
+  const city = makeCity()
+  const suburbs = makeSuburb(trees.nursery)
+  world.add(city.group, suburbs.group)
+  function district(scene, s, drive) {
+    scene.group.visible = s > -270 && s < 670
+    if (!scene.group.visible) return
+    scene.group.position.set(s, 0, avenueZ - drive.offset)
+    scene.update(s, drive.conditions, drive.elapsed, drive.intersection)
+  }
   const sky = makeHorizon()
   const rain = makeRain()
   const lighting = atmosphere(world, sky, road.poles)
@@ -146,6 +174,9 @@ export function createHighway(environment) {
       return null
     }
     road.update(distance, drive.offset, drive.conditions, drive.yaw, drive.braking)
+    const s = tourStation(distance)
+    district(city, s - cityAt, drive)
+    district(suburbs, s - suburbsAt, drive)
     trees.group.position.z = -drive.offset
     trees.update(distance, drive.conditions)
     if (cabin) updateMirrors(renderer, camera, drive)

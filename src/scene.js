@@ -405,7 +405,7 @@ export function createScene(canvas) {
     grid.material.uniforms.strength.value = 1 - road
     shadow.position.y = drive ? 0.01 : 0
     vehicle.rotation.y = drive?.yaw ?? 0
-    wheels.userData.roll(drive?.distance ?? 0)
+    wheels.userData.roll(drive?.wheelDistance ?? 0)
     if (drive) {
       highway.driveCamera(camera, view === 'cabin', a, e, zoom, drive, rackTime > 0)
       const powerAt = startAt - 0.32

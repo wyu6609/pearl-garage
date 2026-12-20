@@ -63,6 +63,11 @@ export function createDriveAudio(lanes, onError, ctx) {
     band(625, 1.15, 0.067, tread)
     band(1180, 0.6, 0.051, pan(side, air))
   }
+  // A low wash of idling traffic stays audible through a red light.
+  const city = gain(0, outside)
+  band(107, 1.8, 0.14, pan(0.48, city))
+  band(176, 1.9, 0.09, pan(-0.55, city))
+  band(540, 1.2, 0.021, city)
   // Slight detuning gives the fifth and upper partials a slow shimmer.
   // Keep them phase-continuous through the change from studio to road.
   const electric = gain(0, master)
@@ -136,7 +141,7 @@ export function createDriveAudio(lanes, onError, ctx) {
     const size = Math.min(1.3, closest.car.userData.radius / 0.337)
     const near = 1 - (dx / 17) ** 2
     const strength = near * near * Math.min(1.18, 5.8 / range) * size
-    voice.volume.setTargetAtTime(strength, now, 0.034)
+    voice.volume.setTargetAtTime(strength * ease(Math.abs(closest.speed), 0, 7), now, 0.034)
     voice.pan.setTargetAtTime(0.83 * direction, now, 0.04)
     voice.spray.setTargetAtTime(((920 + 320 * near) * doppler) / size, now, 0.035)
     voice.body.setTargetAtTime((215 * doppler) / size, now, 0.035)
@@ -206,6 +211,8 @@ export function createDriveAudio(lanes, onError, ctx) {
       relay.gain.exponentialRampToValueAtTime(0.0001, now + 0.057)
     }
     outside.frequency.setTargetAtTime(cabin ? 930 : 5500, now, 0.09)
+    const bustle = drive.routeLabel === 'Midtown' ? 0.86 + 0.14 * Math.sin(1.3 * elapsed) : 0
+    city.gain.setTargetAtTime(bustle, now, 0.82)
     shower.gain.setTargetAtTime(conditions.rain * (0.45 + 0.55 * speed), now, 0.18)
     tires.gain.setTargetAtTime(speed * (0.89 + 0.07 * Math.sin(distance * 0.17)), now, 0.1)
     air.gain.setTargetAtTime(speed ** 2 * (cabin ? 0.35 : 0.8), now, 0.1)

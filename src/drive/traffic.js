@@ -4,7 +4,7 @@ import { createTrucks, truckLights } from './trucks.js'
 
 const paint = [
   0x446484, 0xa32930, 0x40515b, 0xdeddd8, 0xb1bcc0, 0x22578a, 0x38393d, 0x86877e, 0xf3eee7,
-  0x6d2736, 0x526974, 0x162a44,
+  0x6d2736, 0x526974, 0x162a44, 0xffb600,
 ]
 
 // Match the curved outer lens strips of each passenger model in cars.js.
@@ -269,6 +269,12 @@ export function makeTraffic() {
   // One rig per simulation slot. Each slot keeps its vehicle type on
   // successive trips. Wraps just swap shared buffers, including the new
   // wheelbase and lamp positions when a passenger car changes model.
+  const taxiBase = new T.Mesh(new T.BoxGeometry(0.93, 0.09, 0.38), lamp(0x191e24))
+  const taxiLight = new T.Mesh(new T.BoxGeometry(0.77, 0.23, 0.28), lamp(0xffedb1))
+  taxiLight.position.y = 0.15
+  taxiBase.position.set(0.12, 1.46, 0)
+  taxiBase.add(taxiLight)
+  library.add(taxiBase)
   const pool = []
   function makeSlot(kind) {
     const car = new T.Group()
@@ -279,10 +285,13 @@ export function makeTraffic() {
     const turn = new T.Mesh(sample.turn, amber)
     const stop = new T.Mesh(sample.stop, red)
     car.add(body, ...axles, shade, turn, stop)
+    const taxi = kind === 'car' ? taxiBase.clone() : null
+    if (taxi) car.add(taxi)
     group.add(car)
     car.userData.wheels = axles
     function fit(model) {
       car.name = model.name
+      if (taxi) taxi.visible = model === fleet.car[12]
       car.userData.radius = model.radius
       body.geometry = model.body.geometry
       for (let i = 0; i < axles.length; i++) {
@@ -322,12 +331,14 @@ export function makeTraffic() {
     ray.origin.copy(camera.position)
     ray.direction.subVectors(center, ray.origin).normalize()
     const range = center.distanceToSquared(ray.origin)
+    const onAvenue = drive.offset < -86
     for (let i = 0; i < slots.length; i++) {
       const spot = slots[i]
       const { car, body, turn, stop, fit } = pool[i]
       const { x, speed, travel } = spot
       const z = spot.z - drive.offset
-      car.visible = !spot.hidden && x * x + z * z < 238 ** 2
+      const range2 = x * x + z * z
+      car.visible = !spot.hidden && range2 < 238 ** 2 && !(onAvenue && spot.z > -20)
       if (!car.visible) continue
       const options = fleet[spot.kind]
       const model = options[spot.style % options.length]
@@ -343,9 +354,12 @@ export function makeTraffic() {
           continue
         }
       }
-      car.rotation.set(0, speed < 0 ? Math.PI : spot.yaw, -spot.pitch, 'YXZ')
+      car.rotation.set(0, (speed < 0 ? Math.PI : 0) + spot.yaw, -spot.pitch, 'YXZ')
       const angle = ((speed < 0 ? -travel : travel) / model.radius) % (Math.PI * 2)
-      for (const wheel of car.userData.wheels) wheel.rotation.z = angle
+      for (const wheel of car.userData.wheels) {
+        wheel.visible = range2 < 105 ** 2
+        if (wheel.visible) wheel.rotation.z = angle
+      }
       turn.visible = !!spot.blink
       if (turn.visible) turn.scale.z = spot.blink
       stop.visible = !!spot.braking
