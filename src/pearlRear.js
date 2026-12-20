@@ -428,21 +428,11 @@ export function addRear(kit, optics) {
   })
 
   gate(() => {
-    // The plate sits behind the upper lip with four recessed fasteners.
-    const plateX = Math.max(rear(1.039, 0), rear(0.871, 0), rear(0.955, 0)) + 0.014
-    box(m.dark, [plateX, 0.955, 0], [0.016, 0.168, 0.332], 0.007)
-    box(m.black, [plateX + 0.009, 0.955, 0], [0.009, 0.152, 0.315], 0.004)
-    for (const s of [-1, 1]) {
-      box(m.metal, [plateX + 0.015, 1.016, s * 0.092], [0.003, 0.009, 0.012], 0.001)
-      box(m.gunmetal, [plateX + 0.015, 0.892, s * 0.092], [0.002, 0.007, 0.009], 0.001)
-    }
     // A small vector alphabet keeps the badges sharp without external fonts.
     const letters = {
-      P: ['00 06 36 45 44 33 03'],
       E: ['46 06 00 40', '03 33'],
       A: ['00 26 40', '12 32'],
       R: ['00 06 36 45 44 33 03', '23 40'],
-      L: ['06 00 40'],
       V: ['06 20 46'],
       4: ['26 02 42', '36 30'],
       H: ['06 00', '03 43', '46 40'],
@@ -459,7 +449,7 @@ export function addRear(kit, optics) {
           const path = stroke.split(' ').map(([a, b]) => {
             const dz = start - u * (i * spacing + Number(a) + b * slant)
             const dy = y + u * (b - 3)
-            return [typeof depth === 'function' ? depth(dy, dz) : depth, dy, dz]
+            return [depth(dy, dz), dy, dz]
           })
           const offset = (sign, relief = 0) =>
             path.map(([x, y, z], j) => {
@@ -474,10 +464,6 @@ export function addRear(kit, optics) {
               const mult = (sign * weight) / Math.max(0.28, 1 + a[0] * b[0] + a[1] * b[1])
               return [x + relief, y + mult * (a[0] + b[0]), z + mult * (a[1] + b[1])]
             })
-          if (mat !== m.badge) {
-            strip(mat, offset(-1), offset(1))
-            return
-          }
           // Raise the lettering off the hatch. A small chamfer catches the
           // studio lights along each stroke, even at a shallow viewing angle.
           const bevel = weight * 0.23
@@ -498,7 +484,6 @@ export function addRear(kit, optics) {
         }),
       )
     }
-    mark('PEARL', m.led, 0, 0.954, 0.0089, 6.4, plateX + 0.017, 0.0042)
     const raised = (y, z) => rear(y, z) + 0.038 + 0.05 * (y - 0.883)
     mark('RAV4', m.badge, 0.566, 0.883, 0.006, 6.3, raised, 0.0042, 0.18)
     mark('SE', m.badge, -0.591, 0.881, 0.0041, 6.4, raised, 0.003, 0.22)

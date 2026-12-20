@@ -10,8 +10,12 @@ export const panels = {
 }
 export const allPanels = Object.keys(panels)
 export const doors = allPanels.filter((key) => panels[key].axis === 'y')
+// Headlamps have inspection cameras but no hinges or open/closed state.
+export const isHeadlamp = (view) => view === 'lampLeft' || view === 'lampRight'
 export const cameras = {
   exterior: [0.64, 0.082],
+  lampLeft: [0.52, 0.105],
+  lampRight: [-0.52, 0.105],
   cabin: [0, -0.31],
   hood: [0.015, 0.778],
   hatch: [Math.PI, 0.115],

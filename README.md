@@ -25,15 +25,16 @@ The vehicle image was supplied by the owner. The app icon and workshop images ar
 Click Pearl on the overview to open the interactive 3D view. Drag or swipe to orbit, use the scroll wheel or pinch to zoom, or turn on auto-spin. Keyboard controls include the arrow keys, plus, minus and Home. Home or **Reset** closes the openings and restores the starting view.
 
 - Tap a door, the hood or the liftgate to move it, or choose **Open all**. The **Doors** menu has individual views for both rows. Choose a door again to close it.
+- Tap either front headlight or press **L** in the exterior view to inspect the bi-LED projector, stepped light guides and reflector facets. Drag to change the viewing angle or zoom to see the lens coating. Tap again or press **L** to return.
 - **Engine** opens the hood and centers the 2.5 L engine, inverter and orange high-voltage cables. **Trunk** raises the liftgate for a view of the cargo floor and seatbacks.
-- **Cabin** lets you look around the interior. Tap the ignition beside the wheel, the light stalk or the volume knob to use the same **Hybrid**, **DRLs** and **Sound** controls as the toolbar. Dragging and pinching move the camera without pressing a switch. **Exterior** returns to the outside without changing the openings or power state.
+- **Cabin** lets you look around the interior. Tap the ignition beside the wheel to switch hybrid power on or off. Use the toolbar for **DRLs** and **Sound**. The green instrument symbol follows the DRL setting. **Exterior** returns to the outside without changing the openings or power state.
 - Select the information icon beside Pearl’s name for owner-supplied vehicle specifications. The 176 hp figure describes the gasoline engine alone. The weight class shows a rating range.
 
 Pearl’s custom Three.js model approximates the RAV4 Hybrid SE using photos and vehicle outlines. Gloss-black trim connects the smoked taillights and matches the door handles, badges, mirrors and spoiler. The tinted windows lighten in the cabin view. The model also includes black wheels and a rear hitch. The interior dimensions and component placement are approximate. The renderer loads on demand and falls back to the original vehicle photo when WebGL 2 is unavailable. The Three.js license is included in the public folder.
 
 ### Lights and hybrid idle
 
-- **DRLs** switches the daytime running lights. They start on when you open the viewer. The green lamp in the instrument cluster can be lit with the other displays off.
+- **DRLs** switches the daytime running lights. They start on when you open the viewer. The green lamp in the instrument cluster can be lit with the other displays off. The optical model approximates the Hybrid SE lighting shown in [Toyota’s 2022 RAV4 brochure](https://www.toyota.com/content/dam/toyota/brochures/pdf/2022/rav4_ebrochure.pdf#page=16).
 - **Hybrid** starts a silent simulation. A short electric interval leads to 10 to 17 seconds of gasoline engine operation and 7 to 14 seconds of electric standby. Timing varies for demonstration purposes. Both exhaust outlets release condensation while the engine runs. Reduced-motion mode disables body vibration.
 - **Sound** starts the simulation with audio or toggles sound during an active cycle. The viewer fetches five small local audio clips only after you opt in. Hiding the page or closing the viewer stops the simulation.
 

@@ -6,21 +6,13 @@ import { shape } from './surface'
 export function runningLights(body) {
   const lens = body.children.find((o) => o.material?.name === 'pearl-drl')?.material
   if (!lens) return () => {}
-  const guide = [
-    [-2.179, 0.959, 0.476],
-    [-2.174, 0.924, 0.535],
-    [-2.147, 0.934, 0.62],
-    [-2.094, 0.948, 0.734],
-    [-2.038, 0.962, 0.82],
-    [-1.931, 0.987, 0.888],
-    [-1.895, 1.007, 0.888],
-  ]
+  const prisms = body.children.find((o) => o.material?.name === 'pearl-drl-prisms')?.material
+  // Sample the same paths that generated the two guides, including the
+  // step at the grille. Even spacing prevents a bright dot at each corner.
   const pts = []
-  for (const side of [-1, 1]) {
-    const curve = new THREE.CatmullRomCurve3(
-      guide.map(([x, y, z]) => new THREE.Vector3(...shape(x - 0.013, y, side * (z + 0.006)))),
-    )
-    pts.push(...curve.getSpacedPoints(24))
+  for (const path of lens.userData.paths) {
+    const curve = new THREE.CatmullRomCurve3(path.map((p) => new THREE.Vector3(...shape(...p))))
+    pts.push(...curve.getSpacedPoints(Math.ceil(curve.getLength() / 0.005)))
   }
   const glow = new THREE.Points(
     new THREE.BufferGeometry().setFromPoints(pts),
@@ -34,15 +26,15 @@ export function runningLights(body) {
         void main(){
           vec4 p=modelViewMatrix*vec4(position,1.);
           gl_Position=projectionMatrix*p;
-          gl_PointSize=clamp(height*.132*projectionMatrix[1][1]/-p.z,5.,128.);
+          gl_PointSize=clamp(height*.097*projectionMatrix[1][1]/-p.z,5.,180.);
         }`,
       fragmentShader: `
         uniform float strength;
         void main(){
           vec2 delta=gl_PointCoord-.5;
           float square=dot(delta,delta);
-          float halo=.29*exp(-square*138.)+.047*exp(-square*23.);
-          gl_FragColor=vec4(mix(vec3(.71,.86,1.),vec3(.965,.985,1.),exp(-square*97.)),strength*halo);
+          float halo=.041*exp(-square*113.)+.012*exp(-square*26.);
+          gl_FragColor=vec4(mix(vec3(.73,.86,1.),vec3(.97,.99,1.),exp(-square*91.)),strength*halo);
         }`,
     }),
   )
@@ -50,9 +42,13 @@ export function runningLights(body) {
   glow.renderOrder = 3
   body.add(glow)
   return (on, angle, height) => {
-    lens.emissive.setHex(0xcdeeff)
-    lens.emissiveIntensity = on ? 3.1 : 0
-    lens.color.setHex(on ? 0xf6fdff : 0x9ca5ae)
+    lens.emissive.setHex(0xd9edff)
+    lens.emissiveIntensity = on ? 3.8 : 0
+    lens.color.setHex(on ? 0xf6fdff : 0xa7b4c4)
+    if (prisms) {
+      prisms.emissive.setHex(0xc3dfff)
+      prisms.emissiveIntensity = on ? 0.56 : 0
+    }
     const facing = THREE.MathUtils.smoothstep(Math.cos(angle), -0.25, 0.84)
     glow.visible = on && facing > 0
     glow.material.uniforms.height.value = height

@@ -1,4 +1,4 @@
-import { panels, doors } from '../inspection'
+import { panels, doors, isHeadlamp } from '../inspection'
 import { addStruts } from '../pearlRear'
 
 export function rig(body) {
@@ -53,7 +53,18 @@ export function frameCamera(camera, view, a, e, zoom, opened) {
     radius = span / (2 * Math.tan((camera.fov * Math.PI) / 360) * zoom)
   } else {
     let width, height
-    if (view === 'hood') {
+    if (isHeadlamp(view)) {
+      // Follow the wraparound amber marker as the camera moves to the side.
+      const wrap = Math.max(0, (Math.abs(Math.sin(a)) - 0.55) / 0.45)
+      ;[x, y, z, radius, width, height] = [
+        -2.034 + 0.105 * wrap,
+        0.94,
+        view === 'lampLeft' ? 0.689 : -0.689,
+        1.26,
+        0.76,
+        0.308,
+      ]
+    } else if (view === 'hood') {
       ;[x, y, z, radius, width, height] = [-1.596, 0.972, 0, 2.61, 1.65, 1.09]
     } else if (view === 'hatch') {
       ;[x, y, z, radius, width, height] = [1.812, 1.095, 0, 1.97, 1.98, 1.148]

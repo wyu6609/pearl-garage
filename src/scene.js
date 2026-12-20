@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { isHeadlamp } from './inspection'
 import { frameCamera, rig } from './model/articulation'
 import { makePearl } from './model/body'
 import { switches } from './model/dashboard'
@@ -114,15 +115,28 @@ export function createScene(canvas) {
     }
     return targets
   }
-  function panelAt(x, y) {
+  function panelAt(x, y, touch = false) {
     pick.setFromCamera({ x, y }, camera)
     hitSurfaces.length = 0
+    let cover
     scene.traverseVisible((object) => {
       if (object.isMesh && !object.material.map?.isCanvasTexture) hitSurfaces.push(object)
+      if (object.material?.name === 'pearl-lens-cover') cover = object
     })
     const [hit] = pick.intersectObjects(hitSurfaces, false)
+    if (hit && hit.object === cover) return hit.point.z > 0 ? 'lampLeft' : 'lampRight'
     for (let current = hit?.object; current; current = current.parent) {
       if (current.userData.panel) return current.userData.panel
+    }
+    // Phone-size lamps can be just 10px tall. Give misses a little vertical
+    // tolerance, while respecting panel hits and occlusion by the car.
+    if (touch && cover) {
+      for (const dy of [-8, 8]) {
+        pick.setFromCamera({ x, y: y + (2 * dy) / height }, camera)
+        if (!pick.intersectObject(cover, false).length) continue
+        const [nearby] = pick.intersectObjects(hitSurfaces, false)
+        if (nearby?.object === cover) return nearby.point.z > 0 ? 'lampLeft' : 'lampRight'
+      }
     }
     return null
   }
@@ -202,7 +216,7 @@ export function createScene(canvas) {
     frameCamera(camera, view, a, e, zoom, opened)
     fill.position.copy(camera.position)
     fill.position.y += 0.75
-    fill.intensity = view === 'exterior' ? 0 : view === 'cabin' ? 1.18 : 0.64
+    fill.intensity = view === 'exterior' || isHeadlamp(view) ? 0 : view === 'cabin' ? 1.18 : 0.64
     // Only the sprung mass reacts to engine torque. The wheels stay on the ground.
     body.rotation.x = shake * (0.0027 * Math.sin(phase * 4.5) + 0.00041 * Math.sin(phase * 37))
     body.rotation.z = shake * (0.00036 * Math.sin(phase * 56) + 0.00145 * Math.sin(phase * 8))

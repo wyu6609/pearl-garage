@@ -1,13 +1,10 @@
 import * as T from 'three'
 import { mix, samples } from './parts'
 
-// Switch centres in dashboard coordinates. Project the same physical points
-// for the visual guides and hit testing, including when the camera moves.
+// The ignition is the only cabin target. The DRL symbol is a read-only
+// part of the instrument cluster, controlled by the viewer toolbar.
 export const switches = {
   ignition: [-0.593, 0.965, 0.195],
-  lights: [-0.582, 1.045, 0.615],
-  audio: [-0.6065, 1.133, 0.103],
-  lamp: [-0.622, 1.129, 0.483],
 }
 
 // US SE dash, based on Toyota's 2022 RAV4 SE Hybrid interior photo 018.

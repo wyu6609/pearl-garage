@@ -1,3 +1,4 @@
+import { addHeadlamps } from './headlamps'
 import { at, mix } from './parts.js'
 
 // Fascia profiles are [distance from centre, height, relief] in millimetres.
@@ -14,12 +15,7 @@ export function addNose(kit) {
   }
   const bright = finish(m.metal, 0xe0dfdb, 0.25, 0.32)
   const graphite = finish(m.gloss, 0x30333a, 0.44, 0.31)
-  const chrome = finish(m.metal, 0xc5c9d1, 0.54, 0.19)
   const backing = finish(m.dark, 0x26282b, 0.18, 0.42)
-  const amber = finish(m.amber, 0xff6a07, 0.18, 0.27)
-  const drl = finish(m.chrome, 0xdde3e9, 0.36, 0.24)
-  drl.name = 'pearl-drl'
-  const lensSteel = finish(m.mirror, 0x677184, 0.42, 0.19)
   const face = (z, y, d) => [front(y / 1000, Math.abs(z) / 1000) - d / 1000, y / 1000, z / 1000]
   const lerp = (a, b, u) => a.map((v, i) => mix(v, b[i], u))
   const res = (a, b) => Math.max(1, Math.ceil(Math.hypot(a[0] - b[0], a[1] - b[1]) / 32))
@@ -383,8 +379,8 @@ export function addNose(kit) {
       lift(foot, -90),
     )
     addVent(sculpt)
-    addLamp(s)
   }
+  addHeadlamps(kit)
 
   // Continuous horizontal ribs with alternating recessed honeycomb openings.
   for (let j = 0; j < 5; j++) {
@@ -467,158 +463,5 @@ export function addNose(kit) {
         [vent(left, y - 4, 44), vent(right, y - 4, 44)],
       )
     }
-  }
-
-  // Headlamp coordinates follow the nose around the side of the fender.
-  function addLamp(s) {
-    const lens = (u, y, d) => {
-      if (u <= 820) return face(u * s, y, d)
-      const t = (u - 820) / 330
-      const start = front(y / 1000, 0.82) - d / 1000
-      const x = mix(start, -1.68, t)
-      const rise = d * (1 - 0.76 * t)
-      return [x, y / 1000, s * mix(0.82, side(x, y / 1000) + rise / 1000, Math.min(1, 8 * t))]
-    }
-    const ribbon = (mat, d, rows) => {
-      for (let i = 1; i < rows.length; i++) {
-        const n = Math.ceil((rows[i][0] - rows[i - 1][0]) / 17)
-        const pt = (u, v, height) => {
-          const [z, l, h] = lerp(rows[i - 1], rows[i], u)
-          return lens(z, mix(l, h, v), height)
-        }
-        grid(mat, n, 3, (u, v) => pt(u, v, d))
-        if (mat === m.gloss) for (const v of [0, 1]) grid(mat, n, 1, (u, t) => pt(u, v, d * t))
-      }
-    }
-    // Black upper brow and the stepped silver reflector inside the headlight.
-    ribbon(m.gloss, 25, [
-      [424, 956, 976],
-      [463, 930, 981],
-      [575, 825, 990],
-      [740, 858, 1007],
-      [820, 879, 1020],
-      [997, 937, 1036],
-      [1150, 1038, 1041],
-    ])
-    ribbon(m.smoke, 27, [
-      [443, 962, 970],
-      [580, 836, 983],
-      [740, 866, 999],
-      [820, 891, 1011],
-      [990, 943, 1027],
-      [1125, 1022, 1034],
-    ])
-    ribbon(m.gunmetal, 29, [
-      [455, 959, 964],
-      [573, 864, 971],
-      [753, 881, 994],
-      [820, 895, 1006],
-      [956, 952, 1020],
-      [1000, 1019, 1021],
-    ])
-    ribbon(m.glass, 31, [
-      [481, 949, 952],
-      [577, 856, 919],
-      [734, 880, 941],
-      [820, 896, 960],
-      [919, 941, 980],
-      [940, 982, 985],
-    ])
-    ribbon(chrome, 33, [
-      [531, 906, 911],
-      [580, 857, 866],
-      [697, 874, 876],
-      [778, 888, 889],
-    ])
-    // The main projector sits in a single angular surround.
-    ribbon(lensSteel, 33, [
-      [638, 891, 902],
-      [656, 881, 921],
-      [725, 892, 932],
-      [764, 913, 925],
-    ])
-    ribbon(m.smoke, 35, [
-      [643, 898, 901],
-      [669, 884, 916],
-      [731, 898, 929],
-      [758, 916, 921],
-    ])
-    ribbon(m.black, 37, [
-      [669, 899, 910],
-      [692, 891, 923],
-      [722, 896, 928],
-      [738, 917, 921],
-    ])
-    ribbon(m.mirror, 39, [
-      [686, 901, 904],
-      [708, 904, 914],
-      [727, 913, 919],
-    ])
-    ribbon(bright, 41, [
-      [694, 905, 910],
-      [707, 905, 916],
-      [722, 915, 917],
-    ])
-    ribbon(m.window, 34, [
-      [552, 906, 912],
-      [591, 881, 907],
-      [628, 885, 911],
-      [647, 905, 913],
-    ])
-    // Raised reflector buckets behind the folded running-light guide.
-    for (let i = 0; i < 5; i++) {
-      const z = 562 + i * 51,
-        y = 946 + i * 6
-      ribbon(lensSteel, 33, [
-        [z - 23, y - 11, y + 16],
-        [z + 18, y - 6, y + 21],
-        [z + 24, y + 21, y + 22],
-      ])
-      ribbon(m.metal, 35, [
-        [z - 19, y - 7, y + 9],
-        [z + 13, y - 2, y + 14],
-        [z + 17, y + 15, y + 19],
-      ])
-      ribbon(bright, 37, [
-        [z - 15, y - 5, y - 1],
-        [z + 3, y - 2, y + 4],
-        [z + 16, y, y + 2],
-      ])
-    }
-    ribbon(bright, 38, [
-      [463, 957, 964],
-      [534, 900, 944],
-      [733, 927, 966],
-      [820, 938, 983],
-      [912, 964, 1001],
-      [960, 1008, 1012],
-    ])
-    ribbon(m.mirror, 40, [
-      [466, 959, 961],
-      [535, 908, 934],
-      [735, 934, 955],
-      [820, 946, 969],
-      [913, 972, 991],
-      [950, 1005, 1010],
-    ])
-    ribbon(drl, 42, [
-      [476, 956, 963],
-      [535, 913, 934],
-      [734, 938, 959],
-      [820, 951, 974],
-      [915, 978, 996],
-      [947, 1005, 1010],
-    ])
-    ribbon(amber, 32, [
-      [959, 943, 949],
-      [997, 960, 994],
-      [1066, 1002, 1021],
-      [1105, 1020, 1027],
-    ])
-    ribbon(m.gunmetal, 35, [
-      [989, 963, 965],
-      [1022, 989, 995],
-      [1085, 1017, 1018],
-    ])
   }
 }
