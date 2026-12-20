@@ -89,10 +89,11 @@ function side(x, y) {
   // The second fold sweeps from the heel of the red lens to the bumper.
   // Fade out before the wheel trim and the rolled corner of the liftgate.
   const foldX = 1.81 + (y - 0.52) * 0.47
+  const fade = (v) => clamp(v) ** 2 * (3 - 2 * clamp(v))
   const facet =
-    0.016 * clamp((x - 1.76) / 0.12) * clamp((2.148 - x) / 0.078) *
-    clamp((y - 0.5) / 0.16) * clamp((1.12 - y) / 0.12) *
-    clamp((x - foldX + 0.14) / 0.14) * clamp((foldX - x + 0.065) / 0.065)
+    0.005 * fade((x - 1.76) / 0.12) * fade((2.148 - x) / 0.078) *
+    fade((y - 0.5) / 0.16) * fade((1.12 - y) / 0.12) *
+    Math.exp(-(((x - foldX) / 0.085) ** 2))
   const flank = shoulder + 0.024 * fender + (door > 0 ? door * fold : 0) - facet
   const z = mix(0.87, mix(0.82, flank, 1 - (1 - f) ** 2), 1 - (1 - b) ** 3)
   return mix(z, sill(x), clamp((y - 0.98) / (belt(x) - 0.98)) ** 1.65)
@@ -128,7 +129,10 @@ const levels = [
   0.841,
   0.844,
   0.877,
+  0.884,
+  0.918,
   0.926,
+  0.93,
   0.98,
   1.015,
   1.047,
@@ -155,25 +159,27 @@ function shell(k, optics) {
         [1.345 + w, rear(y, 0.87)],
       ]
     }
+    const crown = openArch.at(-1)[0]
+    const outer = 24
     for (const n of [0, 2]) {
       const joints = levels.indexOf(n === 0 ? 0.405 : 0.522)
       const part = (mat, heights) => {
         const count = heights.length - 1
-        grid(mat, 20, count, (u, v) => {
+        grid(mat, outer, count, (u, v) => {
           const y = heights[Math.round(v * count)]
           return panel(mix(...edges(y)[n], u), y)
         })
       }
       part(m.gloss, levels.slice(0, joints + 1))
-      part(m.paint, levels.slice(joints))
+      part(m.paint, levels.slice(joints, levels.indexOf(crown) + 1))
     }
-    addDoorSkins(k, s, panel, levels, edges, nose)
+    addDoorSkins(k, s, panel, levels, edges, nose, crown, outer)
     for (const cx of centers) {
-      const lip = levels.filter((y) => y < 0.844).map((y) => [y, at(y, openArch)])
+      const lip = levels.filter((y) => y < crown).map((y) => [y, at(y, openArch)])
       const contour = lip
         .map(([h, w]) => [cx - w, h])
         .concat(
-          [[cx, 0.844]],
+          [[cx, crown]],
           lip
             .slice()
             .reverse()
@@ -274,11 +280,7 @@ function shell(k, optics) {
       const dx = i * 0.034
       blade(optics.ruby, 1.984 + dx, 2.049 + dx, 1.146 + 0.003 * i, 1.213 + 0.003 * i, 0.0205, 0.0015)
     }
-    // Small rear mudguards and the return of the bumper skirt.
-    grid(m.gloss, 14, 7, (u, v) => {
-      const y = mix(0.325, 0.522, v)
-      return panel(mix(1.829, rear(y, 0.87), u), y, 0.001 + 0.013 * Math.sin(u * Math.PI))
-    })
+    // The bumper return meets the mudguard behind the wheel.
     strip(
       m.dark,
       [panel(1.805, 0.39, 0.018), panel(1.867, 0.355, 0.011)],

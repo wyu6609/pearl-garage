@@ -88,7 +88,7 @@ function sideMolding({ m, strip, patch }, panel, rear) {
   for (const end of [0, -1]) patch(m.paint, rows.map((row) => row.at(end)))
 }
 
-export function addDoorSkins(k, s, panel, levels, edges, nose) {
+export function addDoorSkins(k, s, panel, levels, edges, nose, crown, outer) {
   const { m, strip, grid, box, line, belt, side } = k
   const heights = [
     ...new Set([
@@ -103,9 +103,16 @@ export function addDoorSkins(k, s, panel, levels, edges, nose) {
     if (i === 3) return edges(y)[1][1]
     return seam(i, y)
   }
+  // Distribute vertices evenly across each fixed fender, including
+  // the join above the axle where the two lower panels meet.
+  const columns = (i) => {
+    if (i === 0 || i === 1) return 39
+    const [a, b] = edges(crown)[i < 0 ? 0 : 2]
+    return Math.round(outer * (bounds(i + 1, crown) - bounds(i, crown)) / (b - a))
+  }
   const span = (i, lo, hi, mat) => {
     const h = heights.filter((y) => y >= lo && y <= hi)
-    const n = i < 0 || i === 2 ? 14 : 39
+    const n = columns(i)
     grid(mat, n, h.length - 1, (u, v) => {
       const y = h[Math.round((h.length - 1) * v)]
       return panel(mix(bounds(i, y), bounds(i + 1, y), u), y)
@@ -115,9 +122,31 @@ export function addDoorSkins(k, s, panel, levels, edges, nose) {
   function shoulder(i) {
     const x0 = (v) => (i < 0 ? nose : rise(i, v))
     const x1 = (v) => (i === 2 ? 2.152 : rise(i + 1, v))
-    grid(m.paint, 40, 10, (u, v) => {
+    // From the wheel opening to the beltline the fender is one continuous
+    // sheet. Splitting it at the axle produced a step in the reflection.
+    const rows = i < 0 || i === 2 ? heights.filter((y) => y >= crown && y < cutoff) : []
+    const n = rows.length + 10
+    const width = rows.length ? outer + columns(i) : columns(i)
+    grid(m.paint, width, n, (u, t) => {
+      const row = Math.round(n * t)
+      if (row < rows.length) {
+        const y = rows[row]
+        if (row === 0) {
+          const col = Math.round(u * width)
+          const [a, b, c] = i < 0
+            ? [...edges(y)[0], seam(0, y)]
+            : [seam(2, y), ...edges(y)[2]]
+          const split = i < 0 ? outer : width - outer
+          const x = col < split ? mix(a, b, col / split) : mix(b, c, (col - split) / (width - split))
+          return panel(x, y)
+        }
+        const a = i < 0 ? edges(y)[0][0] : seam(2, y)
+        const b = i < 0 ? seam(0, y) : edges(y)[2][1]
+        return panel(mix(a, b, u), y)
+      }
+      const v = (row - rows.length) / 10
       const x = mix(x0(v), x1(v), u)
-      const y = mix(cutoff - 0.004 * clamp((x - nose) / 0.15), belt(x), v)
+      const y = mix(cutoff, belt(x), v)
       return panel(x + (k.rear(y, 0.87) - 2.152) * clamp((x - 1.89) / 0.262), y)
     })
   }
@@ -152,7 +181,7 @@ export function addDoorSkins(k, s, panel, levels, edges, nose) {
   }
   for (const i of [-1, 2]) {
     span(i, 0.27, 0.405, m.gloss)
-    span(i, 0.405, cutoff, m.paint)
+    span(i, 0.405, crown, m.paint)
     shoulder(i)
     scuff(i)
   }

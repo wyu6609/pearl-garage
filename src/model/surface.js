@@ -60,7 +60,7 @@ export function finishSurface(geo, mat) {
     const x = pos.getX(i),
       y = pos.getY(i),
       z = pos.getZ(i)
-    pos.setXYZ(i, ...shape(x, y, z))
+    if (!geo.userData.shaped) pos.setXYZ(i, ...shape(x, y, z))
     if (!colors) continue
     const w = Math.abs(z)
     // Local shading under the liftgate lip, mirror mounts and door pulls.
@@ -80,7 +80,7 @@ export function finishSurface(geo, mat) {
   geo.computeVertexNormals()
   // The quarter panel and tailgate skin are separate sheets. Match their
   // normals across the outside radius without blurring the inner hatch seam.
-  if (!colors) return
+  if (!colors || geo.userData.shaped) return
   const normal = geo.getAttribute('normal')
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i),

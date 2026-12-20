@@ -1,5 +1,6 @@
 import { addLettering } from './model/lettering'
 import { mix, samples } from './model/parts'
+import { shape } from './model/surface.js'
 import { addCargo, addLiner } from './model/cargo'
 import { addPlate } from './model/plate'
 export { addStruts } from './model/cargo'
@@ -43,6 +44,20 @@ export function smokedOptics(m) {
     tail: running(0x400d19, 0xff0012, 0.54, 1.38),
     guide,
   }
+}
+
+// The turn follows the tangents of the rear face and the side return.
+// Its height eases to horizontal at both ends of the painted edge.
+function bumperCorner([x0, y0, z0], [x1, y1, z1]) {
+  return samples(24, (t) => {
+    const s = 1 - t
+    const v = t * t * (3 - 2 * t)
+    return [
+      mix(x0, x1, v) + 3 * t * s * (0.14 * t - 0.04 * s),
+      mix(y0, y1, v),
+      mix(z0, z1, v) + 3 * t * s * (0.125 * s - 0.017 * t),
+    ]
+  })
 }
 
 // All depths are measured from the curved rear skin, in metres. Positive Z is
@@ -525,7 +540,7 @@ export function addRear(kit, optics, quarterRows) {
   // return on the same edge, even when viewed almost parallel to the doors.
   // Share the piano-black finish already batched with the nose trim.
   const fascia = m.badge
-  const stations = [
+  const back = [
     // Distance around skin, paint edge, crease, depths at edge, crease and heel
     [0, 0.736, 0.625, 0.047, 0.052, 0.027],
     [0.21, 0.736, 0.625, 0.047, 0.052, 0.027],
@@ -533,87 +548,88 @@ export function addRear(kit, optics, quarterRows) {
     [0.567, 0.736, 0.625, 0.045, 0.051, 0.024],
     [0.611, 0.736, 0.625, 0.042, 0.05, 0.021],
     [0.655, 0.736, 0.623, 0.038, 0.047, 0.018],
-    [0.692, 0.735, 0.614, 0.033, 0.048, 0.018],
-    [0.712, 0.733, 0.599, 0.032, 0.05, 0.020],
-    [0.728, 0.729, 0.578, 0.031, 0.05, 0.021],
-    [0.755, 0.714, 0.541, 0.028, 0.046, 0.024],
-    [0.782, 0.693, 0.506, 0.024, 0.043, 0.029],
-    [0.806, 0.671, 0.479, 0.02, 0.039, 0.029],
-    [0.828, 0.647, 0.455, 0.016, 0.035, 0.025],
-    [0.85, 0.624, 0.438, 0.012, 0.029, 0.022],
-    [0.87, 0.605, 0.431, 0.009, 0.018, 0.018],
-    [0.894, 0.585, 0.429, 0.009, 0.018, 0.018],
-    [0.945, 0.542, 0.427, 0.008, 0.019, 0.018],
-    [0.961, 0.53, 0.426, 0.007, 0.02, 0.019],
-    [0.976, 0.524, 0.425, 0.005, 0.02, 0.019],
-    [0.995, 0.522, 0.424, 0.003, 0.019, 0.018],
-    [1.038, 0.522, 0.422, 0.001, 0.016, 0.015],
-    [1.1, 0.522, 0.419, -0.002, 0.008, 0.006],
-    [1.143, 0.522, 0.418, -0.003, -0.001, -0.002],
   ]
-  // Past the rear skin, distance runs forwards along the side panel.
-  // Interpolate height through the arc to keep the chamfer sloping down.
+  const flank = [
+    [0.995, 0.522, 0.424, 0.004, 0.019, 0.018],
+    [1.038, 0.522, 0.422, 0.004, 0.018, 0.017],
+    [1.1, 0.522, 0.419, 0.004, 0.015, 0.014],
+    [1.143, 0.522, 0.418, 0.004, 0.011, 0.011],
+    [1.21, 0.522, 0.417, 0.003, 0.005, 0.004],
+  ]
   const clamp = (t) => Math.max(0, Math.min(1, t))
-  const rim = (s, row, profile) =>
-    row.flatMap((station) => {
+  // Shape the two straight sections first. Sweeping the corner in the
+  // finished body coordinates keeps the rear skin's rake from putting a
+  // second bend in the bumper as the paint line slopes towards the wheel.
+  const rim = (profile) => {
+    const point = (station) => {
       const [u] = station
       const [y, depth] = profile(...station)
-      if (u < 0.87) return [pt(s * u, y, depth)]
-      const x = rear(y, 0.87) - (u - 0.87)
-      if (u > 0.87) return [[x, y, s * (kit.side(x, y) + depth)]]
-      return samples(3, (t) => [
-        x + depth * Math.cos((t * Math.PI) / 2),
-        y + (0.5 - t) * 0.016 * clamp((y - 0.43) / 0.17),
-        s * (u + depth * Math.sin((t * Math.PI) / 2)),
-      ])
-    })
+      if (u < 0.87) return shape(...pt(u, y, depth))
+      // Settle the wheel end under the arch trim, even as the heel turns in.
+      const sweep = (u - flank[0][0]) / (flank.at(-1)[0] - flank[0][0])
+      const x = mix(rear(y, 0.87) - (flank[0][0] - 0.87), 1.825, sweep)
+      return shape(x, y, kit.side(x, y) + depth)
+    }
+    const arc = bumperCorner(point(back.at(-1)), point(flank[0]))
+    return [...back.slice(0, -1).map(point), ...arc, ...flank.slice(1).map(point)]
+  }
+  const mirror = (row) => row.map(([x, y, z]) => [x, y, -z])
   // Smooth only within a pressed face. A separate strip on either side of
   // each break preserves its narrow moving highlight as the camera orbits.
   const surface = (mat, rows) => {
     const n = rows[0].length - 1
     const h = rows.length - 1
-    grid(mat, n, h, (u, v) => rows[Math.round(h * v)][Math.round(n * u)])
+    return grid(mat, n, h, (u, v) => rows[Math.round(h * v)][Math.round(n * u)])
   }
-  const wrap = (profile) => [
-    ...rim(-1, stations.slice(1), profile).reverse(),
-    ...rim(1, stations, profile),
-  ]
+  const wrap = (profile) => {
+    const half = rim(profile)
+    return [...mirror(half.slice(1)).reverse(), ...half]
+  }
+  const bumper = (material, rows) => {
+    surface(material, rows).geometry.userData.shaped = true
+  }
+  const taper = (u) => clamp((flank.at(-1)[0] - u) * 5)
   const flange = (t, bulge) =>
     wrap((u, hi, mid, d, e) => [
       mix(hi, mid, t),
-      mix(d, e, t) + bulge * Math.min(1, (1.143 - u) * 5),
+      mix(d, e, t) + bulge * taper(u),
     ])
   const crown = flange(0, 0)
   const tuck = wrap((u, hi, mid, d) => [hi, d - 0.002 - 0.019 * clamp((0.75 - u) * 10)])
-  strip(m.black, tuck, crown)
+  bumper(m.black, [tuck, crown])
   const lip = flange(1, 0)
-  surface(fascia, [crown, flange(0.035, 0.003), flange(0.11, 0.005), flange(0.17, 0.005)])
-  surface(fascia, [flange(0.17, 0.005), flange(0.52, 0.002), flange(0.92, 0.001), lip])
+  bumper(fascia, [crown, flange(0.035, 0.003), flange(0.11, 0.005), flange(0.17, 0.005)])
+  bumper(fascia, [flange(0.17, 0.005), flange(0.52, 0.002), flange(0.92, 0.001), lip])
   const lower = (t, bulge) =>
     wrap((u, hi, mid, d, e, f) => [
       mix(mid, 0.355, t),
-      mix(e, f, t) + bulge * Math.min(1, (1.143 - u) * 5) -
+      mix(e, f, t) + bulge * taper(u) -
         0.01 * Math.sin(Math.PI * t) * clamp((0.78 - u) * 14),
     ])
   const lowerEdge = lower(1, 0)
-  surface(fascia, [lip, lower(0.04, -0.003), lower(0.15, -0.005)])
-  surface(fascia, [lower(0.15, -0.005), lower(0.48, -0.002), lower(0.88, 0.002), lowerEdge])
-  surface(m.gloss, [
+  bumper(fascia, [lip, lower(0.04, -0.003), lower(0.15, -0.005)])
+  bumper(fascia, [lower(0.15, -0.005), lower(0.48, -0.002), lower(0.88, 0.002), lowerEdge])
+  bumper(m.gloss, [
     lowerEdge,
     wrap((u, hi, mid, d, e, f) => [0.336, f * 0.86]),
     wrap((u, hi, mid, d, e, f) => [0.306, f * 0.48]),
-    wrap(() => [0.276, -0.002]),
+    wrap((u) => [0.276, mix(0.004, -0.002, taper(u))]),
   ])
 
-  both((s) => {
-    const painted = stations.filter(([u]) => u >= 0.655 && u <= 0.995)
-    const fold = (rise, depth) => rim(s, painted, (u, hi, mid, d) => {
-      const a = Math.min(1, (u - 0.655) * 10, (0.995 - u) * 9)
-      return [hi + rise * a, d + Math.max(-d * 0.95, depth * a)]
+  // Roll the painted quarter back into the shell from the exact same
+  // edge as the upper black strip. Keep this seam fixed as the hatch opens.
+  const center = (crown.length - 1) / 2
+  // Leave the first corner sample clear of the moving liftgate seal.
+  const edge = crown.slice(center + back.length, 1 - flank.length)
+  const fold = (rise, inset) =>
+    edge.map(([x, y, z], i) => {
+      const t = i / (edge.length - 1)
+      const weight = 0.14 + 0.86 * 4 * t * (1 - t)
+      return [x - inset * (1 - t) * weight, y + rise * weight, z - inset * t * weight]
     })
-    strip(m.paint, fold(0, 0), fold(0.016, 0.0005))
-    surface(m.paint, [fold(0.016, 0.0005), fold(0.026, -0.001), fold(0.058, -0.023)])
-  })
+  const trim = [edge, fold(0.012, 0), fold(0.027, 0.003), fold(0.066, 0.04)]
+  bumper(m.paint, trim)
+  bumper(m.paint, trim.map(mirror))
   // The lower hatch seal terminates just above the reflector sockets.
   const seam = [
     [0, 0.625, 0.055],

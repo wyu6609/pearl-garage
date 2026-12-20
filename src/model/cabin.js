@@ -142,12 +142,46 @@ export function addCabin(kit, optics) {
     )
   }
 
-  // Shark-fin antenna.
-  grid(m.paint, 20, 8, (a, b) => {
-    const alpha = 2 * Math.PI * a
-    const x = 1.412 + 0.069 * b + 0.109 * Math.cos(alpha) * (1 - b)
-    return [x, roof(x, 0)[1] - 0.004 + 0.064 * b, 0.035 * Math.sin(alpha) * (1 - b)]
-  })
-
+  addAntenna(kit, roof)
   kit.section('hatch', () => addSpoiler(kit, optics))
+}
+
+// Horizontal sections of the fin, in millimetres from the roof mount.
+// The rounded nose sweeps up to a broad crest. The short rear face cups
+// inward between its two shoulders and flares back out at the foot.
+function addAntenna({ m, loft }, roof) {
+  const half = [
+    [0, 0], [0.006, 0.14], [0.024, 0.27], [0.063, 0.4], [0.14, 0.54],
+    [0.26, 0.68], [0.42, 0.81], [0.61, 0.92], [0.77, 0.98], [0.9, 1],
+    [0.954, 0.994], [0.976, 0.965], [0.99, 0.895], [0.997, 0.75], [1, 0.42], [1, 0],
+  ]
+  const outline = [...half, ...half.slice(1, -1).reverse().map(([u, v]) => [u, -v])]
+  const ring = ([height, nose, tail, width]) =>
+    outline.map(([u, v]) => {
+      const x = 1.412 + mix(nose, tail, u) / 1000
+      const z = v * width / 1000
+      return [x, roof(x, 0)[1] + height / 1000, z]
+    })
+  // A recessed rubber gasket beds into the roof beneath a rolled lacquer lip.
+  const foot = [2.8, -102, 100, 37.5]
+  loft(m.black, [[-3, -101, 99, 37], [1.7, -102.5, 100.5, 38], foot].map(ring))
+  loft(m.gloss, [
+    foot,
+    [3.6, -103.5, 101.5, 38.5],
+    [5.4, -104, 102, 39],
+    [7.5, -103, 101, 38.6],
+    [9.5, -100, 98.5, 37.6],
+    [12, -93, 95, 36.1],
+    [16, -85, 90.5, 33.9],
+    [23, -74, 84.5, 30.4],
+    [33, -60, 79, 26],
+    [44, -44, 75.8, 21.8],
+    [54, -28, 74.2, 18.2],
+    [63, -10, 73.5, 15],
+    [69, 7, 73.2, 12.7],
+    [72.5, 22, 72.6, 10.6],
+    [74, 33, 71.3, 8.2],
+    [75, 44, 68, 4.9],
+    [75.4, 51, 64, 2.4],
+  ].map(ring))
 }

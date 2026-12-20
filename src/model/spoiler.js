@@ -4,18 +4,7 @@ import { mix, samples } from './parts'
 // preserve a sharp outside corner without flattening the rolled edges.
 function sweep(kit, finish, stations, section) {
   const rows = stations.map((z) => section(z).map(([x, y]) => [x, y, z]))
-  const n = rows[0].length
-  const faces = []
-  for (let r = 1; r < rows.length; r++) {
-    for (let j = 0; j < n; j++) {
-      const a = (r - 1) * n + j
-      const b = (r - 1) * n + ((j + 1) % n)
-      faces.push(a, a + n, b, b, a + n, b + n)
-    }
-  }
-  kit.mesh(finish, rows.flat(), faces)
-  kit.patch(finish, rows[0])
-  kit.patch(finish, rows.at(-1))
+  kit.loft(finish, rows)
 }
 
 const both = (half) => [
