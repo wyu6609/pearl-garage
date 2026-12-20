@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
 import {
+  Camera,
   Minus,
   Pause,
   Play,
@@ -13,6 +14,7 @@ import {
   ChevronDown,
 } from 'lucide-react'
 import { Photo } from './ui'
+import { PearlGallery } from './PearlGallery'
 import { createHybrid } from './hybrid'
 import { cameras, createPanels, allPanels, panels, doors, isHeadlamp } from './inspection'
 import './viewer.css'
@@ -350,6 +352,10 @@ function connectViewer(canvas, scene, markers, update, fail) {
     reset,
     group,
     inspect,
+    matchPhoto({ azimuth, elevation }) {
+      for (const key of allPanels) assembly.set(key, false)
+      focus('exterior', { restore: { azimuth, elevation, zoom: 1 } })
+    },
     toggle: () => spin(!spinning),
     hybrid,
     zoomIn: shortcuts['+'],
@@ -489,17 +495,27 @@ function LampIcon() {
 
 export function PearlViewer({ covered, onLoaded }) {
   const [expanded, setExpanded] = useState(false)
+  const [photos, setPhotos] = useState(false)
+  const [photoIndex, selectPhoto] = useState(0)
+  const viewer = useRef(null)
+  const suspended = covered || photos
   const [hint, setHint] = useState(true)
   const dismissHint = hint ? () => setHint(false) : undefined
-  const coveredRef = useRef(covered)
+  const coveredRef = useRef(suspended)
   const controlsButton = useRef(null)
   const canvas = useRef(null)
   const dashboard = useRef(null)
   const controls = useRef(null)
   useEffect(() => {
-    coveredRef.current = covered
-    controls.current?.setCovered(covered)
-  }, [covered])
+    coveredRef.current = suspended
+    controls.current?.setCovered(suspended)
+  }, [suspended])
+  const previousMode = useRef(false)
+  useEffect(() => {
+    if (previousMode.current === photos) return
+    previousMode.current = photos
+    viewer.current.querySelector('.photo-toggle')?.focus({ preventScroll: true })
+  }, [photos])
   const [
     {
       ready,
@@ -518,6 +534,17 @@ export function PearlViewer({ covered, onLoaded }) {
     setState,
   ] = useState({})
   const allOpen = ready && allPanels.every((key) => opened[key])
+  const photoButton = (
+    <button
+      type="button"
+      className="photo-toggle"
+      title="Photos of Pearl"
+      aria-label="Photos of Pearl"
+      onClick={() => setPhotos(true)}
+    >
+      <Camera size={18} /> <span>Photos</span>
+    </button>
+  )
   useEffect(() => {
     if (ready || unavailable) onLoaded(true)
   }, [ready, unavailable, onLoaded])
@@ -553,15 +580,16 @@ export function PearlViewer({ covered, onLoaded }) {
 
   return (
     <section
+      ref={viewer}
       className="pearl-viewer"
-      aria-label="Interactive 3D view"
+      aria-label={photos ? 'Real photos' : 'Interactive 3D view'}
       data-expanded={expanded}
       onPointerDownCapture={dismissHint}
       onClickCapture={dismissHint}
       onWheelCapture={dismissHint}
       onKeyDownCapture={dismissHint}
       onKeyDown={(e) => {
-        if (e.key === 'Escape' && expanded && !e.target.closest('.door-picker')) {
+        if (!photos && e.key === 'Escape' && expanded && !e.target.closest('.door-picker')) {
           setExpanded(false)
           controlsButton.current?.focus()
         }
@@ -569,6 +597,7 @@ export function PearlViewer({ covered, onLoaded }) {
     >
       <div
         className="orbit-stage"
+        hidden={photos}
         data-mode={mode}
         data-drl={drl}
         data-high-beams={highBeams}
@@ -620,9 +649,20 @@ export function PearlViewer({ covered, onLoaded }) {
           </div>
         )}
       </div>
-      {!ready ? (
+      {photos ? (
+        <PearlGallery
+          index={photoIndex}
+          select={selectPhoto}
+          onClose={() => setPhotos(false)}
+          onMatch={ready ? (photo) => {
+            controls.current.matchPhoto(photo)
+            setPhotos(false)
+          } : undefined}
+        />
+      ) : !ready ? (
         <p role="status" className="viewer-loading">
           {unavailable ? '3D view unavailable · Showing Pearl’s photo' : 'Loading 3D view…'}
+          {unavailable && photoButton}
         </p>
       ) : (
         <>
@@ -639,21 +679,24 @@ export function PearlViewer({ covered, onLoaded }) {
                 Arrow keys rotate and tilt. Plus and minus zoom. Home resets the view.
               </span>
             </p>
-            <button
-              type="button"
-              className="spin-button"
-              data-pulse={hint && !covered}
-              onClick={() => controls.current?.toggle()}
-              aria-label={spinning ? 'Pause 360° auto-spin' : 'Start 360° auto-spin'}
-              title={spinning ? 'Pause 360° auto-spin' : 'Start 360° auto-spin'}
-            >
-              {spinning ? (
-                <Pause size={15} fill="currentColor" />
-              ) : (
-                <Play size={15} fill="currentColor" />
-              )}
-              <span>360°</span>
-            </button>
+            <div className="orbit-media">
+              <button
+                type="button"
+                className="spin-button"
+                data-pulse={hint && !covered}
+                onClick={() => controls.current?.toggle()}
+                aria-label={spinning ? 'Pause 360° auto-spin' : 'Start 360° auto-spin'}
+                title={spinning ? 'Pause 360° auto-spin' : 'Start 360° auto-spin'}
+              >
+                {spinning ? (
+                  <Pause size={15} fill="currentColor" />
+                ) : (
+                  <Play size={15} fill="currentColor" />
+                )}
+                <span>360°</span>
+              </button>
+              {photoButton}
+            </div>
             <ViewSelector controls={controls} view={view} opened={opened} />
             <button
               type="button"
