@@ -1,8 +1,9 @@
-// One listener per trip, created by the speaker button. The rolling layers
-// and each lane reuse a single noise buffer at independent offsets.
-export function createDriveAudio(lanes, onError) {
-  const Context = window.AudioContext || window.webkitAudioContext
-  const ctx = new Context()
+import { roadMix } from './entrance.js'
+
+// The Drive click unlocks the same context that plays the greeting. The
+// highway mix has its own output and sources so it can be retired on Park.
+export function createDriveAudio(lanes, onError, ctx) {
+  const sources = []
   const controller = new AbortController()
   let active,
     disposed = false,
@@ -32,6 +33,7 @@ export function createDriveAudio(lanes, onError) {
     source.loop = true
     source.connect(destination)
     source.start(0, offset)
+    sources.push(source)
     return source
   }
   function pan(value, destination) {
@@ -61,6 +63,7 @@ export function createDriveAudio(lanes, onError) {
   const electric = gain(0, master)
   motor.connect(electric)
   motor.start()
+  sources.push(motor)
   const engine = gain(0, master)
   const intake = filter('lowpass', 710, 0, engine)
   let idle
@@ -142,12 +145,18 @@ export function createDriveAudio(lanes, onError) {
   // noise source rather than scheduling a new sample on every flash.
   const relay = gain(0, master)
   const pitch = band(1350, 3.5, 1, relay)
-  let last = -1,
+  let revealing = true,
+    last = -1,
     lit = false
-  function update({ mph, distance, elapsed, preset, blink, load: acceleration }, camera) {
+  function update({ mph, distance, elapsed, preset, blink, load: acceleration, intro }, camera) {
     if (!active || disposed || elapsed - last < 1 / 40) return
     last = elapsed
     const now = ctx.currentTime
+    // Bring in passing cars and the road as the gray grid disappears.
+    if (intro || revealing) {
+      revealing = !!intro
+      master.gain.setTargetAtTime(intro ? 0.82 * roadMix(intro.time) : 0.82, now, 0.045)
+    }
     const speed = mph / 50
     const load = elapsed < 7.5 ? Math.sin(Math.PI * speed) : Math.max(-0.45, acceleration / 3)
     const cabin = preset === 'cabin' || preset === 'driver' || preset === 'pedals'
@@ -190,7 +199,7 @@ export function createDriveAudio(lanes, onError) {
       ctx.resume().catch(() => {
         if (!disposed && active) onError()
       })
-      fade(0.82, 0.15)
+      if (!revealing) fade(0.82, 0.15)
     } else {
       fade(0, 0.035)
       impact.gain.cancelScheduledValues(ctx.currentTime)
@@ -204,10 +213,8 @@ export function createDriveAudio(lanes, onError) {
     clearTimeout(suspension)
     controller.abort()
     fade(0, 0.025)
-    setTimeout(() => {
-      master.disconnect()
-      ctx.close().catch(() => {})
-    }, 40)
+    for (const source of sources) source.stop(ctx.currentTime + 0.03)
+    setTimeout(() => master.disconnect(), 40)
   }
   return { update, setActive, close }
 }

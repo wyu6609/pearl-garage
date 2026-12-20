@@ -59,7 +59,7 @@ function build(material, draw) {
   return mesh
 }
 
-function makeShoe(material) {
+export function makeShoe(material) {
   // Sections run from the heel out to the toe. The ball of the sole
   // sits exactly at (-contact, 0, 0) in this frame.
   return build(material, (box, cord, rings) => {

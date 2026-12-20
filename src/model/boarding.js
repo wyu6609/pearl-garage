@@ -1,0 +1,206 @@
+import * as T from 'three'
+import { makeWalker } from './walker.js'
+import { panels } from '../inspection.js'
+
+const { PI, sin, cos } = Math
+const mix = T.MathUtils.lerp,
+  smooth = T.MathUtils.smoothstep
+const down = new T.Vector3(0, -1, 0)
+const up = new T.Vector3(0, 1, 0)
+const hinge = new T.Vector3(...panels.frontLeft.pivot)
+
+// Each footprint stores the instant of heel strike, position and heading.
+// Leave the heel fixed during stance, then roll onto the toe and swing.
+const steps = [
+  [
+    [-0.18, 3.52, 1.5, 0],
+    [0.58, 2.17, 1.5, 0],
+    [1.34, 0.823, 1.48, 0.54],
+    [1.93, 0.602, 1.49, 1.37],
+    [3.73, 0.38, 1.43, -0.26],
+    [4.14, 0.001, 1.245, -0.45],
+  ],
+  [
+    [-0.56, 4.17, 1.3, 0],
+    [0.2, 2.85, 1.3, 0],
+    [0.96, 1.495, 1.3, 0],
+    [1.72, 0.366, 1.31, 1.05],
+    [3.24, 0.29, 1.2, -0.65],
+  ],
+]
+function footprint(t, track, target) {
+  let i = 0
+  while (i + 1 < track.length && t >= track[i + 1][0]) i++
+  const [at, x, z, yaw] = track[i]
+  const [end, dx, dz, angle] = track[i + 1] || track[i]
+  const stride = Math.min(1, Math.hypot(dx - x, dz - z) * 1.7)
+  const lift = Math.min(0.38, (end - at) * 0.65, 0.17 + 0.21 * stride)
+  const swing = lift ? T.MathUtils.clamp((t - end + lift) / lift, 0, 1) : 0
+  const s = smooth(swing, 0, 1),
+    arc = stride * sin(swing * PI)
+  const tilt = 0.31 * arc * (1 - swing * 1.5)
+  target.set(mix(x, dx, s), 0.083 + 0.116 * arc, mix(z, dz, s))
+  return [mix(yaw, angle, s), tilt]
+}
+
+export function makeBoarding() {
+  const { root, spine, neck, face, left, right } = makeWalker()
+  const feet = [new T.Vector3(), new T.Vector3()]
+  const dir = new T.Vector3(),
+    bend = new T.Vector3(),
+    upper = new T.Vector3(),
+    lower = new T.Vector3()
+  const a = new T.Quaternion(),
+    b = new T.Quaternion(),
+    c = new T.Quaternion()
+  const inv = new T.Quaternion(),
+    aim = new T.Vector3()
+  // Orient the segments by their absolute directions in hip or spine space.
+  function solve(start, end, tip, length1, length2, first, second, third, weight = 1) {
+    dir.subVectors(end, start.position)
+    const len = T.MathUtils.clamp(
+      dir.length(),
+      Math.abs(length1 - length2) + 0.001,
+      length1 + length2 - 0.00001,
+    )
+    dir.normalize()
+    bend.copy(tip).addScaledVector(dir, -tip.dot(dir)).normalize()
+    const along = (len * len + length1 ** 2 - length2 ** 2) / (2 * len)
+    upper
+      .copy(dir)
+      .multiplyScalar(along)
+      .addScaledVector(bend, Math.sqrt(Math.max(0, length1 ** 2 - along ** 2)))
+    lower.copy(dir).multiplyScalar(len).sub(upper).normalize()
+    a.setFromUnitVectors(down, upper.normalize())
+    b.setFromUnitVectors(down, lower)
+    first.quaternion.slerp(a, weight)
+    second.quaternion.slerp(a.invert().multiply(b), weight)
+    third.quaternion.slerp(b.invert().multiply(c), weight)
+  }
+  const pole = new T.Vector3()
+  const handle = new T.Vector3()
+  function pose(t, open) {
+    const S = (start, end) => smooth(t, start, end)
+    const band = (a, b, c, d) => S(a, b) * (1 - S(c, d))
+    const walk = 1 - S(1.24, 1.83)
+    const wave = band(1.7, 2.065, 2.72, 3.04)
+    const pull = band(2.92, 3.24, 3.55, 3.83)
+    const enter = S(3.77, 4.51),
+      sit = S(4.3, 4.955),
+      settle = S(4.69, 5.14)
+    const duck = band(3.88, 4.43, 4.53, 4.98)
+    const phase = ((t - 0.2) * PI) / 0.38
+    const sway = 0.024 * sin(phase) * walk
+    const yaw = 1.45 * band(1.21, 1.91, 2.61, 3.225) - 0.555 * band(3.41, 4.08, 4.36, 4.92)
+    root.rotation.y = yaw
+    const travel = t < 1.52 ? t : 1.52 + 0.2 * (1 - (1 - Math.min(1, (t - 1.52) / 0.4)) ** 2)
+    const x =
+      3.55 -
+      (3.07 * travel) / 1.72 -
+      0.118 * S(2.7, 3.26) -
+      0.29 * S(3.58, 4.16) -
+      0.238 * S(4.27, 4.78)
+    const z = 1.4 + sway - 0.106 * S(2.7, 3.24) - 0.076 * S(3.58, 4.16) - 0.824 * S(4.13, 4.96)
+    let height =
+      0.914 -
+      0.018 * walk -
+      0.034 * walk * cos(2 * phase) -
+      0.037 * pull -
+      0.061 * enter -
+      0.218 * sit -
+      0.061 * duck -
+      0.185 * band(3.98, 4.35, 4.43, 4.79)
+    const footAngles = feet.map((f, i) => footprint(t, steps[i], f))
+    for (const [i, f] of feet.entries()) {
+      const lift = i ? S(4.1, 4.65) : S(4.46, 5.12)
+      const arc = sin(PI * lift)
+      f.x = mix(f.x, i ? -0.575 : -0.565, lift) - 0.117 * arc
+      f.z = mix(f.z, i ? 0.295 : 0.505, lift)
+      f.y += 0.448 * lift + 0.232 * arc
+      footAngles[i][0] *= 1 - lift
+      footAngles[i][1] -= 0.235 * lift + 0.21 * arc
+      const hip = i ? right.hip : left.hip
+      const dx = f.x - x - sin(yaw) * hip.position.z,
+        dz = f.z - z - cos(yaw) * hip.position.z
+      height = Math.min(height, f.y + Math.sqrt(Math.max(0.25, 0.836 ** 2 - dx ** 2 - dz ** 2)))
+    }
+    root.position.set(x, height, z)
+    const nod = band(2.045, 2.205, 2.215, 2.435)
+    spine.rotation.set(
+      -duck * 0.19,
+      0.066 * cos(phase) * walk + 0.16 * wave,
+      0.074 * walk + 0.084 * pull + 0.48 * duck - 0.075 * settle,
+      'YXZ',
+    )
+    neck.rotation.set(
+      0.07 * wave,
+      0.61 * band(0.97, 1.38, 1.39, 1.92) - 0.2 * wave - 0.56 * band(2.68, 3.15, 3.43, 3.94),
+      0.12 * nod + 0.23 * pull + 0.08 * duck,
+      'YXZ',
+    )
+    face.userData.blink(band(1.37, 1.43, 1.44, 1.5) + band(3.68, 3.74, 3.76, 3.83))
+    face.userData.speak(band(2.04, 2.1, 2.18, 2.25), band(2.25, 2.33, 2.55, 2.67))
+    handle
+      .set(0.046, 1.048, 0.916)
+      .sub(hinge)
+      .applyAxisAngle(up, panels.frontLeft.angle * open)
+      .add(hinge)
+    for (const [i, limb] of [left, right].entries()) {
+      const { hip, knee, ankle, shoulder, elbow, wrist } = limb
+      const s = i ? -1 : 1
+      inv.copy(root.quaternion).invert()
+      aim.copy(feet[i]).sub(root.position).applyQuaternion(inv)
+      c.setFromEuler(new T.Euler(0, footAngles[i][0] - yaw, footAngles[i][1], 'YXZ'))
+      // Follow the foot in the sagittal plane as the knee rises above the sill.
+      // A stationary forward pole would flip when the shin reaches hip height.
+      pole.set(aim.y - hip.position.y, hip.position.x - aim.x, 0.04 * s)
+      const tuck = S(i ? 4.18 : 4.56, i ? 4.66 : 5.07)
+      // Ease the trouser legs into the more compact seated rig.
+      knee.position.y = -0.425 + 0.06 * tuck
+      ankle.position.y = -0.412 + 0.107 * tuck
+      hip.children[1].scale.y = -knee.position.y / 0.425
+      knee.children[1].scale.y = -ankle.position.y / 0.412
+      solve(hip, aim, pole, -knee.position.y, -ankle.position.y, hip, knee, ankle)
+      const hello = i ? wave : 0,
+        beat = sin((t - 2) * PI * 4.7)
+      const swing = -s * 0.365 * cos(phase) * walk
+      shoulder.rotation.set(-s * (0.067 + 0.12 * walk), 0, swing + 0.1)
+      elbow.rotation.set(0, 0, -0.255 - 0.14 * walk)
+      wrist.rotation.set(0, s * 1.25, 0)
+      if (hello) {
+        a.setFromUnitVectors(down, dir.set(-0.47, 0.075, -0.875).normalize())
+        b.setFromUnitVectors(down, dir.set(-0.315, 0.97, 0.205 + 0.21 * beat).normalize())
+        c.setFromEuler(new T.Euler(0.15 + 0.48 * beat, 0.05, -PI + 0.12, 'XYZ'))
+        shoulder.quaternion.slerp(a, hello)
+        elbow.quaternion.slerp(a.invert().multiply(b), hello)
+        wrist.quaternion.slerp(b.invert().multiply(c), hello)
+      }
+      const wheel = i ? S(3.87, 4.55) : S(4.3, 5.04)
+      if (i && pull) {
+        aim
+          .copy(handle)
+          .add(dir.set(0.063, 0.03, 0.051))
+          .sub(root.position)
+          .applyQuaternion(inv)
+          .applyQuaternion(a.copy(spine.quaternion).invert())
+        c.setFromEuler(new T.Euler(0.57, -1.15, -1.13, 'ZXY'))
+        solve(shoulder, aim, pole.set(0.5, -1, 0.02), 0.315, 0.265, shoulder, elbow, wrist, pull)
+      } else if (wheel) {
+        aim.set(-0.32, 0.379, 0.164 * s)
+        c.setFromEuler(new T.Euler(0, s * 1.4, -1.44, 'ZXY'))
+        solve(
+          shoulder,
+          aim,
+          pole.set(0.4, -1, 0.3 * s),
+          0.315,
+          0.265,
+          shoulder,
+          elbow,
+          wrist,
+          wheel,
+        )
+      }
+    }
+  }
+  return { root, pose, left, right }
+}

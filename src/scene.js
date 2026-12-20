@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { panelPose, seatedAt, roadMix } from './drive/entrance.js'
 import { isHeadlamp } from './inspection'
 import { frameCamera, rig } from './model/articulation'
 import { addDriver } from './model/driver'
@@ -62,7 +63,7 @@ function studioGrid(pixelRatio) {
     transparent: true,
     depthWrite: false,
     toneMapped: false,
-    uniforms: { pixelRatio: { value: pixelRatio } },
+    uniforms: { pixelRatio: { value: pixelRatio }, strength: { value: 1 } },
     vertexShader: `
       varying vec2 tile;
       void main() {
@@ -70,7 +71,7 @@ function studioGrid(pixelRatio) {
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
       }`,
     fragmentShader: `
-      uniform float pixelRatio;
+      uniform float pixelRatio, strength;
       varying vec2 tile;
       void main() {
         vec2 pixel = max(fwidth(tile), vec2(.00001)) * pixelRatio;
@@ -80,7 +81,7 @@ function studioGrid(pixelRatio) {
         float fade = 1. - smoothstep(6., 21., length(tile));
         // Fade only the grid at the controls, never the tires or paint.
         fade *= smoothstep(0., 42. * pixelRatio, gl_FragCoord.y);
-        gl_FragColor = vec4(.21, .25, .29, .128 * fade * max(line.x, line.y));
+        gl_FragColor = vec4(.21, .25, .29, .128 * strength * fade * max(line.x, line.y));
       }`,
   })
   const grid = new THREE.Mesh(new THREE.PlaneGeometry(22, 22), material)
@@ -91,7 +92,7 @@ function studioGrid(pixelRatio) {
 }
 
 // A few soft contact shadows keep the wheels planted without a shadow pass.
-function groundShadow(carrier = false) {
+function groundShadow(carrier = false, foot = false) {
   const surface = document.createElement('canvas')
   surface.width = 512
   surface.height = 256
@@ -110,7 +111,10 @@ function groundShadow(carrier = false) {
     ctx.fillRect(-1, -1, 2, 2)
     ctx.restore()
   }
-  if (carrier) {
+  if (foot) {
+    spot(0, 0, 2.85, 1.42, 0.39)
+    spot(0, 0, 1.85, 0.78, 0.63)
+  } else if (carrier) {
     spot(-0.21, 0, 0.54, 0.31, 0.47)
     spot(0.04, 0, 0.57, 1.14, 0.31)
     for (const z of [-0.5, 0.5]) spot(0.065, z, 0.45, 0.44, 0.27)
@@ -169,6 +173,7 @@ export function createScene(canvas) {
     wheels,
     grid,
     highway,
+    walker,
     shadow
   const studioRatio = Math.min(2, Math.max(1.35, window.devicePixelRatio || 1))
   // Cap fill rate on high-density phones, then adapt only after sustained slow frames.
@@ -290,6 +295,30 @@ export function createScene(canvas) {
     dispose()
     throw error
   }
+  function showWalker(intro, open) {
+    if (!walker) {
+      walker = highway.makeBoarding()
+      walker.root.traverse((part) => part.layers.set(1))
+      scene.add(walker.root)
+      for (const leg of [walker.left, walker.right]) {
+        leg.shadow = groundShadow(false, true)
+        leg.shadow.layers.set(1)
+        scene.add(leg.shadow)
+      }
+    }
+    walker.root.visible = true
+    walker.pose(intro.time, open || 0)
+    for (const { ankle, shadow: spot } of [walker.left, walker.right]) {
+      ankle.localToWorld(point.set(-0.065, -0.083, 0))
+      spot.visible = point.y < 0.24
+      if (!spot.visible) continue
+      const lift = ease(point.y, 0, 0.24)
+      spot.material.opacity = 0.78 * (1 - lift)
+      spot.scale.setScalar(0.099 + 0.038 * lift)
+      spot.position.set(point.x, 0.003, point.z)
+      spot.rotation.z = Math.atan2(-ankle.matrixWorld.elements[2], ankle.matrixWorld.elements[0])
+    }
+  }
   let width, height
   function draw(
     a,
@@ -331,9 +360,17 @@ export function createScene(canvas) {
       height = canvas.clientHeight
       renderer.setSize(width, height, false)
       camera.aspect = width / height
+      camera.userData.viewportHeight = height
       camera.updateProjectionMatrix()
     }
+    const intro = drive?.intro
+    const walking = intro && intro.time < seatedAt
+    const road = intro ? roadMix(intro.time) : Number(!!drive)
+    if (intro) opened = panelPose(intro)
     pose(opened)
+    if (walking) showWalker(intro, opened.frontLeft)
+    else if (walker)
+      walker.root.visible = walker.left.shadow.visible = walker.right.shadow.visible = false
     if (rackTime && !rack) {
       rack = makeBikeRack(body)
       rackShadow = groundShadow(true)
@@ -349,18 +386,26 @@ export function createScene(canvas) {
         ease(rackTime, 0, 0.7) * (0.42 + 0.58 * ease(rackTime, 1.42, rackDuration))
     }
     rack?.(rackTime)
-    updateDriver(drive, view === 'cabin' && drive?.preset !== 'driver', consoleView)
+    updateDriver(
+      walking ? null : drive,
+      view === 'cabin' && drive?.preset !== 'driver',
+      consoleView,
+    )
     for (const glass of glazing)
       glass.opacity = glass.userData.exteriorTint * (view === 'cabin' ? 0.31 : 1)
-    grid.visible = !drive
+    grid.visible = road < 1
+    grid.position.x = intro ? drive.distance : 0
+    grid.material.uniforms.strength.value = 1 - road
     shadow.position.y = drive ? 0.01 : 0
     vehicle.rotation.y = drive?.yaw ?? 0
     wheels.userData.roll(drive?.distance ?? 0)
     if (drive) {
       highway.driveCamera(camera, view === 'cabin', a, e, zoom, drive, rackTime > 0)
-      mode = drive.mph < 10 ? 'ev' : 'gas'
+      if (!intro || intro.time >= 5.64) {
+        poweredSeconds = !intro || mode !== 'off' ? 1 : intro.time - 5.64
+        mode = drive.mph < 10 ? 'ev' : 'gas'
+      }
       engine = 0
-      poweredSeconds = 1
       shake = 0
       highBeams = false
     } else {
@@ -391,7 +436,8 @@ export function createScene(canvas) {
       body.rotation.x = 0.0022 * Math.sin(drive.distance * 0.32)
       body.rotation.z = drive.pitch
     }
-    lights(mode !== 'off', highBeams, a, canvas.height, view, welcome, drive)
+    const lightAngle = intro ? Math.atan2(camera.position.z, -camera.position.x) : a
+    lights(mode !== 'off', highBeams, lightAngle, canvas.height, view, welcome, drive)
     const waking = updateDashboard(
       mode,
       poweredSeconds,
@@ -400,9 +446,9 @@ export function createScene(canvas) {
       drive?.blink,
     )
     const dissipating = vapor.update(dt, view === 'cabin' ? 0 : engine)
-    mirrors.update(camera, opened, view === 'cabin', !!drive, rackTime === rackDuration)
-    mirrors.setRoad(drive ? highway.draw(renderer, camera, view, drive) : null)
-    renderer.autoClear = !drive
+    mirrors.update(camera, opened, view === 'cabin', !!drive && !walking, rackTime === rackDuration)
+    mirrors.setRoad(road > 0 ? highway.draw(renderer, camera, view, drive) : null)
+    renderer.autoClear = !road
     try {
       renderer.render(scene, camera)
     } finally {

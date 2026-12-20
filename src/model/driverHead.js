@@ -199,17 +199,24 @@ export function makeDriverHead() {
       }
     }
   }
-  function smile(u, v) {
-    const z = (u - 0.5) * 52
+  function smile(u, v, jaw = 0, rounded = 0) {
+    const z = (u - 0.5) * (52 + 6 * jaw - 19 * rounded)
     const w = sin(u * PI)
     const y = -68 + 4 * (1 - w) + (v - 0.5) * (12 + 3 * bell(abs(z) - 7, 5)) * w ** 0.65
-    return face(y, z, 0.6 + 1.7 * w + 1.1 * abs(2 * v - 1))
+    const gap = jaw * w ** 0.56 * (soft(v, 0.35, 0.55) * 17 - 14)
+    return face(y + gap, z, 0.6 + 1.7 * w + 1.1 * abs(2 * v - 1) + 3 * rounded * w)
   }
-  sheet(30, 10, smile, (u, v) => {
-    const w = sin(PI * u)
-    if (v < 0.39 || v > 0.62 || w < 0.2) return v < 0.5 ? 0xca7d72 : 0xa65f56
-    return w > 0.53 && v >= 0.49 ? 0xf6e4d8 : 0x652f30
-  })
+  sheet(
+    30,
+    10,
+    smile,
+    (u, v) => {
+      const w = sin(PI * u)
+      if (v < 0.39 || v > 0.62 || w < 0.2) return v < 0.5 ? 0xca7d72 : 0xa65f56
+      return w > 0.53 && v >= 0.49 ? 0xf6e4d8 : 0x652f30
+    },
+    'lips',
+  )
 
   // Tapered sides and short irregular tufts across the crown.
   const cap = (u, v, extra = 0) => {
@@ -307,6 +314,7 @@ export function makeDriverHead() {
   const properties = {
     matte: { roughness: 0.88 },
     eyes: { roughness: 0.72 },
+    lips: { roughness: 0.8 },
     frame: { roughness: 0.25 },
     steel: { roughness: 0.3, metalness: 0.65 },
     glass: {
@@ -330,7 +338,24 @@ export function makeDriverHead() {
       ...properties[finish],
     })
     if (finish === 'eyes') head.userData.blink = blinkController(geo.attributes.position, closed)
-    head.add(new T.Mesh(geo, mat))
+    const mesh = new T.Mesh(geo, mat)
+    if (finish === 'lips') {
+      // Two visemes share the same lip seam, teeth and rounded cheek surface.
+      geo.morphAttributes.position = [0, 1].map((rounding) => {
+        const values = []
+        for (let j = 0; j <= 10; j++)
+          for (let i = 0; i <= 30; i++) {
+            for (const x of smile(i / 30, j / 10, 1, rounding)) values.push(x * 0.001)
+          }
+        return new T.Float32BufferAttribute(values, 3)
+      })
+      mesh.updateMorphTargets()
+      head.userData.speak = (wide, round) => {
+        mesh.morphTargetInfluences[0] = wide
+        mesh.morphTargetInfluences[1] = round
+      }
+    }
+    head.add(mesh)
   }
   return head
 }

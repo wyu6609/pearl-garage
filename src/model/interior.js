@@ -1,5 +1,6 @@
 import { at, mix, samples } from './parts'
 import { mirrorGlass } from './reflections'
+import { mirrorCenter, rearMirrorRotation } from './sightlines.js'
 import { roofWithOpening } from './moonroof'
 
 export function addInterior(kit) {
@@ -71,24 +72,25 @@ export function addInterior(kit) {
       )
     }
   }
-  // Hang the mirror from the overhead console. No mount or cover touches
-  // the windshield, even at the shallowest point below the roof edge.
+  // A short stem keeps the upper edge clear of the raked windshield.
+  // Align the glass, shell, day/night tab and reflection camera together.
+  const center = mirrorCenter(0)
+  const backing = (material, offset, dims, radius) => {
+    const part = box(material, offset, dims, radius)
+    part.rotation.copy(rearMirrorRotation)
+    part.position.applyQuaternion(part.quaternion).add(center)
+    return part
+  }
+  const knuckle = backing(m.black, [-0.031, 0.03, 0], [0.029, 0.031, 0.032], 0.013)
   line(
     m.black,
-    [
-      [-0.333, 1.513, 0],
-      [-0.389, 1.496, 0],
-      [-0.477, 1.435, 0],
-      [-0.51, 1.398, 0],
-    ],
+    [[-0.333, 1.513, 0], [-0.401, 1.501, 0], [-0.489, 1.489, 0], knuckle.position.toArray()],
     0.008,
   )
-  kit.oval(m.black, [-0.51, 1.398, 0], [0.012, 0.016, 0.016])
-  // Mirror with a recessed face and two reading lights.
-  box(m.black, [-0.513, 1.371, 0], [0.045, 0.081, 0.26], 0.017).rotation.z = -0.133
-  box(m.gloss, [-0.491, 1.368, 0], [0.006, 0.072, 0.249], 0.003).rotation.z = -0.133
-  box(mirrorGlass(0), [-0.487, 1.367, 0], [0.004, 0.064, 0.24], 0.002).rotation.z = -0.133
-  box(m.dark, [-0.495, 1.323, 0], [0.022, 0.009, 0.039], 0.004)
+  backing(m.black, [-0.026, 0, 0], [0.043, 0.081, 0.26], 0.016)
+  backing(m.gloss, [-0.005, 0, 0], [0.006, 0.072, 0.249], 0.003)
+  backing(mirrorGlass(0), [-0.002, 0, 0], [0.004, 0.062, 0.236], 0.002)
+  backing(m.dark, [-0.011, -0.042, 0], [0.022, 0.009, 0.039], 0.004)
   box(liner, [-0.224, 1.53, 0], [0.239, 0.049, 0.216], 0.018)
   for (const s of [-1, 1]) box(m.chrome, [-0.248, 1.503, s * 0.059], [0.08, 0.006, 0.07], 0.003)
   box(m.black, [-0.165, 1.504, 0], [0.052, 0.007, 0.12], 0.003)

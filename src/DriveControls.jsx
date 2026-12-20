@@ -58,6 +58,8 @@ export function DriveControls({
   trigger,
   preset,
   paused,
+  entering,
+  greeting,
   mph,
   gas,
   brake,
@@ -123,18 +125,30 @@ export function DriveControls({
     }
   }
   return (
-    <div className="drive-hud">
+    <div className="drive-hud" data-entering={entering}>
       <p id="drive-help" className="orbit-keyboard">
-        Highway simulation. Drag to look around. Space pauses or resumes. Home resets the chase
-        camera. Escape exits. In Cabin, tap a mirror or press L, M or R to check traffic. Tap again
-        or repeat the key to face forward.
+        {entering ? (
+          'Your driver is approaching Pearl. Space pauses or resumes. Skip goes straight to the highway. Escape parks.'
+        ) : (
+          <>
+            Highway simulation. Drag to look around. Space pauses or resumes. Home resets the chase
+            camera. Escape exits. In Cabin, tap a mirror or press L, M or R to check traffic. Tap
+            again or repeat the key to face forward.
+          </>
+        )}
       </p>
-      <div className="drive-meter">
-        <strong>{mph}</strong>
-        <span>MPH</span>
-        <i />
-        <b>{paused ? 'Paused' : action}</b>
-      </div>
+      {entering ? (
+        <div role="status" className="drive-greeting">
+          {greeting && <strong>Hello!</strong>}
+        </div>
+      ) : (
+        <div className="drive-meter">
+          <strong>{mph}</strong>
+          <span>MPH</span>
+          <i />
+          <b>{paused ? 'Paused' : action}</b>
+        </div>
+      )}
       {preset === 'pedals' && (
         <div className="pedal-pressure" aria-label="Pedal travel" role="group">
           {[
@@ -172,19 +186,30 @@ export function DriveControls({
           type="button"
           aria-label="Drive sound"
           aria-pressed={!!sound}
-          title={sound ? 'Mute drive sounds' : 'Enable drive sounds'}
+          title={sound ? 'Mute sounds' : 'Enable sounds'}
           onClick={() => controls.current.toggleDriveSound()}
         >
           {sound ? <Volume2 size={19} /> : <VolumeX size={19} />}
         </button>
-        <button
-          type="button"
-          aria-label={full ? 'Exit fullscreen' : 'Fullscreen drive'}
-          title={full ? 'Exit fullscreen' : 'Fullscreen'}
-          onClick={expand}
-        >
-          {full ? <Minimize size={18} /> : <Maximize size={18} />}
-        </button>
+        {entering ? (
+          <button
+            type="button"
+            className="skip-intro"
+            aria-label="Skip intro"
+            onClick={() => controls.current.skipIntro()}
+          >
+            Skip
+          </button>
+        ) : (
+          <button
+            type="button"
+            aria-label={full ? 'Exit fullscreen' : 'Fullscreen drive'}
+            title={full ? 'Exit fullscreen' : 'Fullscreen'}
+            onClick={expand}
+          >
+            {full ? <Minimize size={18} /> : <Maximize size={18} />}
+          </button>
+        )}
         <button
           type="button"
           aria-label="Park"
@@ -194,26 +219,28 @@ export function DriveControls({
           <CircleParking size={17} /> Park
         </button>
       </div>
-      <div className="drive-views" role="group" aria-label="Drive camera">
-        {['Chase', 'Front', 'Cabin', 'Driver', 'Pedals'].map((name) => (
-          <button
-            type="button"
-            key={name}
-            aria-label={name + ' view'}
-            title={
-              name === 'Cabin'
-                ? 'Behind the wheel. Tap a mirror to zoom in.'
-                : name === 'Driver'
-                  ? 'See the driver from the passenger side'
-                  : name + ' view'
-            }
-            aria-pressed={preset === name.toLowerCase()}
-            onClick={() => controls.current.setDriveView(name.toLowerCase())}
-          >
-            {name}
-          </button>
-        ))}
-      </div>
+      {!entering && (
+        <div className="drive-views" role="group" aria-label="Drive camera">
+          {['Chase', 'Front', 'Cabin', 'Driver', 'Pedals'].map((name) => (
+            <button
+              type="button"
+              key={name}
+              aria-label={name + ' view'}
+              title={
+                name === 'Cabin'
+                  ? 'Behind the wheel. Tap a mirror to zoom in.'
+                  : name === 'Driver'
+                    ? 'See the driver from the passenger side'
+                    : name + ' view'
+              }
+              aria-pressed={preset === name.toLowerCase()}
+              onClick={() => controls.current.setDriveView(name.toLowerCase())}
+            >
+              {name}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   )
 }

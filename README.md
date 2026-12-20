@@ -43,7 +43,11 @@ Tap the bicycle beside the camera to watch the **Yakima RidgeBack 2** slide into
 
 ### Drive
 
-Select **Drive** to leave the studio for an endless, simulated stretch of I-80 West. Pearl accelerates to 50 mph in 7.5 seconds. Try **Chase**, **Front**, **Cabin**, **Driver** or **Pedals**, then drag to look around. You can pause the simulation, expand it to fullscreen or choose **Park** to return to the previous garage view. With the canvas focused, Space pauses or resumes, Home restores the chase camera and Escape exits fullscreen or parks.
+Select **Drive** to watch the driver walk up, wave hello and climb into Pearl. The camera follows as she pulls out onto a simulated stretch of I-80 West. **Skip** takes you straight to the highway. Reduced motion skips the eight-second sequence automatically.
+
+**Controls** includes a **Garage sounds** switch for footsteps, the synthesized greeting, door latches and liftgate struts. Garage sounds are on by default. Turn them off before starting a trip to enter Drive silently. The parked hybrid control is independent.
+
+Once the driver is seated and the door closes, Pearl accelerates to 50 mph in 7.5 seconds. Try **Chase**, **Front**, **Cabin**, **Driver** or **Pedals**, then drag to look around. You can pause the simulation, expand it to fullscreen or choose **Park** to return to the previous garage view. With the canvas focused, Space pauses or resumes, Home restores the chase camera and Escape exits fullscreen or parks.
 
 **Cabin** looks down the road from the driver's seat. Turn up to 82° either way. Each mirror shows traffic from its own position. The left mirror covers the passing lane. The right mirror shows the shoulder until Pearl pulls left to pass. Tap a mirror to zoom in and tap again to face forward. With the canvas focused, press **L**, **M** or **R** for left, center or right, then repeat the key to return.
 
@@ -53,7 +57,7 @@ Select **Drive** to leave the studio for an endless, simulated stretch of I-80 W
 
 Drive runs only when selected. It pauses the parked hybrid cycle, mutes the idle audio and leaves the saved ignition, odometer and maintenance log untouched. The road is fictional. The scenery and traffic are generated locally when Drive first opens. The Camry XV80, 11th-generation Accord, sixth-generation CR-V and Focus Mk4 are original, simplified exterior models.
 
-Tap the **speaker** next to Pause to hear the drive. Each trip starts muted. The simulation mixes the existing four-cylinder recording with an electric motor tone, tire and wind noise, and the front and rear wheels crossing uneven pavement. Traffic sounds follow each passing car’s position and relative speed. Both interior cameras soften the outside noise. Pausing, covering the viewer or leaving the tab silences the drive. **Park** releases the audio.
+Highway audio starts automatically as the road appears. Tap the **speaker** next to Pause to mute or unmute the current trip, including the greeting. The simulation mixes the existing four-cylinder recording with an electric motor tone, tire and wind noise, and the front and rear wheels crossing uneven pavement. Traffic sounds follow each passing car’s position and relative speed. Both interior cameras soften the outside noise. Pausing, covering the viewer or leaving the tab silences the drive. **Park** releases the audio.
 
 Pearl checks for a gap in the left lane, signals, passes a slower vehicle, then signals right and merges once clear. The front, mirror and rear indicators flash in sync with the gauge arrows and relay clicks. The timing depends on traffic. Occasional braking brightens all three rear lamps and dips the nose slightly before Pearl accelerates back to 50 mph. The high center lamp stays dimly lit between braking events to match the garage.
 
@@ -63,7 +67,7 @@ The highway moves relative to Pearl. Repeating road textures, instanced foliage,
 
 - **Hybrid** powers the front light guides, low beams and red rear running lights. The gray studio and faint half-meter floor grid stay at the same brightness through startup, shutdown and beam changes. **High beams** raises and brightens the projector beams while power is on. High beams reset on shutdown or returning to the overview. For this model, the center brake lamp under the spoiler glows with the taillights whenever Hybrid is on, including during Drive. The optical model approximates the Hybrid SE lighting shown in [Toyota’s 2022 RAV4 brochure](https://www.toyota.com/content/dam/toyota/brochures/pdf/2022/rav4_ebrochure.pdf#page=16).
 - **Hybrid** starts a silent simulation. Pearl starts in EV mode for 8 to 12 seconds, then runs the gasoline engine for 45 to 75 seconds to warm up. After that, Pearl alternates between 90 to 180 seconds of electric standby and 30 to 55 seconds of engine operation to recharge the battery. These intervals vary for the demo. Real engine operation depends on conditions such as temperature and battery charge. Both exhaust outlets release condensation while the engine runs. Reduced-motion mode disables body vibration.
-- **Sound** starts the simulation with audio or toggles sound during an active cycle. The viewer fetches five small local audio clips only after you opt in. Hiding the page or leaving the overview stops the audio and pauses the simulation.
+- **Sound** starts the simulation with audio or toggles sound during an active cycle. The hybrid simulation uses five small local audio clips. Hiding the page or leaving the overview stops the audio and pauses the simulation.
 
 The **Hybrid** button and the cabin ignition control the same power setting. This browser remembers it when you return to the overview or reload the page. Returning from another section resumes the same phase with its remaining time. Reloading with power on starts in quiet EV mode with the screens already lit. If browser storage is blocked, the setting lasts until you reload.
 

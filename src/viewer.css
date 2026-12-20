@@ -601,3 +601,23 @@ body:has(.pearl-viewer[data-cinematic='true']) {
     transition: opacity 0.28s ease;
   }
 }
+.effects-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+  padding: 10px 14px;
+  margin-top: 4px;
+  border-radius: 24px;
+}
+.effects-switch[aria-pressed='true'] {
+  color: var(--ink);
+}
+.effects-switch:hover {
+  background: #f3f4f6;
+}
+.effects-switch + .orbit-instructions {
+  margin-top: 0;
+}

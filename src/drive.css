@@ -265,24 +265,31 @@ body:has(.orbit-stage[data-full='true']) {
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .pearl-viewer[data-driving='true'] .orbit-stage[data-view] canvas {
-    animation: road-appear 0.8s cubic-bezier(0.24, 0.72, 0.23, 1) both;
-  }
-  .drive-hud {
-    animation: appear 0.5s 0.25s ease both;
-  }
-  @keyframes road-appear {
-    from {
-      opacity: 0;
-      transform: scale(1.075);
-    }
-    to {
-      opacity: 1;
-      transform: scale(1);
-    }
+  .drive-hud, .drive-greeting strong {
+    animation: appear 0.18s ease both;
   }
 }
-
+.drive-hud[data-entering='true'] {
+  background: none;
+}
+.drive-actions .skip-intro {
+  padding: 0 13px;
+}
+.drive-greeting {
+  position: absolute;
+  inset: auto 0 10%;
+  display: flex;
+  justify-content: center;
+}
+.drive-greeting strong {
+  font-size: clamp(17px, 2vw, 24px);
+  letter-spacing: -.03em;
+  border-radius: 30px;
+  padding: 8px 20px;
+  color: var(--ink);
+  background: #fff;
+  box-shadow: 0 3px 22px #040d1e30;
+}
 @media (max-height: 510px) {
   .drive-hud {
     --inset: 8px;
@@ -374,5 +381,16 @@ body:has(.orbit-stage[data-full='true']) {
 @media (max-height: 510px) and (max-width: 535px) {
   .pedal-pressure {
     display: none;
+  }
+}
+@media (max-height: 510px) {
+  .drive-hud[data-entering='true'] .drive-actions {
+    top: auto;
+    bottom: calc(8px + env(safe-area-inset-bottom));
+  }
+  .drive-greeting {
+    left: calc(16px + env(safe-area-inset-left));
+    right: auto;
+    bottom: calc(12px + env(safe-area-inset-bottom));
   }
 }

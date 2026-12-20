@@ -1,4 +1,7 @@
 import * as T from 'three'
+import { makeBoarding } from '../model/boarding.js'
+import { arrivalCamera } from './arrivalCamera.js'
+import { roadMix } from './entrance.js'
 import { cabinCamera, pedalCamera } from '../model/driverCamera'
 import { mirrorCenter, mirrorSpan } from '../model/sightlines.js'
 import { makeHorizon } from './horizon'
@@ -37,6 +40,7 @@ function driveCamera(camera, cabin, a, e, zoom, drive, rack = false) {
     camera.fov = T.MathUtils.radToDeg(
       2 * Math.atan(Math.max(0.363, (0.29 + side * 0.155) / aspect)),
     )
+    if (drive.intro) arrivalCamera(camera, drive, rack, a, pitch, radius)
   }
   camera.updateProjectionMatrix()
 }
@@ -45,6 +49,27 @@ function driveCamera(camera, cabin, a, e, zoom, drive, rack = false) {
 // Highway content is loaded only when Drive is requested.
 export function createHighway(environment) {
   const world = new T.Scene()
+  // Multiply the highway pass by its reveal fraction (including alpha).
+  // The studio backdrop shows through while Pearl stays fully opaque.
+  const fade = new T.Mesh(
+    new T.PlaneGeometry(2, 2),
+    new T.ShaderMaterial({
+      uniforms: { mixAmount: { value: 1 } },
+      depthWrite: false,
+      depthTest: false,
+      transparent: true,
+      blending: T.CustomBlending,
+      blendSrc: T.ZeroFactor,
+      blendDst: T.SrcAlphaFactor,
+      vertexShader: 'void main(){ gl_Position=vec4(position.xy,0.,1.); }',
+      fragmentShader:
+        'uniform float mixAmount; void main(){gl_FragColor=vec4(0.,0.,0.,mixAmount);}',
+    }),
+  )
+  fade.frustumCulled = false
+  fade.renderOrder = 10000
+  fade.visible = false
+  world.add(fade)
   const road = makeRoad(),
     trees = makeWoodland(),
     traffic = makeTraffic()
@@ -108,6 +133,8 @@ export function createHighway(environment) {
     const { distance } = drive
     const cabin = view === 'cabin'
 
+    fade.visible = !!drive.intro
+    if (fade.visible) fade.material.uniforms.mixAmount.value = roadMix(drive.intro.time)
     traffic.update(drive, camera)
     // The footwell fills the frame. Continue the trip and audio but skip
     // both highway render passes and the mirror target while it is selected.
@@ -124,7 +151,7 @@ export function createHighway(environment) {
     renderer.render(world, camera)
     // In the interior cameras the entire highway is behind the cabin.
     // Isolate the near pass so distant pavement never cuts across the driver.
-    if (cabin) renderer.clearDepth()
+    if (cabin || drive.intro) renderer.clearDepth()
     drive.audio?.update(drive, camera)
     return cabin ? textures : null
   }
@@ -143,6 +170,7 @@ export function createHighway(environment) {
   return {
     draw,
     driveCamera,
+    makeBoarding,
     dispose,
     createAudio: createDriveAudio,
   }

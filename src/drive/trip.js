@@ -248,7 +248,7 @@ export function advance(drive, dt) {
 export const presets = {
   chase: [Math.PI - 0.2, 0.178],
   front: [-0.428, 0.154],
-  cabin: [0, -0.35],
+  cabin: [0, -0.272],
   driver: [2.63, -0.153],
   pedals: [-0.805, -0.385],
 }

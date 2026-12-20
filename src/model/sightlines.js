@@ -1,12 +1,13 @@
-import { Vector3 } from 'three'
+import { Euler, Vector3 } from 'three'
 import { hub } from './steering.js'
 
 export const seatedEye = new Vector3(-0.071, 1.36, hub.z)
 export const mirrorSpan = 0.59
+export const rearMirrorRotation = new Euler(0, -0.115, -0.059, 'YZX')
 export const drivingSpan = (aspect) => Math.max(0.825, 0.635 / aspect)
 
 export function mirrorCenter(side) {
-  return side ? new Vector3(-0.596, 1.207, side * 0.982) : new Vector3(-0.485, 1.367, 0)
+  return side ? new Vector3(-0.596, 1.207, side * 0.982) : new Vector3(-0.506, 1.44, 0)
 }
 
 // Magnify from the seated eye, keeping the full glass in frame in portrait

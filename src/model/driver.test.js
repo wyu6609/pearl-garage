@@ -3,8 +3,14 @@ import assert from 'node:assert/strict'
 import { Group, Vector3, PerspectiveCamera } from 'three'
 import { addDriver } from './driver.js'
 import { cabinCamera } from './driverCamera.js'
-import { mirrorCenter, mirrorFocus, mirrorNormal, seatedEye } from './sightlines.js'
-import { constrainCabin } from '../inspection.js'
+import {
+  mirrorCenter,
+  mirrorFocus,
+  mirrorNormal,
+  rearMirrorRotation,
+  seatedEye,
+} from './sightlines.js'
+import { cameras, constrainCabin } from '../inspection.js'
 import { hub, steeringAngle } from './steering.js'
 import { createTrip, advance, presets } from '../drive/trip.js'
 
@@ -155,6 +161,41 @@ test('Each mirror reflects its lane, with the same seated eye at every zoom leve
           Math.abs(projected.x) < 1e-6 && Math.abs(projected.y) < 1e-6 && Math.abs(projected.z) < 1,
         )
       }
+    }
+  }
+})
+
+test('The rearview mirror housing clears the frame and controls in both forward views', () => {
+  const camera = new PerspectiveCamera()
+  const center = mirrorCenter(0)
+  assert.ok(center.y - seatedEye.y > 0.06)
+  for (const [width, height] of [
+    [296, 320],
+    [366, 346],
+    [390, 550],
+    [390, 844],
+    [568, 188],
+    [844, 258],
+    [820, 715],
+    [1024, 600],
+    [1280, 615],
+  ]) {
+    camera.aspect = width / height
+    camera.userData.viewportHeight = height
+    for (const driving of [false, true]) {
+      cabinCamera(camera, ...(driving ? presets : cameras).cabin, 1, driving)
+      camera.updateMatrixWorld()
+      // Bound the casing, including its rounded corners and lower switch.
+      for (const x of [-0.048, 0])
+        for (const y of [-0.047, 0.041])
+          for (const z of [-0.13, 0.13]) {
+            const p = new Vector3(x, y, z)
+              .applyEuler(rearMirrorRotation)
+              .add(center)
+              .project(camera)
+            assert.ok(Math.abs(p.x) < 0.95 && Math.abs(p.y) < 0.95 && Math.abs(p.z) < 1)
+            if (driving) assert.ok(((1 - p.y) * height) / 2 >= (height < 300 ? 52 : 60))
+          }
     }
   }
 })

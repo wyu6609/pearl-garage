@@ -32,7 +32,7 @@ export const cameras = {
   exterior: [0.64, 0.082],
   lampLeft: [0.52, 0.105],
   lampRight: [-0.52, 0.105],
-  cabin: [-0.16, -0.465],
+  cabin: [-0.16, -0.393],
   hood: [0.015, 0.778],
   hatch: [Math.PI, 0.115],
   frontLeft: [1.804, 0.206],
@@ -40,7 +40,7 @@ export const cameras = {
   rearLeft: [1.8, 0.215],
   rearRight: [-1.8, 0.215],
 }
-export function createPanels() {
+export function createPanels(onMove = () => {}) {
   const positions = {},
     targets = {},
     transitions = {}
@@ -52,6 +52,7 @@ export function createPanels() {
     const to = Number(open)
     const duration = (key === 'hatch' ? 980 : key === 'hood' ? 780 : 620) * Math.abs(to - from)
     transitions[key] = { from, to, start: performance.now(), duration }
+    onMove(key, open, motion.matches ? 0 : duration / 1000)
   }
   function step(time) {
     for (const key in transitions) {

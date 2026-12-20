@@ -19,7 +19,9 @@ import { Photo } from './ui'
 import { PearlGallery } from './PearlGallery'
 import { CinemaControls } from './CinemaControls'
 import { DriveControls, DriveButton } from './DriveControls'
-import { advance, createTrip, presets } from './drive/trip'
+import { createEntrance, greeting, tickDrive } from './drive/entrance'
+import { createGarageAudio } from './garageAudio'
+import { createTrip, presets } from './drive/trip'
 import { createHybrid } from './hybrid'
 import { bikeSequence } from './rack'
 import {
@@ -49,7 +51,12 @@ const clamp = (x, low, high) => Math.max(low, Math.min(high, x))
 // Keep input and animation off React's render path. A still model needs no render loop.
 function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriveError) {
   let view = 'exterior'
-  const assembly = createPanels()
+  const garage = createGarageAudio()
+  let effects = true
+  const assembly = createPanels((key, open, duration) => {
+    if (!drive && effects && !covered && inView && !document.hidden && garage.unlock())
+      garage.panel(key, open, duration)
+  })
   const camera = { azimuth: cameras.exterior[0], elevation: cameras.exterior[1], zoom: 1 }
   const carrier = bikeSequence(camera)
   let exteriorCamera, cabinCamera
@@ -120,6 +127,9 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
       rackCaption: carrier.caption,
       cinematic: !!cinema,
       driveView: drive?.preset,
+      entering: !!drive?.intro,
+      sayingHello: greeting(drive?.intro),
+      effects,
       drivePaused: drive?.paused,
       driveMph: drive && Math.round(drive.mph),
       gas: Math.round((drive?.throttle ?? 0) * 100),
@@ -161,11 +171,20 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
       const action = driveAction(drive)
       const gas = Math.round(100 * drive.throttle)
       const brake = Math.round(100 * drive.brake)
-      advance(drive, Math.min(0.25, elapsed))
+      const entering = !!drive.intro
+      const speaking = greeting(drive.intro)
+      tickDrive(drive, entering ? dt : Math.min(0.25, elapsed), drive.audio ? garage : null)
+      const introChange = entering !== !!drive.intro || speaking !== greeting(drive.intro)
       const pedalChange =
         drive.preset === 'pedals' &&
         (gas !== Math.round(100 * drive.throttle) || brake !== Math.round(100 * drive.brake))
-      if (pedalChange || Math.round(drive.mph) !== speed || action !== driveAction(drive)) publish()
+      if (
+        introChange ||
+        pedalChange ||
+        Math.round(drive.mph) !== speed ||
+        action !== driveAction(drive)
+      )
+        publish()
     }
     let animating = false
     try {
@@ -240,11 +259,37 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     markers.ignition.hidden = true
     highlight(null)
     hybrid.setDriving(true)
-    drive = { ...createTrip(), reduced: reduced.matches, createAudio }
+    garage.stop()
+    const intro = reduced.matches
+      ? null
+      : createEntrance(
+          view === 'exterior'
+            ? camera
+            : { azimuth: cameras.exterior[0], elevation: cameras.exterior[1], zoom: 1 },
+          assembly.positions,
+        )
+    drive = { ...createTrip(), reduced: reduced.matches, createAudio, intro }
     setDriveView('chase')
+    if (effects) toggleDriveSound()
     resume()
   }
+  function skipIntro() {
+    if (!drive?.intro) return
+    garage.stop()
+    drive.intro = null
+    drive.paused = false
+    canvas.focus({ preventScroll: true })
+    publish()
+    resume()
+  }
+  function toggleEffects() {
+    effects = !effects
+    if (!effects) garage.stop()
+    else garage.unlock()
+    publish()
+  }
   function syncDriveSound() {
+    if (drive?.paused || document.hidden || !inView || covered) garage.stop()
     drive?.audio?.setActive(!drive.paused && !document.hidden && inView && !covered)
   }
   function toggleDriveSound() {
@@ -259,11 +304,14 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     }
     trip.soundError = false
     if (trip.audio) {
+      garage.stop()
       trip.audio.close()
       trip.audio = null
     } else {
       try {
-        trip.audio = trip.createAudio(trip.lanes, failed)
+        const context = trip.intro ? garage.prepareGreeting() : garage.unlock()
+        if (!context) return failed()
+        trip.audio = trip.createAudio(trip.lanes, failed, context)
         syncDriveSound()
       } catch {
         return failed()
@@ -281,6 +329,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     if (!drive) return
     fingers.clear()
     highlight(null)
+    garage.stop()
     drive.audio?.close()
     drive = null
     view = parked.view
@@ -323,6 +372,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     if (spinning) requestDraw()
   }
   function adjust(horizontal, vertical, zoomFactor = 1) {
+    if (drive?.intro) return
     carrier.cancelLook()
     if (!drive) spin(false)
     const magnification = drive?.preset === 'cabin' ? Math.max(1, camera.zoom) : 1
@@ -439,7 +489,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     return Math.max(1, Math.hypot(a.x - b.x, a.y - b.y))
   }
   on('pointerdown', (e) => {
-    if (e.button !== 0 || fingers.size >= 2) return
+    if (drive?.intro || e.button !== 0 || fingers.size >= 2) return
     if (!cinema && !drive && e.pointerType === 'mouse') spin(false)
     canvas.setPointerCapture(e.pointerId)
     for (const pointer of fingers.values()) pointer.tappable = false
@@ -573,6 +623,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     () => {
       if (drive) drive.reduced = reduced.matches
       if (reduced.matches) {
+        if (drive?.intro) skipIntro()
         if (drive && !drive.paused) pauseDrive()
         welcome.current = null
         spin(false)
@@ -596,6 +647,13 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     },
     requestDraw,
     setCinematic,
+    prepareEntrance() {
+      if (!effects) return
+      if (reduced.matches) garage.unlock()
+      else garage.prepareGreeting()
+    },
+    toggleEffects,
+    skipIntro,
     startDrive,
     setDriveView,
     pauseDrive,
@@ -620,6 +678,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
       visibility.disconnect()
       cancelAnimationFrame(frame)
       drive?.audio?.close()
+      garage.dispose()
       hybrid.dispose()
       scene.dispose()
     },
@@ -843,6 +902,9 @@ export function PearlViewer({ intro, covered, onDetails }) {
       spinning,
       cinematic,
       driveView,
+      entering,
+      sayingHello,
+      effects,
       drivePaused,
       rackOn,
       rackCaption,
@@ -920,6 +982,7 @@ export function PearlViewer({ intro, covered, onDetails }) {
     const controller = controls.current
     setDriveLoad('loading')
     try {
+      controller.prepareEntrance()
       const { createHighway } = await import('./drive/world')
       if (controls.current !== controller) return
       controller.startDrive(createHighway)
@@ -1044,6 +1107,8 @@ export function PearlViewer({ intro, covered, onDetails }) {
             trigger={driveButton}
             preset={driveView}
             paused={drivePaused}
+            entering={entering}
+            greeting={sayingHello}
             mph={driveMph}
             gas={gas}
             brake={brake}
@@ -1242,6 +1307,16 @@ export function PearlViewer({ intro, covered, onDetails }) {
                   </button>
                 </div>
               </div>
+              <button
+                type="button"
+                className="effects-switch"
+                aria-pressed={effects}
+                aria-label="Garage sounds"
+                title="Door, liftgate and driver sounds"
+                onClick={() => controls.current.toggleEffects()}
+              >
+                {effects ? <Volume2 size={16} /> : <VolumeX size={16} />} Garage sounds
+              </button>
               <p className="orbit-instructions">
                 <span className="orbit-mouse">
                   Click the car, then scroll to zoom. Drag up or down to tilt.
