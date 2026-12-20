@@ -75,6 +75,8 @@ export function frameCamera(
       e = blend(e, shot.e)
       a += Math.atan2(Math.sin(shot.a - a), Math.cos(shot.a - a)) * shot.weight
       framing = blend(framing, shot.span)
+      // A longer lens keeps the passenger and roof at a comparable scale.
+      camera.fov = blend(camera.fov, Math.max(8, verticalAngle(framing, 48)))
     }
     radius = framing / (2 * Math.tan((camera.fov * Math.PI) / 360))
   } else {

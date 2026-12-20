@@ -4,7 +4,10 @@ export const rackDuration = 3.85
 const rearQuarter = 2.36
 // Show the folded arms from behind, then move to a three-quarter angle
 // to separate the two bicycles against the white bodywork.
-const angleAt = (t) => rearQuarter + 0.55 * (1 - ease(t, 0.58, 2.42))
+// On removal keep looking from the passenger side, well clear of the
+// departing walk. A straight rear view would catch her again in the distance.
+const angleAt = (t, side) =>
+  side < 0 ? -rearQuarter : rearQuarter + 0.55 * (1 - ease(t, 0.58, 2.42))
 export function ease(t, start = 0, end = 1) {
   const v = Math.max(0, Math.min(1, (t - start) / (end - start)))
   return v * v * (3 - 2 * v)
@@ -27,9 +30,9 @@ export function bikeSequence(camera) {
     active = false
     finish()
   }
-  function toggle(reduced) {
+  function toggle(reduced, side = 1) {
     active = !active
-    const goal = angleAt(time)
+    const goal = angleAt(time, side)
     const turn = goal - camera.azimuth
     if (reduced) {
       finish()
@@ -38,6 +41,7 @@ export function bikeSequence(camera) {
     }
     framing = {
       ...camera,
+      side,
       start: closeUp,
       initialTime: time,
       travel: Math.atan2(Math.sin(turn), Math.cos(turn)),
@@ -61,13 +65,16 @@ export function bikeSequence(camera) {
     time = active ? Math.min(endpoint, time + dt) : Math.max(endpoint, time - dt * 1.65)
     if (framing)
       camera.azimuth =
-        framing.azimuth + framing.travel + angleAt(time) - angleAt(framing.initialTime)
+        framing.azimuth +
+        framing.travel +
+        angleAt(time, framing.side) -
+        angleAt(framing.initialTime, framing.side)
     if (time !== endpoint) return true
     if (framing) {
       framing.out = (framing.out || 0) + dt
       const pullback = ease(framing.out, 0.24, 1.1)
       closeUp = 1 - pullback
-      camera.azimuth += (rearQuarter - angleAt(time)) * pullback
+      camera.azimuth += (framing.side * rearQuarter - angleAt(time, framing.side)) * pullback
       if (closeUp > 0) return true
       cancelLook()
     }

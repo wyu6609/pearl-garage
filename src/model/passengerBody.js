@@ -3,6 +3,14 @@ import { makeShoe } from './footwell.js'
 
 const { PI, sin, cos, abs } = Math
 const { lerp, smoothstep } = T.MathUtils
+// Metres, sole to crown in the upright rest pose. The hair mesh extends
+// 121 mm above the head origin. Keep the seat height independent of stature.
+export const passengerHeight = 64 * 0.0254
+export const upperScale = 0.964
+export const standingHip = passengerHeight - upperScale * (0.555 + 0.086 + 0.121)
+export const thighLength = 0.4175
+export const shinLength = standingHip - 0.071 - thighLength
+
 const tau = PI * 2
 const skin = 0xeab599
 const pearl = 0xfaf3e3
@@ -388,7 +396,7 @@ function seatBelt() {
 function skirt(root, material, left, right, spine, top) {
   const n = 64,
     m = 28
-  const fall = (t) => lerp(0.076, -0.712, t)
+  const fall = (t) => lerp(0.076, -0.737, t)
   const mesh = shape(material, (_, patch) => {
     patch(0xffffff, n, m, (u, v) => {
       const d = -fall(v)
@@ -439,8 +447,8 @@ function skirt(root, material, left, right, spine, top) {
     for (let j = 0; j <= m; j++) {
       const d = -fall(j / m)
       if (settled && d >= 0.009) break
-      const thigh = T.MathUtils.clamp(d / 0.405, 0, 1)
-      const calf = Math.max(0, (d - 0.405) / 0.389)
+      const thigh = T.MathUtils.clamp(d / thighLength, 0, 1)
+      const calf = Math.max(0, (d - thighLength) / shinLength)
       const flare = smoothstep(d, 0.21, 0.49),
         seam = smoothstep(d, -0.076, 0.006)
       for (const { limb, knee, ankle, point } of legs) {
@@ -499,7 +507,10 @@ function skirt(root, material, left, right, spine, top) {
           const z2 = middle.z + edge * separation.z + (0.092 + fold) * s
           pos.setXYZ(j * (n + 1) + i, lerp(x, x2, rise), lerp(y, y2, rise), lerp(z, z2, rise))
         } else if (d < 0.009) {
-          waist.fromBufferAttribute(join, i).applyQuaternion(spine.quaternion)
+          waist
+            .fromBufferAttribute(join, i)
+            .multiplyScalar(upperScale)
+            .applyQuaternion(spine.quaternion)
           const k = smoothstep(d, -0.076, 0.009)
           pos.setXYZ(
             j * (n + 1) + i,
@@ -525,8 +536,9 @@ function joint(parent, x, y, z) {
 export function makePassengerBody(face) {
   const root = new T.Group()
   root.name = 'cycling-passenger'
-  root.position.y = 0.865
+  root.position.y = standingHip
   const spine = joint(root, 0, 0, 0)
+  spine.scale.setScalar(upperScale)
   const neck = joint(spine, 0, 0.555, 0)
   face.position.set(-0.076, 0.086, 0)
   neck.add(face)
@@ -595,8 +607,8 @@ export function makePassengerBody(face) {
   const shoe = sneaker(matte)
   function side(s) {
     const hip = joint(root, 0, 0, 0.083 * s)
-    const knee = joint(hip, 0, -0.405, 0)
-    const ankle = joint(knee, 0, -0.389, 0)
+    const knee = joint(hip, 0, -thighLength, 0)
+    const ankle = joint(knee, 0, -shinLength, 0)
     const shoulder = joint(spine, 0, 0.475, 0.17 * s)
     const elbow = joint(shoulder, 0, -0.286, 0)
     const wrist = joint(elbow, 0, -0.25, 0)

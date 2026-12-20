@@ -1,10 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Group, PerspectiveCamera, Vector3 } from 'three'
+import { Box3, Group, PerspectiveCamera, Vector3 } from 'three'
 import { panels } from '../inspection.js'
 import { rackDuration } from '../rack.js'
-import { aboardAt, bikeOuting, helloAt, ridePanels } from '../ride.js'
+import { aboardAt, awayAt, bikeOuting, helloAt, ridePanels, unloadAt } from '../ride.js'
 import { makePassenger } from './passenger.js'
+import { rideCamera } from './rideCamera.js'
+import { passengerLife } from './passengerLife.js'
+import { highwayRate } from '../drive/entrance.js'
 import { cabinCamera } from './driverCamera.js'
 
 const camera = () => ({ azimuth: 0.52, elevation: 0.1, zoom: 1 })
@@ -39,7 +42,21 @@ test('helmets, greeting, passenger door and hitch always run in order', () => {
     assert.equal(ride.passenger, aboardAt)
     assert.equal(ride.time, rackDuration)
     ride.toggle(false)
-    for (let t = 0; t < 6; t += dt) ride.step(dt, false, false)
+    events.length = 0
+    for (let t = 0; t < awayAt + 1; t += dt) {
+      if (!ride.step(dt, false, false, audio)) break
+      const exit = ride.passenger - aboardAt
+      assert.ok(exit > 0 && ride.boarding)
+      if (exit < unloadAt) assert.equal(ride.time, rackDuration)
+      const { hatch, frontRight } = ridePanels(ride.passenger)
+      assert.equal(hatch, 0)
+      if (exit > 1.8 && exit < 3.7) assert.equal(frontRight, 1)
+      if (exit > 4.45) assert.equal(frontRight, 0)
+    }
+    assert.deepEqual(events, [
+      ['frontRight', true],
+      ['frontRight', false],
+    ])
     assert.equal(ride.time + ride.passenger + ride.closeUp, 0)
   }
 })
@@ -60,7 +77,7 @@ test('manual orbit, interruption, immediate Drive and reduced motion settle clea
     ride.toggle(false)
     for (let i = 0; i < t; i += 0.1) ride.step(0.1, false, false)
     ride.toggle(false)
-    for (let i = 0; i < 60; i++) ride.step(0.1, false, false)
+    for (let i = 0; i < 310; i++) ride.step(0.1, false, false)
     assert.equal(ride.time + ride.passenger, 0)
     assert.ok(!ride.active)
   }
@@ -70,7 +87,9 @@ test('manual orbit, interruption, immediate Drive and reduced motion settle clea
     assert.equal(ride.time, rackDuration)
     assert.equal(ride.passenger, aboardAt)
     assert.ok(!ride.following && !ride.boarding)
-    ride.clear()
+    ride.toggle(reduced)
+    if (!reduced) ride.finish()
+    assert.equal(ride.time + ride.passenger, 0)
   }
 })
 
@@ -97,15 +116,15 @@ test('hands grip two separate straps, release on the cargo floor, wave and close
   }
   passenger.pose(helloAt + 0.19)
   assert.ok(palms[1].y > 1.48)
-  for (const t of [7.18, 7.29, 9.24, 9.43, 9.52]) {
+  for (const t of [7.98, 8.09, 10.04, 10.23, 10.32]) {
     passenger.pose(t)
     const hinge = new Vector3(...panels.frontRight.pivot)
-    const handle = t < 8 ? new Vector3(0.046, 1.048, -0.929) : new Vector3(-0.559, 0.928, -0.675)
+    const handle = t < 9 ? new Vector3(0.046, 1.048, -0.929) : new Vector3(-0.559, 0.928, -0.675)
     handle
       .sub(hinge)
       .applyAxisAngle(new Vector3(0, 1, 0), panels.frontRight.angle * ridePanels(t).frontRight)
       .add(hinge)
-    assert.ok(palms[t < 8 ? 0 : 1].distanceTo(handle) < 0.018, 'contact at ' + t)
+    assert.ok(palms[t < 9 ? 0 : 1].distanceTo(handle) < 0.018, 'contact at ' + t)
   }
   for (const t of [3.72, 6.4, 9.2, aboardAt]) {
     passenger.pose(t)
@@ -140,5 +159,131 @@ test('both faces stay in frame on the phone and desktop dashboard camera', () =>
         assert.ok(Math.abs(p.x) < 0.98 && Math.abs(p.y) < 0.98 && Math.abs(p.z) < 1)
       }
     }
+  }
+})
+
+test('passenger is five foot four with grounded steps and opposing arm swing', () => {
+  const actor = makePassenger(new Group())
+  const box = new Box3().setFromObject(actor.root, true)
+  assert.ok(Math.abs(box.min.y) < 0.001)
+  assert.ok(Math.abs(box.max.y - box.min.y - 64 * 0.0254) < 0.0001)
+  const feet = [new Vector3(), new Vector3()]
+  const delta = new Vector3()
+  for (const [start, end] of [
+    [0.1, 2.6],
+    [4.1, 6.5],
+    [aboardAt + 4.6, aboardAt + 7.8],
+  ]) {
+    for (let t = start; t < end; t += 1 / 30) {
+      actor.pose(t)
+      actor.left.ankle.getWorldPosition(feet[0])
+      actor.right.ankle.getWorldPosition(feet[1])
+      assert.ok(Math.min(feet[0].y, feet[1].y) < 0.094, 'supporting ankle at ' + t)
+      assert.ok(Math.max(feet[0].y, feet[1].y) < 0.16, 'swing clearance at ' + t)
+      if (t > aboardAt + 5) {
+        const forward = new Vector3(-1, 0, 0).applyQuaternion(actor.root.quaternion)
+        const spread = delta.subVectors(...feet).dot(forward)
+        if (Math.abs(spread) > 0.35)
+          assert.ok(
+            delta.subVectors(...actor.palms).dot(forward) * spread < 0,
+            'counter swing at ' + t,
+          )
+      }
+    }
+  }
+})
+
+test('removal swings feet out in turn, follows the door and walks beyond the held frame', () => {
+  const actor = makePassenger(new Group())
+  const { root, group, palms, left, right, helmets } = actor
+  const pose = (t) => actor.pose(aboardAt + t)
+  pose(0)
+  const seat = root.position.clone()
+  pose(0.001)
+  assert.ok(root.position.distanceTo(seat) < 0.001)
+  pose(2.43)
+  assert.ok(right.ankle.getWorldPosition(new Vector3()).y < 0.08)
+  assert.ok(left.ankle.getWorldPosition(new Vector3()).y > 0.48)
+  pose(3.53)
+  assert.ok(root.position.z < -1.32 && root.position.y > 0.85)
+  const hinge = new Vector3(...panels.frontRight.pivot)
+  for (const t of [1.01, 1.26, 1.49, 3.7, 3.88, 4.02]) {
+    pose(t)
+    const handle = t < 2 ? new Vector3(-0.559, 0.928, -0.675) : new Vector3(0.137, 1.18, -0.9)
+    handle
+      .sub(hinge)
+      .applyAxisAngle(
+        new Vector3(0, 1, 0),
+        panels.frontRight.angle * ridePanels(aboardAt + t).frontRight,
+      )
+      .add(hinge)
+    assert.ok(palms[1].distanceTo(handle) < 0.018, 'contact at ' + t)
+  }
+  for (const aspect of [0.46, 1, 1.92, 2.4]) {
+    const shot = rideCamera(aboardAt + 4.55, aspect)
+    assert.deepEqual(rideCamera(aboardAt + unloadAt - 0.01, aspect), shot)
+    pose(unloadAt - 0.01)
+    const box = new Box3().setFromObject(root, true)
+    const lens = new PerspectiveCamera(8, aspect, 0.024, 60)
+    const radius = shot.span / (2 * Math.tan(Math.PI / 45))
+    lens.position.set(
+      shot.x - radius * Math.cos(shot.a) * Math.cos(shot.e),
+      shot.y + radius * Math.sin(shot.e),
+      shot.z + radius * Math.sin(shot.a) * Math.cos(shot.e),
+    )
+    lens.lookAt(shot.x, shot.y, shot.z)
+    lens.updateMatrixWorld()
+    assert.ok(
+      box.applyMatrix4(lens.matrixWorldInverse).applyMatrix4(lens.projectionMatrix).min.x > 1,
+    )
+  }
+  pose(awayAt - 0.15)
+  assert.ok(group.visible && root.position.z < -8)
+  for (const h of helmets) assert.equal(h.position.y, 0.75)
+})
+
+test('Drive has distinct looks, irregular blinks and stable paused or reduced poses', () => {
+  const pose = (seconds, options = {}) =>
+    passengerLife({ elapsed: seconds * highwayRate, ...options })
+  const camera = pose(2.9)
+  assert.ok(camera.yaw + camera.twist > 0.54 && camera.yaw + camera.twist < 0.75)
+  assert.ok(pose(7).yaw < -0.4 && pose(13.3).yaw > 0.65)
+  assert.ok(pose(17.2).pitch > 0.19)
+  assert.ok(pose(1.95).eyes > 0.26 && pose(1.95).yaw < 0.09)
+  const blinks = []
+  for (let frame = 0; frame < 40 * 60; frame++) {
+    const seconds = frame / 60
+    if (pose(seconds).blink > 0.85 && pose(seconds - 1 / 60).blink <= 0.85) blinks.push(seconds)
+  }
+  const gaps = blinks.slice(1).map((v, i) => v - blinks[i])
+  assert.ok(blinks.length >= 9 && Math.min(...gaps) < 0.5 && Math.max(...gaps) > 4)
+  assert.deepEqual(pose(10.7, { paused: true }), pose(10.7))
+  assert.deepEqual(pose(10.7, { reduced: true }), passengerLife(null))
+  assert.equal(pose(10.7, { intro: { parking: true, clock: 1.7, time: 8.1 } }).raise, 0)
+})
+
+test('hair tuck follows the temple with a low elbow and comes back to rest', () => {
+  const actor = makePassenger(new Group())
+  const v = new Vector3()
+  const position = (seconds) => {
+    actor.pose(aboardAt, { elapsed: seconds * highwayRate, preset: 'driver' })
+    actor.group.updateMatrixWorld(true)
+    return actor.face.worldToLocal(actor.palms[0].clone())
+  }
+  for (const start of [9.61, 34.02, 46.02]) {
+    const last = new Vector3()
+    for (let i = 0; i <= 75; i++) {
+      position(start + i / 30)
+      const p = actor.left.elbow.getWorldPosition(v)
+      assert.ok(p.y < 1.14 && p.z < 0, 'elbow stays below the shoulder on her side')
+      if (i) assert.ok(p.distanceTo(last) < 0.06, 'continuous elbow trajectory')
+      last.copy(p)
+      assert.ok(actor.palms[1].y < 0.87)
+    }
+    const arrive = position(start + 0.76),
+      tuck = position(start + 1.45)
+    assert.ok(arrive.z > 0.1 && arrive.z < 0.12 && Math.abs(arrive.y) < 0.015)
+    assert.ok(tuck.x > arrive.x + 0.035 && tuck.z > arrive.z)
+    assert.ok(position(start + 2.5).y < -0.4)
   }
 })

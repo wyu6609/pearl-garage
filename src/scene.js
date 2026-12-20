@@ -394,7 +394,10 @@ export function createScene(canvas) {
       }
     }
     if (passenger) {
-      const boarding = passengerTime > 0 && passengerTime < aboardAt
+      const boarding = passengerTime > 0 && passengerTime !== aboardAt
+      // Keep transient poses out of cached cabin reflections.
+      if (passenger.root.layers.isEnabled(1) !== boarding)
+        passenger.root.traverse((part) => part.layers.set(boarding ? 1 : 0))
       if (boarding) opened = { ...opened, ...ridePanels(passengerTime) }
       passenger.pose(passengerTime, drive)
       if (boarding) footShadows(passenger, 0.071)
@@ -501,7 +504,7 @@ export function createScene(canvas) {
       !!drive && !walking,
       rackTime === rackDuration,
       drive?.preset === 'cabin' && !intro,
-      passengerTime >= aboardAt,
+      passengerTime === aboardAt,
     )
     mirrors.setRoad(road > 0 ? highway.draw(renderer, camera, view, drive) : null)
     // Wheels start rolling before the highway appears and stop after it fades.

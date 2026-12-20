@@ -141,7 +141,8 @@ export function makePassengerHead() {
     },
   )
 
-  const closed = []
+  const closed = [],
+    gaze = []
   for (const s of [-1, 1]) {
     const pt = (y, z, d) => face(y, z * s, d)
     oval(0xd8937d, [75, -8, s * 72], [12, 25, 8], 14)
@@ -215,8 +216,15 @@ export function makePassengerHead() {
       const z = points[i + 2]
       const u = T.MathUtils.clamp((abs(z) - 16) / 31, 0, 1)
       const y = 3.3 * u - 1.95 - 2.3 * sin(PI * u)
-      if (i < edge) closed.push(...face(y, z, -0.8))
-      else {
+      // Shift the painted iris and its two catchlights together over the
+      // curved eye. Keep the inner corners, lashes and eyelids stationary.
+      if (i < edge) {
+        const dz = 2.42 * soft(sin(PI * u), 0, 0.77)
+        const py = points[i + 1]
+        gaze.push((face(py, z + dz, 0)[0] - face(py, z, 0)[0]) * 0.001, 0, dz * 0.001)
+        closed.push(...face(y, z, -0.8))
+      } else {
+        gaze.push(0, 0, 0)
         const top = eye(u, 1)
         closed.push(face(y, z, 0.7)[0] + points[i] - top[0], y + points[i + 1] - top[1], z)
       }
@@ -561,7 +569,8 @@ export function makePassengerHead() {
       side: T.DoubleSide,
       ...properties[finish],
     })
-    if (finish === 'eyes') head.userData.blink = blinkController(geo.attributes.position, closed)
+    if (finish === 'eyes')
+      head.userData.blink = blinkController(geo.attributes.position, closed, gaze)
     const mesh = new T.Mesh(geo, mat)
     if (finish === 'lips') {
       // Two visemes share the same lip seam, teeth and rounded cheek surface.
@@ -584,10 +593,19 @@ export function makePassengerHead() {
       // Pull the drape closer to the back when leaning into the headrest.
       const still = geo.attributes.position
       const sway = still.clone(),
-        rest = still.clone()
+        rest = still.clone(),
+        tuck = still.clone()
       for (let i = 0; i < still.count; i++) {
         const end = soft(-still.getY(i), 0.055, 0.45)
         const behind = soft(still.getX(i), 0.07, 0.16)
+        // Slide only the loose lock by her left temple, keeping the
+        // centre part, hairline and the far side of the head anchored.
+        const weight =
+          soft(still.getZ(i), 0.037, 0.077) *
+          (1 - soft(still.getX(i), 0.069, 0.151)) *
+          soft(still.getY(i), -0.218, -0.059) *
+          (1 - soft(still.getY(i), 0.024, 0.086))
+        tuck.setXYZ(i, 0.037 * weight, 0.007 * weight, 0.006 * weight)
         sway.setX(i, 0.028 * end)
         sway.setY(i, 0.009 * end)
         sway.setZ(i, 0.047 * end)
@@ -596,11 +614,12 @@ export function makePassengerHead() {
         rest.setZ(i, Math.sign(still.getZ(i)) * 0.012 * end * behind)
       }
       geo.morphTargetsRelative = true
-      geo.morphAttributes.position = [sway, rest]
+      geo.morphAttributes.position = [sway, rest, tuck]
       mesh.updateMorphTargets()
-      head.userData.motion = (wave, seat) => {
+      head.userData.motion = (wave, seat, brush = 0) => {
         mesh.morphTargetInfluences[0] = wave
         mesh.morphTargetInfluences[1] = seat
+        mesh.morphTargetInfluences[2] = brush
       }
     }
     head.add(mesh)
@@ -609,15 +628,19 @@ export function makePassengerHead() {
 }
 
 // Keep the dynamic eye buffer small and skip unchanged frames.
-function blinkController(position, closed) {
+function blinkController(position, closed, gaze) {
   position.setUsage(T.DynamicDrawUsage)
   const open = position.array.slice()
   const delta = open.map((p, i) => closed[i] * 0.001 - p)
-  let last = 0
-  return (amount) => {
-    if (last === amount) return
+  let last = 0,
+    lastLook = 0
+  return (amount, look = 0) => {
+    if (last === amount && lastLook === look) return
     last = amount
-    for (let i = 0; i < open.length; i++) position.array[i] = open[i] + amount * delta[i]
+    lastLook = look
+    const shift = (1 - amount) * look
+    for (let i = 0; i < open.length; i++)
+      position.array[i] = open[i] + amount * delta[i] + shift * gaze[i]
     position.needsUpdate = true
   }
 }

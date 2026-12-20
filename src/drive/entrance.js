@@ -16,7 +16,7 @@ const finalBeat = 0.26
 const brakingSeconds = 2.75
 const gridAt = startAt + 0.28
 const revealAt = startAt + 1.02
-const highwayRate = 1.38
+export const highwayRate = 1.38
 const farewellAt = brakingSeconds + startAt - waveAt
 export const returnPan = 1.26
 export const roadMix = (t, parking = false) =>
