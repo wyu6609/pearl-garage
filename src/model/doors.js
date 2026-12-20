@@ -1,5 +1,6 @@
 import { at, mix, samples } from './parts'
 import { addMirror } from './mirrors'
+import { addDoorTrim } from './doorTrim'
 
 // Aperture edges on the stamped body from rocker to glass. Share the same
 // stations across the jambs, weatherstrips, painted skins and interior trim.
@@ -36,11 +37,6 @@ const seam = (i, y) => at(y, profiles[i])
 const latchHeight = (index) => (index === 1 ? 0.835 : 0.745)
 const name = (n, s) => (n ? 'rear' : 'front') + (s > 0 ? 'Left' : 'Right')
 const clamp = (t) => Math.max(0, Math.min(1, t))
-const blueTrim = (base) => {
-  const stitch = base.clone()
-  stitch.color.setHex(0x407ed2)
-  return stitch
-}
 const crease = [
   [-0.885, 0.416],
   [-0.826, 0.419],
@@ -278,10 +274,9 @@ export function addDoorSkins(k, s, panel, levels, edges, nose) {
   }
 }
 
-// The upper rail, latch surround, silver polygonal grab handle and switch
-// shelf mirror the SE door panel. The rear card is shorter over the arch.
+// Carry the inner door trim on the same hinges as the painted skins.
 function liner(k, s, i, heights, rise) {
-  const { m, line, box, oval, strip, belt } = k
+  const { m, strip, belt } = k
   const rows = heights.filter((y) => y >= 0.31).map((y) => [seam(i, y), seam(i + 1, y), y])
   for (let v = 1; v <= 10; v++) rows.push([rise(i, v / 10), rise(i + 1, v / 10), 0, v / 10])
   function section(u, z, pad = 0.054) {
@@ -301,113 +296,7 @@ function liner(k, s, i, heights, rise) {
   const across = (end, z) => samples(14, (u) => trim(u, z, 0.054).at(end))
   strip(m.dark, across(-1, 0.807), across(-1, 0.752))
   strip(m.dark, across(0, 0.807), across(0, 0.752))
-  const x0 = i ? 0.267 : -0.765
-  const x1 = i ? 1.067 : 0.122
-  const x = (f) => mix(x0, x1, f)
-  const p = (f, h, z) => [x(f), h, s * z]
-  const path = (mat, pts, r) =>
-    line(
-      mat,
-      pts.map((q) => p(...q)),
-      r,
-    )
-  const cushion = (mat, f, h, z, w, t, d, r) => box(mat, p(f, h, z), [w, t, d], r)
-  const panel = (mat, z, pts) =>
-    k.patch(
-      mat,
-      pts.map(([f, h]) => p(f, h, z)),
-    )
-  const h = i ? 0.04 : 0
-  // Padded upper trim with a contrasting stitched line.
-  panel(m.seam, 0.751, [
-    [0.01, 1.079 + h],
-    [0.258, 1.079 + h],
-    [0.332, 1.047 + h],
-    [0.94, 1.065 + h],
-    [0.969, 1.004],
-    [0.925, 0.838],
-    [0.575, 0.838],
-    [0.523, 0.855],
-    [0.294, 0.965 + h],
-    [0.01, 0.965 + h],
-  ])
-  const blue = blueTrim(m.seam)
-  path(
-    blue,
-    [
-      [0.012, 1.069 + h, 0.749],
-      [0.245, 1.069 + h, 0.749],
-      [0.332, 1.039 + h, 0.749],
-      [0.934, 1.055 + h, 0.749],
-    ],
-    0.0015,
-  )
-  cushion(m.black, 0.358, 0.975 + h, 0.738, 0.167, 0.066, 0.04, 0.019)
-  cushion(m.metal, 0.364, 0.982 + h, 0.718, 0.119, 0.017, 0.016, 0.007).rotation.z = 0.063
-  cushion(m.red, 0.29, 0.966 + h, 0.716, 0.017, 0.01, 0.006, 0.001)
-  // A continuous silver rail rises from the switch tray and frames the pull.
-  const rail = [
-    [0.078, 0.901 + h, 0.743],
-    [0.13, 0.965 + h, 0.714],
-    [0.21, 1.014 + h, 0.688],
-    [0.39, 1.014 + h, 0.682],
-    [0.408, 1.004 + h, 0.679],
-    [0.438, 0.868, 0.672],
-    [0.463, 0.84, 0.674],
-    [0.525, 0.825, 0.691],
-    [0.789, 0.825, 0.699],
-  ]
-  path(m.black, rail, 0.024)
-  path(
-    m.metal,
-    rail.map(([f, y, z]) => [f, y, z - 0.019]),
-    0.01,
-  )
-  // Sloped switch shelf and armrest.
-  cushion(m.black, 0.344, 0.826, 0.712, 0.277, 0.047, 0.103, 0.02)
-  cushion(m.dark, 0.715, 0.814, 0.713, i ? 0.204 : 0.334, 0.076, 0.106, 0.028)
-  cushion(m.gloss, 0.327, 0.849, 0.711, 0.176, 0.01, 0.069, 0.004)
-  const driver = !i && s > 0
-  if (driver) {
-    oval(m.dark, p(0.256, 0.86, 0.709), [0.018, 0.01, 0.018])
-    for (const f of [0.322, 0.379])
-      for (const z of [0.694, 0.723]) {
-        cushion(m.seam, f, 0.857, z, 0.033, 0.013, 0.022, 0.003)
-        cushion(m.chrome, f - 0.008, 0.864, z, 0.009, 0.0015, 0.011, 0.0005)
-      }
-  } else {
-    cushion(m.seam, 0.335, 0.857, 0.712, 0.04, 0.013, 0.03, 0.003)
-    cushion(m.chrome, 0.33, 0.864, 0.712, 0.01, 0.001, 0.015, 0)
-  }
-  // Lower speaker grille, diagonal storage bin and red reflector.
-  const speaker = i ? 0.173 : 0.147
-  oval(m.black, p(speaker, 0.582, 0.756), [0.092, 0.094, 0.009])
-  for (let n = -7; n <= 7; n++) {
-    const w = Math.sqrt(0.086 ** 2 - (n * 0.011) ** 2)
-    cushion(m.dark, speaker, 0.582 + n * 0.011, 0.7465, w * 2, 0.0025, 0.002, 0)
-  }
-  const end = i ? 0.657 : 0.964
-  const high = [
-    [0.273, 0.633],
-    [0.302, 0.663],
-    [0.4, 0.688],
-    [end, 0.604],
-  ]
-  const low = [
-    [0.273, 0.554],
-    [0.302, 0.526],
-    [0.4, 0.516],
-    [end, 0.532],
-  ]
-  panel(m.black, 0.751, [...high, ...low.slice().reverse()])
-  const edge = (pts, z) => pts.map(([f, y]) => p(f, y, z))
-  const lip = high.map(([f, y]) => [f, y - 0.023])
-  strip(m.dark, edge(low, 0.753), edge(low, 0.709))
-  strip(m.dark, edge(low, 0.709), edge(lip, 0.706))
-  for (const n of [0, 3])
-    strip(m.dark, [p(...low[n], 0.753), p(...low[n], 0.708)], [p(...lip[n], 0.753), p(...lip[n], 0.706)])
-  line(m.seam, edge(lip, 0.706), 0.003)
-  cushion(m.ruby, i ? 0.698 : 0.913, 0.477, 0.752, 0.054, 0.016, 0.007, 0.003)
+  addDoorTrim(k, s, !!i)
 }
 
 const frontWindow = [

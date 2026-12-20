@@ -287,27 +287,34 @@ function shell(k, optics) {
     const z = sill(along) * u
     const ridge = at(w, [
       [0, 0],
-      [0.36 + 0.12 * t, -0.008],
-      [0.417 + 0.09 * t, 0.003],
-      [0.515 + 0.11 * t, 0.046],
-      [0.554 + 0.11 * t, 0.049],
-      [0.74 + 0.065 * t, 0.047],
-      [0.852 + 0.054 * t, 0.033],
-      [0.94, 0.023],
+      [0.32 + 0.12 * t, -0.006],
+      [0.383 + 0.1 * t, -0.009],
+      [0.406 + 0.1 * t, -0.006],
+      [0.475 + 0.115 * t, 0.036],
+      [0.49 + 0.115 * t, 0.046],
+      [0.512 + 0.115 * t, 0.049],
+      [0.534 + 0.115 * t, 0.047],
+      [0.64 + 0.04 * t, 0.041],
+      [0.74 + 0.052 * t, 0.042],
+      [0.808 + 0.052 * t, 0.039],
+      [0.91 + 0.022 * t, 0.022],
+      [0.973, 0.008],
       [1, 0],
     ])
     const y =
       belt(along) +
       0.021 * t * (1 - u * u) +
-      Math.sin(t * Math.PI) ** 0.78 * (0.014 * (1 - u * u) + ridge)
+      Math.sin(t * Math.PI) ** 0.86 *
+        (0.014 * (1 - u * u) + ridge) *
+        (0.45 + 0.55 * clamp((t - 0.066) / 0.13))
     return [x, y, z]
   }
   // Split the fenders from the moving bonnet on the two pressed seams.
   for (const sign of [-1, 1]) {
-    grid(m.paint, 14, 24, (i, t) => hood(sign * mix(0.765, 1, i), t))
+    grid(m.paint, 18, 24, (i, t) => hood(sign * mix(0.765, 1, i), t))
   }
   k.section('hood', () => {
-    grid(m.paint, 84, 24, (i, t) => hood((i * 2 - 1) * 0.765, t))
+    grid(m.paint, 116, 24, (i, t) => hood((i * 2 - 1) * 0.765, t))
     line(
       m.seam,
       samples(60, (t) => hood((t * 2 - 1) * 0.765, 0)),
@@ -317,7 +324,7 @@ function shell(k, optics) {
       line(
         m.seam,
         samples(48, (t) => hood(s * 0.765, t)),
-        0.003,
+        0.002,
       )
   })
   addEngine(k, hood)

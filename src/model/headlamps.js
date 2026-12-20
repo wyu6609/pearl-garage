@@ -7,36 +7,42 @@ const housing = [
   [423, 955, 976],
   [461, 926, 981],
   [573, 825, 990],
-  [588, 827, 991],
-  [739, 855, 1006],
-  [820, 874, 1019],
-  [913, 902, 1030],
-  [994, 934, 1035],
-  [1040, 961, 1037],
-  [1125, 1022, 1040],
+  [581, 826, 991],
+  [739, 863, 1006],
+  [820, 888, 1019],
+  [913, 919, 1030],
+  [994, 951, 1035],
+  [1040, 975, 1037],
+  [1125, 1025, 1040],
   [1150, 1037, 1041],
 ]
 const signature = [
-  [459, 960, 965],
-  [501, 929, 970],
-  [520, 914, 955],
-  [538, 916, 941],
-  [701, 938, 963],
-  [821, 954, 979],
-  [879, 966, 990],
-  [897, 971, 1008],
-  [930, 1008, 1015],
+  [453, 962, 966],
+  [497, 922, 972],
+  [509, 914, 963],
+  [523, 915, 949],
+  [536, 916, 943],
+  [548, 917, 943],
+  [698, 940, 966],
+  [820, 959, 984],
+  [859, 963, 990],
+  [870, 964, 994],
+  [881, 966, 1012],
+  [907, 969, 1015],
+  [913, 972, 1016],
+  [937, 1017, 1021],
 ]
 const upper = [
-  [551, 970, 976],
-  [570, 953, 978],
-  [649, 964, 988],
-  [655, 971, 989],
-  [695, 976, 994],
-  [702, 970, 995],
-  [803, 983, 1007],
-  [812, 989, 1008],
-  [824, 1006, 1009],
+  [531, 973, 976],
+  [548, 951, 978],
+  [637, 963, 987],
+  [642, 972, 987],
+  [646, 973, 988],
+  [677, 977, 992],
+  [683, 969, 993],
+  [823, 987, 1011],
+  [830, 990, 1012],
+  [846, 1010, 1014],
 ]
 
 function subdivide(rows, spacing) {
@@ -44,7 +50,9 @@ function subdivide(rows, spacing) {
     if (!i) return [row]
     const last = rows[i - 1]
     const count = Math.ceil((row[0] - last[0]) / spacing)
-    return Array.from({ length: count }, (_, j) => row.map((p, k) => mix(last[k], p, (j + 1) / count)))
+    return Array.from({ length: count }, (_, j) =>
+      row.map((p, k) => mix(last[k], p, (j + 1) / count)),
+    )
   })
 }
 
@@ -85,17 +93,22 @@ function projectorMaterial() {
         float fresnel=pow(1.-abs(dot(N,V)),3.);
         // Dark aperture, pale inverted image of the ground, secondary pupil.
         vec2 q=p+N.xy*.22;
-        vec3 glass=mix(vec3(.004,.009,.023),vec3(.075,.155,.285),
+        vec3 glass=mix(vec3(.004,.009,.023),vec3(.05,.072,.10),
                         smoothstep(.44,.98,radius));
-        glass+=vec3(.29,.44,.61)*spot(q,vec2(.03,-.6),vec2(.63,.25));
+        glass+=vec3(.22,.28,.36)*spot(q,vec2(.03,-.6),vec2(.63,.25));
         glass+=vec3(.095,.15,.27)*spot(q,vec2(.2,.35),vec2(.64,.28));
-        glass+=vec3(.58,.73,1.)*spot(q,vec2(-.05,-.12),vec2(.45,.06));
+        glass+=vec3(.16,.23,.32)*spot(q,vec2(-.05,-.12),vec2(.45,.06));
         // Long strip lights glancing across the convex front surface.
         vec2 h=vec2(R.x,R.y-.12*R.x);
-        glass+=vec3(2.,2.45,3.)*spot(h,vec2(-.28,.40),vec2(.71,.082));
+        glass+=vec3(1.22,1.5,1.65)*spot(h,vec2(-.28,.40),vec2(.62,.047));
         glass+=vec3(3.9,4.8,5.)*spot(h,vec2(.27,.63),vec2(.13,.115));
-        glass+=vec3(.78,1.,1.3)*spot(h,vec2(.26,-.53),vec2(.32,.044));
+        glass+=vec3(.58,.71,.87)*spot(h,vec2(.26,-.53),vec2(.32,.029));
         glass+=vec3(.6,.9,1.)*fresnel;
+        // Black iris and the rim of the aspherical inner condenser.
+        float inner = length(q-vec2(-.06,.03));
+        glass*=.62+.38*smoothstep(.51,.62,inner);
+        glass+=vec3(.13,.20,.28)*exp(-abs(inner-.59)*72.);
+        glass+=vec3(2.,2.2,2.3)*spot(h,vec2(-.31,.29),vec2(.054,.034));
         glass+=mix(vec3(.12,.44,.85),vec3(.33,.14,.56),.5+.5*p.y)
              *exp(-abs(radius-.93)*49.);
         // One bi-LED projector per side. Lifting the cutoff illuminates
@@ -127,17 +140,18 @@ export function addHeadlamps(kit) {
   const pewter = trim(0x788592, 0.84, 0.19, 1.4)
   const shroud = trim(0x111622, 0.42, 0.23, 0.82)
   const optical = projectorMaterial()
-  const clear = trim(0x374353, 0.17, 0.085, 1.45)
+  const clear = trim(0x6a7680, 0.46, 0.11, 1.6)
   clear.name = 'pearl-lens-cover'
   clear.transparent = true
-  clear.opacity = 0.092
+  clear.opacity = 0.105
   clear.depthWrite = false
   clear.forceSinglePass = true
   const amber = trim(0x82330b, 0.4, 0.2)
+  const satin = trim(0xb9c3ce, 0.49, 0.26, 1.38)
   const led = trim(0xb9c4cf, 0.25, 0.195)
   led.name = 'pearl-drl'
   led.userData.paths = []
-  const diffuser = trim(0x8592a2, 0.48, 0.22)
+  const diffuser = trim(0x9dabb9, 0.54, 0.21)
   diffuser.name = 'pearl-drl-prisms'
 
   for (const sign of [-1, 1]) {
@@ -177,10 +191,12 @@ export function addHeadlamps(kit) {
     band(shroud, bezel, 28, 0, 1, 12)
     band(m.gunmetal, bezel, 29, 0.018, 0.034)
     band(pewter, bezel, 29, 0.963, 0.983)
+    band(m.gloss, housing, 44, 0.933, 1)
+    band(m.gunmetal, housing, 44.5, 0.937, 0.946)
     band(
       clear,
       housing,
-      (u, v) => 45 + Math.sin(Math.PI * v) * (6 + 18 * Math.exp(-(((u - 746) / 113) ** 2))),
+      (u, v) => 45 + Math.sin(Math.PI * v) * (6 + 18 * Math.exp(-(((u - 754) / 108) ** 2))),
       0,
       1,
       14,
@@ -189,20 +205,19 @@ export function addHeadlamps(kit) {
     for (const [u, low, high] of [housing[0], housing.at(-1)])
       grid(m.gloss, 1, 1, (a, b) => point(u, mix(low, high, b), mix(-1, 45, a)))
     band(m.gloss, bezel, 44, 0, 0.047)
-    band(m.gloss, bezel, 44, 0.951, 1)
     // Lower inner chamber: a clear fluted strip over four inclined vanes.
     const returnLens = [
-      [524, 904, 909],
-      [538, 894, 911],
-      [653, 910, 926],
-      [668, 920, 927],
+      [514, 903, 907],
+      [532, 889, 910],
+      [653, 911, 928],
+      [667, 925, 929],
     ]
     band(pewter, returnLens, 32)
     band(chrome, returnLens, 36, 0.06, 0.16)
     band(chrome, returnLens, 36, 0.86, 0.95)
     for (let j = 0; j < 36; j++) {
-      const u = 537 + j * 3.32,
-        y = 896 + (u - 537) * 0.14
+      const u = 530 + j * 3.39,
+        y = 891 + (u - 530) * 0.17
       strip(
         j % 3 === 1 ? m.mirror : chrome,
         [point(u, y, 33), point(u + 2, y + 12, 33)],
@@ -215,28 +230,28 @@ export function addHeadlamps(kit) {
       )
     }
     for (let i = 0; i < 4; i++) {
-      const a = 542 + i * 9,
-        b = 660 + i * 10,
-        y = 885 - i * 8.3
+      const a = 535 + i * 10,
+        b = 662 + i * 12,
+        y = 880 - i * 10.8
       const rail = [
-        [a, y + 1, y + 6],
-        [b - 7, y + 17, y + 22],
-        [b, y + 19, y + 21],
+        [a, y + 2, y + 8],
+        [b - 7, y + 28, y + 34],
+        [b, y + 30, y + 33],
       ]
       band(pewter, rail, 32)
-      band(chrome, rail, (_, v) => 34 + 4 * v, 0.2, 0.8)
+      band(satin, rail, (_, v) => 34 + 4 * v, 0.2, 0.8)
       band(m.mirror, rail, (_, v) => 37 - (v - 0.8) * 25, 0.8, 1)
     }
     const bezelStrip = [
-      [451, 949, 954],
-      [468, 931, 941],
-      [518, 886, 895],
-      [531, 877, 884],
+      [436, 960, 965],
+      [452, 943, 957],
+      [507, 893, 905],
+      [523, 882, 894],
     ]
     band(pewter, bezelStrip, 36)
     for (let j = 0; j < 17; j++) {
-      const u = 458 + 4 * j,
-        y = 943 - 3.63 * j
+      const u = 448 + 4 * j,
+        y = 952 - 3.63 * j
       strip(
         chrome,
         [point(u, y, 37), point(u + 6, y + 1, 37)],
@@ -246,8 +261,8 @@ export function addHeadlamps(kit) {
 
     // A single round projector under the upper light guides. The reflector
     // follows the lamp, but the glass looks forward instead of wrapping around.
-    const centre = 739,
-      height = 909
+    const centre = 755,
+      height = 915
     const axis = point(centre, height, 45)
     optical.userData.pupils.push([axis[0] - 0.016, axis[1], axis[2]])
     function polar(t, r, d) {
@@ -263,38 +278,84 @@ export function addHeadlamps(kit) {
         samples(n, (t) => polar(t, r2, d2)),
       )
     const well = [
-      [649, 923, 924],
-      [690, 875, 933],
-      [734, 868, 939],
-      [786, 882, 946],
-      [818, 941, 947],
+      [649, 923, 926],
+      [696, 877, 935],
+      [708, 872, 937],
+      [771, 886, 946],
+      [790, 894, 949],
+      [827, 949, 954],
     ]
     band(pewter, well, 30)
     band(shroud, well, 31, 0.06, 0.995)
-    band(chrome, well, 32, 0.005, 0.031)
-    const reflector = (t, w, h, d) => {
-      const a = t * Math.PI * 2
-      return point(centre + w * Math.cos(a), height + h * Math.sin(a), d)
+    band(pewter, well, 32, 0.025, 0.105)
+    band(chrome, well, 33, 0.005, 0.035)
+    // The lamp's stamped reflector is split into inclined facets, leaving
+    // a dark recess around the projector. Each facet returns a different
+    // strip of the environment as the lamp turns past the camera.
+    const rim = [
+      [658, 923],
+      [690, 889],
+      [708, 875],
+      [737, 882],
+      [764, 889],
+      [780, 893],
+      [791, 901],
+      [811, 931],
+      [824, 949],
+    ]
+    const guide = [
+      [681, 929],
+      [708, 935],
+      [733, 939],
+      [754, 942],
+      [783, 946],
+      [822, 953],
+    ]
+    for (const [path, top] of [
+      [rim, false],
+      [guide, true],
+    ]) {
+      for (let i = 1; i < path.length; i++) {
+        const [u, y] = path[i - 1],
+          [v, h] = path[i]
+        const count = Math.ceil(Math.hypot(v - u, h - y) / 10)
+        const ridge = (t, f, d) => {
+          const x = mix(u, v, t),
+            level = mix(y, h, t)
+          return point(mix(x, centre, f), mix(level, height, f), d)
+        }
+        for (let j = 0; j < count; j++) {
+          const a = j / count,
+            b = (j + 1) / count
+          const peak = (a + b) * 0.5
+          const glint = top ? 0.12 : 0.22
+          const p = [
+            ridge(a, 0, 37),
+            ridge(b, 0, 37),
+            ridge(b, glint, 32),
+            ridge(a, glint, 32),
+            ridge(peak, glint * 0.52, 36 + (i % 2)),
+          ]
+          kit.mesh(top ? m.gunmetal : pewter, p, [0, 1, 4, 2, 3, 4])
+          kit.mesh((i + j) % 3 ? m.mirror : chrome, p, [1, 2, 4])
+          kit.mesh(top ? shroud : m.mirror, p, [0, 4, 3])
+          strip(m.gloss, [p[3], p[2]], [ridge(a, 0.93, 36), ridge(b, 0.93, 36)])
+        }
+      }
     }
-    for (let i = 0; i < 18; i++) {
-      const t = 0.535 + (0.453 * i) / 18
-      strip(
-        i % 3 === 0 ? pewter : chrome,
-        [reflector(t, 57, 33, 32), reflector(t + 0.022, 57, 33, 34)],
-        [reflector(t, 32, 28, 37), reflector(t + 0.022, 32, 28, 36)],
-      )
-    }
-    ring(m.black, 34, -23, 34, -3)
-    ring(m.black, 34, -3, 32, 2)
-    ring(pewter, 32, 2, 30.5, 4)
-    ring(chrome, 30.5, 4, 29.4, 4.8)
-    ring(shroud, 29.4, 4.8, 26.7, 4.5)
-    ring(chrome, 26.7, 4.5, 25.5, 4)
+    ring(m.black, 31.5, -24, 31.5, -6)
+    ring(shroud, 31.5, -6, 30, -1)
+    ring(pewter, 30, -1, 29.2, 1.5)
+    ring(chrome, 29.2, 1.5, 28.3, 1.7)
+    ring(m.black, 28.3, 1.7, 27, 4.2)
+    ring(chrome, 27, 4.2, 26.4, 4.5)
+    ring(shroud, 26.4, 4.5, 25.1, 4.3)
+    ring(pewter, 25.1, 4.3, 24, 3.5)
     const coords = []
     const dome = grid(optical, 52, 12, (t, v) => {
       const r = Math.max(0.0001, v)
       coords.push(r * Math.cos(t * 2 * Math.PI), r * Math.sin(t * 2 * Math.PI))
-      return polar(t, r * 25.6, 4 + 9.7 * (1 - r * r))
+      return polar(t, r * 24.1, 3.5 + 9.7 * (1 - r * r))
     })
     dome.geometry.setAttribute('disc', new T.Float32BufferAttribute(coords, 2))
 
@@ -305,9 +366,9 @@ export function addHeadlamps(kit) {
       band(m.gloss, bar, 39)
       edge(m.gloss, bar, 28, 39)
       band(chrome, bar, 40, 0.025, 0.146)
-      band(pewter, bar, 40, 0.87, 0.99)
-      const lo = 0.15,
-        hi = lower ? 0.684 : 0.898
+      band(satin, bar, 40, 0.87, 0.99)
+      const lo = 0.12,
+        hi = lower ? 0.715 : 0.874
       band(led, bar, (_, v) => 42 + 1.55 * Math.sin(((v - lo) / (hi - lo)) * Math.PI), lo, hi, 4)
       const guide = subdivide(bar, 4)
       led.userData.paths.push(guide.map(([u, l, h]) => point(u, mix(l, h, (lo + hi) / 2), 48)))
@@ -331,33 +392,55 @@ export function addHeadlamps(kit) {
     }
     // The gloss-black side shield rolls under the white outer tip.
     const shield = [
-      [799, 893, 896],
-      [837, 900, 948],
-      [885, 914, 963],
-      [918, 927, 978],
-      [963, 1006, 1011],
+      [794, 890, 892],
+      [833, 901, 952],
+      [885, 919, 960],
+      [917, 931, 963],
+      [981, 1013, 1017],
     ]
     band(m.gloss, shield, (_, v) => 31 + 6 * Math.sin(v * Math.PI), 0, 1, 7)
+    const channel = [
+      [787, 894, 896],
+      [796, 901, 914],
+      [826, 946, 954],
+      [835, 954, 955],
+    ]
+    band(pewter, channel, 36)
+    band(satin, channel, 38, 0.5, 0.94)
     band(m.gunmetal, shield, 35, 0.025, 0.047)
     band(pewter, shield, 37, 0.84, 0.865)
     const divider = [
-      [918, 923, 926],
-      [940, 931, 960],
-      [976, 998, 1012],
-      [997, 1017, 1021],
+      [916, 931, 937],
+      [939, 943, 977],
+      [970, 998, 1017],
+      [992, 1019, 1023],
     ]
     band(m.black, divider, 34)
     band(m.gunmetal, divider, 36, 0.7, 0.79)
+    // Clear wedge ahead of the amber marker, separated by a bright upright.
+    const returnEdge = [
+      [904, 965, 968],
+      [928, 969, 1005],
+      [943, 985, 1017],
+      [957, 1014, 1018],
+    ]
+    band(pewter, returnEdge, 37)
+    band(m.smoke, returnEdge, 38, 0.08, 0.94)
+    band(chrome, divider, 38, 0.8, 0.875)
     // Amber corner reflector in a dark socket. Alternating triangular facets
     // return small highlights as the car turns instead of a solid orange patch.
     const marker = [
-      [969, 935, 938],
-      [990, 953, 988],
-      [1018, 977, 1017],
-      [1051, 1005, 1026],
-      [1082, 1027, 1028],
+      [945, 941, 942],
+      [954, 946, 962],
+      [986, 964, 1011],
+      [994, 968, 1021],
+      [1045, 996, 1028],
+      [1091, 1028, 1031],
     ]
-    band(m.gloss, marker, 32)
+    edge(m.black, marker, 30, 38)
+    band(pewter, marker, 32)
+    band(chrome, marker, 36, 0.006, 0.053)
+    band(satin, marker, 36, 0.933, 0.982)
     band(amber, marker, 33, 0.08, 0.91)
     const cells = subdivide(marker, 5)
     for (let j = 1; j < cells.length; j++) {

@@ -7,7 +7,9 @@ export function hybridAudio() {
   const Context = window.AudioContext || window.webkitAudioContext
   const ctx = new Context()
   const output = ctx.createGain()
-  output.gain.value = 0.64
+  // A quiet cabin mix. Keep the recorded and synthesized layers together
+  // so the starter, idle and automatic restarts share the same headroom.
+  output.gain.value = 0.14
   output.connect(ctx.destination)
   const controller = new AbortController()
   const sources = new Set()
@@ -70,11 +72,11 @@ export function hybridAudio() {
       fadeOut(0.06)
       // Use one audio clock instant so the matching pulses stay in phase.
       const begin = ctx.currentTime + 0.015
-      play('start', begin, 0, overlap)
+      play('start', begin, 0.075, overlap)
       play('idle', begin + buffers.start.duration - overlap, overlap)
     } else if (event === 'stop') {
       fadeOut(0.16)
-      play('stop')
+      play('stop', ctx.currentTime, 0.08)
     } else if (event === 'off') {
       fadeOut(0.12)
       play('off', ctx.currentTime + 0.06)

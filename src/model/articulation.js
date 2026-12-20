@@ -33,10 +33,20 @@ export function frameCamera(camera, view, a, e, zoom, opened) {
   if (view === 'cabin') {
     // A small head movement gives the mirrors parallax as you look around.
     const lean = 0.044 * Math.sin(a)
-    camera.position.set(0.115, 1.258, lean)
-    camera.fov = verticalAngle(Math.max(1.38, 2.23 / aspect), 1)
+    // Pull the eye forward as it turns back, so the front seatbacks
+    // don't fill the lens. Stay at the center when looking up or down.
+    const rear = Math.max(0, Math.min(1, (0.48 - Math.cos(a)) / 1.4))
+    const forward = rear * rear * (3 - 2 * rear) * Math.cos(e) ** 2
+    const eyeX = 0.115 - 0.716 * forward
+    const eyeY = 1.258 - 0.113 * forward
+    camera.position.set(eyeX, eyeY, lean)
+    camera.fov = verticalAngle(Math.max(1.38 + 0.24 * forward, (2.23 + 0.51 * forward) / aspect), 1)
     camera.zoom = zoom
-    camera.lookAt(0.115 - Math.cos(a) * Math.cos(e), 1.258 + Math.sin(e), lean + Math.sin(a) * Math.cos(e))
+    camera.lookAt(
+      eyeX - Math.cos(a) * Math.cos(e),
+      eyeY + Math.sin(e),
+      lean + Math.sin(a) * Math.cos(e),
+    )
     camera.updateProjectionMatrix()
     return
   }

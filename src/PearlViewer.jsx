@@ -18,12 +18,12 @@ import './viewer.css'
 const views = { exterior: 'Exterior', cabin: 'Cabin', hood: 'Engine', hatch: 'Trunk' }
 const angles = {
   exterior: [0.035, 1.44],
-  cabin: [-1.1, 1.51],
+  cabin: [-1.51, 1.51],
   hood: [0.39, 1.22],
   hatch: [-0.07, 0.38],
 }
 const minZoom = 0.76
-const maxZoom = 1.9
+const maxZoom = (view) => (view === 'cabin' ? 3.8 : 1.9)
 const clamp = (x, low, high) => Math.max(low, Math.min(high, x))
 
 // Keep input and animation off React's render path. A still model needs no render loop.
@@ -31,7 +31,7 @@ function connectViewer(canvas, scene, markers, update, fail) {
   let view = 'exterior'
   const assembly = createPanels()
   const camera = { azimuth: cameras.exterior[0], elevation: cameras.exterior[1], zoom: 1 }
-  let exteriorCamera
+  let exteriorCamera, cabinCamera
   const fingers = new Map()
   const events = new AbortController()
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
@@ -64,17 +64,32 @@ function connectViewer(canvas, scene, markers, update, fail) {
       const distance = Math.hypot(x - rect.left - target.x, y - rect.top - target.y)
       if (distance <= radius) return target.name
     }
+    if (
+      scene.consoleAt(
+        (2 * (x - rect.left)) / rect.width - 1,
+        1 - (2 * (y - rect.top)) / rect.height,
+      )
+    )
+      return 'console'
     return null
   }
   function highlight(name) {
     canvas.style.cursor = name ? 'pointer' : ''
-    canvas.title = name ? markers[name].dataset.label : ''
+    canvas.title =
+      name === 'console'
+        ? cabinCamera
+          ? 'Return to cabin'
+          : 'Inspect center console'
+        : name
+          ? markers[name].dataset.label
+          : ''
     for (const key in markers) markers[key].classList.toggle('pointed', key === name)
   }
   function publish() {
     update({
       ready,
       spinning,
+      consoleView: !!cabinCamera,
       view,
       opened: { ...assembly.targets },
       zoom: camera.zoom,
@@ -127,7 +142,7 @@ function connectViewer(canvas, scene, markers, update, fail) {
       camera.azimuth = clamp(camera.azimuth, a - 0.64, a + 0.64)
     }
     camera.elevation = clamp(camera.elevation + vertical, ...(angles[view] || [-0.09, 0.54]))
-    const zoom = clamp(camera.zoom * zoomFactor, minZoom, maxZoom)
+    const zoom = clamp(camera.zoom * zoomFactor, minZoom, maxZoom(view))
     if (zoom !== camera.zoom) {
       camera.zoom = zoom
       publish()
@@ -138,6 +153,7 @@ function connectViewer(canvas, scene, markers, update, fail) {
     spin(false)
     highlight(null)
     if (isHeadlamp(name)) exteriorCamera = { ...camera }
+    cabinCamera = undefined
     view = name
     camera.azimuth = cameras[name][0]
     camera.elevation = raised ? 0.21 : cameras[name][1]
@@ -161,10 +177,26 @@ function connectViewer(canvas, scene, markers, update, fail) {
     assembly.set(key, !close)
     focus(close ? 'exterior' : key)
   }
+  function inspectConsole() {
+    if (view !== 'cabin') return
+    if (cabinCamera) return focus('cabin', { restore: cabinCamera })
+    cabinCamera = { ...camera }
+    camera.azimuth = 0
+    camera.elevation = -1.002
+    camera.zoom = Math.min(
+      maxZoom(view),
+      Math.max(2.05, (3.29 * canvas.clientHeight) / canvas.clientWidth),
+    )
+    highlight(null)
+    publish()
+    requestDraw()
+  }
   function tap(x, y, touch) {
     if (isHeadlamp(view)) return inspect('exterior')
     if (view === 'cabin') {
-      if (switchAt(x, y, touch) === 'ignition') hybrid.togglePower()
+      const target = switchAt(x, y, touch)
+      if (target === 'ignition') hybrid.togglePower()
+      else if (target === 'console' || cabinCamera) inspectConsole()
       return
     }
     const rect = canvas.getBoundingClientRect()
@@ -258,12 +290,13 @@ function connectViewer(canvas, scene, markers, update, fail) {
       if (isHeadlamp(view)) inspect('exterior')
       else if (view === 'exterior') inspect(Math.sin(camera.azimuth) < 0 ? 'lampRight' : 'lampLeft')
     },
+    c: inspectConsole,
     Home: reset,
   }
   on('keydown', (e) => {
-    const key = e.key === 'L' ? 'l' : e.key
+    const key = e.key.length === 1 ? e.key.toLowerCase() : e.key
     if (e.ctrlKey || e.metaKey || e.altKey || !Object.hasOwn(shortcuts, key)) return
-    if (key === 'l' && e.repeat) return
+    if ((key === 'l' || key === 'c') && e.repeat) return
     e.preventDefault()
     shortcuts[key]()
   })
@@ -376,7 +409,8 @@ function ViewSelector({ controls, view, opened }) {
   )
 }
 
-function Guidance({ view }) {
+function Guidance({ view, consoleView }) {
+  if (consoleView) return 'Center console · Tap to return to the cabin'
   if (isHeadlamp(view))
     return (
       <>
@@ -391,8 +425,8 @@ function Guidance({ view }) {
   if (view === 'cabin')
     return (
       <>
-        <span className="orbit-mouse">Click the ignition · Drag to look around</span>
-        <span className="orbit-touch">Tap the ignition · Swipe to look around</span>
+        <span className="orbit-mouse">Click the ignition or shifter · Drag to look around</span>
+        <span className="orbit-touch">Tap ignition or shifter · Swipe to look around</span>
       </>
     )
   return (
@@ -427,7 +461,20 @@ export function PearlViewer() {
   const dashboard = useRef(null)
   const controls = useRef(null)
   const [
-    { ready, spinning, view, opened, zoom, unavailable, drl, highBeams, mode, sound, audioError },
+    {
+      ready,
+      spinning,
+      consoleView,
+      view,
+      opened,
+      zoom,
+      unavailable,
+      drl,
+      highBeams,
+      mode,
+      sound,
+      audioError,
+    },
     setState,
   ] = useState({})
   useEffect(() => {
@@ -521,11 +568,12 @@ export function PearlViewer() {
           <ViewSelector controls={controls} view={view} opened={opened} />
           <p id="orbit-help" className="orbit-status" aria-live="polite">
             <span className="orbit-guide">
-              <Guidance view={view} />
+              <Guidance view={view} consoleView={consoleView} />
             </span>
             <span className="orbit-keyboard">
               {view === 'exterior' && 'L inspects a headlight. '}
               {isHeadlamp(view) && 'L returns to the exterior. '}
+              {view === 'cabin' && 'C toggles the center console close-up. '}
               Arrow keys rotate and tilt. Plus and minus zoom. Home resets the view.
             </span>
           </p>
@@ -587,7 +635,7 @@ export function PearlViewer() {
                   className="icon-btn"
                   aria-label="Zoom in"
                   title="Zoom in"
-                  disabled={zoom >= maxZoom}
+                  disabled={zoom >= maxZoom(view)}
                   onClick={() => controls.current?.zoomIn()}
                 >
                   <Plus size={18} />

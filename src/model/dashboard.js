@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { addConsole } from './console'
 import { mix, samples } from './parts'
 
 // The ignition is the only cabin target. Lamp symbols are part of the gauges.
@@ -250,7 +251,11 @@ export function addDashboard(kit) {
     roughness: 0.72,
     side: T.DoubleSide,
   })
-  const thread = new T.MeshStandardMaterial({ color: 0x3970ad, roughness: 0.73, side: T.DoubleSide })
+  const thread = new T.MeshStandardMaterial({
+    color: 0x3970ad,
+    roughness: 0.73,
+    side: T.DoubleSide,
+  })
   const knob = (mat, x, y, z, r, depth, angle = 0) => {
     const shape = new T.CylinderGeometry(r, r, depth, 28)
     shape.rotateZ(angle - Math.PI / 2)
@@ -339,7 +344,8 @@ export function addDashboard(kit) {
     box(trim, [-0.673, 1.091, z], [0.045, 0.075, 0.171], 0.019)
     box(rubber, [-0.659, 1.092, z], [0.037, 0.059, 0.149], 0.016)
     for (let j = -1; j <= 1; j++) box(satin, [-0.64, 1.09 + j * 0.014, z], [0.009, 0.003, 0.118], 0)
-    for (let j = -2; j <= 2; j++) box(m.seam, [-0.642, 1.09, z + j * 0.022], [0.004, 0.043, 0.002], 0)
+    for (let j = -2; j <= 2; j++)
+      box(m.seam, [-0.642, 1.09, z + j * 0.022], [0.004, 0.043, 0.002], 0)
     box(m.gunmetal, [-0.635, 1.09, z], [0.01, 0.009, 0.044], 0.003)
     box(satin, [-0.648, 1.09, s * 0.718], [0.01, 0.038, 0.012])
     for (let i = 0; i < 5; i++)
@@ -480,7 +486,7 @@ export function addDashboard(kit) {
   box(indicator, [-0.565, 0.894, 0.018], [0.002, 0.004, 0.033], 0)
 
   steeringWheel()
-  consoleTunnel()
+  const consoleLights = addConsole(kit, { pad, trim, thread, knob })
   return (mode, poweredSeconds, highBeams) => {
     const powered = mode !== 'off'
     const minute = powered ? Math.floor(Date.now() / 60000) : 0
@@ -488,6 +494,7 @@ export function addDashboard(kit) {
     const tablet = powered ? T.MathUtils.smoothstep(poweredSeconds, 0.09, 0.42) : 0
     illumination.emissiveIntensity = brightness * 1.5
     indicator.emissiveIntensity = brightness
+    consoleLights(powered)
     cluster(mode, powered && (highBeams ? 'high' : 'low'), brightness, minute)
     climate(powered ? 'on' : 'off', false, brightness, 0)
     infotainment(mode, false, tablet, minute)
@@ -513,7 +520,9 @@ export function addDashboard(kit) {
       // Side grips, stalks and thumb switches
       line(
         satin,
-        samples(20, (t) => p(s * 0.174 * Math.cos(t * 1.2 - 0.6), 0.174 * Math.sin(t * 1.2 - 0.6), 0)),
+        samples(20, (t) =>
+          p(s * 0.174 * Math.cos(t * 1.2 - 0.6), 0.174 * Math.sin(t * 1.2 - 0.6), 0),
+        ),
         0.019,
       )
       line(
@@ -566,8 +575,12 @@ export function addDashboard(kit) {
         0.0017,
       )
       for (let j = 0; j < 3; j++) {
-        box(pad, p(s * (0.086 + 0.025 * j), -0.026, 0.017), [0.004, 0.012, 0.022], 0.001).rotation.z =
-          tilt
+        box(
+          pad,
+          p(s * (0.086 + 0.025 * j), -0.026, 0.017),
+          [0.004, 0.012, 0.022],
+          0.001,
+        ).rotation.z = tilt
         line(
           trim,
           [p(s * (0.083 + 0.025 * j), -0.026, 0.02), p(s * (0.09 + 0.025 * j), -0.026, 0.02)],
@@ -626,7 +639,9 @@ export function addDashboard(kit) {
       const points = samples(
         32,
         (t) =>
-          new T.Vector3(...p(w * Math.cos(t * Math.PI * 2), v + h * Math.sin(t * Math.PI * 2), 0.051)),
+          new T.Vector3(
+            ...p(w * Math.cos(t * Math.PI * 2), v + h * Math.sin(t * Math.PI * 2), 0.051),
+          ),
       )
       const emblem = new T.TubeGeometry(
         new T.CatmullRomCurve3(points.slice(0, -1), true),
@@ -637,89 +652,5 @@ export function addDashboard(kit) {
       )
       kit.body.add(new T.Mesh(emblem, m.badge))
     }
-  }
-
-  function consoleTunnel() {
-    box(satin, [-0.234, 0.536, 0], [0.747, 0.223, 0.238], 0.038)
-    box(rubber, [-0.487, 0.657, 0], [0.242, 0.04, 0.212], 0.015)
-    for (let i = 0; i < 11; i++) box(satin, [-0.561 + 0.014 * i, 0.678, 0], [0.003, 0.002, 0.148], 0)
-    box(satin, [-0.553, 0.718, 0], [0.048, 0.088, 0.213], 0.007)
-    knob(rubber, -0.528, 0.718, 0.051, 0.021, 0.008)
-    box(rubber, [-0.527, 0.716, -0.004], [0.008, 0.027, 0.028])
-    box(m.gunmetal, [-0.521, 0.716, -0.004], [0.005, 0.007, 0.013], 0)
-    box(rubber, [-0.611, 0.751, 0], [0.075, 0.19, 0.27], 0.012)
-    for (const s of [-1, 1]) {
-      const rail = [
-        [-0.596, 0.939, 0.136],
-        [-0.58, 0.836, 0.133],
-        [-0.502, 0.729, 0.124],
-        [-0.409, 0.707, 0.12],
-        [-0.203, 0.699, 0.103],
-        [-0.182, 0.699, 0.09],
-      ]
-      const border = (offset, d) => rail.map(([x, y, z]) => [x, y + d, s * (z + offset)])
-      strip(trim, border(0, 0), border(-0.013, -0.002))
-      strip(trim, border(0, 0), border(0, -0.015))
-      strip(trim, border(-0.013, -0.002), border(-0.013, -0.016))
-      strip(satin, border(0, -0.015), border(0, -0.153))
-    }
-    box(trim, [-0.193, 0.686, 0], [0.031, 0.025, 0.19], 0.01)
-    box(satin, [-0.306, 0.66, 0], [0.245, 0.066, 0.208], 0.017)
-    box(rubber, [-0.311, 0.692, -0.046], [0.203, 0.007, 0.092], 0.003)
-    box(pad, [-0.319, 0.698, 0.052], [0.17, 0.008, 0.081], 0.004)
-    knob(trim, -0.315, 0.713, 0.057, 0.034, 0.021, Math.PI / 2)
-    knob(piano, -0.315, 0.723, 0.057, 0.03, 0.015, Math.PI / 2)
-    knob(satin, -0.315, 0.73, 0.057, 0.027, 0.004, Math.PI / 2)
-    for (const x of [-0.377, -0.249]) {
-      box(satin, [x, 0.705, 0.055], [0.031, 0.007, 0.059])
-      box(m.gunmetal, [x, 0.709, 0.055], [0.003, 0.002, 0.016], 0)
-    }
-    // Shifter bellows taper up to the silver-accented shift knob.
-    const layer = (x, y, w, h) =>
-      samples(32, (t) => {
-        const f = (a) => Math.sign(a) * Math.abs(a) ** 0.55
-        return [x + w * f(Math.cos(t * 2 * Math.PI)), y, -0.052 + h * f(Math.sin(t * 2 * Math.PI))]
-      })
-    const rows = [
-      layer(-0.31, 0.694, 0.09, 0.039),
-      layer(-0.323, 0.709, 0.066, 0.033),
-      layer(-0.327, 0.718, 0.045, 0.029),
-      layer(-0.335, 0.754, 0.019, 0.02),
-      layer(-0.334, 0.762, 0.024, 0.023),
-      layer(-0.334, 0.791, 0.017, 0.017),
-    ]
-    for (let n = 1; n < rows.length; n++) strip(pad, rows[n - 1], rows[n])
-    line(
-      satin,
-      rows.map((row) => row[0]),
-      0.0018,
-    )
-    box(trim, [-0.336, 0.804, -0.052], [0.078, 0.057, 0.052], 0.022).rotation.z = 0.21
-    box(pad, [-0.337, 0.813, -0.052], [0.078, 0.056, 0.047], 0.02).rotation.z = 0.21
-    box(satin, [-0.295, 0.81, -0.052], [0.009, 0.023, 0.035], 0.004)
-    for (let j = 0; j < 5; j++)
-      box(
-        j === 0 ? illumination : m.gunmetal,
-        [-0.37 + j * 0.017, 0.701, 0.004],
-        [0.006, 0.004, 0.008],
-        0,
-      )
-    // Twin cupholders and the padded armrest.
-    box(satin, [-0.074, 0.637, 0], [0.218, 0.059, 0.216], 0.026)
-    for (const x of [-0.13, -0.036]) {
-      knob(m.seam, x, 0.668, 0, 0.045, 0.012, Math.PI / 2)
-      knob(rubber, x, 0.674, 0, 0.042, 0.004, Math.PI / 2)
-    }
-    box(satin, [0.074, 0.651, 0], [0.126, 0.17, 0.214], 0.021)
-    box(pad, [0.069, 0.739, 0], [0.142, 0.059, 0.223], 0.027)
-    for (const s of [-1, 1])
-      line(
-        thread,
-        [
-          [0.017, 0.768, s * 0.082],
-          [0.119, 0.768, s * 0.082],
-        ],
-        0.001,
-      )
   }
 }

@@ -27,7 +27,8 @@ function studioMap() {
       const x = Math.cos(theta),
         z = Math.sin(theta)
       const panel = (distance, start, end) => 1 - soft(Math.abs(distance), start, end)
-      const side = panel(y - 0.36 + 0.12 * x, 0.06, 0.235) * (0.2 + 2.95 * panel(x + 0.12, 0.42, 0.81))
+      const side =
+        panel(y - 0.36 + 0.12 * x, 0.06, 0.235) * (0.2 + 2.95 * panel(x + 0.12, 0.42, 0.81))
       const back = panel(y - 0.64 + 0.15 * z, 0.12, 0.29) * panel(z - 0.12, 0.32, 0.82) * 2.4
       const top = soft(y, 0.73, 0.97) * 1.45
       const rim = panel(y - 0.047, 0.021, 0.062) * (0.2 + 0.5 * panel(z, 0.4, 0.95))
@@ -36,7 +37,8 @@ function studioMap() {
       const strip = panel(y - 0.19 - 0.09 * z, 0.009, 0.066) * (1.75 + 1.6 * panel(x, 0.56, 0.91))
       const long = panel(y - 0.58 + 0.15 * x, 0.04, 0.21) * panel(x - 0.38, 0.39, 0.78) * 1.44
       const screen = panel(y - 0.875 + 0.055 * z, 0.031, 0.08) * panel(x - 0.19, 0.2, 0.77) * 1.63
-      const power = wall + side * 0.61 + back * 0.87 + top * 0.55 + rim + floor + strip + long + screen
+      const power =
+        wall + side * 0.61 + back * 0.87 + top * 0.55 + rim + floor + strip + long + screen
       data[n] = power * (1.01 - 0.045 * sky)
       data[n + 1] = power
       data[n + 2] = power * (0.995 + 0.04 * sky)
@@ -90,7 +92,11 @@ function groundShadow() {
 }
 
 export function createScene(canvas) {
-  const gl = canvas.getContext('webgl2', { alpha: true, antialias: true, powerPreference: 'low-power' })
+  const gl = canvas.getContext('webgl2', {
+    alpha: true,
+    antialias: true,
+    powerPreference: 'low-power',
+  })
   if (!gl) throw new Error('WebGL 2 unavailable')
   const renderer = new THREE.WebGLRenderer({ canvas, context: gl, alpha: true, antialias: true })
   renderer.toneMapping = THREE.NeutralToneMapping
@@ -115,6 +121,19 @@ export function createScene(canvas) {
       target.y = (1 - point.y) * height * 0.5
     }
     return targets
+  }
+  // Hit-test only the switch deck and the shifter, below the climate panel.
+  const consoleDeck = new THREE.Box3(
+    new THREE.Vector3(-0.43, 0.665, -0.12),
+    new THREE.Vector3(-0.174, 0.761, 0.12),
+  )
+  const gearLever = new THREE.Box3(
+    new THREE.Vector3(-0.37, 0.741, -0.084),
+    new THREE.Vector3(-0.268, 0.89, -0.01),
+  )
+  function consoleAt(x, y) {
+    pick.setFromCamera({ x, y }, camera)
+    return pick.ray.intersectsBox(consoleDeck) || pick.ray.intersectsBox(gearLever)
   }
   function panelAt(x, y, touch = false) {
     pick.setFromCamera({ x, y }, camera)
@@ -231,5 +250,5 @@ export function createScene(canvas) {
     renderer.render(scene, camera)
     return dissipating || waking
   }
-  return { draw, dispose, panelAt, locateControls }
+  return { draw, dispose, panelAt, consoleAt, locateControls }
 }

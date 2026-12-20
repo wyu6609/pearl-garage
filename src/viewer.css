@@ -81,23 +81,6 @@
   height: clamp(185px, min(51vw, 90dvh - 262px), 512px);
   background: radial-gradient(ellipse at 50% 60%, #fff, #f5f6f8);
 }
-.orbit-stage::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  background: radial-gradient(ellipse at 50% 72%, #687384, #313b4c 55%, #151c28);
-  opacity: 0;
-  transition: opacity 320ms ease;
-}
-.orbit-stage[data-drl='true']::before {
-  opacity: 1;
-}
-@media (prefers-reduced-motion: reduce) {
-  .orbit-stage::before {
-    transition: none;
-  }
-}
 .orbit-stage canvas {
   display: block;
   width: 100%;
