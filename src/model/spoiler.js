@@ -81,6 +81,9 @@ export function addSpoiler(kit, optics) {
 
   // Two genuine openings. The central saddle drops to the deck and the
   // trailing edge sweeps back and up over the shoulders of the hatch.
+  // Shorten the upper section vertically about the local deck. Keep the
+  // lip, mounting surface, light and fore-aft sweep at their original positions.
+  const riseScale = 0.84
   const blade = (w) => 2.094 + 0.025 * smooth(w, 0.13, 0.26) - 0.044 * (w / 0.75) ** 5
   const height = (w) => 1.644 + 0.059 * smooth(w, 0.132, 0.213) - 0.005 * (w / 0.75) ** 4
   const spans = [
@@ -114,7 +117,7 @@ export function addSpoiler(kit, optics) {
       [toe, bottom],
       [nose + 0.012, bottom],
       [nose + 0.004, bottom + 0.002],
-    ]
+    ].map(([depth, h]) => [depth, mix(deck(w), h, riseScale)])
   })
 
   // Smoked third stop lamp sits under the overhang, separate from the
