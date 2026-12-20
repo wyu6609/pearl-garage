@@ -1,5 +1,14 @@
 import React, { useLayoutEffect, useState } from 'react'
-import { Maximize, Minimize, Pause, Play, CircleParking, LoaderCircle } from 'lucide-react'
+import {
+  Maximize,
+  Minimize,
+  Pause,
+  Play,
+  CircleParking,
+  LoaderCircle,
+  Volume2,
+  VolumeX,
+} from 'lucide-react'
 import './drive.css'
 
 function Wheel() {
@@ -42,7 +51,7 @@ export function DriveButton({ trigger, start, load }) {
   )
 }
 
-export function DriveControls({ stage, controls, trigger, preset, paused, mph }) {
+export function DriveControls({ stage, controls, trigger, preset, paused, mph, sound, soundError }) {
   const [full, setFull] = useState(false)
   useLayoutEffect(() => {
     const el = stage.current
@@ -113,6 +122,11 @@ export function DriveControls({ stage, controls, trigger, preset, paused, mph })
         <b>{paused ? 'Paused' : 'I-80 W'}</b>
       </div>
       <div className="drive-actions">
+        {soundError && (
+          <span role="status" className="drive-sound-error">
+            Sound unavailable. Try again.
+          </span>
+        )}
         <button
           type="button"
           aria-label={paused ? 'Resume drive' : 'Pause drive'}
@@ -124,6 +138,15 @@ export function DriveControls({ stage, controls, trigger, preset, paused, mph })
           ) : (
             <Pause size={16} fill="currentColor" />
           )}
+        </button>
+        <button
+          type="button"
+          aria-label="Drive sound"
+          aria-pressed={!!sound}
+          title={sound ? 'Mute drive sounds' : 'Enable drive sounds'}
+          onClick={() => controls.current.toggleDriveSound()}
+        >
+          {sound ? <Volume2 size={19} /> : <VolumeX size={19} />}
         </button>
         <button
           type="button"

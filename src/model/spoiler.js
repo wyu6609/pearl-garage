@@ -131,8 +131,8 @@ export function addSpoiler(kit, optics) {
     ].map(([depth, h]) => [depthAt(w, depth), mix(deck(w), h, riseScale)])
   })
 
-  // Smoked third stop lamp sits under the overhang, separate from the
-  // normal running lights. Its individual reflectors remain unlit.
+  // The center lamp shares the taillights' powered lens and brighter LED
+  // guides, so it stays lit across Hybrid's EV and gas phases.
   function lens(w, h, depth, material) {
     const edge = (dy) =>
       samples(24, (t) => {
@@ -143,11 +143,11 @@ export function addSpoiler(kit, optics) {
     strip(material, edge(-h), edge(h))
   }
   lens(0.182, 0.012, 0.01, m.black)
-  lens(0.165, 0.009, 0.009, optics.ruby)
+  lens(0.165, 0.009, 0.009, optics.tail)
   for (let i = -8; i <= 8; i++) {
     const w = Math.abs(i * 0.019)
     kit.box(
-      optics.red,
+      optics.guide,
       [depthAt(w, lip(w) - 0.008), deck(w) - 0.026, i * 0.019],
       [0.003 * reach, 0.009, 0.013],
       0.001 * reach,

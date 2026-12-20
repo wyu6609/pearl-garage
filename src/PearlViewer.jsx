@@ -108,6 +108,8 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
       driveView: drive?.preset,
       drivePaused: drive?.paused,
       driveMph: drive && Math.round(drive.mph),
+      driveSound: !!drive?.audio,
+      driveSoundError: drive?.soundError,
       consoleView: !!cabinCamera,
       view,
       opened: { ...assembly.targets },
@@ -179,15 +181,42 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
   }
   function startDrive(make) {
     if (disposed || drive || cinema || covered) return
-    scene.prepareDrive(make)
+    const createAudio = scene.prepareDrive(make)
     parked = { view, spinning, camera: { ...camera } }
     spinning = false
     markers.ignition.hidden = true
     highlight(null)
     hybrid.setDriving(true)
-    drive = { paused: false, mph: 0, elapsed: 0, distance: 0, reduced: reduced.matches }
+    drive = { paused: false, mph: 0, elapsed: 0, distance: 0, reduced: reduced.matches, createAudio }
     setDriveView('chase')
     resume()
+  }
+  function syncDriveSound() {
+    drive?.audio?.setActive(!drive.paused && !document.hidden && inView && !covered)
+  }
+  function toggleDriveSound() {
+    if (!drive) return
+    const trip = drive
+    const failed = () => {
+      if (trip !== drive || disposed) return
+      trip.audio?.close()
+      trip.audio = null
+      trip.soundError = true
+      publish()
+    }
+    trip.soundError = false
+    if (trip.audio) {
+      trip.audio.close()
+      trip.audio = null
+    } else {
+      try {
+        trip.audio = trip.createAudio(failed)
+        syncDriveSound()
+      } catch {
+        return failed()
+      }
+    }
+    publish()
   }
   function pauseDrive() {
     if (!drive) return
@@ -198,6 +227,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
   function park() {
     if (!drive) return
     fingers.clear()
+    drive.audio?.close()
     drive = null
     view = parked.view
     spinning = parked.spinning && !reduced.matches
@@ -443,6 +473,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
   on('webglcontextlost', fail)
   function resume() {
     lastTime = null
+    syncDriveSound()
     requestDraw()
   }
   const visibility = new IntersectionObserver(([entry]) => {
@@ -477,6 +508,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     startDrive,
     setDriveView,
     pauseDrive,
+    toggleDriveSound,
     park,
     reset,
     group,
@@ -495,6 +527,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
       resize.disconnect()
       visibility.disconnect()
       cancelAnimationFrame(frame)
+      drive?.audio?.close()
       hybrid.dispose()
       scene.dispose()
     },
@@ -720,6 +753,8 @@ export function PearlViewer({ intro, covered, onDetails }) {
       driveView,
       drivePaused,
       driveMph,
+      driveSound,
+      driveSoundError,
       consoleView,
       view,
       opened,
@@ -908,6 +943,8 @@ export function PearlViewer({ intro, covered, onDetails }) {
             preset={driveView}
             paused={drivePaused}
             mph={driveMph}
+            sound={driveSound}
+            soundError={driveSoundError}
           />
         )}
         {ready && !cinematic && !driveView && (

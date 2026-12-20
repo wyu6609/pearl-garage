@@ -19,7 +19,9 @@ export function makeTraffic() {
     }
   }
   const spots = []
+  const passingLanes = []
   function lane(z, count, speed, start) {
+    const first = spots.length
     for (let i = 0; i < count; i++) {
       const gap = circuit / count
       spots.push({
@@ -29,6 +31,9 @@ export function makeTraffic() {
         wave: Math.random() * 6.28,
       })
     }
+    // Keep references to the live slots. The pace cars in Pearl's own
+    // lane never pass the listener and don't need a sound source.
+    passingLanes.push(spots.slice(first))
   }
   // Parallel flow starts with an overtaking car just behind the driver.
   lane(3.66, 6, 27 + Math.random() * 2, 36)
@@ -106,5 +111,5 @@ export function makeTraffic() {
       for (const wheel of car.userData.wheels) wheel.rotation.z = angle
     }
   }
-  return { group, update }
+  return { group, update, passingLanes }
 }

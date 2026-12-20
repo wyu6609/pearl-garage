@@ -346,6 +346,7 @@ export function createScene(canvas) {
   }
   function prepareDrive(make) {
     highway ??= make(scene.environment)
+    return highway.createAudio
   }
   return { draw, dispose, panelAt, consoleAt, locateControls, prepareDrive }
 }

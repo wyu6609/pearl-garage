@@ -163,6 +163,19 @@ body:has(.orbit-stage[data-full='true']) {
 .drive-actions {
   right: calc(var(--inset) + env(safe-area-inset-right));
 }
+.drive-actions button[aria-pressed='true'] {
+  background: #ffffff30;
+}
+.drive-sound-error {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  padding: 7px 12px;
+  white-space: nowrap;
+  font-size: 12px;
+  background: #111821e6;
+  border-radius: 20px;
+}
 .drive-actions button:last-child {
   margin-left: 4px;
   gap: 6px;
@@ -189,7 +202,7 @@ body:has(.orbit-stage[data-full='true']) {
 @media (max-width: 470px) {
   .drive-meter {
     height: 40px;
-    padding: 0 12px;
+    padding: 0 10px;
     gap: 4px;
   }
   .drive-meter strong {
@@ -214,6 +227,11 @@ body:has(.orbit-stage[data-full='true']) {
 @media (max-width: 370px) {
   .drive-meter :is(i, b) {
     display: none;
+  }
+}
+@media (max-width: 380px) {
+  .drive-hud {
+    --inset: 8px;
   }
 }
 @media (prefers-reduced-motion: no-preference) {

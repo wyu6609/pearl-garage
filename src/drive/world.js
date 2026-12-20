@@ -3,6 +3,7 @@ import { makeHorizon } from './horizon'
 import { makeRoad } from './road'
 import { makeWoodland } from './woodland'
 import { makeTraffic } from './traffic'
+import { createDriveAudio } from './audio'
 
 function driveCamera(camera, cabin, a, e, zoom) {
   const aspect = camera.aspect
@@ -78,6 +79,7 @@ export function createHighway(environment) {
       lastRear = elapsed
     }
     renderer.render(world, camera)
+    drive.audio?.update(drive, camera)
     return cabin ? target?.texture : null
   }
   function dispose() {
@@ -92,5 +94,10 @@ export function createHighway(environment) {
     })
     for (const item of resources) item.dispose()
   }
-  return { draw, driveCamera, dispose }
+  return {
+    draw,
+    driveCamera,
+    dispose,
+    createAudio: (onError) => createDriveAudio(traffic.passingLanes, onError),
+  }
 }

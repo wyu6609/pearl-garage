@@ -15,7 +15,7 @@ export function smokedOptics(m) {
     material.envMapIntensity = 0.72
     return material
   }
-  // Separate the running lights from the bumper reflectors and stop lamp.
+  // The taillights and high center lamp light up together. Reflectors stay passive.
   const running = (color, emission, strength) => {
     const material = lens(color, 0.2)
     material.emissive.set(emission)
