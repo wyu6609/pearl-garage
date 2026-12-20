@@ -33,36 +33,6 @@ function makeFlare(pupils) {
   return flare
 }
 
-// Light falling on the floor gives the beam a direction as the model turns.
-function makeFootprint() {
-  const material = new THREE.ShaderMaterial({
-    uniforms: { high: { value: 0 } },
-    transparent: true,
-    depthWrite: false,
-    vertexShader: `
-      varying vec2 ground;
-      void main(){
-        ground=position.xy;
-        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
-      }`,
-    fragmentShader: `
-      varying vec2 ground;
-      uniform float high;
-      void main() {
-        float dist = 1.98 - ground.x;
-        float width = .24 + dist * .35;
-        float across = (abs(ground.y) - .72) / width;
-        float edge = 1. - smoothstep(.25, 1., abs(across));
-        float footprint = smoothstep(.05,.7,dist)*(1.-smoothstep(.68,2.3+high*1.5,dist));
-        gl_FragColor=vec4(.75,.88,1.,edge*footprint*(.21+.18*high));
-      }`,
-  })
-  const light = new THREE.Mesh(new THREE.PlaneGeometry(4, 5), material)
-  light.position.set(-4.13, 0.008, 0)
-  light.rotation.x = -Math.PI / 2
-  return light
-}
-
 // A depth-tested veil of scattered light follows the LED light guides all
 // the way around the fender. The body hides the far side as the camera orbits.
 export function runningLights(body) {
@@ -76,7 +46,6 @@ export function runningLights(body) {
   const prisms = body.children.find((o) => o.material?.name === 'pearl-drl-prisms')?.material
   const projector = body.children.find((o) => o.material?.name === 'pearl-projector').material
   const flare = makeFlare(projector.userData.pupils)
-  const footprint = makeFootprint()
   // Sample the same paths that generated the two guides, including the
   // step at the grille. Even spacing prevents a bright dot at each corner.
   const pts = []
@@ -110,12 +79,10 @@ export function runningLights(body) {
   )
   glow.frustumCulled = false
   glow.renderOrder = 3
-  body.add(glow, flare, footprint)
+  body.add(glow, flare)
   return (on, high, angle, height, view) => {
     for (const mat of rear) mat.emissiveIntensity = on ? mat.userData.runningIntensity : 0
     projector.uniforms.beam.value = on ? (high ? 2 : 1) : 0
-    footprint.visible = on && view === 'exterior'
-    footprint.material.uniforms.high.value = Number(high)
     lens.emissive.setHex(0xd9edff)
     lens.emissiveIntensity = on ? 3.8 : 0
     lens.color.setHex(on ? 0xf6fdff : 0xa7b4c4)

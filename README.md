@@ -35,7 +35,7 @@ Pearl’s custom Three.js model approximates the RAV4 Hybrid SE using photos and
 
 ### Lights and hybrid idle
 
-- **Hybrid** powers the front light guides, low beams and red rear running lights. The studio background stays the same. **High beams** raises and brightens the projector beams while power is on. High beams reset on shutdown or reopening the viewer. The center brake lamp stays off. The optical model approximates the Hybrid SE lighting shown in [Toyota’s 2022 RAV4 brochure](https://www.toyota.com/content/dam/toyota/brochures/pdf/2022/rav4_ebrochure.pdf#page=16).
+- **Hybrid** powers the front light guides, low beams and red rear running lights. The gray studio and faint half-meter floor grid stay at the same brightness through startup, shutdown and beam changes. **High beams** raises and brightens the projector beams while power is on. High beams reset on shutdown or reopening the viewer. The center brake lamp stays off. The optical model approximates the Hybrid SE lighting shown in [Toyota’s 2022 RAV4 brochure](https://www.toyota.com/content/dam/toyota/brochures/pdf/2022/rav4_ebrochure.pdf#page=16).
 - **Hybrid** starts a silent simulation. A short electric interval leads to 10 to 17 seconds of gasoline engine operation and 7 to 14 seconds of electric standby. Timing varies for demonstration purposes. Both exhaust outlets release condensation while the engine runs. Reduced-motion mode disables body vibration.
 - **Sound** starts the simulation with audio or toggles sound during an active cycle. The viewer fetches five small local audio clips only after you opt in. Hiding the page or closing the viewer stops the audio and pauses the simulation.
 

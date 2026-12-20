@@ -51,6 +51,39 @@ function studioMap() {
   return map
 }
 
+// Half-meter floor grid in world space. Filter the lines in screen pixels
+// and let them disappear near the horizon before they become subpixel noise.
+function studioGrid(pixelRatio) {
+  const material = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    toneMapped: false,
+    uniforms: { pixelRatio: { value: pixelRatio } },
+    vertexShader: `
+      varying vec2 tile;
+      void main() {
+        tile = position.xy * 2.;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
+      }`,
+    fragmentShader: `
+      uniform float pixelRatio;
+      varying vec2 tile;
+      void main() {
+        vec2 pixel = max(fwidth(tile), vec2(.00001)) * pixelRatio;
+        vec2 dist = abs(fract(tile + .5) - .5) / pixel;
+        vec2 line = (1. - smoothstep(vec2(.04), vec2(.91), dist))
+                  * (1. - smoothstep(vec2(.065), vec2(.2), pixel));
+        float fade = 1. - smoothstep(6., 21., length(tile));
+        gl_FragColor = vec4(.21, .25, .29, .128 * fade * max(line.x, line.y));
+      }`,
+  })
+  const grid = new THREE.Mesh(new THREE.PlaneGeometry(22, 22), material)
+  grid.rotation.x = -Math.PI / 2
+  grid.renderOrder = -1
+  grid.layers.set(1) // Exclude from mirror captures and panel picking.
+  return grid
+}
+
 // A few soft contact shadows keep the wheels planted without a shadow pass.
 function groundShadow() {
   const surface = document.createElement('canvas')
@@ -204,6 +237,8 @@ export function createScene(canvas) {
     rim.position.set(4, 4.55, -9)
     scene.add(key, rim, new THREE.HemisphereLight(0xf4f6ff, 0xd5d1cb, 0.51))
     renderer.setPixelRatio(Math.min(2, Math.max(1.35, window.devicePixelRatio || 1)))
+    camera.layers.enable(1)
+    scene.add(studioGrid(renderer.getPixelRatio()))
   } catch (error) {
     dispose()
     throw error

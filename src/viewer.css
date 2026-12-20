@@ -79,7 +79,8 @@
   isolation: isolate;
   border-radius: 16px;
   height: clamp(185px, min(51vw, 90dvh - 262px), 512px);
-  background: radial-gradient(ellipse at 50% 60%, #fff, #f5f6f8);
+  /* A fixed gray studio behind the transparent canvas in every power state. */
+  background: linear-gradient(180deg, #d1d3d6, #e1e3e5 39%, #cdd0d3);
 }
 .orbit-stage canvas {
   display: block;
