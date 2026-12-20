@@ -79,6 +79,9 @@ export function frameCamera(
       camera.fov = blend(camera.fov, Math.max(4, verticalAngle(framing, 48)))
     }
     radius = framing / (2 * Math.tan((camera.fov * Math.PI) / 360))
+    // A narrow portrait viewport can back the camera almost 60 m away.
+    // Leave space beyond the car for the passenger's walk out of frame.
+    camera.far = Math.max(camera.far, radius + 28)
     // Preserve depth precision on trim and ribbons in the long-lens shot.
     if (follow) camera.near = Math.max(0.024, radius - 12)
   } else {

@@ -1,9 +1,9 @@
 import { ease } from '../rack.js'
-import { aboardAt, rackAt, unloadAt, awayAt } from '../ride.js'
+import { aboardAt, rackAt } from '../ride.js'
 
 // Time, target xyz, orbit, elevation, minimum width and height. Use an
 // unwrapped angle to hand the shot back to the ordinary rack close-up.
-const arrival = [
+const shots = [
   [0, 2.78, 1.02, 1.02, -2.49, 0.135, 4.16, 2.76],
   [1.15, 2.78, 1.02, 1.02, -2.49, 0.135, 4.16, 2.76],
   [1.84, 2.6, 1, 0.74, -2.42, 0.115, 3.57, 2.46],
@@ -23,21 +23,8 @@ const arrival = [
   [10.45, -0.222, 1.122, -0.621, -2.04, 0.084, 2.23, 1.56],
   [aboardAt, 0.41, 1, 0, -2.29, 0.15, 4, 2.6],
 ]
-// Look past the open passenger door. Once it shuts, let her walk out of
-// the stationary shot before handing back to the hitch camera.
-const departure = [
-  [0, -0.21, 1.1, -0.64, -2.05, 0.084, 2.48, 1.75],
-  [0.98, -0.21, 1.1, -0.64, -2.05, 0.084, 2.48, 1.75],
-  [1.84, -0.03, 0.95, -1.04, -2.13, 0.13, 3.18, 2.36],
-  [2.88, 0.08, 0.95, -1.04, -2.05, 0.13, 3.27, 2.36],
-  [3.72, 0.31, 0.94, -1.08, -1.87, 0.162, 3.42, 2.41],
-  [4.45, 0.56, 0.94, -1.1, -1.75, 0.185, 3.48, 2.3],
-  [awayAt, 0.56, 0.94, -1.1, -1.75, 0.185, 3.48, 2.3],
-]
 export function rideCamera(time, aspect) {
-  const leaving = time > aboardAt
-  const t = leaving ? time - aboardAt : time
-  const shots = leaving ? departure : arrival
+  const t = Math.min(time, aboardAt)
   let i = 0
   while (i < shots.length - 2 && shots[i + 1][0] < t) i++
   const p = shots[i],
@@ -63,8 +50,6 @@ export function rideCamera(time, aspect) {
     a,
     e,
     span: Math.max(w / aspect, h),
-    weight:
-      ease(t, 0, 0.88) *
-      (1 - (leaving ? ease(t, unloadAt, unloadAt + 0.86) : ease(t, rackAt, aboardAt))),
+    weight: ease(t, 0, 0.88) * (1 - ease(t, rackAt, aboardAt)),
   }
 }

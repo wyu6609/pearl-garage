@@ -74,9 +74,20 @@ export function makePassenger(body) {
   const grip = [0, 0]
   const palms = [vec(), vec()]
   const turn = (q, yaw, pitch = 0, tilt = 0) => q.setFromEuler(angle.set(tilt, yaw, pitch))
-  function pose(time, drive) {
-    group.visible = time > 0
-    if (!group.visible) return
+  const cargo = [vec(1.923, 0.75, 0.187), vec(1.923, 0.75, -0.187)]
+  function pose(time, drive, stowed = false, route) {
+    root.visible = time > 0
+    group.visible = root.visible || stowed
+    if (!root.visible) {
+      // The same pair stays on the cargo floor, including instant removal.
+      if (stowed)
+        helmets.forEach((helmet, i) => {
+          helmet.position.copy(cargo[i])
+          helmet.rotation.set(0, 0, 0)
+          helmet.userData.carry(0)
+        })
+      return
+    }
     const leaving = time > aboardAt
     const t = leaving ? time - aboardAt : time
     const S = (a, b) => ease(t, a, b)
@@ -84,9 +95,9 @@ export function makePassenger(body) {
     const riding = time === aboardAt && drive
     const life = passengerLife(riding)
     const { raise, sweep, breathe } = life
-    const [x, z, yaw] = position(t, leaving)
+    const [x, z, yaw] = position(t, leaving, route)
     const walk = leaving ? S(4.34, 4.99) : 1 - S(2.02, 2.67) + band(3.67, 4.18, 6.12, 6.64)
-    const angles = feet.map((f, i) => footfall(i, t, leaving, f))
+    const angles = feet.map((f, i) => footfall(i, t, leaving, f, route))
     // Derive the opposing arm swing and weight shift from the actual feet.
     // This also brings the shoulders to rest as the last shoe plants.
     const separation = (feet[0].x - feet[1].x) * cos(yaw) - (feet[0].z - feet[1].z) * sin(yaw)
@@ -336,7 +347,7 @@ export function makePassenger(body) {
         ((0.16 * hang) / 0.094) * (1 - liftBag),
         'YXZ',
       )
-      if (deposit === 1) helmet.position.set(1.923, 0.75, side * 0.187)
+      if (deposit === 1) helmet.position.copy(cargo[i])
       else helmet.position.copy(palm).sub(temp.set(0, 0.23, 0).applyQuaternion(helmet.quaternion))
     }
     updateCloth(seated, stride, time, grip, belt)

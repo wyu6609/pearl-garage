@@ -41,15 +41,40 @@ const departure = [
   [4.34, 0.411, -1.48, 0.55],
   [4.63, 0.299, -1.5, 0.019],
   [5.02, -0.115, -1.54, -0.12],
-  [5.97, -1.423, -1.782, -0.35],
-  [6.8, -2.32, -2.51, -1.16],
-  [7.57, -2.46, -3.58, -1.69],
-  [12.85, -1.512, -11.496, -1.69],
-  [13.8, -1.341, -12.921, -1.69],
+]
+// Choose the route once at the door. For a side view she walks past the hood.
+// Viewed end-on she arcs away from the car so she exits across the screen.
+const forward = [
+  ...departure,
+  [5.97, -1.443, -1.742, -0.16],
+  [6.8, -2.635, -1.871, 0],
+  [7.57, -3.762, -1.753, 0.224],
+  [12.85, -11.427, 0.32, 0.274],
+  [22, -24.646, 4.037, 0.274],
+]
+// From behind the driver, bend beyond the hood to avoid receding along
+// the line of sight and emerging behind the rack.
+const around = [
+  ...departure,
+  [5.97, -1.443, -1.742, -0.16],
+  [6.8, -2.635, -1.871, 0],
+  [7.57, -3.703, -1.596, 0.495],
+  [12.85, -10.07, 3.72, 0.725],
+  [22, -20.34, 12.82, 0.725],
+]
+const across = [
+  ...departure,
+  [5.68, -0.934, -1.871, -0.74],
+  [6.43, -1.368, -2.842, -1.51],
+  [7.24, -1.372, -4.039, -1.571],
+  [12.85, -1.372, -12.454, -1.571],
+  [22, -1.372, -26.179, -1.571],
 ]
 
-export function position(t, leaving) {
-  const path = leaving ? departure : arrival
+const routes = { forward, around, across }
+
+export function position(t, leaving, route = 'forward') {
+  const path = leaving ? routes[route] : arrival
   if (t >= path.at(-1)[0]) return path.at(-1).slice(1)
   let i = 0
   while (t > path[i + 1][0]) i++
@@ -81,32 +106,34 @@ const pivots = new Map([
   [3.89, [0.362, -1.378, 0.45]],
   [4.54, [0.218, -1.566, 0.02]],
 ])
-function print(at, side, leaving) {
+function print(at, side, leaving, route) {
   const plant =
     !leaving && (at === 2.27 || at === 2.64)
       ? 2.7
       : !leaving && (at === 6.19 || at === 6.61)
         ? 6.59
         : at + 0.213
-  let [x, z, yaw] = position(plant, leaving)
+  let [x, z, yaw] = position(plant, leaving, route)
   const spread = side * (plant === 2.7 ? 0.122 : plant === 6.59 ? 0.076 : 0.049)
   x += spread * sin(yaw)
   z += spread * cos(yaw)
   if (pivots.has(at)) [x, z, yaw] = pivots.get(at)
   return { at, foot: new Vector3(x, 0.071, z), yaw }
 }
-function track(side, leaving) {
+function track(side, leaving, route) {
   // First contact on exit is the outside (right) shoe.
   const beats = leaving ? exitSteps : [-0.86, -0.41, ...steps]
   return beats
     .filter((_, i) => i % 2 === (side === (leaving ? -1 : 1) ? 0 : 1))
-    .map((t) => print(t, side, leaving))
+    .map((t) => print(t, side, leaving, route))
 }
 const approach = [track(1, false), track(-1, false)]
-const away = [track(1, true), track(-1, true)]
+const departures = Object.fromEntries(
+  Object.keys(routes).map((route) => [route, [track(1, true, route), track(-1, true, route)]]),
+)
 
-export function footfall(index, t, leaving, foot) {
-  const track = (leaving ? away : approach)[index]
+export function footfall(index, t, leaving, foot, route = 'forward') {
+  const track = (leaving ? departures[route] : approach)[index]
   let k = 0
   while (k < track.length - 1 && t >= track[k + 1].at) k++
   const p = track[k],

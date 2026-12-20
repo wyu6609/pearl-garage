@@ -182,9 +182,11 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     const caption = carrier.caption
     const loadingBikes = carrier.step(
       dt,
-      !!(assembly.positions.hatch || (carrier.boarding && assembly.positions.frontRight)),
+      !!((assembly.positions.hatch && !carrier.stowed) ||
+        (carrier.boarding && assembly.positions.frontRight)),
       reduced.matches,
       effects ? garage : null,
+      scene.passengerInFrame,
     )
     if (carrier.caption !== caption) publish()
     if (drive) {
@@ -223,6 +225,10 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
         view,
         drive,
         rackTime: carrier.time,
+        frameTime: carrier.frameTime,
+        frameDoor: carrier.frameDoor,
+        helmetsStowed: carrier.stowed,
+        exitRoute: carrier.route,
         rackCloseUp: carrier.closeUp,
         passengerTime: carrier.passenger,
         followPassenger: carrier.following,
@@ -535,7 +541,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     requestDraw()
   }
   function focus(name, { raised = false, restore } = {}) {
-    carrier.cancelLook()
+    carrier.cancelLook(true)
     spin(false)
     if (name !== 'cabin') markers.ignition.hidden = true
     highlight(null)
@@ -555,12 +561,13 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     for (const key of keys) assembly.set(key, open)
     focus('exterior', { raised: open })
   }
-  function clearRide() {
-    if (carrier.boarding) garage.stop()
-    carrier.clear()
+  function clearRide(reset = false) {
+    if (carrier.boarding && (reset || !carrier.stowed)) garage.stop()
+    if (reset) carrier.clear()
+    else carrier.openHatch()
   }
   function reset() {
-    clearRide()
+    clearRide(true)
     group(allPanels, false)
   }
   function toggleRack() {
@@ -569,9 +576,9 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     if (!carrier.active && effects && !reduced.matches) garage.prepareGreeting(hello)
     assembly.set('hatch', false)
     assembly.set('frontRight', false)
-    if (view !== 'exterior') focus('exterior')
+    if (!carrier.active && view !== 'exterior') focus('exterior')
     spin(false)
-    carrier.toggle(reduced.matches)
+    carrier.toggle(reduced.matches, assembly.positions.frontRight)
     lastTime = null
     publish()
     requestDraw()

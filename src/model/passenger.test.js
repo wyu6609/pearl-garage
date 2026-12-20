@@ -3,9 +3,8 @@ import assert from 'node:assert/strict'
 import { Box3, Group, PerspectiveCamera, Vector3 } from 'three'
 import { panels } from '../inspection.js'
 import { rackDuration } from '../rack.js'
-import { aboardAt, awayAt, bikeOuting, hello, helloAt, ridePanels, unloadAt } from '../ride.js'
+import { aboardAt, awayAt, bikeOuting, hello, helloAt, ridePanels } from '../ride.js'
 import { makePassenger } from './passenger.js'
-import { rideCamera } from './rideCamera.js'
 import { passengerLife } from './passengerLife.js'
 import { highwayRate } from '../drive/entrance.js'
 import { cabinCamera } from './driverCamera.js'
@@ -42,12 +41,18 @@ test('helmets, greeting, passenger door and hitch always run in order', () => {
     assert.equal(ride.passenger, aboardAt)
     assert.equal(ride.time, rackDuration)
     ride.toggle(false)
+    assert.equal(ride.caption, 'Unloading bikes')
     events.length = 0
     for (let t = 0; t < awayAt + 1; t += dt) {
       if (!ride.step(dt, false, false, audio)) break
       const exit = ride.passenger - aboardAt
       assert.ok(exit > 0 && ride.boarding)
-      if (exit < unloadAt) assert.equal(ride.time, rackDuration)
+      assert.ok(ride.time < rackDuration)
+      assert.equal(ride.following, false)
+      assert.equal(ride.frameTime, rackDuration)
+      assert.equal(ride.frameDoor, 0)
+      if (exit > 1.8 && exit < 2.8) assert.ok(ride.time > 1.42, 'door and bikes move together')
+      if (exit > 4.81) assert.equal(ride.time, 0)
       const { hatch, frontRight } = ridePanels(ride.passenger)
       assert.equal(hatch, 0)
       if (exit > 1.8 && exit < 3.7) assert.equal(frontRight, 1)
@@ -58,7 +63,74 @@ test('helmets, greeting, passenger door and hitch always run in order', () => {
       ['frontRight', false],
     ])
     assert.equal(ride.time + ride.passenger + ride.closeUp, 0)
+    assert.equal(ride.stowed, true)
   }
+})
+
+test('unloading holds the chosen shot, respects manual changes and keeps the pair in the trunk', () => {
+  for (const [azimuth, route] of [
+    [2.36, 'around'],
+    [-2.36, 'across'],
+    [0, 'across'],
+    [-1.57, 'forward'],
+  ]) {
+    const view = camera()
+    const ride = bikeOuting(view)
+    ride.toggle(true)
+    const chosen = { azimuth, elevation: 0.28, zoom: 1.23 }
+    Object.assign(view, chosen)
+    ride.toggle(false)
+    assert.equal(ride.route, route)
+    ride.step(2.1, false, false)
+    assert.deepEqual(view, chosen)
+    assert.equal(ride.frameTime, rackDuration)
+    assert.equal(ride.closeUp, 0)
+    ride.cancelLook()
+    view.azimuth += 0.65
+    ride.step(3.4, false, false)
+    assert.equal(ride.time, 0)
+    const walking = ride.passenger
+    ride.openHatch()
+    assert.equal(ride.passenger, walking)
+    assert.equal(
+      ride.step(2.5, false, false, null, () => true),
+      true,
+    )
+    assert.equal(ride.route, route)
+    assert.equal(
+      ride.step(0.05, false, false, null, () => false),
+      false,
+    )
+    assert.equal(ride.passenger, 0)
+    assert.deepEqual(view, { ...chosen, azimuth: azimuth + 0.65 })
+    assert.equal(ride.frameTime, rackDuration)
+    ride.openHatch()
+    assert.equal(ride.stowed, true)
+    ride.toggle(false)
+    assert.equal(ride.stowed, false)
+    assert.equal(ride.frameTime, 0)
+    ride.clear()
+    assert.equal(ride.stowed, false)
+  }
+})
+
+test('removal during a loading close-up freezes its actual framing', () => {
+  const view = camera()
+  const ride = bikeOuting(view)
+  ride.toggle(false)
+  for (let i = 0; i < 126; i++) ride.step(0.1, false, false)
+  const chosen = { ...view }
+  const mounted = ride.time
+  assert.ok(mounted > 0 && mounted < rackDuration)
+  assert.equal(ride.closeUp, 1)
+  ride.toggle(false)
+  ride.step(3, false, false)
+  assert.equal(ride.time, 0)
+  assert.equal(ride.frameTime, mounted)
+  assert.equal(ride.closeUp, 1)
+  assert.deepEqual(view, chosen)
+  ride.clear()
+  assert.equal(ride.frameTime + ride.closeUp, 0)
 })
 
 test('manual orbit, interruption, immediate Drive and reduced motion settle cleanly', () => {
@@ -87,9 +159,14 @@ test('manual orbit, interruption, immediate Drive and reduced motion settle clea
     assert.equal(ride.time, rackDuration)
     assert.equal(ride.passenger, aboardAt)
     assert.ok(!ride.following && !ride.boarding)
+    cam.azimuth = -1.29
     ride.toggle(reduced)
     if (!reduced) ride.finish()
     assert.equal(ride.time + ride.passenger, 0)
+    assert.equal(cam.azimuth, -1.29)
+    assert.equal(ride.stowed, true)
+    ride.clear()
+    assert.equal(ride.stowed, false)
   }
 })
 
@@ -219,27 +296,27 @@ test('removal swings feet out in turn, follows the door and walks beyond the hel
       .add(hinge)
     assert.ok(palms[1].distanceTo(handle) < 0.018, 'contact at ' + t)
   }
-  for (const aspect of [0.46, 1, 1.92, 2.4]) {
-    const shot = rideCamera(aboardAt + 4.55, aspect)
-    assert.deepEqual(rideCamera(aboardAt + unloadAt - 0.01, aspect), shot)
-    pose(unloadAt - 0.01)
-    const box = new Box3().setFromObject(root, true)
-    const lens = new PerspectiveCamera(4, aspect, 0.024, 60)
-    const radius = shot.span / (2 * Math.tan((lens.fov * Math.PI) / 360))
-    lens.position.set(
-      shot.x - radius * Math.cos(shot.a) * Math.cos(shot.e),
-      shot.y + radius * Math.sin(shot.e),
-      shot.z + radius * Math.sin(shot.a) * Math.cos(shot.e),
-    )
-    lens.lookAt(shot.x, shot.y, shot.z)
-    lens.updateMatrixWorld()
-    assert.ok(
-      box.applyMatrix4(lens.matrixWorldInverse).applyMatrix4(lens.projectionMatrix).min.x > 1,
-    )
+  for (const route of ['forward', 'across', 'around']) {
+    for (let t = 0.1; t < awayAt; t += 0.1) {
+      actor.pose(aboardAt + t, null, true, route)
+      assert.ok(root.position.x < 0.5, 'stay clear of the hitch')
+      if (t > 4.6 && root.position.x > -2.4) assert.ok(root.position.z < -1.35)
+    }
+    assert.ok(root.position.length() > 18)
   }
-  pose(awayAt - 0.15)
-  assert.ok(group.visible && root.position.z < -8)
-  for (const h of helmets) assert.equal(h.position.y, 0.75)
+  // Even instant removal after a carried pose restores both helmets, with
+  // straps released, while only the passenger disappears.
+  actor.pose(1.3)
+  actor.pose(0, null, true)
+  assert.ok(group.visible && !root.visible)
+  assert.equal(helmets.length, 2)
+  for (const [i, h] of helmets.entries()) {
+    assert.ok(h.visible)
+    assert.deepEqual(h.position.toArray(), [1.923, 0.75, i ? -0.187 : 0.187])
+    assert.equal(h.children[1].morphTargetInfluences[0], 0)
+  }
+  actor.pose(1)
+  assert.ok(root.visible)
 })
 
 test('Drive has distinct looks, irregular blinks and stable paused or reduced poses', () => {

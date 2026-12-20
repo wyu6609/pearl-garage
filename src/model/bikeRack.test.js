@@ -80,9 +80,8 @@ test('The loading shot waits for the liftgate, can reverse and yields to manual 
   assert.ok(partial > 2.64 && partial < rackDuration)
   rack.toggle(false)
   assert.equal(rack.time, partial)
-  rack.cancelLook()
   view.azimuth = 1.8
-  for (let i = 0; i < 180; i++) rack.step(1 / 60, false, false)
+  for (let i = 0; i < 300; i++) rack.step(1 / 60, false, false)
   assert.equal(rack.time, 0)
   assert.equal(view.azimuth, 1.8)
   rack.toggle(true)

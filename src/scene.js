@@ -335,6 +335,17 @@ export function createScene(canvas) {
       spot.rotation.z = Math.atan2(-ankle.matrixWorld.elements[2], ankle.matrixWorld.elements[0])
     }
   }
+  // Use the last rendered view to finish the walk only after her whole
+  // silhouette is clear, even at minimum zoom on a wide screen.
+  const frustum = new THREE.Frustum()
+  const projection = new THREE.Matrix4()
+  const bounds = new THREE.Sphere(new THREE.Vector3(), 1.06)
+  function passengerInFrame() {
+    if (!passenger) return false
+    passenger.root.getWorldPosition(bounds.center)
+    projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+    return frustum.setFromProjectionMatrix(projection).intersectsSphere(bounds)
+  }
   let width, height
   function draw(
     a,
@@ -343,6 +354,10 @@ export function createScene(canvas) {
     {
       drive = null,
       rackTime = 0,
+      frameTime = rackTime,
+      frameDoor,
+      helmetsStowed = false,
+      exitRoute,
       rackCloseUp = 0,
       passengerTime = 0,
       followPassenger = false,
@@ -385,7 +400,7 @@ export function createScene(canvas) {
     const walking = intro && intro.time < seatedAt
     const road = intro ? roadMix(intro.time, intro.parking) : Number(!!drive)
     if (intro) opened = panelPose(intro)
-    if (passengerTime && !passenger) {
+    if ((passengerTime || helmetsStowed) && !passenger) {
       passenger = makePassenger(body)
       for (const leg of [passenger.left, passenger.right]) {
         leg.shadow = groundShadow(false, true)
@@ -398,8 +413,13 @@ export function createScene(canvas) {
       // Keep transient poses out of cached cabin reflections.
       if (passenger.root.layers.isEnabled(1) !== boarding)
         passenger.root.traverse((part) => part.layers.set(boarding ? 1 : 0))
-      if (boarding) opened = { ...opened, ...ridePanels(passengerTime) }
-      passenger.pose(passengerTime, drive)
+      if (boarding) {
+        const panels = ridePanels(passengerTime)
+        opened = passengerTime > aboardAt
+          ? { ...opened, frontRight: panels.frontRight }
+          : { ...opened, ...panels }
+      }
+      passenger.pose(passengerTime, drive, helmetsStowed, exitRoute)
       if (boarding) footShadows(passenger, 0.071)
       else passenger.left.shadow.visible = passenger.right.shadow.visible = false
     }
@@ -459,9 +479,9 @@ export function createScene(canvas) {
         a,
         e,
         zoom,
-        opened,
+        frameDoor == null ? opened : { ...opened, frontRight: frameDoor },
         consoleView,
-        ease(rackTime, 0, 1.4),
+        ease(frameTime, 0, 1.4),
         rackCloseUp,
         followPassenger ? passengerTime : 0,
       )
@@ -523,6 +543,7 @@ export function createScene(canvas) {
   }
   return {
     draw,
+    passengerInFrame,
     dispose,
     panelAt,
     mirrorAt,
