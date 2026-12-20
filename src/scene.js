@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { isHeadlamp } from './inspection'
 import { frameCamera, rig } from './model/articulation'
+import { addDriver } from './model/driver'
 import { makePearl } from './model/body'
 import { switches } from './model/dashboard'
 import { createVapor } from './model/vapor'
@@ -146,7 +147,18 @@ export function createScene(canvas) {
   const scene = new THREE.Scene()
   const vehicle = new THREE.Group()
   const camera = new THREE.PerspectiveCamera(17.7, 1, 0.024, 60)
-  let lighting, body, lights, vapor, pose, updateDashboard, mirrors, wheels, grid, highway, shadow
+  let updateDriver,
+    lighting,
+    body,
+    lights,
+    vapor,
+    pose,
+    updateDashboard,
+    mirrors,
+    wheels,
+    grid,
+    highway,
+    shadow
   const studioRatio = Math.min(2, Math.max(1.35, window.devicePixelRatio || 1))
   // Cap fill rate on high-density phones, then adapt only after sustained slow frames.
   let driveRatio = Math.min(1.5, window.devicePixelRatio || 1),
@@ -238,6 +250,7 @@ export function createScene(canvas) {
     pmrem.dispose()
     ;({ body, updateDashboard } = makePearl())
     pose = rig(body)
+    updateDriver = addDriver(body)
     mirrors = createMirrors(body, scene, renderer)
     body.traverse(({ material }) => {
       if (material?.userData.exteriorTint) glazing.add(material)
@@ -269,6 +282,7 @@ export function createScene(canvas) {
     zoom,
     {
       drive = null,
+      consoleView = false,
       welcome = null,
       highBeams = false,
       dt = 0,
@@ -303,6 +317,7 @@ export function createScene(canvas) {
       camera.updateProjectionMatrix()
     }
     pose(opened)
+    updateDriver(drive, view === 'cabin' && drive?.preset !== 'driver', consoleView)
     for (const glass of glazing)
       glass.opacity = glass.userData.exteriorTint * (view === 'cabin' ? 0.31 : 1)
     grid.visible = !drive
@@ -319,7 +334,7 @@ export function createScene(canvas) {
     } else {
       camera.near = 0.024
       camera.far = 60
-      frameCamera(camera, view, a, e, zoom, opened)
+      frameCamera(camera, view, a, e, zoom, opened, consoleView)
     }
     fill.position.copy(camera.position)
     fill.position.y += 0.75

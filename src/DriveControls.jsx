@@ -58,6 +58,8 @@ export function DriveControls({
   preset,
   paused,
   mph,
+  gas,
+  brake,
   action,
   sound,
   soundError,
@@ -131,6 +133,21 @@ export function DriveControls({
         <i />
         <b>{paused ? 'Paused' : action}</b>
       </div>
+      {preset === 'pedals' && (
+        <div className="pedal-pressure" aria-label="Pedal travel" role="group">
+          {[
+            ['Brake', brake],
+            ['Gas', gas],
+          ].map(([label, percent]) => (
+            <div key={label}>
+              {label} <b>{percent}%</b>
+              <span>
+                <i style={{ transform: 'scaleX(' + percent / 100 + ')' }} />
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
       <div className="drive-actions">
         {soundError && (
           <span role="status" className="drive-sound-error">
@@ -176,11 +193,18 @@ export function DriveControls({
         </button>
       </div>
       <div className="drive-views" role="group" aria-label="Drive camera">
-        {['Chase', 'Front', 'Cabin'].map((name) => (
+        {['Chase', 'Front', 'Cabin', 'Driver', 'Pedals'].map((name) => (
           <button
             type="button"
             key={name}
             aria-label={name + ' view'}
+            title={
+              name === 'Cabin'
+                ? 'Behind the wheel'
+                : name === 'Driver'
+                  ? 'See the driver from the passenger side'
+                  : name + ' view'
+            }
             aria-pressed={preset === name.toLowerCase()}
             onClick={() => controls.current.setDriveView(name.toLowerCase())}
           >

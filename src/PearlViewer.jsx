@@ -110,6 +110,8 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
       driveView: drive?.preset,
       drivePaused: drive?.paused,
       driveMph: drive && Math.round(drive.mph),
+      gas: Math.round((drive?.throttle ?? 0) * 100),
+      brake: Math.round((drive?.brake ?? 0) * 100),
       action: driveAction(drive),
       driveSound: !!drive?.audio,
       driveSoundError: drive?.soundError,
@@ -142,8 +144,13 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     if (drive) {
       const speed = Math.round(drive.mph)
       const action = driveAction(drive)
+      const gas = Math.round(100 * drive.throttle)
+      const brake = Math.round(100 * drive.brake)
       advance(drive, Math.min(0.25, elapsed))
-      if (Math.round(drive.mph) !== speed || action !== driveAction(drive)) publish()
+      const pedalChange =
+        drive.preset === 'pedals' &&
+        (gas !== Math.round(100 * drive.throttle) || brake !== Math.round(100 * drive.brake))
+      if (pedalChange || Math.round(drive.mph) !== speed || action !== driveAction(drive)) publish()
     }
     let animating = false
     try {
@@ -152,6 +159,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
         welcome: welcome.current === 'waiting' ? 0 : welcome.current,
         view,
         drive,
+        consoleView: !drive && view === 'cabin' && !!cabinCamera,
         opened: drive ? {} : assembly.positions,
       })
       placeSwitches()
@@ -177,7 +185,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     if (!drive) return
     fingers.clear()
     drive.preset = preset
-    view = preset === 'cabin' ? 'cabin' : 'exterior'
+    view = ['cabin', 'driver', 'pedals'].includes(preset) ? 'cabin' : 'exterior'
     ;[camera.azimuth, camera.elevation] = presets[preset]
     camera.zoom = 1
     publish()
@@ -283,6 +291,10 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
         camera.elevation,
         ...(view === 'cabin' ? [-0.72, 0.55] : [0.05, 0.85]),
       )
+    if (drive?.preset === 'pedals') {
+      camera.azimuth = clamp(camera.azimuth, presets.pedals[0] - 0.45, presets.pedals[0] + 0.45)
+      camera.elevation = clamp(camera.elevation, -0.65, 0.18)
+    }
     const zoom = clamp(
       camera.zoom * zoomFactor,
       drive ? 0.83 : minZoom,
@@ -757,6 +769,8 @@ export function PearlViewer({ intro, covered, onDetails }) {
       driveView,
       drivePaused,
       driveMph,
+      gas,
+      brake,
       action,
       driveSound,
       driveSoundError,
@@ -948,6 +962,8 @@ export function PearlViewer({ intro, covered, onDetails }) {
             preset={driveView}
             paused={drivePaused}
             mph={driveMph}
+            gas={gas}
+            brake={brake}
             action={action}
             sound={driveSound}
             soundError={driveSoundError}

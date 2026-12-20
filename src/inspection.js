@@ -16,7 +16,7 @@ export const cameras = {
   exterior: [0.64, 0.082],
   lampLeft: [0.52, 0.105],
   lampRight: [-0.52, 0.105],
-  cabin: [0, -0.31],
+  cabin: [-0.16, -0.465],
   hood: [0.015, 0.778],
   hatch: [Math.PI, 0.115],
   frontLeft: [1.804, 0.206],

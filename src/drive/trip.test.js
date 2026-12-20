@@ -12,6 +12,39 @@ test('Pause freezes the road, signals, lamps and surrounding cars', () => {
   assert.deepEqual(drive, paused)
 })
 
+test('The right foot lifts, crosses to brake, then returns to accelerate', (t) => {
+  t.mock.method(Math, 'random', () => 0.2) // first speed check just after the ramp
+  const d = createTrip()
+  const dt = 1 / 60
+  const modes = []
+  let peakThrottle = 0
+  let peakBrake = 0
+  let checkedPause = false
+  for (let i = 0; i < 16 * 60; i++) {
+    const { throttle, brake, foot } = d
+    advance(d, dt)
+    assert.ok(Math.abs(d.throttle - throttle) < 0.08)
+    assert.ok(Math.abs(d.brake - brake) < 0.15)
+    assert.ok(Math.abs(d.foot - foot) < 0.11)
+    const mode = d.throttle ? 'gas' : d.brake ? 'brake' : 'lift'
+    if (modes.at(-1) !== mode) modes.push(mode)
+    peakThrottle = Math.max(peakThrottle, d.throttle)
+    peakBrake = Math.max(peakBrake, d.brake)
+    if (d.foot > 0 && d.foot < 1 && !checkedPause) {
+      d.paused = true
+      const frozen = structuredClone(d)
+      advance(d, 2)
+      assert.deepEqual(d, frozen)
+      d.paused = false
+      checkedPause = true
+    }
+  }
+  assert.ok(checkedPause)
+  assert.deepEqual(modes, ['gas', 'lift', 'brake', 'lift', 'gas'])
+  assert.ok(peakThrottle > 0.7 && peakBrake > 0.6)
+  assert.ok(d.throttle > 0 && d.throttle < 0.3 && Math.round(d.mph) === 50)
+})
+
 test('Pearl signals before moving, clears the slower vehicle, brakes and recovers', (t) => {
   let seed = 0x2022
   t.mock.method(Math, 'random', () => {
@@ -28,6 +61,12 @@ test('Pearl signals before moving, clears the slower vehicle, brakes and recover
       advance(d, dt)
       assert.ok(d.distance >= distance && d.mph >= 0 && d.mph <= 50.001)
       assert.equal(d.braking, d.mph < mph - 1e-6)
+      assert.equal(d.braking, d.brake > 0)
+      assert.ok(d.throttle >= 0 && d.throttle <= 1 && d.brake >= 0 && d.brake <= 1)
+      assert.ok(d.foot >= 0 && d.foot <= 1)
+      if (d.throttle) assert.equal(d.foot, 0)
+      if (d.brake) assert.equal(d.foot, 1)
+      if (d.load > 0) assert.ok(d.throttle > 0)
       if (d.braking) recovery = true
       if (recovery && d.mph >= 49.99) {
         recovery = false

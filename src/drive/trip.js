@@ -6,6 +6,10 @@ const circuit = 540
 const width = 3.66
 const pick = (min, max) => min + Math.random() * (max - min)
 const accelerate = 1.85
+const transferTime = 0.24
+const brakeScale = 5.5
+const throttleScale = 5.8
+const holding = (speed) => 0.2 * (speed / cruise) ** 2
 
 function lane(z, count, speed, first, jitter) {
   return Array.from({ length: count }, (_, i) => ({
@@ -57,6 +61,10 @@ export function createTrip() {
     signal: 0,
     blink: 0,
     braking: false,
+    throttle: 0,
+    brake: 0,
+    transfer: 0,
+    foot: 0,
     load: 0,
     pitch: 0,
     brakeAt: earlyBrake ? pick(8.1, 9.1) : pick(14, 32),
@@ -99,7 +107,8 @@ function gapIsClear(d, shiftTime, clearance) {
   // Reserve the entire maneuver, including the distance lost accelerating
   // after following a slower vehicle. Faster left traffic can only close
   // from behind. Check each car against its projected closest approach.
-  const lost = (cruise - d.speed) ** 2 / (2 * accelerate)
+  const delta = cruise - d.speed
+  const lost = delta ** 2 / (2 * accelerate) + delta * (transferTime * d.transfer + 0.2)
   const duration = (d.ahead + clearance + lost) / (cruise - d.pace) + shiftTime + 0.35
   const rear = 17 + lost + duration * (d.fast - cruise)
   return d.lanes[0].every(({ x }) => x <= -17 || x >= rear)
@@ -115,6 +124,7 @@ function plan(d) {
   }
   if (d.ahead <= d.next.approach) {
     const { clearance, warning, duration } = d.next
+    if (d.brake > 0 && d.speed > d.pace) return d.pace
     if (!gapIsClear(d, warning + duration, clearance)) return d.pace
     d.pass = {
       target: d.leader,
@@ -131,7 +141,8 @@ function plan(d) {
     d.slowdown = {
       target,
       force,
-      release: d.elapsed + (cruise - target) / force + pick(0.45, 1.15),
+      // Allow for lifting, crossing to the brake and easing into pressure.
+      release: d.elapsed + transferTime + 0.32 + (cruise - target) / force + pick(0.45, 1.15),
     }
     d.brakeAt = d.elapsed + pick(18, 40)
     return target
@@ -163,18 +174,57 @@ function steer(d) {
   }
 }
 
-function step(d, dt) {
+// One right foot controls both pedals. Coast during the transfer, then
+// limit the rate of pressure buildup and ease off as we approach the goal.
+function pedals(d, goal, dt, frameSpeed) {
+  const slowing = goal < d.speed
+  // Keep the final squeeze visible until the last frame of a speed change,
+  // even if a slow display groups several physics steps into one frame.
+  if (slowing ? d.speed > frameSpeed : d.speed < frameSpeed) return 0
+  if (slowing && d.throttle > 0) {
+    d.throttle = Math.max(0, d.throttle - dt * 2)
+    return 0
+  }
+  if (!slowing) d.brake = 0
+  if (slowing ? d.transfer < 1 : d.transfer > 0) {
+    const t = Math.min(1, Math.max(0, d.transfer + (slowing ? dt : -dt) / transferTime))
+    d.transfer = t
+    d.foot = t * t * (3 - 2 * t)
+    return 0
+  }
+  if (slowing) {
+    const pressure = Math.min(
+      d.slowdown?.force ?? 2.3,
+      d.brake * brakeScale + 24 * dt,
+      Math.sqrt(48 * (d.speed - goal)),
+    )
+    d.brake = pressure / brakeScale
+    return -pressure
+  }
+  const base = holding(d.speed)
+  const rate = Math.min(
+    accelerate,
+    Math.max(0, d.throttle - base) * throttleScale + 12 * dt,
+    Math.sqrt(24 * (goal - d.speed)),
+  )
+  d.throttle = Math.min(base + rate / throttleScale, d.throttle + 2.5 * dt)
+  return rate
+}
+
+function step(d, dt, frameSpeed) {
   const previous = d.speed
   if (d.elapsed < ramp) {
     d.elapsed += dt
     const t = Math.min(1, d.elapsed / ramp)
-    d.speed = cruise * t * t * (3 - 2 * t)
+    d.speed = Math.min(cruise, cruise * t * t * (3 - 2 * t))
+    d.throttle = holding(d.speed) + (6 * cruise * t * (1 - t)) / (ramp * throttleScale)
     d.distance = cruise * travelTime(d.elapsed)
   } else {
     const goal = plan(d)
-    const rate = goal < previous ? -(d.slowdown?.force ?? 2.3) : accelerate
-    const changing = Math.min(dt, Math.abs(goal - previous) / Math.abs(rate))
-    d.speed = changing < dt ? goal : previous + rate * changing
+    const rate = pedals(d, goal, dt, frameSpeed)
+    const changing = rate ? Math.min(dt, Math.abs((goal - previous) / rate)) : dt
+    d.speed = previous + rate * changing
+    if (rate && Math.abs(goal - d.speed) < 1e-6) d.speed = goal
     d.distance += d.speed * dt + ((previous - d.speed) * changing) / 2
     d.elapsed += dt
   }
@@ -187,10 +237,10 @@ export function advance(drive, dt) {
   // Check gaps between rendered frames on slower devices.
   const previous = drive.speed
   const steps = Math.ceil(dt * 20)
-  for (let i = 0; i < steps; i++) step(drive, dt / steps)
+  for (let i = 0; i < steps; i++) step(drive, dt / steps, previous)
   drive.mph = drive.speed / 0.44704
   drive.load = (drive.speed - previous) / dt
-  drive.braking = drive.load < -0.0001
+  drive.braking = drive.speed < previous
   // Let the nose settle back as the brakes release.
   drive.pitch += (-0.0036 * drive.load - drive.pitch) * (1 - Math.exp(-dt * 8))
 }
@@ -198,5 +248,7 @@ export function advance(drive, dt) {
 export const presets = {
   chase: [Math.PI - 0.2, 0.178],
   front: [-0.428, 0.154],
-  cabin: [0, -0.125],
+  cabin: [0, -0.35],
+  driver: [2.63, -0.153],
+  pedals: [-0.805, -0.385],
 }

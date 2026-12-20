@@ -150,7 +150,7 @@ export function createDriveAudio(lanes, onError) {
     const now = ctx.currentTime
     const speed = mph / 50
     const load = elapsed < 7.5 ? Math.sin(Math.PI * speed) : Math.max(-0.45, acceleration / 3)
-    const cabin = preset === 'cabin'
+    const cabin = preset === 'cabin' || preset === 'driver' || preset === 'pedals'
     if (lit !== !!blink) {
       lit = !!blink
       pitch.value = lit ? 1450 : 980

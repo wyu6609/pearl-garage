@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { cabinCamera, pedalCamera } from '../model/driverCamera'
 import { makeHorizon } from './horizon'
 import { makeRoad } from './road'
 import { makeWoodland } from './woodland'
@@ -12,16 +13,10 @@ function driveCamera(camera, cabin, a, e, zoom, drive) {
   camera.near = cabin ? 0.024 : 0.1
   camera.zoom = zoom
   if (cabin) {
-    // Sit a little to the driver's side of the console, looking past the wheel.
-    camera.position.set(0.065, 1.302, 0.219)
-    camera.lookAt(
-      0.065 - Math.cos(a) * Math.cos(e),
-      1.302 + Math.sin(e),
-      0.219 + Math.sin(a) * Math.cos(e),
-    )
+    if (drive.preset === 'pedals') pedalCamera(camera, a, e, zoom)
+    else cabinCamera(camera, a, e, zoom, true, drive.preset === 'driver')
     camera.position.applyAxisAngle(up, drive.yaw)
     camera.rotateOnWorldAxis(up, drive.yaw)
-    camera.fov = T.MathUtils.radToDeg(2 * Math.atan(Math.max(0.52, 0.82 / aspect)))
   } else {
     // Nudge the front camera toward the lane center while overtaking so
     // the slower car stays visible rather than clipping through the lens.
@@ -74,10 +69,18 @@ export function createHighway(environment) {
     const { distance, elapsed } = drive
     const cabin = view === 'cabin'
 
+    traffic.update(drive, camera)
+    // The footwell fills the frame. Continue the trip and audio but skip
+    // both highway render passes and the mirror target while it is selected.
+    if (drive.preset === 'pedals') {
+      camera.updateMatrixWorld()
+      renderer.clear()
+      drive.audio?.update(drive, camera)
+      return null
+    }
     road.update(distance, drive.offset)
     trees.group.position.z = -drive.offset
     trees.update(distance)
-    traffic.update(drive, camera)
     if (cabin && (elapsed < lastRear || Math.abs(elapsed - lastRear) > 0.12)) {
       rear.position.set(2.26, 1.28, 0).applyAxisAngle(up, drive.yaw)
       rear.rotation.set(0, drive.yaw - Math.PI / 2, 0)
@@ -88,6 +91,9 @@ export function createHighway(environment) {
       lastRear = elapsed
     }
     renderer.render(world, camera)
+    // In the interior cameras the entire highway is behind the cabin.
+    // Isolate the near pass so distant pavement never cuts across the driver.
+    if (cabin) renderer.clearDepth()
     drive.audio?.update(drive, camera)
     return cabin ? target?.texture : null
   }

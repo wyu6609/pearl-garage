@@ -1,4 +1,5 @@
 import { panels, doors, isHeadlamp } from '../inspection'
+import { cabinCamera } from './driverCamera'
 import { addStruts } from '../pearlRear'
 
 export function rig(body) {
@@ -20,9 +21,8 @@ export function rig(body) {
   }
 }
 
-// Adapt framing to the available width AND height. Use a wider lens from the
-// gap between the front seats so the driver and passenger sides are visible.
-export function frameCamera(camera, view, a, e, zoom, opened) {
+// Adapt the framing to both the available width and height.
+export function frameCamera(camera, view, a, e, zoom, opened, consoleView) {
   const aspect = camera.aspect
   const verticalAngle = (span, distance) => (Math.atan(span / (2 * distance)) * 360) / Math.PI
   let radius,
@@ -31,22 +31,12 @@ export function frameCamera(camera, view, a, e, zoom, opened) {
     z = 0
   camera.zoom = 1
   if (view === 'cabin') {
-    // A small head movement gives the mirrors parallax as you look around.
-    const lean = 0.044 * Math.sin(a)
-    // Pull the eye forward as it turns back, so the front seatbacks
-    // don't fill the lens. Stay at the center when looking up or down.
-    const rear = Math.max(0, Math.min(1, (0.48 - Math.cos(a)) / 1.4))
-    const forward = rear * rear * (3 - 2 * rear) * Math.cos(e) ** 2
-    const eyeX = 0.115 - 0.716 * forward
-    const eyeY = 1.258 - 0.113 * forward
-    camera.position.set(eyeX, eyeY, lean)
-    camera.fov = verticalAngle(Math.max(1.38 + 0.24 * forward, (2.23 + 0.51 * forward) / aspect), 1)
+    if (!consoleView) return cabinCamera(camera, a, e, zoom, false)
+    // Keep the shifter inspection centered on the console.
+    camera.position.set(0.115, 1.258, 0)
+    camera.fov = verticalAngle(Math.max(1.38, 2.23 / aspect), 1)
     camera.zoom = zoom
-    camera.lookAt(
-      eyeX - Math.cos(a) * Math.cos(e),
-      eyeY + Math.sin(e),
-      lean + Math.sin(a) * Math.cos(e),
-    )
+    camera.lookAt(0.115 - Math.cos(a) * Math.cos(e), 1.258 + Math.sin(e), Math.sin(a) * Math.cos(e))
     camera.updateProjectionMatrix()
     return
   }

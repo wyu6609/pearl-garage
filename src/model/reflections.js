@@ -55,7 +55,8 @@ export function mirrorGlass(side) {
       void main() {
         // Aim both door mirrors inwards, with a convex sweep at the outside edge.
         float flank = abs(wing);
-        vec3 normal = vec3(1.,mix(-.103,-.019,flank),-.462*wing);
+        // Aim the interior mirror over the driver's right shoulder.
+        vec3 normal = vec3(1.,-.019,.378*(1.-flank)-.462*wing);
         normal.yz += offset.yz * mix(.74,1.46,flank);
         vec3 ray = reflect(-normalize(toEye), normalize(normal));
         vec2 plane = ray.zy / (max(ray.x,.001) * span);

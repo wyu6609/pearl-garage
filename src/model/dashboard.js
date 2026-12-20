@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { addConsole } from './console'
-import { mix, samples } from './parts'
+import { batchParts, mix, samples } from './parts'
+import { hub, columnTilt } from './steering.js'
 
 // The ignition is the only cabin switch. High beams use the viewer toolbar.
 export const switches = {
@@ -60,7 +61,8 @@ function display(kit, center, width, height, tilt, draw) {
       minute === previousMinute &&
       drive === previousDrive &&
       blink === previousBlink
-    ) return
+    )
+      return
     previousMode = mode
     previousHighBeams = highBeams
     previousMinute = minute
@@ -139,8 +141,12 @@ function homeScreen({ ctx, rect, label, h }, mode, driving) {
   rect(316, 207, 276, 131, ev ? '#297e99' : '#b77944')
   rect(319, 210, 270, 125, ev ? '#093c50' : '#492b1c')
   const status = driving
-    ? (ev ? 'Electric drive' : 'Hybrid drive')
-    : (ev ? 'Electric standby' : 'Engine running')
+    ? ev
+      ? 'Electric drive'
+      : 'Hybrid drive'
+    : ev
+      ? 'Electric standby'
+      : 'Engine running'
   label(ev ? 'EV' : driving ? 'HYBRID' : 'ENGINE', 454, 257, ev ? 61 : 46, accent)
   label(status, 454, 307, 23)
   label('Display', 545, h - 21, 19, '#97ceff')
@@ -289,7 +295,9 @@ export function addDashboard(kit) {
       })
     }
   }
-  box(rubber, [-0.893, 0.779, 0], [0.221, 0.715, 1.466], 0.042)
+  // Leave room below the knee bolster for the two suspended pedal arms.
+  box(rubber, [-0.893, 0.892, 0], [0.221, 0.489, 1.466], 0.042)
+  box(rubber, [-0.893, 0.571, -0.297], [0.221, 0.299, 0.872], 0.032)
   shelf(
     pad,
     [
@@ -384,20 +392,8 @@ export function addDashboard(kit) {
   )
   box(satin, [-0.681, 0.811, 0.449], [0.169, 0.274, 0.565], 0.022)
   box(pad, [-0.623, 0.853, 0.408], [0.108, 0.181, 0.421], 0.031)
-  for (const z of [0.3, 0.431]) {
-    box(satin, [-0.812, 0.617, z], [0.024, 0.218, 0.019], 0.005).rotation.z = 0.33
-    const w = z > 0.4 ? 0.105 : 0.053
-    box(rubber, [-0.762, 0.519, z], [0.024, z > 0.4 ? 0.066 : 0.107, w], 0.011).rotation.z = 0.22
-    for (let j = -3; j <= 3; j++)
-      box(
-        m.seam,
-        [-0.747, 0.518, z + (j * w) / 8],
-        [0.004, z > 0.4 ? 0.047 : 0.086, 0.0024],
-        0,
-      ).rotation.z = 0.22
-  }
   // The instrument binnacle arches around the combination meter.
-  const c = 0.394
+  const c = hub.z
   const arch = [
     [-0.203, 1.022],
     [-0.196, 1.121],
@@ -523,30 +519,18 @@ export function addDashboard(kit) {
     return powered && poweredSeconds < 0.42
   }
   function steeringWheel() {
-    const tilt = 0.305
+    const tilt = columnTilt
     const p = (z, y, x = 0) => [
-      -0.5 + x * Math.cos(tilt) - y * Math.sin(tilt),
-      1.045 + y * Math.cos(tilt) + x * Math.sin(tilt),
+      hub.x + x * Math.cos(tilt) - y * Math.sin(tilt),
+      hub.y + y * Math.cos(tilt) + x * Math.sin(tilt),
       c + z,
     ]
     const circle = (r, x) =>
       samples(76, (u) => p(r * Math.cos(2 * Math.PI * u), r * Math.sin(2 * Math.PI * u), x))
     knob(rubber, ...p(0, 0, -0.107), 0.064, 0.169, tilt)
-    const ring = new T.Mesh(new T.TorusGeometry(0.174, 0.018, 12, 84), pad)
-    ring.geometry.rotateY(Math.PI / 2).rotateZ(tilt)
-    ring.position.set(...p(0, 0))
-    kit.body.add(ring)
-    line(satin, circle(0.158, 0.006), 0.0022)
+    // The switches on the column stay fixed as the wheel turns.
     for (const s of [-1, 1]) {
       const rim = (pts) => pts.map(([z, y, x]) => p(z * s, y, x))
-      // Side grips, stalks and thumb switches
-      line(
-        satin,
-        samples(20, (t) =>
-          p(s * 0.174 * Math.cos(t * 1.2 - 0.6), 0.174 * Math.sin(t * 1.2 - 0.6), 0),
-        ),
-        0.019,
-      )
       line(
         rubber,
         rim([
@@ -563,6 +547,23 @@ export function addDashboard(kit) {
           [s > 0 ? 0.221 : 0.181, 0.022, -0.08],
         ]),
         0.013,
+      )
+    }
+    const first = kit.body.children.length
+    const ring = new T.Mesh(new T.TorusGeometry(0.174, 0.018, 12, 84), pad)
+    ring.geometry.rotateY(Math.PI / 2).rotateZ(tilt)
+    ring.position.set(...p(0, 0))
+    kit.body.add(ring)
+    line(satin, circle(0.158, 0.006), 0.0022)
+    for (const s of [-1, 1]) {
+      const rim = (pts) => pts.map(([z, y, x]) => p(z * s, y, x))
+      // Side grips and thumb switches
+      line(
+        satin,
+        samples(20, (t) =>
+          p(s * 0.174 * Math.cos(t * 1.2 - 0.6), 0.174 * Math.sin(t * 1.2 - 0.6), 0),
+        ),
+        0.019,
       )
       const controls = (relief) =>
         rim([
@@ -674,5 +675,15 @@ export function addDashboard(kit) {
       )
       kit.body.add(new T.Mesh(emblem, m.badge))
     }
+    // Batch the rim, horn and spokes around the tilted steering axis.
+    const rim = new T.Group()
+    rim.add(...kit.body.children.slice(first))
+    batchParts(rim)
+    const wheel = new T.Group()
+    wheel.name = 'steering-wheel'
+    wheel.position.copy(hub)
+    rim.position.copy(hub).negate()
+    wheel.add(rim)
+    kit.body.add(wheel)
   }
 }
