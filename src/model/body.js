@@ -266,7 +266,8 @@ function shell(k, optics) {
       [panel(1.805, 0.39, 0.018), panel(1.867, 0.355, 0.011)],
       [panel(1.795, 0.22, 0.001), panel(1.871, 0.232, 0.001)],
     )
-    if (s === -1)
+    // Fuel filler on the driver's rear quarter, just ahead of the lamp.
+    if (s === 1)
       line(
         m.seam,
         samples(48, (t) => {
@@ -325,7 +326,7 @@ export function makePearl() {
   const kit = { ...makeKit(), front, rear, belt, sill, cowl, side }
   const optics = smokedOptics(kit.m)
   shell(kit, optics)
-  addCabin(kit)
+  addCabin(kit, optics)
   addNose(kit)
   addRear(kit, optics)
   addInterior(kit)

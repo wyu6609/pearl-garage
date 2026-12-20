@@ -2,7 +2,7 @@ import { addDoorGlass } from './doors'
 import { at, mix, samples } from './parts.js'
 
 // The greenhouse shares its lower edges with the body and both windscreens.
-export function addCabin(kit) {
+export function addCabin(kit, optics) {
   const { grid, strip, line, m, belt, sill, rear, cowl } = kit
   const start = cowl(1)[0]
   const nose = -0.328
@@ -202,12 +202,12 @@ export function addCabin(kit) {
       )
     }
     strip(
-      m.ruby,
+      optics.ruby,
       samples(16, (a) => wing((a * 2 - 1) * 0.32, 1.01, -0.009)),
       samples(16, (a) => wing((a * 2 - 1) * 0.32, 1.01, -0.031)),
     )
     line(
-      m.red,
+      optics.red,
       samples(14, (a) => wing((a * 2 - 1) * 0.295, 1.018, -0.02)),
       0.005,
     )
