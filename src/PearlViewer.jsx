@@ -715,16 +715,7 @@ export function PearlViewer({ intro, covered, onDetails }) {
     >
       <div className="vehicle-heading">
         <div className="vehicle-copy">
-          <h1 aria-label="Pearl">
-            {intro ? (
-              <span className="pearl-word" aria-hidden="true">
-                {Array.from('Pearl', (letter, i) => (
-                  <span key={letter} style={{ '--order': i }}>{letter}</span>
-                ))}
-                <span className="pearl-rays" />
-              </span>
-            ) : 'Pearl'}
-          </h1>
+          <h1>Pearl</h1>
           <p className="vehicle-model">2022 Toyota RAV4 Hybrid SE AWD</p>
           <p className="pearl-quote">
             <q>{pearlSays(view, consoleView, photos, photoIndex)}</q>

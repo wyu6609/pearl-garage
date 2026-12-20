@@ -497,96 +497,28 @@ main {
   }
   .overview[data-intro='true'] .vehicle-copy {
     top: calc(var(--space) / 2);
-    transform: translateY(-50%);
-    animation: pearl-farewell 0.43s 2.32s ease-in-out both;
+    animation: pearl-intro 2.75s ease both;
   }
   .overview[data-intro='true'] .vehicle-heading h1 {
-    font-size: clamp(46px, min(8.8svh, 18vw), 88px);
-    animation: pearl-expand 0.82s ease-in-out both;
-  }
-  .pearl-word {
-    position: relative;
-    display: inline-flex;
-    vertical-align: top;
-  }
-  .pearl-word > span:not(.pearl-rays) {
-    transform-origin: 50% 83%;
-    animation: pearl-hop 0.64s ease-in-out calc(var(--order) * 48ms) both;
-  }
-  /* Three quick strokes in the colors of Pearl's grille badge. */
-  .pearl-rays,
-  .pearl-rays::before,
-  .pearl-rays::after {
-    position: absolute;
-    width: 0.058em;
-    height: 0.24em;
-    border-radius: 1em;
-    transform-origin: 50% 155%;
-    background: #f57615;
-  }
-  .pearl-rays {
-    left: calc(100% + 0.03em);
-    top: -0.23em;
-    animation: pearl-spark 0.56s 0.37s ease-out both;
-  }
-  .pearl-rays::before,
-  .pearl-rays::after {
-    content: '';
-    inset: 0;
-    transform: rotate(-37deg);
-    background: #ecad07;
-  }
-  .pearl-rays::after {
-    transform: rotate(37deg);
-    background: var(--red);
+    font-size: clamp(46px, 7.2svh, 76px);
   }
   .overview[data-intro='true'] .vehicle-model {
     font-size: clamp(15px, 2.1svh, 20px);
     margin-top: 8px;
-    animation: pearl-caption 0.38s 0.31s ease-out both;
   }
   .overview[data-intro='true'] .pearl-quote {
     padding-top: 14px;
     font-size: clamp(14px, 1.9svh, 18px);
     line-height: 1.4;
-    animation: pearl-caption 0.36s 0.49s ease-out both;
   }
   .overview[data-intro='true'] .vehicle-info {
     opacity: 0;
     pointer-events: none;
   }
-  @keyframes pearl-expand {
-    from { transform: scale(0.66); animation-timing-function: ease-out; }
-    46% { transform: scale(1.09); }
-    71% { transform: scale(0.98); }
-    to { transform: scale(1); }
-  }
-  @keyframes pearl-hop {
-    from {
-      opacity: 0;
-      transform: translateY(0.32em) scale(1.05, 0.64);
-      animation-timing-function: cubic-bezier(0.18, 0.74, 0.34, 1);
-    }
-    16% { opacity: 1; }
-    31% { transform: translateY(-0.22em) scale(0.96, 1.09); animation-timing-function: ease-in; }
-    53% { transform: translateY(0.02em) scale(1.05, 0.89); animation-timing-function: ease-out; }
-    73% { transform: translateY(-0.055em) scale(0.99, 1.025); }
-    88% { transform: scale(1.01, 0.98); }
-    to { opacity: 1; transform: none; }
-  }
-  @keyframes pearl-spark {
-    from { opacity: 0; transform: rotate(42deg) scale(0.15); }
-    30% { opacity: 1; transform: rotate(42deg) scale(1.1); }
-    62% { opacity: 1; transform: rotate(42deg) scale(1); }
-    to { opacity: 0; transform: rotate(42deg) translateY(-0.16em) scale(0.75); }
-  }
-  @keyframes pearl-caption {
-    from { opacity: 0; transform: translateY(10px); }
-    to { opacity: 1; transform: none; }
-  }
-  @keyframes pearl-farewell {
-    from { opacity: 1; transform: translateY(-50%); }
-    to { opacity: 0; transform: translateY(calc(-50% - 8px)) scale(1.05); }
+  @keyframes pearl-intro {
+    from { opacity: 0; transform: translateY(calc(-50% + 14px)); }
+    18%, 81% { opacity: 1; transform: translateY(-50%); }
+    to { opacity: 0; transform: translateY(calc(-50% - 6px)); }
   }
   @keyframes reveal-studio {
     0%, 81% { opacity: 1; }
