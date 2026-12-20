@@ -1,0 +1,160 @@
+import React, { useLayoutEffect, useState } from 'react'
+import { Maximize, Minimize, Pause, Play, CircleParking, LoaderCircle } from 'lucide-react'
+import './drive.css'
+
+function Wheel() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="19"
+      height="19"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      aria-hidden="true"
+    >
+      <circle cx="12" cy="12" r="9.75" />
+      <circle cx="12" cy="12" r="2.25" />
+      <path
+        d="M2.4 10.5Q12 8 21.6 10.5M2.4 12.5Q11 13 10 21.5M21.6 12.5Q13 13 14 21.5"
+        strokeLinejoin="round"
+      />
+    </svg>
+  )
+}
+export function DriveButton({ trigger, start, load }) {
+  const busy = load === 'loading'
+  return (
+    <div className="drive-entry">
+      <button
+        type="button"
+        ref={trigger}
+        aria-label="Drive"
+        title="Take Pearl for a highway drive"
+        aria-busy={busy}
+        onClick={start}
+      >
+        {busy ? <LoaderCircle size={18} /> : <Wheel />}
+        {busy ? 'Loading' : 'Drive'}
+      </button>
+      {load === 'error' && <span role="alert">Road unavailable. Reload the page to retry.</span>}
+    </div>
+  )
+}
+
+export function DriveControls({ stage, controls, trigger, preset, paused, mph }) {
+  const [full, setFull] = useState(false)
+  useLayoutEffect(() => {
+    const el = stage.current
+    const button = trigger.current
+    const viewer = controls.current
+    const canvas = el.querySelector('canvas')
+    const keys = (event) => {
+      if (event.repeat || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey)
+        return
+      if (event.key === 'Escape') {
+        if (el.dataset.full === 'true') setFull(false)
+        else viewer.park()
+      } else if (event.code === 'Space' && event.target === canvas) {
+        event.preventDefault()
+        viewer.pauseDrive()
+      }
+    }
+    canvas.focus({ preventScroll: true })
+    const resize = () => setFull(document.fullscreenElement === el)
+    el.addEventListener('keydown', keys)
+    document.addEventListener('fullscreenchange', resize)
+    return () => {
+      el.removeEventListener('keydown', keys)
+      document.removeEventListener('fullscreenchange', resize)
+      if (document.fullscreenElement === el) document.exitFullscreen().catch(() => {})
+      if (button?.isConnected) button.focus({ preventScroll: true })
+    }
+  }, [controls, stage, trigger])
+  useLayoutEffect(() => {
+    const screen = stage.current
+    screen.dataset.full = String(full)
+    const background = []
+    if (full) {
+      // Provide an equivalent expanded view on phones without element fullscreen.
+      for (let node = screen; node && node !== document.body; node = node.parentElement) {
+        for (const sibling of node.parentElement.children) {
+          if (sibling === node || sibling.inert) continue
+          background.push(sibling)
+          sibling.inert = true
+        }
+      }
+    }
+    return () => {
+      delete screen.dataset.full
+      for (const sibling of background) sibling.inert = false
+    }
+  }, [full, stage])
+
+  function expand() {
+    if (full) {
+      setFull(false)
+      if (document.fullscreenElement === stage.current) document.exitFullscreen().catch(() => {})
+    } else {
+      setFull(true)
+      if (document.fullscreenEnabled) stage.current.requestFullscreen?.().catch(() => {})
+    }
+  }
+  return (
+    <div className="drive-hud">
+      <p id="drive-help" className="orbit-keyboard">
+        Highway simulation. Drag to look around. Space pauses or resumes. Home resets the chase
+        camera. Escape exits.
+      </p>
+      <div className="drive-meter">
+        <strong>{mph}</strong>
+        <span>MPH</span>
+        <i />
+        <b>{paused ? 'Paused' : 'I-80 W'}</b>
+      </div>
+      <div className="drive-actions">
+        <button
+          type="button"
+          aria-label={paused ? 'Resume drive' : 'Pause drive'}
+          title={paused ? 'Resume' : 'Pause'}
+          onClick={() => controls.current.pauseDrive()}
+        >
+          {paused ? (
+            <Play size={17} fill="currentColor" />
+          ) : (
+            <Pause size={16} fill="currentColor" />
+          )}
+        </button>
+        <button
+          type="button"
+          aria-label={full ? 'Exit fullscreen' : 'Fullscreen drive'}
+          title={full ? 'Exit fullscreen' : 'Fullscreen'}
+          onClick={expand}
+        >
+          {full ? <Minimize size={18} /> : <Maximize size={18} />}
+        </button>
+        <button
+          type="button"
+          aria-label="Park"
+          title="Return to garage"
+          onClick={() => controls.current.park()}
+        >
+          <CircleParking size={17} /> Park
+        </button>
+      </div>
+      <div className="drive-views" role="group" aria-label="Drive camera">
+        {['Chase', 'Front', 'Cabin'].map((name) => (
+          <button
+            type="button"
+            key={name}
+            aria-label={name + ' view'}
+            aria-pressed={preset === name.toLowerCase()}
+            onClick={() => controls.current.setDriveView(name.toLowerCase())}
+          >
+            {name}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}

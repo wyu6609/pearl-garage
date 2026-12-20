@@ -37,6 +37,14 @@ The overview opens directly into the interactive 3D view. Pearl’s name, model 
 
 Pearl’s custom Three.js model approximates the RAV4 Hybrid SE using photos and vehicle outlines. Gloss-black trim connects the smoked taillights and matches the door handles, badges, mirrors and two-level spoiler. The raised outer sections flank an inset center above the stop lamp. Both openings are modeled through the spoiler and move with the liftgate. The tinted windows lighten in the cabin view. The model also includes black wheels, a rear hitch and a yellow, orange and red grille badge on a gloss-black base. The interior dimensions and component placement are approximate. The renderer loads on the overview and falls back to the original vehicle photo when WebGL 2 is unavailable. The Three.js license is included in the public folder.
 
+### Drive
+
+Select **Drive** to leave the studio for an endless, simulated stretch of I-80 West. Pearl accelerates to 50 mph in 7.5 seconds. Try **Chase**, **Front** or **Cabin**, then drag to look around. You can pause the simulation, expand it to fullscreen or choose **Park** to return to the previous garage view. With the canvas focused, Space pauses or resumes, Home restores the chase camera and Escape exits fullscreen or parks.
+
+Drive runs only when selected. It pauses the parked hybrid cycle, mutes the idle audio and leaves the saved ignition, odometer and maintenance log untouched. The road is fictional. The scenery and traffic are generated locally when Drive first opens. The Camry XV80, 11th-generation Accord, sixth-generation CR-V and Focus Mk4 are original, simplified exterior models.
+
+The highway moves relative to Pearl. Repeating road textures, instanced foliage, shared vehicle geometry and a reusable traffic pool keep the scene bounded. Lane spacing and relative speeds control traffic. There is no collision or steering simulation.
+
 ### Lights and hybrid idle
 
 - **Hybrid** powers the front light guides, low beams and red rear running lights. The gray studio and faint half-meter floor grid stay at the same brightness through startup, shutdown and beam changes. **High beams** raises and brightens the projector beams while power is on. High beams reset on shutdown or returning to the overview. The center brake lamp stays off. The optical model approximates the Hybrid SE lighting shown in [Toyota’s 2022 RAV4 brochure](https://www.toyota.com/content/dam/toyota/brochures/pdf/2022/rav4_ebrochure.pdf#page=16).

@@ -17,6 +17,8 @@ export function mirrorGlass(side) {
       wing: { value: side },
       span: { value: new T.Vector2(halfHeight * aspect, halfHeight) },
       reflection: { value: null },
+      rearRoad: { value: null },
+      onRoad: { value: false },
     },
     vertexShader: `
       uniform vec3 center;
@@ -33,6 +35,8 @@ export function mirrorGlass(side) {
       uniform float wing;
       uniform vec2 span;
       uniform sampler2D reflection;
+      uniform sampler2D rearRoad;
+      uniform bool onRoad;
       varying vec3 toEye;
       varying vec3 offset;
 
@@ -57,7 +61,7 @@ export function mirrorGlass(side) {
         vec2 plane = ray.zy / (max(ray.x,.001) * span);
         vec4 view = texture2D(reflection, .5 + .5 * plane);
         float inside = step(.01,ray.x) * (1. - smoothstep(.83,1.,max(abs(plane.x),abs(plane.y))));
-        vec3 sky = studio(ray);
+        vec3 sky = onRoad ? texture2D(rearRoad, clamp(.5 + .5 * plane, .01, .99)).rgb : studio(ray);
         vec3 color = mix(sky, view.rgb + sky * (1. - view.a), inside);
         float glint = pow(1. - abs(dot(normalize(toEye),normalize(normal))), 4.);
         color = color * vec3(.80,.89,.98) + vec3(.014,.020,.028) + .14 * glint;
@@ -120,5 +124,11 @@ export function createMirrors(body, scene, renderer) {
       for (const { mesh } of mirrors) mesh.visible = true
     }
   }
-  return { update, dispose: () => mirrors.forEach(({ target }) => target.dispose()) }
+  function setRoad(texture) {
+    for (const { mesh } of mirrors) {
+      mesh.material.uniforms.rearRoad.value = texture
+      mesh.material.uniforms.onRoad.value = !!texture
+    }
+  }
+  return { update, setRoad, dispose: () => mirrors.forEach(({ target }) => target.dispose()) }
 }

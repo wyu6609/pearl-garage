@@ -38,6 +38,7 @@ export function createHybrid(refresh) {
     dueAt,
     poweredAt = null,
     changed = saved?.changed ?? 0,
+    driving = false,
     shuttingDown = false,
     stopping = false
   const motion = window.matchMedia('(prefers-reduced-motion: reduce)')
@@ -52,7 +53,7 @@ export function createHybrid(refresh) {
     timer = null
   }
   function resume() {
-    if (!phase.next || timer !== null || document.hidden || shuttingDown) return
+    if (driving || !phase.next || timer !== null || document.hidden || shuttingDown) return
     dueAt = performance.now() + remainingMs
     timer = setTimeout(() => {
       timer = null
@@ -150,6 +151,14 @@ export function createHybrid(refresh) {
     state,
     frame,
     toggleSound,
+    setDriving(active) {
+      driving = active
+      if (active) {
+        pause()
+        audio?.close()
+        sound = audioReady = audioError = false
+      } else resume()
+    },
     togglePower: () => (phase.mode === 'off' ? powerOn() : powerOff()),
     toggleHighBeams: () => {
       if (phase.mode === 'off') return

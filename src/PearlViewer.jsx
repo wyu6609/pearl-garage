@@ -18,6 +18,8 @@ import {
 import { Photo } from './ui'
 import { PearlGallery } from './PearlGallery'
 import { CinemaControls } from './CinemaControls'
+import { DriveControls, DriveButton } from './DriveControls'
+import { advance, presets } from './drive/trip'
 import { createHybrid } from './hybrid'
 import { cameras, createPanels, allPanels, panels, doors, isHeadlamp } from './inspection'
 import './viewer.css'
@@ -34,12 +36,15 @@ const maxZoom = (view) => (view === 'cabin' ? 3.8 : 1.9)
 const clamp = (x, low, high) => Math.max(low, Math.min(high, x))
 
 // Keep input and animation off React's render path. A still model needs no render loop.
-function connectViewer(canvas, scene, markers, update, fail, welcome) {
+function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriveError) {
   let view = 'exterior'
   const assembly = createPanels()
   const camera = { azimuth: cameras.exterior[0], elevation: cameras.exterior[1], zoom: 1 }
   let exteriorCamera, cabinCamera
-  let cinema = null
+  let cinema = null,
+    drive = null,
+    parked,
+    disposed = false
   const fingers = new Map()
   const events = new AbortController()
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
@@ -56,7 +61,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome) {
     requestDraw()
   })
   function placeSwitches() {
-    switches = view === 'cabin' ? scene.locateControls() : []
+    switches = !drive && view === 'cabin' ? scene.locateControls() : []
     for (const target of switches) {
       const icon = markers[target.name]
       if (!icon) continue
@@ -100,6 +105,9 @@ function connectViewer(canvas, scene, markers, update, fail, welcome) {
       ready,
       spinning,
       cinematic: !!cinema,
+      driveView: drive?.preset,
+      drivePaused: drive?.paused,
+      driveMph: drive && Math.round(drive.mph),
       consoleView: !!cabinCamera,
       view,
       opened: { ...assembly.targets },
@@ -126,27 +134,80 @@ function connectViewer(canvas, scene, markers, update, fail, welcome) {
     }
     lastTime = time
     const moving = assembly.step(time)
+    if (drive) {
+      const speed = Math.round(drive.mph)
+      advance(drive, Math.min(0.25, elapsed))
+      if (Math.round(drive.mph) !== speed) publish()
+    }
     let animating = false
     try {
       animating = scene.draw(camera.azimuth, camera.elevation, camera.zoom, {
         ...hybrid.frame(time, dt),
         welcome: welcome.current === 'waiting' ? 0 : welcome.current,
         view,
-        opened: assembly.positions,
+        drive,
+        opened: drive ? {} : assembly.positions,
       })
       placeSwitches()
     } catch {
-      fail()
+      if (drive) {
+        park()
+        reportDriveError()
+      } else fail()
       return
     }
     if (!ready) {
       ready = true
       publish()
     }
+    if (drive) {
+      if (!drive.paused) requestDraw()
+      return
+    }
     const idling = hybrid.state().mode === 'gas' && (view !== 'cabin' || !reduced.matches)
     if (moving || (spinning && welcome.current !== 'waiting') || animating || idling) requestDraw()
   }
+  function setDriveView(preset) {
+    if (!drive) return
+    fingers.clear()
+    drive.preset = preset
+    view = preset === 'cabin' ? 'cabin' : 'exterior'
+    ;[camera.azimuth, camera.elevation] = presets[preset]
+    camera.zoom = 1
+    publish()
+    requestDraw()
+  }
+  function startDrive(make) {
+    if (disposed || drive || cinema || covered) return
+    scene.prepareDrive(make)
+    parked = { view, spinning, camera: { ...camera } }
+    spinning = false
+    markers.ignition.hidden = true
+    highlight(null)
+    hybrid.setDriving(true)
+    drive = { paused: false, mph: 0, elapsed: 0, distance: 0, reduced: reduced.matches }
+    setDriveView('chase')
+    resume()
+  }
+  function pauseDrive() {
+    if (!drive) return
+    drive.paused = !drive.paused
+    publish()
+    resume()
+  }
+  function park() {
+    if (!drive) return
+    fingers.clear()
+    drive = null
+    view = parked.view
+    spinning = parked.spinning && !reduced.matches
+    Object.assign(camera, parked.camera)
+    hybrid.setDriving(false)
+    publish()
+    resume()
+  }
   function setCinematic(active) {
+    if (drive) return
     if (!!cinema === active) return
     fingers.clear()
     highlight(null)
@@ -176,14 +237,23 @@ function connectViewer(canvas, scene, markers, update, fail, welcome) {
     if (spinning) requestDraw()
   }
   function adjust(horizontal, vertical, zoomFactor = 1) {
-    spin(false)
+    if (!drive) spin(false)
     camera.azimuth += horizontal
     if (view !== 'exterior' && view !== 'cabin') {
       const a = cameras[view][0]
       camera.azimuth = clamp(camera.azimuth, a - 0.64, a + 0.64)
     }
     camera.elevation = clamp(camera.elevation + vertical, ...(angles[view] || [-0.09, 0.54]))
-    const zoom = clamp(camera.zoom * zoomFactor, minZoom, maxZoom(view))
+    if (drive)
+      camera.elevation = clamp(
+        camera.elevation,
+        ...(view === 'cabin' ? [-0.72, 0.55] : [0.05, 0.85]),
+      )
+    const zoom = clamp(
+      camera.zoom * zoomFactor,
+      drive ? 0.83 : minZoom,
+      drive ? 1.45 : maxZoom(view),
+    )
     if (zoom !== camera.zoom) {
       camera.zoom = zoom
       publish()
@@ -267,7 +337,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome) {
   }
   on('pointerdown', (e) => {
     if (e.button !== 0 || fingers.size >= 2) return
-    if (!cinema && e.pointerType === 'mouse') spin(false)
+    if (!cinema && !drive && e.pointerType === 'mouse') spin(false)
     canvas.setPointerCapture(e.pointerId)
     for (const pointer of fingers.values()) pointer.tappable = false
     fingers.set(e.pointerId, {
@@ -281,7 +351,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome) {
   on('pointermove', (e) => {
     const pointer = fingers.get(e.pointerId)
     if (!pointer) {
-      if (view === 'cabin' && e.pointerType === 'mouse')
+      if (!drive && view === 'cabin' && e.pointerType === 'mouse')
         highlight(switchAt(e.clientX, e.clientY, false))
       return
     }
@@ -293,6 +363,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome) {
       if (
         e.pointerType === 'touch' &&
         !cinema &&
+        !drive &&
         view === 'exterior' &&
         !canvas.closest('[data-expanded="true"]') &&
         vertical > horizontal
@@ -316,6 +387,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome) {
     fingers.delete(e.pointerId)
     if (
       !cinema &&
+      !drive &&
       pointer?.tappable &&
       Math.hypot(pointer.startX - e.clientX, pointer.startY - e.clientY) < 6
     ) {
@@ -355,6 +427,13 @@ function connectViewer(canvas, scene, markers, update, fail, welcome) {
   }
   on('keydown', (e) => {
     const key = e.key.length === 1 ? e.key.toLowerCase() : e.key
+    if (drive && (key === 'l' || key === 'c' || key === 'Home')) {
+      if (key === 'Home') {
+        e.preventDefault()
+        setDriveView('chase')
+      }
+      return
+    }
     if (cinema && (key === 'l' || key === 'c' || key === 'Home')) return
     if (e.ctrlKey || e.metaKey || e.altKey || !Object.hasOwn(shortcuts, key)) return
     if ((key === 'l' || key === 'c') && e.repeat) return
@@ -374,7 +453,9 @@ function connectViewer(canvas, scene, markers, update, fail, welcome) {
   reduced.addEventListener(
     'change',
     () => {
+      if (drive) drive.reduced = reduced.matches
       if (reduced.matches) {
+        if (drive && !drive.paused) pauseDrive()
         welcome.current = null
         spin(false)
         requestDraw()
@@ -393,6 +474,10 @@ function connectViewer(canvas, scene, markers, update, fail, welcome) {
     },
     requestDraw,
     setCinematic,
+    startDrive,
+    setDriveView,
+    pauseDrive,
+    park,
     reset,
     group,
     inspect,
@@ -405,6 +490,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome) {
     zoomIn: shortcuts['+'],
     zoomOut: shortcuts['-'],
     dispose() {
+      disposed = true
       events.abort()
       resize.disconnect()
       visibility.disconnect()
@@ -591,6 +677,9 @@ export function PearlViewer({ intro, covered, onDetails }) {
   const viewer = useRef(null)
   const stage = useRef(null)
   const cinemaButton = useRef(null)
+  const driveButton = useRef(null)
+  const [driveLoad, setDriveLoad] = useState('idle')
+  const driveFailed = () => setDriveLoad('error')
   const suspended = covered || photos
   const [hint, setHint] = useState(true)
   const welcome = useRef(intro ? 'waiting' : null)
@@ -628,6 +717,9 @@ export function PearlViewer({ intro, covered, onDetails }) {
       ready,
       spinning,
       cinematic,
+      driveView,
+      drivePaused,
+      driveMph,
       consoleView,
       view,
       opened,
@@ -676,13 +768,34 @@ export function PearlViewer({ intro, covered, onDetails }) {
         const markers = Object.fromEntries(
           [...dashboard.current.children].map((el) => [el.dataset.control, el]),
         )
-        controls.current = connectViewer(canvas.current, scene, markers, setState, fail, welcome)
+        controls.current = connectViewer(
+          canvas.current,
+          scene,
+          markers,
+          setState,
+          fail,
+          welcome,
+          driveFailed,
+        )
         controls.current.setCovered(coveredRef.current)
       })
       .catch(fail)
     return disconnect
   }, [])
 
+  async function startDrive() {
+    if (driveLoad === 'loading' || !controls.current) return
+    const controller = controls.current
+    setDriveLoad('loading')
+    try {
+      const { createHighway } = await import('./drive/world')
+      if (controls.current !== controller) return
+      controller.startDrive(createHighway)
+      setDriveLoad('idle')
+    } catch {
+      if (controls.current === controller) driveFailed()
+    }
+  }
   function enterCinema() {
     controls.current?.setCinematic(true)
     // The same stage fills the viewport even if native fullscreen is unavailable.
@@ -696,6 +809,7 @@ export function PearlViewer({ intro, covered, onDetails }) {
       aria-label={photos ? 'Real photos' : 'Interactive 3D view'}
       data-expanded={expanded}
       data-cinematic={!!cinematic}
+      data-driving={!!driveView}
       onPointerDownCapture={dismissHint}
       onClickCapture={dismissHint}
       onWheelCapture={dismissHint}
@@ -703,6 +817,7 @@ export function PearlViewer({ intro, covered, onDetails }) {
       onKeyDown={(e) => {
         if (
           !cinematic &&
+          !driveView &&
           !photos &&
           e.key === 'Escape' &&
           expanded &&
@@ -731,6 +846,9 @@ export function PearlViewer({ intro, covered, onDetails }) {
           <Info size={19} />
         </button>
       </div>
+      {ready && !photos && !cinematic && (
+        <DriveButton trigger={driveButton} load={driveLoad} start={startDrive} />
+      )}
       {ready && !photos && (
         <button
           type="button"
@@ -758,7 +876,15 @@ export function PearlViewer({ intro, covered, onDetails }) {
             tabIndex={ready ? 0 : -1}
             role="application"
             aria-label="Pearl, a 2022 Toyota RAV4 Hybrid SE in 3D"
-            aria-describedby={cinematic ? 'cinema-help' : ready ? 'orbit-help' : undefined}
+            aria-describedby={
+              driveView
+                ? 'drive-help'
+                : cinematic
+                  ? 'cinema-help'
+                  : ready
+                    ? 'orbit-help'
+                    : undefined
+            }
           />
         )}
         <div className="cabin-switches" aria-hidden="true" ref={dashboard}>
@@ -774,7 +900,17 @@ export function PearlViewer({ intro, covered, onDetails }) {
             spinning={spinning}
           />
         )}
-        {ready && !cinematic && (
+        {driveView && (
+          <DriveControls
+            stage={stage}
+            controls={controls}
+            trigger={driveButton}
+            preset={driveView}
+            paused={drivePaused}
+            mph={driveMph}
+          />
+        )}
+        {ready && !cinematic && !driveView && (
           <div className="engine-status" data-mode={mode} role="status" aria-atomic="true">
             {mode === 'off' && view === 'cabin' && (
               <span className="drive-mode">

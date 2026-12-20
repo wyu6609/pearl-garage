@@ -145,7 +145,11 @@ export function createScene(canvas) {
   renderer.toneMappingExposure = 0.93
   const scene = new THREE.Scene()
   const camera = new THREE.PerspectiveCamera(17.7, 1, 0.024, 60)
-  let lighting, body, lights, vapor, pose, updateDashboard, mirrors
+  let lighting, body, lights, vapor, pose, updateDashboard, mirrors, wheels, grid, highway, shadow
+  const studioRatio = Math.min(2, Math.max(1.35, window.devicePixelRatio || 1))
+  // Cap fill rate on high-density phones, then adapt only after sustained slow frames.
+  let driveRatio = Math.min(1.5, window.devicePixelRatio || 1),
+    slow = 0
   const fill = new THREE.DirectionalLight(0xfffcf8, 0)
   const pick = new THREE.Raycaster()
   const hitSurfaces = []
@@ -203,6 +207,7 @@ export function createScene(canvas) {
     return null
   }
   const dispose = () => {
+    highway?.dispose()
     mirrors?.dispose()
     vapor?.dispose()
     const geometries = new Set(),
@@ -238,16 +243,19 @@ export function createScene(canvas) {
     })
     lights = runningLights(body)
     scene.add(fill)
-    scene.add(body, makeWheels(), groundShadow())
+    wheels = makeWheels()
+    shadow = groundShadow()
+    scene.add(body, wheels, shadow)
     vapor = createVapor(scene)
     const key = new THREE.DirectionalLight(0xfffcf8, 0.89)
     key.position.set(-4, 4.2, 9)
     const rim = new THREE.DirectionalLight(0xf7f9ff, 0.82)
     rim.position.set(4, 4.55, -9)
     scene.add(key, rim, new THREE.HemisphereLight(0xf4f6ff, 0xd5d1cb, 0.51))
-    renderer.setPixelRatio(Math.min(2, Math.max(1.35, window.devicePixelRatio || 1)))
+    renderer.setPixelRatio(studioRatio)
     camera.layers.enable(1)
-    scene.add(studioGrid(renderer.getPixelRatio()))
+    grid = studioGrid(studioRatio)
+    scene.add(grid)
   } catch (error) {
     dispose()
     throw error
@@ -258,6 +266,7 @@ export function createScene(canvas) {
     e,
     zoom,
     {
+      drive = null,
       welcome = null,
       highBeams = false,
       dt = 0,
@@ -270,6 +279,20 @@ export function createScene(canvas) {
       opened = {},
     } = {},
   ) {
+    if (drive && !drive.paused && dt > 0) {
+      slow = dt > 0.041 ? slow + 1 : Math.max(0, slow - 1)
+      if (slow >= 24 && driveRatio > 0.8) {
+        driveRatio = Math.max(0.8, driveRatio - 0.25)
+        slow = 0
+      }
+    }
+    const ratio = drive
+      ? Math.min(
+          driveRatio,
+          Math.sqrt(1900000 / Math.max(1, canvas.clientWidth * canvas.clientHeight)),
+        )
+      : studioRatio
+    if (renderer.getPixelRatio() !== ratio) renderer.setPixelRatio(ratio)
     if (width !== canvas.clientWidth || height !== canvas.clientHeight) {
       width = canvas.clientWidth
       height = canvas.clientHeight
@@ -280,7 +303,21 @@ export function createScene(canvas) {
     pose(opened)
     for (const glass of glazing)
       glass.opacity = glass.userData.exteriorTint * (view === 'cabin' ? 0.31 : 1)
-    frameCamera(camera, view, a, e, zoom, opened)
+    grid.visible = !drive
+    shadow.position.y = drive ? 0.01 : 0
+    wheels.userData.roll(drive?.distance ?? 0)
+    if (drive) {
+      highway.driveCamera(camera, view === 'cabin', a, e, zoom)
+      mode = drive.mph < 10 ? 'ev' : 'gas'
+      engine = 0
+      poweredSeconds = 1
+      shake = 0
+      highBeams = false
+    } else {
+      camera.near = 0.024
+      camera.far = 60
+      frameCamera(camera, view, a, e, zoom, opened)
+    }
     fill.position.copy(camera.position)
     fill.position.y += 0.75
     fill.intensity = view === 'exterior' || isHeadlamp(view) ? 0 : view === 'cabin' ? 1.18 : 0.64
@@ -288,12 +325,27 @@ export function createScene(canvas) {
     body.rotation.x = shake * (0.0027 * Math.sin(phase * 4.5) + 0.00041 * Math.sin(phase * 37))
     body.rotation.z = shake * (0.00036 * Math.sin(phase * 56) + 0.00145 * Math.sin(phase * 8))
     body.position.y = shake * (0.00062 * Math.sin(phase * 53) + 0.00047 * Math.cos(phase * 31))
+    if (drive && view !== 'cabin' && !drive.reduced) {
+      // Let the suspension absorb small road undulations while the hubs stay planted.
+      body.position.y = 0.004 * Math.sin(drive.distance * 0.47)
+      body.rotation.x = 0.0022 * Math.sin(drive.distance * 0.32)
+      body.rotation.z = -0.007 * Math.sin((Math.PI * drive.mph) / 50)
+    }
     lights(mode !== 'off', highBeams, a, canvas.height, view, welcome)
-    const waking = updateDashboard(mode, poweredSeconds, highBeams)
+    const waking = updateDashboard(mode, poweredSeconds, highBeams, drive?.mph ?? null)
     const dissipating = vapor.update(dt, view === 'cabin' ? 0 : engine)
     mirrors.update(camera, opened, view === 'cabin')
-    renderer.render(scene, camera)
+    mirrors.setRoad(drive ? highway.draw(renderer, camera, view, drive) : null)
+    renderer.autoClear = !drive
+    try {
+      renderer.render(scene, camera)
+    } finally {
+      renderer.autoClear = true
+    }
     return dissipating || waking
   }
-  return { draw, dispose, panelAt, consoleAt, locateControls }
+  function prepareDrive(make) {
+    highway ??= make(scene.environment)
+  }
+  return { draw, dispose, panelAt, consoleAt, locateControls, prepareDrive }
 }

@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { mix, samples } from './parts'
+import { batchParts, mix, samples } from './parts'
 
 // Driver's side is on the left on the US car. Use a single plane for the
 // raked switch deck, with measurements in mm from the lip of the storage tray.
@@ -73,9 +73,9 @@ function consoleLabels(body) {
     ctx.fillText(s, x, y)
   }
   let previous
-  return (on) => {
-    if (previous === on) return
-    previous = on
+  return (gear) => {
+    if (previous === gear) return
+    previous = gear
     ctx.clearRect(-128, 0, 256, 256)
     ctx.strokeStyle = '#ced2d8'
     ctx.lineWidth = 0.9
@@ -86,7 +86,7 @@ function consoleLabels(body) {
     }
     text('(  )', -60, 38.6, 10)
     text('P', -60, 39, 6.2)
-    ctx.fillStyle = on ? '#ff5147' : '#411e24'
+    ctx.fillStyle = gear === 'P' ? '#ff5147' : '#411e24'
     ctx.fillRect(-64, 29, 8, 2)
     text('HOLD', -25, 42, 4.8)
     text('TRAIL', -42, 64, 6)
@@ -102,12 +102,54 @@ function consoleLabels(body) {
     text('EV', -42, 164, 8, '#e2e6eb', 'italic bold')
     text('MODE', -42, 172, 5.1)
     ;['P', 'R', 'N', 'D'].forEach((s, i) =>
-      text(s, 7, 24 + i * 18, 8.2, i === 0 && on ? '#67b5ff' : '#b6bdc6'),
+      text(s, 7, 24 + i * 18, 8.2, s === gear ? '#67b5ff' : '#b6bdc6'),
     )
     text('+', -3, 64, 7)
     text('S', -3, 78, 7)
     text('−', -3, 92, 7)
     map.needsUpdate = true
+  }
+}
+
+// Keep the lever separate from the fixed trim. Slide the grip three detents
+// towards the armrest, flexing the gaiter while leaving its lower edge fixed.
+function gearSelector(body, firstPart) {
+  const lever = new T.Group()
+  lever.name = 'Gear selector'
+  lever.add(...body.children.slice(firstPart))
+  body.add(batchParts(lever))
+  const parked = lever.children.map(({ geometry }) => ({
+    positions: geometry.attributes.position.array.slice(),
+    normals: geometry.attributes.normal.array.slice(),
+  }))
+  const n = new T.Vector3()
+  let inDrive = false
+  return (driving) => {
+    if (inDrive === driving) return
+    inDrive = driving
+    lever.children.forEach(({ geometry }, i) => {
+      const { position: pos, normal } = geometry.attributes
+      pos.array.set(parked[i].positions)
+      normal.array.set(parked[i].normals)
+      if (driving) {
+        for (let j = 0; j < pos.count; j++) {
+          const x = pos.getX(j), y = pos.getY(j)
+          const h = (x + 0.41) * sin + (y - 0.753) * cos
+          const t = T.MathUtils.clamp((h - 0.001) / 0.079, 0, 1)
+          const travel = 0.054 * t * t * (3 - 2 * t)
+          pos.setXY(j, x + travel * cos, y - travel * sin)
+          // Apply the inverse-transpose shear to the original smooth normals.
+          if (t === 0 || t === 1) continue
+          n.fromBufferAttribute(normal, j)
+          const slope = (0.054 / 0.079) * 6 * t * (1 - t)
+          const offset = slope * (cos * n.x - sin * n.y)
+          n.set(n.x - sin * offset, n.y - cos * offset, n.z).normalize()
+          normal.setXYZ(j, n.x, n.y, n.z)
+        }
+      }
+      pos.needsUpdate = normal.needsUpdate = true
+      geometry.computeBoundingSphere()
+    })
   }
 }
 
@@ -197,6 +239,7 @@ export function addConsole(kit, { pad, trim, thread, knob }) {
   // The leather gaiter folds inwards on one side as the lever sits in Park.
   slab(black, 38, 99, -0.5, 86, 171, 2.25)
   slab(gloss, 4, 60, 1.6, 20, 89, 2.4)
+  const firstLeverPart = kit.body.children.length
   const boot = (t, a) => {
     const fold = Math.sin(a * 3 + t * 6.6) * Math.sin(t * Math.PI)
     const power = mix(0.28, 0.79, t)
@@ -242,9 +285,14 @@ export function addConsole(kit, { pad, trim, thread, knob }) {
       )
   }
   slab(dark, 46, 103, 111, 28, 4, 10)
+  const shift = gearSelector(kit.body, firstLeverPart)
   tray()
   cupholders()
-  return consoleLabels(kit.body)
+  const labels = consoleLabels(kit.body)
+  return (powered, driving) => {
+    shift(driving)
+    labels(powered ? (driving ? 'D' : 'P') : null)
+  }
 
   function tray() {
     box(black, [-0.608, 0.775, 0], [0.09, 0.162, 0.27], 0.015)

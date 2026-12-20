@@ -50,15 +50,21 @@ function display(kit, center, width, height, tilt, draw) {
   kit.body.add(panel)
   // Reuse the same mesh and texture, even when switching cameras or restarting.
   // The fade is a material change. Only new content needs a GPU upload.
-  let previousMode, previousHighBeams, previousMinute
-  return (mode, highBeams, brightness, minute) => {
+  let previousMode, previousHighBeams, previousMinute, previousDrive
+  return (mode, highBeams, brightness, minute, drive) => {
     const powered = mode !== 'off'
     panel.material.color.setScalar(powered ? brightness : 1)
-    if (mode === previousMode && highBeams === previousHighBeams && minute === previousMinute) return
+    if (
+      mode === previousMode &&
+      highBeams === previousHighBeams &&
+      minute === previousMinute &&
+      drive === previousDrive
+    ) return
     previousMode = mode
     previousHighBeams = highBeams
     previousMinute = minute
-    if (powered) draw(surface, mode)
+    previousDrive = drive
+    if (powered) draw(surface, mode, drive)
     else rect(0, 0, 640, canvas.height, glass)
     if (powered && highBeams) highBeamIndicator(ctx, canvas.height * 0.54 - 42)
     map.needsUpdate = true
@@ -91,7 +97,7 @@ function clock() {
   return (time.getHours() % 12 || 12) + ':' + String(time.getMinutes()).padStart(2, '0')
 }
 
-function homeScreen({ ctx, rect, label, h }, mode) {
+function homeScreen({ ctx, rect, label, h }, mode, driving) {
   const gradient = ctx.createLinearGradient(0, 0, 0, h)
   gradient.addColorStop(0, '#090e1e')
   gradient.addColorStop(0.83, '#123667')
@@ -125,17 +131,23 @@ function homeScreen({ ctx, rect, label, h }, mode) {
     } else label(glyphs[i], x + 65, y + 46, 51, '#b6e2ff')
     label(name, x + 65, y + 99, 20)
   })
-  // Fill the two remaining menu positions with the parked hybrid's power state.
+  // Fill the two remaining menu positions with the hybrid's power state.
   const ev = mode === 'ev'
   const accent = ev ? '#7cfff0' : '#ffbf74'
   rect(316, 207, 276, 131, ev ? '#297e99' : '#b77944')
   rect(319, 210, 270, 125, ev ? '#093c50' : '#492b1c')
-  label(ev ? 'EV' : 'ENGINE', 454, 257, ev ? 61 : 46, accent)
-  label(ev ? 'Electric standby' : 'Engine running', 454, 307, 23)
+  const status = driving
+    ? (ev ? 'Electric drive' : 'Hybrid drive')
+    : (ev ? 'Electric standby' : 'Engine running')
+  label(ev ? 'EV' : driving ? 'HYBRID' : 'ENGINE', 454, 257, ev ? 61 : 46, accent)
+  label(status, 454, 307, 23)
   label('Display', 545, h - 21, 19, '#97ceff')
 }
-function instrumentFace({ ctx, rect, label, stroke, h }, mode) {
+function instrumentFace({ ctx, rect, label, stroke, h }, mode, driveMph) {
   const ev = mode === 'ev'
+  const mph = driveMph ?? 0
+  const speedAngle = ((mph / 120) * 1.46 - 0.23) * Math.PI
+  const powerAngle = (ev ? -0.28 : 0.44) + mph * 0.013
   rect(0, 0, 640, h, '#090d12')
   const cy = h * 0.54
   ;[139, 501].forEach((cx, i) => {
@@ -156,7 +168,7 @@ function instrumentFace({ ctx, rect, label, stroke, h }, mode) {
       stroke([radial(a, 92), radial(a, n % 5 ? 88 : 81)], '#e4f3ff', n % 5 ? 1 : 3)
       if (i && !(n % 10)) label(String(2 * n), ...radial(a, 64), 14)
     }
-    stroke([[cx, cy], radial(i ? -0.723 : ev ? -0.28 : 0.44, 81)], '#f2ffff', 4)
+    stroke([[cx, cy], radial(i ? speedAngle : powerAngle, 81)], '#f2ffff', 4)
     label(
       i ? 'MPH' : ev ? 'EV' : 'ECO',
       cx,
@@ -168,9 +180,9 @@ function instrumentFace({ ctx, rect, label, stroke, h }, mode) {
   label('CHG', 72, cy + 28, 11)
   label('PWR', 194, cy - 41, 11)
   label('READY', 138, cy + 53, 17, '#6befa7')
-  label('P', 276, cy - 76, 18)
+  label(driveMph === null ? 'P' : 'D', 276, cy - 76, 18)
   label(clock(), 349, cy - 76, 14)
-  label('0', 320, cy - 9, 57)
+  label(String(mph), 320, cy - 9, 57)
   label('MPH', 320, cy + 28, 14)
   stroke(
     [
@@ -465,18 +477,20 @@ export function addDashboard(kit) {
   box(indicator, [-0.565, 0.894, 0.018], [0.002, 0.004, 0.033], 0)
 
   steeringWheel()
-  const consoleLights = addConsole(kit, { pad, trim, thread, knob })
-  return (mode, poweredSeconds, highBeams) => {
+  const updateConsole = addConsole(kit, { pad, trim, thread, knob })
+  return (mode, poweredSeconds, highBeams, driveMph = null) => {
     const powered = mode !== 'off'
     const minute = powered ? Math.floor(Date.now() / 60000) : 0
     const brightness = powered ? T.MathUtils.smoothstep(poweredSeconds, 0, 0.28) : 0
     const tablet = powered ? T.MathUtils.smoothstep(poweredSeconds, 0.09, 0.42) : 0
     illumination.emissiveIntensity = brightness * 1.5
     indicator.emissiveIntensity = brightness
-    consoleLights(powered)
-    cluster(mode, highBeams, brightness, minute)
+    const driving = powered && driveMph !== null
+    updateConsole(powered, driving)
+    // Only the gauge texture changes as Pearl accelerates, once per whole mph.
+    cluster(mode, highBeams, brightness, minute, driving ? Math.round(driveMph) : null)
     climate(powered ? 'on' : 'off', false, brightness, 0)
-    infotainment(mode, false, tablet, minute)
+    infotainment(mode, false, tablet, minute, driving)
     return powered && poweredSeconds < 0.42
   }
   function steeringWheel() {

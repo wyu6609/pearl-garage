@@ -395,31 +395,52 @@ function buildWheel() {
       48,
     ),
   ])
+  return wheel
+}
+
+// The caliper and suspension stay on the upright as the disc and rim turn.
+function wheelMount() {
+  const mount = new THREE.Group()
+  const add = partBuilder(mount)
   add('Caliper', 0x43454b, 0.52, 0.45, [
     new THREE.BoxGeometry(44, 98, 57).translate(146, 0, 17),
     new THREE.BoxGeometry(27, 120, 43).translate(146, 0, 17),
   ])
-  return wheel
+  return mount
 }
 
 export function makeWheels() {
   const group = new THREE.Group()
   group.name = '18-inch SE wheels'
+  const radius = 0.364
   const wheel = buildWheel()
+  const mount = wheelMount()
   const strut = frontStrut()
+  const rolling = []
   for (const x of [-1.345, 1.345]) {
     for (const side of [-1, 1]) {
-      const clone = wheel.clone()
+      const hub = mount.clone()
+      const rim = wheel.clone()
+      hub.add(rim)
+      rolling.push({ rim, side })
       if (x < 0) {
         const front = strut.clone()
         // Positive caster sets both top mounts slightly aft of the hubs.
         front.rotation.z = -side * 0.112
-        clone.add(front)
+        hub.add(front)
       }
-      clone.position.set(x, 0.364, 0.805 * side)
-      if (side < 0) clone.rotation.y = Math.PI
-      group.add(clone)
+      hub.position.set(x, radius, 0.805 * side)
+      if (side < 0) hub.rotation.y = Math.PI
+      group.add(hub)
     }
+  }
+  let previous = 0
+  group.userData.roll = (distanceMeters) => {
+    if (distanceMeters === previous) return
+    previous = distanceMeters
+    // Forward is -X. The mirrored hubs have opposite local Z axes.
+    const angle = (distanceMeters / radius) % turn
+    for (const { rim, side } of rolling) rim.rotation.z = side * angle
   }
   return group
 }
