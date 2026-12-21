@@ -1,7 +1,8 @@
 import * as THREE from 'three'
 import { panelPose, introRackTilt, seatedAt, startAt, roadMix } from './drive/entrance.js'
-import { engineMix, presets } from './drive/trip.js'
+import { engineMix } from './drive/trip.js'
 import { isHeadlamp } from './inspection'
+import { makeCrashDamage } from './model/crashDamage.js'
 import { makePracticeCourse } from './model/practiceCourse.js'
 import { makeRearCamera } from './model/rearCamera.js'
 import { parkingCamera } from './model/parkingCamera.js'
@@ -192,6 +193,7 @@ export function createScene(canvas) {
   const vehicle = new THREE.Group()
   const camera = new THREE.PerspectiveCamera(17.7, 1, 0.024, 60)
   let practice,
+    damage,
     updateDriver,
     rack,
     rackShadow,
@@ -307,6 +309,7 @@ export function createScene(canvas) {
     return null
   }
   const dispose = () => {
+    damage?.dispose()
     if (practice) {
       scene.remove(practice.root)
       practice.dispose()
@@ -575,13 +578,25 @@ export function createScene(canvas) {
       practice = makePracticeCourse()
       scene.add(practice.root)
     }
+    // The garage, Drive and inspection all share the original batches.
+    // Restore them before any other view can consume this run's meshes.
+    if (free?.hits?.length) {
+      if (!damage) {
+        damage = makeCrashDamage(carParts)
+        scene.add(damage.root)
+      }
+      damage.update(free)
+    } else if (damage) {
+      damage.dispose()
+      damage = null
+    }
     practice?.update(free)
     tracks?.update(free)
     if (tracks) tracks.mesh.material.opacity = 1 - returning
     if (rearCamera && !free?.reverse) rearCamera.update(null)
     shadow.position.y = drive ? 0.01 : 0
     vehicle.rotation.y = free?.yaw ?? drive?.yaw ?? 0
-    wheels.userData.roll(free?.distance ?? drive?.wheelDistance ?? 0, free?.steer ?? 0)
+    wheels.userData.roll(free?.distance ?? drive?.wheelDistance ?? 0, free?.steer ?? 0, free)
     vehicle.visible = !exploded
     if (inspection) inspection.root.visible = !!exploded
     if (exploded) {
@@ -589,7 +604,7 @@ export function createScene(canvas) {
       // Clear any lingering exhaust before drawing the isolated parts.
       vapor.update(5, 0)
       body.rotation.set(0, 0, 0)
-      body.position.y = 0
+      body.position.set(0, 0, 0)
       if (!inspection) {
         body.getObjectByName('engine-bay').visible = true
         inspection = makeExploded(carParts, wheels)
@@ -604,7 +619,7 @@ export function createScene(canvas) {
       return false
     }
     if (free) {
-      if (view === 'cabin') freeCockpit(camera, free, presets.pedals, dt)
+      if (view === 'cabin') freeCockpit(camera, free, dt)
       else {
         followPearl(camera, free, Number(rackTime > 0), Number(roofTime > 0), dt)
         if (returning)
@@ -666,7 +681,7 @@ export function createScene(canvas) {
     // Only the sprung mass reacts to engine torque. The wheels stay on the ground.
     body.rotation.x = shake * (0.0027 * Math.sin(phase * 4.5) + 0.00041 * Math.sin(phase * 37))
     body.rotation.z = shake * (0.00036 * Math.sin(phase * 56) + 0.00145 * Math.sin(phase * 8))
-    body.position.y = shake * (0.00062 * Math.sin(phase * 53) + 0.00047 * Math.cos(phase * 31))
+    body.position.set(0, shake * (0.00062 * Math.sin(phase * 53) + 0.00047 * Math.cos(phase * 31)), 0)
     if (drive && view !== 'cabin' && !drive.reduced) {
       // Let the suspension absorb small road undulations while the hubs stay planted.
       body.position.y = 0.004 * Math.sin(drive.distance * 0.47)
@@ -676,6 +691,10 @@ export function createScene(canvas) {
     if (free && !free.reduced) {
       body.rotation.x = free.roll
       body.rotation.z = free.pitch
+      // Pivot about the chassis, leaving the independent hubs on the ground.
+      body.position.x = 0.46 * Math.sin(free.pitch)
+      body.position.z = -0.46 * Math.sin(free.roll)
+      body.position.y = free.suspension?.heave ?? 0
     }
     if (free && view === 'cabin') {
       // The seat and footwell are body-local. Follow turns, roll and pitch

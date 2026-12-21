@@ -105,3 +105,78 @@ test('stationary brake details share a draw and separate into distinct service p
     assert.ok(motion('Caliper')[0] * hub.position.x > 0)
   }
 })
+
+function rimTravel(hub) {
+  const rim = hub.getObjectByName('Brake rotor').parent
+  return Math.sign(hub.position.z) * rim.rotation.z * 0.364
+}
+
+test('each hub rolls its own signed arc in either turn, including across a yaw wrap', () => {
+  const wheels = makeWheels()
+  for (const radius of [5.2, -5.2]) {
+    for (const steps of [1, 37]) {
+      // Rotate the car around a fixed point on the extension of its rear axle.
+      const rear = 1.345
+      const start = Math.sign(radius) * (Math.PI - 0.04)
+      const steer = Math.atan((2 * rear) / radius)
+      const car = { courseTime: 0 }
+      function sample(t) {
+        const yaw = start + t / radius
+        car.x =
+          rear * (Math.cos(start) - Math.cos(yaw)) + radius * (Math.sin(start) - Math.sin(yaw))
+        car.z =
+          radius * (Math.cos(start) - Math.cos(yaw)) - rear * (Math.sin(start) - Math.sin(yaw))
+        car.yaw = Math.atan2(Math.sin(yaw), Math.cos(yaw))
+        car.courseTime += 0.15 / steps
+        wheels.userData.roll(t, steer, car)
+        for (const hub of wheels.children) {
+          const expected =
+            (t * Math.hypot(rear - hub.position.x, radius - hub.position.z)) / Math.abs(radius)
+          assert.ok(Math.abs(rimTravel(hub) - expected) < 1e-10)
+        }
+      }
+      sample(0)
+      for (let i = 1; i <= steps; i++) sample(i / steps)
+      for (let i = steps - 1; i >= -steps; i--) sample(i / steps)
+    }
+  }
+})
+
+test('side slip, camera movement, teleports and resets do not spin the four wheels together', () => {
+  const wheels = makeWheels()
+  const travel = () => wheels.children.map(rimTravel)
+  const car = { courseTime: 0, x: 1, z: 2, yaw: 0 }
+  const roll = wheels.userData.roll
+  roll(0, 0, car)
+  car.z += 0.27
+  car.courseTime += 0.05
+  roll(0.27, 0.4, car)
+  for (const hub of wheels.children) {
+    const straight = hub.position.z < 0 ? Math.PI : 0
+    assert.ok(Math.abs(rimTravel(hub) - 0.27 * Math.sin(hub.rotation.y - straight)) < 1e-10)
+  }
+  const stopped = travel()
+  car.preset = 'cabin'
+  roll(0.27, -0.3, car)
+  assert.deepEqual(travel(), stopped)
+  car.x = 300
+  roll(0.27, 0, car)
+  assert.deepEqual(travel(), stopped)
+  car.x += 0.2
+  roll(0.07, 0, car)
+  travel().forEach((value, i) => assert.ok(Math.abs(value - stopped[i] + 0.2) < 1e-10))
+  // Even if the scenic odometer matches the last Free Drive draw, its
+  // absolute pose must replace all four accumulated wheel angles.
+  roll(0.07, 0, null)
+  assert.ok(travel().every((v) => Math.abs(v - 0.07) < 1e-10))
+  roll(0, 0, car)
+  car.x -= 0.5
+  roll(0.5, 0, car)
+  car.courseTime = 0
+  roll(0, 0, car)
+  assert.ok(travel().every((v) => v === 0))
+  car.x += 0.15
+  roll(-0.15, 0, car)
+  roll(0, 0, { ...car })
+  assert.ok(travel().every((v) => v === 0))
+})

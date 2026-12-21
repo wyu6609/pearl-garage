@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { parkedCars } from './practiceCourse.js'
 import { advanceFreeDrive, beginFreePark, createFreeDrive, stepFreeDrive } from './freeDrive.js'
 
 const near = (v, expected, tolerance = 1e-6) =>
@@ -196,4 +197,28 @@ test('a direction change has no intermediate P, even while braking to zero', () 
     }
   }
   assert.deepEqual(seen, ['P', 'D', 'R', 'D'])
+})
+
+test('soft taps do not dent Pearl and the damage history is bounded and local to a run', () => {
+  const target = parkedCars[0]
+  const x = target.x + target.length / 2 + 2.35
+  const car = { ...createFreeDrive(), x, z: target.z, speed: 1 }
+  stepFreeDrive(car, 0.3, 1)
+  assert.equal(car.speed, 0)
+  assert.ok(car.impact.speed < 2)
+  assert.equal(car.hits.length, 0)
+  for (let i = 0; i < 34; i++) {
+    stepFreeDrive(car, 0.7, -1)
+    assert.equal(car.contact, -1)
+    car.speed = 5
+    stepFreeDrive(car, 0.25, 1)
+    assert.equal(car.speed, 0)
+    assert.equal(car.hits.length, Math.min(i + 1, 32))
+    assert.equal(car.hits.at(-1).time, car.impact.time)
+  }
+  assert.ok(car.hits.every((hit, i) => !i || hit.time > car.hits[i - 1].time))
+  const fresh = createFreeDrive()
+  assert.deepEqual(fresh.hits, [])
+  assert.equal(fresh.contact, -1)
+  assert.equal(fresh.impact, null)
 })

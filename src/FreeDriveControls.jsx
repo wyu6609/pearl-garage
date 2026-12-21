@@ -12,6 +12,7 @@ import {
 } from 'lucide-react'
 import { drawFreeNavigation } from './drive/freeNavigation.js'
 import { gpsErrorFrame } from './freeDrive.js'
+import { freeViews } from './freeLook.js'
 import './freeDrive.css'
 
 const driveKeys = new Set(['w', 'a', 's', 'd', 'arrowup', 'arrowleft', 'arrowdown', 'arrowright'])
@@ -277,8 +278,8 @@ export function FreeDriveControls({
         drag the upper half to look and the lower half for the analog stick. Both work together. In Cabin, pinch the top half or use the mouse wheel to zoom.
         Up accelerates, down brakes then reverses, and left or right steers. Release to coast.
         Press Home or reselect a view to center the camera. Press C for cabin or V to cycle views. Tap
-        the speedometer or press G for GPS. The slalom is to the left. Practice parallel parking on
-        the right. Tap the cabin display to zoom in. Escape closes GPS or parks.
+        the speedometer or press G for GPS. Follow the checkers for the circuit. Slalom and bay parking are left,
+        parallel parking is right. Reset repairs the car. Tap the cabin display to zoom in. Escape closes GPS or parks.
       </p>
       <div className="orbit-keyboard" role="status">
         {gpsFrame != null &&
@@ -296,7 +297,7 @@ export function FreeDriveControls({
             role="group"
             aria-label="Camera view"
           >
-            {Object.entries({ chase: 'Exterior', cabin: 'Cabin', pedals: 'Pedals' }).map(
+            {Object.entries(freeViews).map(
               ([key, label]) => (
                 <button
                   type="button"

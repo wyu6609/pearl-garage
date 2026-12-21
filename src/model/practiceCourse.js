@@ -2,6 +2,8 @@ import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { createCars } from '../drive/cars.js'
 import { road, parkedCars, cones, loops, slalom } from '../practiceCourse.js'
+import { lotCars, gates } from '../circuit.js'
+import { addCircuit } from './circuit.js'
 
 const { PI, cos, sin } = Math
 const { clamp, smoothstep } = T.MathUtils
@@ -135,11 +137,14 @@ function parkingStreet() {
 // and normalize the bumper extremities to match the collision surfaces.
 function parkedTraffic() {
   const create = createCars()
-  const colors = [0x456580, 0x843441, 0xbac3c5, 0x405752]
+  const colors = [
+    0x456580, 0x843441, 0xbac3c5, 0x405752, 0xb29d84, 0x30465c, 0x762d23, 0xc1cad0, 0x43695e,
+    0xdad8d3, 0x425572, 0x545861,
+  ]
   const parts = []
   let finish
-  for (const { x, z, yaw, model, length } of parkedCars) {
-    const car = create(model, colors[model])
+  for (const [i, { x, z, yaw, model, length }] of [...parkedCars, ...lotCars].entries()) {
+    const car = create(model, colors[i])
     const bounds = new T.Box3().setFromObject(car)
     car.scale.x = length / (bounds.max.x - bounds.min.x)
     car.rotation.y = yaw
@@ -270,6 +275,8 @@ function practiceLines() {
   const radius = Math.abs(loops[1].x - loops[0].x) * 0.5
   for (const { x, z } of loops)
     dashed(36, (t) => new T.Vector3(x + radius * cos(t * PI * 2), 0, z + radius * sin(t * PI * 2)))
+  const precision = new T.CatmullRomCurve3(gates.map(([x, z]) => new T.Vector3(x, 0, z)))
+  dashed(84, (t) => precision.getPointAt(t))
   const geometry = new T.BufferGeometry()
   geometry.setAttribute('position', new T.Float32BufferAttribute(path, 3))
   const marks = new T.Mesh(
@@ -355,6 +362,7 @@ function makeCones(root) {
 export function makePracticeCourse() {
   const root = new T.Group()
   root.name = 'Driving practice'
+  addCircuit(root, paintedPlane, shade)
   root.add(parkingStreet(), parkedTraffic(), practiceLines())
   const moveCones = makeCones(root)
   const materials = new Map()

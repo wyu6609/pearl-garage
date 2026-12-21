@@ -1,7 +1,9 @@
 import { makeSelector, selectorTravel, shiftDuration } from './model/selector.js'
 import { moveOnCourse } from './practiceCourse.js'
+import { advanceDynamics, steeringAngle, stopDynamics } from './vehicleDynamics.js'
+import { stepSuspension } from './suspension.js'
+export { wheelbase } from './vehicleDynamics.js'
 
-export const wheelbase = 2.69
 const maxForward = 43 * 0.44704
 const maxReverse = 12 * 0.44704
 const searchRate = 8
@@ -18,6 +20,7 @@ export function createFreeDrive() {
     select: makeSelector(),
     courseTime: 0,
     contact: -1,
+    hits: [],
     impact: null,
     knockedCones: new Set(),
     coneHits: new Map(),
@@ -28,6 +31,11 @@ export function createFreeDrive() {
     z: 0,
     yaw: 0,
     speed: 0,
+    yawRate: 0,
+    lateralSpeed: 0,
+    slip: 0,
+    lateralG: 0,
+    longitudinalG: 0,
     distance: 0,
     steer: 0,
     brake: false,
@@ -113,7 +121,8 @@ function manual(car, dt, forward, right) {
   const wantsReverse = direction < 0
   const changing = direction !== 0 && wantsReverse !== car.reverse
   car.shiftDelay = Math.max(0, car.shiftDelay - dt)
-  car.brake = opposing || (changing && (car.shiftDelay > 0 || !!car.shift)) || car.holdForShift === true
+  car.brake =
+    opposing || (changing && (car.shiftDelay > 0 || !!car.shift)) || car.holdForShift === true
   const limit = wantsReverse ? maxReverse : maxForward
   const target = pedal * limit
   pedals(car, dt, car.holdForShift ? 0.32 : pedal, speed <= target ? pedal : 0)
@@ -131,9 +140,7 @@ function manual(car, dt, forward, right) {
     car.speed = direction * next
   }
 
-  // Limit cornering acceleration at speed, keeping full lock for parking.
-  const curvatureLimit = Math.min(1 / 4.75, 5.8 / Math.max(1, speed * speed))
-  const steer = -right * Math.atan(wheelbase * curvatureLimit)
+  const steer = steeringAngle(speed, right)
   car.steer = approach(car.steer, steer, dt, right ? 6.8 : 10)
   if (Math.abs(car.steer) < 1e-6) car.steer = 0
 }
@@ -142,37 +149,31 @@ function integrate(car, dt, forward, right) {
   const v = car.speed
   if (car.parking) park(car, dt)
   else manual(car, dt, forward, right)
-  const curvature = Math.tan(car.steer) / wheelbase
+  const { turn, lateral } = advanceDynamics(car, v, dt)
   const travel = ((v + car.speed) * dt) / 2
-  const halfTurn = (travel * curvature) / 2
+  const halfTurn = turn / 2
   const mid = car.yaw + halfTurn
   const c = Math.cos(mid),
     s = Math.sin(mid)
-  // Trace the rear axle's arc, then rotate the 1.345 m offset to body centre.
-  const arc = halfTurn ? (travel * Math.sin(halfTurn)) / halfTurn : travel
-  const swing = wheelbase * Math.sin(halfTurn)
+  const arc = halfTurn ? Math.sin(halfTurn) / halfTurn : 1
   const blocked = moveOnCourse(
     car,
-    -arc * c + swing * s,
-    arc * s + swing * c,
-    2 * halfTurn,
+    arc * (-travel * c + lateral * s),
+    arc * (travel * s + lateral * c),
+    turn,
     travel,
     dt,
   )
-  // Use pedal acceleration for the suspension. Feeding an instantaneous
-  // stop into it would pitch the bumper through the road.
-  const acceleration = blocked ? 0 : (car.speed - v) / dt
-  car.pitch = approach(car.pitch, -0.0036 * acceleration, dt, 8)
   if (blocked) {
     car.speed = 0
-    car.pitch += 0.033 * clamp(v / 10)
+    stopDynamics(car)
     if (car.parking) {
       car.parking.duration = car.parking.elapsed
       car.parking.stopped = true
       car.reverse = false
     }
   }
-  car.roll = approach(car.roll, -0.006 * v * v * curvature, dt, 7)
+  stepSuspension(car, dt)
 }
 
 export function stepFreeDrive(car, dt, forward = 0, right = 0) {

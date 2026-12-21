@@ -1,17 +1,12 @@
 import * as T from 'three'
-import { cabinCamera, cabinAngles, frameParkingShift, pedalCamera } from './driverCamera.js'
+import { cabinCamera, cabinAngles, frameParkingShift } from './driverCamera.js'
 import { tabletFocus } from './sightlines.js'
 
 // Drive and Free Drive share a seated camera. Gear changes only switch the
 // display feed. Zoom in if the user explicitly taps the physical screen.
-export function freeCockpit(camera, car, pedalAngles, dt) {
+export function freeCockpit(camera, car, dt) {
   camera.near = 0.024
   camera.far = 600
-  if (car.preset === 'pedals') {
-    const { azimuth, elevation } = car.look ?? {}
-    pedalCamera(camera, azimuth ?? pedalAngles[0], elevation ?? pedalAngles[1], 1)
-    return
-  }
   const { lerp, smoothstep } = T.MathUtils
   let a = car.look?.azimuth ?? cabinAngles[0]
   let e = car.look?.elevation ?? cabinAngles[1]
@@ -107,7 +102,7 @@ export function makeTracks() {
     const { x, z, yaw, elapsed, distance } = car
     const last = samples.at(-1)
     if (!last || Math.abs(last.distance - distance) > 0.17) {
-      samples.push({ x, z, sin: Math.sin(yaw), cos: Math.cos(yaw), elapsed, distance })
+      samples.push({ x, z, sin: Math.sin(yaw), cos: Math.cos(yaw), elapsed, distance, slip: car.slip ?? 0 })
     }
     while (samples.length > capacity || (samples.length && elapsed - samples[0].elapsed > 5.5))
       samples.shift()
@@ -116,7 +111,7 @@ export function makeTracks() {
     let n = 0
     for (const p of samples) {
       const alpha =
-        0.16 *
+        (0.1 + 0.64 * p.slip) *
         (1 - T.MathUtils.smoothstep(elapsed - p.elapsed, 1, 5.5)) *
         (1 - T.MathUtils.smoothstep(Math.abs(p.distance - distance), 15, 35))
       for (const center of [-0.805, 0.805])

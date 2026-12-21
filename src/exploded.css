@@ -41,6 +41,35 @@
 .orbit-actions button {
   padding-inline: 14px;
 }
+/* Keep the ring inside the dock gutter, including the icon-only phone button. */
+@media (prefers-reduced-motion: no-preference) {
+  .explode-button[data-pulse='true'] {
+    position: relative;
+  }
+  .explode-button[data-pulse='true']:not(:focus-visible, :active)::after {
+    content: '';
+    position: absolute;
+    pointer-events: none;
+    inset: 0;
+    border: 1.5px solid var(--red);
+    border-radius: inherit;
+    opacity: 0;
+    animation: explode-ping 6s 1.1s ease-out infinite;
+  }
+  @keyframes explode-ping {
+    0% {
+      opacity: 0;
+    }
+    4% {
+      opacity: 0.9;
+      box-shadow: 0 0 0 0 #e409205c;
+    }
+    24%, 100% {
+      opacity: 0;
+      box-shadow: 0 0 0 5px #e4092000;
+    }
+  }
+}
 .orbit-media::before,
 .orbit-actions::before {
   content: '';

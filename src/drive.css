@@ -9,8 +9,10 @@
 }
 .drive-entry button {
   position: relative;
-  background: var(--ink);
-  color: white;
+  background: #fff;
+  color: var(--ink);
+  box-shadow: 0 2px 6px #24262c0a;
+  white-space: nowrap;
   display: flex;
   gap: 8px;
   align-items: center;
@@ -22,33 +24,9 @@
   border-radius: 30px;
   transition: background 0.18s;
 }
-.drive-entry button:hover {
-  background: var(--red);
-}
-@media (prefers-reduced-motion: no-preference) {
-  .drive-entry button[data-pulse='true']::after {
-    content: '';
-    position: absolute;
-    inset: -1px;
-    border-radius: inherit;
-    pointer-events: none;
-    border: 1.5px solid var(--red);
-    opacity: 0;
-    animation: drive-hint 4.5s 0.95s ease-out infinite;
-  }
-  @keyframes drive-hint {
-    0% {
-      opacity: 0;
-      transform: scale(1);
-    }
-    4% {
-      opacity: 0.68;
-    }
-    24%,
-    100% {
-      opacity: 0;
-      transform: scale(1.2, 1.45);
-    }
+@media (hover: hover) {
+  .drive-entry button:hover {
+    background: #f4f5f6;
   }
 }
 .drive-entry span {
@@ -638,13 +616,6 @@ body:has(.orbit-stage[data-full='true']) {
   outline: 2px solid #a0e2ff;
   box-shadow: 0 0 0 4px #12213a;
 }
-.drive-entry button.free-entry {
-  background:#fff;
-  color:var(--ink);
-  box-shadow:0 2px 6px #24262c0a;
-  white-space:nowrap;
-}
-.drive-entry button.free-entry:hover { background:#f4f5f6 }
 @media (max-width: 390px) {
   .drive-entry {gap: 6px}
   .drive-entry button {padding-inline: 10px; font-size:13px; gap:5px}

@@ -845,6 +845,38 @@ function buildWheel() {
   return wheel
 }
 
+// Resolve the centre's world chord at the midpoint heading. The ratio of
+// arc to chord keeps a steady turn identical across long and short frames.
+function rollFromPose(rolling, radius, last, car) {
+  const dx = car.x - last.x,
+    dz = car.z - last.z
+  const delta = car.yaw - last.yaw
+  last.x = car.x
+  last.z = car.z
+  last.yaw = car.yaw
+  last.time = car.courseTime ?? 0
+  if (!dx && !dz && !delta) return
+  const yaw = Math.abs(delta) > Math.PI ? Math.atan2(Math.sin(delta), Math.cos(delta)) : delta
+  // Rebase after a teleport without rolling across the intervening map.
+  // A normal Free Drive frame is capped at 150 ms.
+  if (dx * dx + dz * dz > 6 ** 2 || Math.abs(yaw) > Math.PI / 2) return
+  const half = yaw / 2
+  const arc = half ? half / Math.sin(half) : 1
+  const c = Math.cos(car.yaw - half),
+    s = Math.sin(car.yaw - half)
+  const forward = (-dx * c + dz * s) * arc
+  const left = (dx * s + dz * c) * arc
+  for (const { hub, rim, side, straight } of rolling) {
+    // Add the hub's travel around the centre, then project onto its rolling
+    // direction. Sideways sliding contributes no rotation to a straight tire.
+    const angle = hub.rotation.y - straight
+    const along =
+      (forward - yaw * hub.position.z) * Math.cos(angle) +
+      (left - yaw * hub.position.x) * Math.sin(angle)
+    rim.rotation.z = (rim.rotation.z + (side * along) / radius) % turn
+  }
+}
+
 export function makeWheels() {
   const group = new THREE.Group()
   group.name = '18-inch SE wheels'
@@ -868,9 +900,10 @@ export function makeWheels() {
       hub.add(rim)
       hub.position.set(x, radius, halfTrack * side)
       if (side < 0) hub.rotation.y = Math.PI
-      rolling.push({ rim, side })
+      const corner = { rim, side, hub, straight: hub.rotation.y }
+      rolling.push(corner)
       if (x < 0) {
-        steering.push({ hub, straight: hub.rotation.y })
+        steering.push(corner)
         const front = strut.clone()
         // Positive caster sets both top mounts slightly aft of the hubs.
         front.rotation.z = -side * 0.112
@@ -881,7 +914,8 @@ export function makeWheels() {
   }
   let previous = 0
   let previousSteer = 0
-  group.userData.roll = (distanceMeters, steer = 0) => {
+  let run
+  group.userData.roll = (distanceMeters, steer = 0, free) => {
     if (steer !== previousSteer) {
       // Ackermann steering. Both front axles point to the same turn centre
       // on the rear axle line. Positive steer turns toward +Z (driver side).
@@ -892,7 +926,13 @@ export function makeWheels() {
       }
       previousSteer = steer
     }
-    if (distanceMeters === previous) return
+    const time = free?.courseTime ?? 0
+    if (free && run?.car === free && time >= run.time) {
+      rollFromPose(rolling, radius, run, free)
+      return
+    }
+    if (!free && !run && distanceMeters === previous) return
+    run = free ? { car: free, x: free.x, z: free.z, yaw: free.yaw, time } : null
     previous = distanceMeters
     // Forward is -X. The mirrored hubs have opposite local Z axes.
     const angle = (distanceMeters / radius) % turn

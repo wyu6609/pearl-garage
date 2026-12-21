@@ -63,7 +63,7 @@ function Wheel() {
     </svg>
   )
 }
-export function DriveButton({ trigger, start, load, pulse, freeTrigger, startFree }) {
+export function DriveButton({ trigger, start, load, freeTrigger, startFree }) {
   const busy = load === 'loading'
   return (
     <div className="drive-entry">
@@ -73,7 +73,6 @@ export function DriveButton({ trigger, start, load, pulse, freeTrigger, startFre
         aria-label="Drive"
         title="Drive the New York and New Jersey scenic loop"
         aria-busy={busy}
-        data-pulse={pulse && !busy}
         onClick={start}
       >
         {busy ? <LoaderCircle size={18} /> : <Wheel />}
@@ -85,7 +84,7 @@ export function DriveButton({ trigger, start, load, pulse, freeTrigger, startFre
         ref={freeTrigger}
         onClick={startFree}
         aria-label="Free drive"
-        title="Drive on the garage grid with arrow keys or drag"
+        title="Practice on the circuit and parking course with arrow keys or drag"
         disabled={busy}
       >
         <Gamepad2 size={19} aria-hidden="true" /> Free drive

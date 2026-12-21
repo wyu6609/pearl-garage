@@ -1,3 +1,6 @@
+import { slideDynamics } from './vehicleDynamics.js'
+import { circuitBarriers, circuitCones, lotCars } from './circuit.js'
+
 // World metres, looking down -X from the grid origin. The same dimensions
 // drive the visible parking bays, car bodies, slalom and collision checks.
 export const roadZ = -5.5
@@ -27,18 +30,12 @@ export const cones = [
       return cone(x + Math.cos(a) * 2.5, z + Math.sin(a) * 2.5)
     }),
   ),
+  ...circuitCones,
 ]
 
-// The parked cars are parallel to X. Treat the mirrors separately to keep
-// the full width of each space available when backing in at an angle.
-const boxes = parkedCars.flatMap(({ x, z, length, width }, id) => [
-  { id, x, z, halfX: length / 2, halfZ: width / 2 },
-  { id, x: x - 0.83, z, halfX: 0.13, halfZ: width / 2 + 0.12 },
-])
 const bumper = 2.34
 const halfWidth = 0.955
 const rack = 3.125
-// Include the furthest bike corner and the cone base in the broad phase.
 const reach = Math.hypot(rack, halfWidth) + Math.max(...cones.map((c) => c.radius))
 const xs = cones.map((c) => c.x)
 const zs = cones.map((c) => c.z)
@@ -47,37 +44,172 @@ const minX = Math.min(...xs) - reach,
 const minZ = Math.min(...zs) - reach,
   maxZ = Math.max(...zs) + reach
 
-// Test the two world axes and the two axes of the moving rectangle.
-// offset is positive toward the hatch, so only the rear extends with bikes.
-function overlaps(box, x, z, c, s, offset, length, width, margin) {
-  const dx = x + c * offset - box.x
-  const dz = z - s * offset - box.z
-  const a = Math.abs(c),
-    b = Math.abs(s)
-  const hx = box.halfX + margin,
-    hz = box.halfZ + margin
-  return (
-    Math.abs(dx) < hx + a * length + b * width &&
-    Math.abs(dz) < hz + b * length + a * width &&
-    Math.abs(c * dx - s * dz) < length + a * hx + b * hz &&
-    Math.abs(s * dx + c * dz) < width + b * hx + a * hz
-  )
+// Local +X is aft. For a THREE rotation about Y, the axes of a vehicle
+// are (cos,-sin) and (sin,cos). Keep the mirrors distinct so the entire
+// parking space is usable and only the bike rack extends in reverse.
+const vehicles = [...parkedCars, ...lotCars]
+// Adjacent barrier modules have a 5 cm visual seam. A bumper sliding
+// along that wall should not snag a new end face at each joint.
+function continuousWalls() {
+  const runs = []
+  for (const block of circuitBarriers) {
+    const wall = runs.at(-1)
+    if (wall && wall.yaw === block.yaw && wall.width === block.width) {
+      const c = Math.cos(wall.yaw),
+        s = Math.sin(wall.yaw)
+      const dx = block.x - wall.x,
+        dz = block.z - wall.z
+      const gap = dx * c - dz * s - (wall.length + block.length) / 2
+      if (Math.abs(dx * s + dz * c) < 1e-6 && Math.abs(gap) < 0.06) {
+        const extension = block.length + gap
+        wall.x += (c * extension) / 2
+        wall.z -= (s * extension) / 2
+        wall.length += extension
+        continue
+      }
+    }
+    runs.push({ ...block })
+  }
+  return runs
 }
 
-function contact(x, z, yaw, bikes, margin = 0) {
-  if (Math.abs(z - parkedCars[0].z) > 5 || x > road.xMax || x < road.xMin) return -1
+const solids = [...vehicles, ...continuousWalls()].flatMap(({ x, z, yaw, length, width }, id) => {
+  const barrier = id >= vehicles.length
   const c = Math.cos(yaw),
     s = Math.sin(yaw)
-  const extra = bikes ? (rack - bumper) / 2 : 0
-  for (const box of boxes) {
-    if (Math.abs(x - box.x) > 6) continue
-    if (
-      overlaps(box, x, z, c, s, extra, bumper + extra, halfWidth, margin) ||
-      overlaps(box, x, z, c, s, -0.68, 0.17, 1.12, margin)
-    )
-      return box.id
+  function box(offset, hx, hz) {
+    return {
+      id,
+      barrier,
+      c,
+      s,
+      hx,
+      hz,
+      x: x + c * offset,
+      z: z - s * offset,
+      rangeX: Math.abs(c) * hx + Math.abs(s) * hz + reach,
+      rangeZ: Math.abs(s) * hx + Math.abs(c) * hz + reach,
+    }
   }
-  return -1
+  const body = box(0, length / 2, width / 2)
+  return barrier ? [body] : [body, box(-0.83, 0.13, width / 2 + 0.12)]
+})
+
+// Swept separating axes. Each axis supplies the time interval in which
+// the projections overlap. Their intersection starts at the first hit,
+// even if the car has already cleared the obstacle at the end of a step.
+// Include both poses' axes and cap angular motion to bound corner sag.
+function sweep(b, start, end, offset, hx, hz, margin) {
+  const x = start.x + start.c * offset - b.x
+  const z = start.z - start.s * offset - b.z
+  const x1 = end.x + end.c * offset - b.x
+  const z1 = end.z - end.s * offset - b.z
+  let enter = -Infinity,
+    exit = 1,
+    nx = 0,
+    nz = 0,
+    shallowest = -Infinity,
+    recovery = null
+  const radius = (o, u, v, a, d) =>
+    Math.abs(o.c * u - o.s * v) * a + Math.abs(o.s * u + o.c * v) * d
+  function overlap(u, v) {
+    const fixed = radius(b, u, v, b.hx, b.hz) + margin
+    const r = fixed + radius(start, u, v, hx, hz)
+    const r1 = fixed + radius(end, u, v, hx, hz)
+    const a = u * x + v * z,
+      d = u * x1 + v * z1
+    for (const side of [-1, 1]) {
+      const gap = side * a - r,
+        next = side * d - r1
+      if (gap >= 0 && next >= 0) return false
+      if (gap > shallowest && gap < 0) {
+        shallowest = gap
+        recovery =
+          next < gap - 1e-9 ? { b, nx: u * side, nz: v * side, t: 0, offset, hx, hz } : null
+      }
+      if (gap > next) {
+        const t = gap / (gap - next)
+        if (t > enter) {
+          enter = t
+          nx = u * side
+          nz = v * side
+        }
+      } else if (next >= 0) {
+        exit = Math.min(exit, gap / (gap - next))
+      }
+    }
+    return enter < exit
+  }
+  if (
+    !overlap(b.c, -b.s) ||
+    !overlap(b.s, b.c) ||
+    !overlap(start.c, -start.s) ||
+    !overlap(start.s, start.c)
+  )
+    return null
+  if (
+    end !== start &&
+    (end.c !== start.c || end.s !== start.s) &&
+    (!overlap(end.c, -end.s) || !overlap(end.s, end.c))
+  )
+    return null
+  // Never pin a car inside an obstacle if it was reset directly on an edge.
+  if (enter < 0 && !margin) return recovery
+  return { b, t: Math.max(0, enter), nx, nz, offset, hx, hz }
+}
+
+function pose(car, dx = 0, dz = 0, angle = 0) {
+  return {
+    x: car.x + dx,
+    z: car.z + dz,
+    c: Math.cos(car.yaw + angle),
+    s: Math.sin(car.yaw + angle),
+  }
+}
+
+function firstHit(car, dx, dz, angle, margin = 0) {
+  const extra = car.bikes ? (rack - bumper) / 2 : 0
+  const start = pose(car),
+    end = margin ? start : pose(car, dx, dz, angle)
+  let first = null
+  for (const b of solids) {
+    if (
+      Math.abs(car.x - b.x) > b.rangeX + Math.abs(dx) ||
+      Math.abs(car.z - b.z) > b.rangeZ + Math.abs(dz)
+    )
+      continue
+    const body = sweep(b, start, end, extra, bumper + extra, halfWidth, margin)
+    const mirror = sweep(b, start, end, -0.68, 0.17, 1.12, margin)
+    const hit = body && (!mirror || body.t <= mirror.t) ? body : mirror
+    if (hit && (!first || hit.t < first.t)) first = hit
+  }
+  return first
+}
+
+// At a corner the normal picks a unique contact vertex. For two flush
+// faces put the dent at the middle of their shared edge, not the bumper tip.
+function contactPoint(car, { b, nx, nz, offset, hx, hz }) {
+  const { x, z, c, s } = pose(car)
+  function coordinate(u, v, mid, r) {
+    const n = u * nx + v * nz
+    if (Math.abs(n) > 1e-5) return mid - Math.sign(n) * r
+    let center = (b.x - x) * u + (b.z - z) * v,
+      span = 0
+    function support(a, d, h) {
+      const component = nx * a + nz * d,
+        extent = (u * a + v * d) * h
+      if (Math.abs(component) < 1e-5) span += Math.abs(extent)
+      else center += Math.sign(component) * extent
+    }
+    support(b.c, -b.s, b.hx)
+    support(b.s, b.c, b.hz)
+    const lo = Math.max(mid - r, center - span),
+      hi = Math.min(mid + r, center + span)
+    return Math.max(mid - r, Math.min(mid + r, (lo + hi) / 2))
+  }
+  const localX = coordinate(c, -s, offset, hx),
+    localZ = coordinate(s, c, 0, hz)
+  return { localX, localZ, rx: c * localX + s * localZ, rz: c * localZ - s * localX }
 }
 
 function touchCones(car, speed) {
@@ -101,36 +233,87 @@ function touchCones(car, speed) {
   }
 }
 
-// At 120 Hz even top speed moves the centre by only 16 cm per step.
-// Refine a blocked step to the last clear pose, including the rear swing.
-// Stop forward progress without trapping the car against the obstacle.
-export function moveOnCourse(car, dx, dz, turn, travel, dt) {
-  car.courseTime += dt
-  if (!travel) return false
-  const id = contact(car.x + dx, car.z + dz, car.yaw + turn, car.bikes)
-  let fraction = 1
-  if (id !== -1) {
-    fraction = 0
-    let hi = 1
-    for (let i = 0; i < 11; i++) {
-      const t = (fraction + hi) / 2
-      if (contact(car.x + dx * t, car.z + dz * t, car.yaw + turn * t, car.bikes) < 0) fraction = t
-      else hi = t
-    }
-    // Re-arm only after backing clear, even if held input keeps pushing.
-    if (car.contact !== id)
-      car.impact = { kind: 'car', id, time: car.courseTime, speed: Math.abs(travel / dt) }
-    car.contact = id
-  } else if (
-    car.contact !== -1 &&
-    contact(car.x + dx, car.z + dz, car.yaw + turn, car.bikes, 0.08) < 0
-  ) {
-    car.contact = -1
-  }
+function advance(car, dx, dz, turn, travel, fraction) {
   car.x += dx * fraction
   car.z += dz * fraction
   car.yaw += turn * fraction
   car.distance += travel * fraction
-  if (id < 0) touchCones(car, travel / dt)
-  return id !== -1
+}
+
+function collide(car, hit, dx, dz, turn, travel, dt) {
+  const { b, nx, nz, t } = hit
+  // Stop a fraction of a millimetre short so roundoff cannot place the
+  // next integration step inside the surface.
+  const normal = dx * nx + dz * nz
+  const f = Math.max(0, t - 0.00008 / Math.max(0.00008, Math.abs(normal)))
+  advance(car, dx, dz, turn, travel, f)
+  const { localX, localZ, rx, rz } = contactPoint(car, hit)
+  const vx = (dx + turn * rz) / dt,
+    vz = (dz - turn * rx) / dt
+  const speed = Math.max(0, -(vx * nx + vz * nz))
+  const tangentialSpeed = Math.abs(vx * nz - vz * nx)
+  const side = Math.abs(Math.cos(car.yaw) * nx - Math.sin(car.yaw) * nz) < Math.SQRT1_2
+  const repeated = car.contact === b.id
+  if (!repeated) {
+    const { x, z, yaw, courseTime: time } = car
+    const contact = {
+      x,
+      z,
+      yaw,
+      time,
+      speed,
+      tangentialSpeed,
+      localX,
+      localZ,
+      normalX: nx,
+      normalZ: nz,
+      side,
+    }
+    car.impact = { kind: 'car', id: b.id, barrier: b.barrier, ...contact }
+    if (speed >= 2) {
+      if (car.hits.length === 32) car.hits.shift()
+      car.hits.push(contact)
+    }
+  }
+  car.contact = b.id
+
+  // Square hits stop. A shallow hit sheds the normal velocity and slides
+  // along the obstacle. Recheck the tangent so a second wall still stops us.
+  const incidence = (speed * dt) / Math.abs(travel)
+  if (car.parking || incidence >= (b.barrier ? 0.69 : 0.5)) return true
+  const damping = (repeated ? 1 : 1 - 0.44 * incidence) * Math.exp(-dt * (0.75 + 2.4 * incidence))
+  const glide = (1 - f) * damping
+  const tx = (dx - normal * nx) * glide,
+    tz = (dz - normal * nz) * glide
+  const second = firstHit(car, tx, tz, 0)
+  const distance = Math.sign(travel) * Math.hypot(tx, tz)
+  advance(car, tx, tz, 0, distance, second ? Math.max(0, second.t - 0.0001) : 1)
+  if (second) return true
+  slideDynamics(car, nx, nz, damping)
+  return false
+}
+
+export function moveOnCourse(car, dx, dz, turn, travel, dt) {
+  car.courseTime += dt
+  if (!travel) return false
+  // Bound yaw change and sample cone bases even on a long frame.
+  const n = Math.max(1, Math.ceil(Math.abs(turn) / 0.01), Math.ceil(Math.hypot(dx, dz) / 0.18))
+  dx /= n
+  dz /= n
+  turn /= n
+  travel /= n
+  dt /= n
+  for (let i = 0; i < n; i++) {
+    const hit = firstHit(car, dx, dz, turn)
+    if (hit) {
+      if (collide(car, hit, dx, dz, turn, travel, dt)) return true
+    } else {
+      advance(car, dx, dz, turn, travel, 1)
+      if (car.contact !== -1 && !firstHit(car, 0, 0, 0, 0.08)) {
+        car.contact = -1
+      }
+      touchCones(car, travel / dt)
+    }
+  }
+  return false
 }

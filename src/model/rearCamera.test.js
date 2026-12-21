@@ -48,7 +48,7 @@ test('reverse preserves the Drive POV and manual zoom frames the whole backup di
     const camera = new PerspectiveCamera(36, aspect)
     const car = { preset: 'cabin', reverse: false, monitor: false }
     const frame = () => {
-      freeCockpit(camera, car, [], 1 / 60)
+      freeCockpit(camera, car, 1 / 60)
       camera.updateMatrixWorld()
       assert.ok(camera.position.equals(seatedEye))
     }

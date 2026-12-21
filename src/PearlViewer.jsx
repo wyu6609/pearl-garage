@@ -40,7 +40,7 @@ import { createCatTrip } from './catTrip.js'
 import { createGarageAudio } from './garageAudio'
 import { newConversation, syncRemarks, updateRemarks } from './drive/remarks.js'
 import { createTrip, presets } from './drive/trip'
-import { freeLookAt, panFreeCamera } from './freeLook.js'
+import { freeLookAt, nextFreeView, panFreeCamera } from './freeLook.js'
 import { createHybrid } from './hybrid'
 import { aboardAt, bikeOuting } from './ride.js'
 import { roofSequence } from './roofKit.js'
@@ -750,8 +750,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
   }
   function setFreeView(preset) {
     if (!free || free.parking) return
-    const views = ['chase', 'cabin', 'pedals']
-    free.preset = preset ?? views[(views.indexOf(free.preset) + 1) % views.length]
+    free.preset = preset ?? nextFreeView(free.preset)
     view = free.preset === 'chase' ? 'exterior' : 'cabin'
     resetFreeLook()
   }
@@ -1710,11 +1709,9 @@ export function PearlViewer({ intro, covered, onDetails, inspecting, enterInspec
     persist('plate', next)
     setEditingPlate(false)
   }
-  const [hint, setHint] = useState(true)
   const inspectionRef = useRef(inspecting)
   const welcome = useRef(intro ? 'waiting' : null)
   function dismissHint(event) {
-    if (hint) setHint(false)
     if (welcome.current !== null && !event.target.closest('.camera-button')) {
       welcome.current = null
       controls.current?.requestDraw()
@@ -1910,7 +1907,6 @@ export function PearlViewer({ intro, covered, onDetails, inspecting, enterInspec
           startFree={() => controls.current.startFreeDrive()}
           load={driveLoad}
           start={startDrive}
-          pulse={hint && !intro && !covered}
         />
       )}
       {ready && (
@@ -2148,6 +2144,7 @@ export function PearlViewer({ intro, covered, onDetails, inspecting, enterInspec
                 type="button"
                 ref={explodeButton}
                 className="explode-button"
+                data-pulse={!intro && !suspended && !expanded}
                 aria-label="Exploded view"
                 title="Exploded view"
                 onClick={() => {

@@ -1,8 +1,14 @@
 import { presets } from './drive/trip.js'
 import { constrainCabin } from './inspection.js'
 
+export const freeViews = { chase: 'Exterior', cabin: 'Cabin' }
+
+export function nextFreeView(current) {
+  return current === 'chase' ? 'cabin' : 'chase'
+}
+
 export function freeLookAt(preset) {
-  const [azimuth, elevation] = preset === 'chase' ? [0, 0] : presets[preset]
+  const [azimuth, elevation] = preset === 'cabin' ? presets.cabin : [0, 0]
   return { azimuth, elevation }
 }
 

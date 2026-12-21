@@ -1,3 +1,4 @@
+import { impactSound } from './impactSound.js'
 import { makeExplodedBuffer } from './explodedSound.js'
 import { garageBase } from './routes.js'
 // Short sounds are driven by the same gestures as the visible parts. A
@@ -37,17 +38,17 @@ export function createGarageAudio() {
       return null
     }
   }
-  function cancel(key) {
+  function cancel(key, fade = 0.009) {
     const voice = active.get(key)
     if (!voice) return
     active.delete(key)
     const now = ctx.currentTime
     const gain = voice.bus.gain
     const level = gain.value
-    if (key === 'inspection') gain.cancelScheduledValues(now)
+    if (key === 'inspection' || key === 'tires') gain.cancelScheduledValues(now)
     gain.setValueAtTime(level, now)
-    gain.linearRampToValueAtTime(0, now + 0.009)
-    for (const source of voice.sources) source.stop(now + 0.01)
+    gain.linearRampToValueAtTime(0, now + fade)
+    for (const source of voice.sources) source.stop(now + fade + 0.001)
   }
   const strokes = new Map()
   const stopInspection = () => cancel('inspection')
@@ -288,32 +289,71 @@ export function createGarageAudio() {
     })
   }
 
-  function impact(kind, speed, cabin) {
-    const power = Math.min(1, 0.31 + Math.sqrt(speed / 14))
-    if (kind === 'cone') {
-      // Hollow plastic shell, then the rubber base hitting the ground.
-      effect('cone', 0, power * (cabin ? 0.49 : 0.65), (tone, band) => {
-        band(0, 0.18, 2140, 610, 1.1, 0.54)
-        tone(0.003, 0.22, 380, 142, 0.145)
-        band(0.014, 0.25, 425, 186, 2.5, 0.72)
-        band(0.155, 0.128, 1240, 430, 1.5, 0.28)
-        tone(0.16, 0.15, 132, 71, 0.088)
-      })
-      return
-    }
-    // A hard transient, two low body resonances, then a loose panel rattle.
-    effect('impact', 0, power * (cabin ? 0.86 : 0.94), (tone, band) => {
-      band(0, 0.158, cabin ? 2130 : 3300, 800, 0.68, 0.81, 0.013)
-      tone(0.002, 0.41, 98, 42, 0.24)
-      tone(0.005, 0.256, 184, 86, 0.133)
-      band(0.003, 0.37, 440, 110, 0.85, 1.63, 0.017)
-      band(0.021, 0.56, 172, 69, 1.6, 1.05)
-      band(0.056, 0.3, 1170, 230, 1.3, 0.49)
-      for (const t of [0.083, 0.128, 0.199]) {
-        band(t, 0.153, 1250, 870, 3.6, 0.094 / (t + 0.1))
-        band(t + 0.013, 0.12, 2430, 1940, 4, 0.027 / (t + 0.1))
+  // Reuse the tread noise for the whole slide. A broad rubber hiss focuses
+  // into a narrow squeal as lateral grip runs out. Never retrigger per frame.
+  function tireScrub(slip, pace, cabin) {
+    if (!slip || !pace) return cancel('tires', 0.085)
+    if (disposed || ctx?.state !== 'running') return
+    const now = ctx.currentTime
+    let voice = active.get('tires')
+    if (!voice) {
+      const source = ctx.createBufferSource()
+      const band = ctx.createBiquadFilter()
+      const bus = ctx.createGain()
+      source.buffer = noise
+      source.loop = true
+      band.type = 'bandpass'
+      band.frequency.value = 560
+      band.Q.value = 2
+      bus.gain.value = 0
+      source.connect(band).connect(bus).connect(master)
+      voice = { bus, band, sources: [source] }
+      active.set('tires', voice)
+      source.onended = () => {
+        source.disconnect()
+        band.disconnect()
+        bus.disconnect()
+        if (active.get('tires') === voice) active.delete('tires')
       }
-    })
+      source.start(now, Math.random() * noise.duration)
+    }
+    const pitch = (490 + 340 * slip + 230 * pace) * (cabin ? 0.78 : 1)
+    const level = slip * Math.sqrt(pace) * (cabin ? 0.19 : 0.35)
+    if (voice.level === level && voice.pitch === pitch) return
+    voice.level = level
+    voice.pitch = pitch
+    voice.band.frequency.setTargetAtTime(pitch, now, 0.045)
+    voice.band.Q.setTargetAtTime(2 + 10 * slip, now, 0.04)
+    voice.bus.gain.setTargetAtTime(level, now, 0.032)
+  }
+
+  // Allow neighboring cones and detached trim to finish bouncing. Keep the
+  // polyphony bounded even if several trim pieces break free in one frame.
+  const nextVoice = { car: 0, cone: 0, trim: 0 }
+  function impact(kind, speed, cabin, hit) {
+    if (disposed || ctx?.state !== 'running') return
+    const { buffer, pan } = impactSound(ctx, kind, speed, cabin, hit)
+    const key = kind + nextVoice[kind]
+    nextVoice[kind] = (nextVoice[kind] + 1) % (kind === 'trim' ? 4 : 3)
+    cancel(key)
+    const source = ctx.createBufferSource()
+    const bus = ctx.createGain()
+    const panner = ctx.createStereoPanner?.()
+    source.buffer = buffer
+    source.connect(bus)
+    if (panner) {
+      panner.pan.value = pan
+      bus.connect(panner).connect(master)
+    } else bus.connect(master)
+    const voice = { bus, sources: [source] }
+    source.onended = () => {
+      source.disconnect()
+      bus.disconnect()
+      panner?.disconnect()
+      if (active.get(key) === voice) active.delete(key)
+    }
+    active.set(key, voice)
+    source.start()
   }
 
   // One exterior answer-back pulse. The piezo settles almost instantly,
@@ -610,6 +650,7 @@ export function createGarageAudio() {
     speechTime,
     chirp,
     shift,
+    tireScrub,
     impact,
     step,
     helmets,
