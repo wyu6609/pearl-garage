@@ -2,6 +2,7 @@ import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { ko2Lugs, ko2Radius } from './ko2.js'
+import { makeImpactWrench } from './trailWheels.js'
 
 const { smoothstep, lerp } = T.MathUtils
 const black = 0x16191d,
@@ -47,6 +48,7 @@ function casting(parent, name, material, build) {
     if (axis === 'x') cylinder.rotateZ(Math.PI / 2)
     if (axis === 'z') cylinder.rotateX(Math.PI / 2)
     add(color, cylinder, xyz)
+    return end
   }
   function beam(color, start, end, size) {
     const a = new T.Vector3(...start),
@@ -65,6 +67,106 @@ function casting(parent, name, material, build) {
   mesh.name = name
   parent.add(mesh)
   return mesh
+}
+
+// During fitting, lift the final piece out of its normal draw and move it
+// independently. Restore the exact original batch for Park and inspection.
+function looseEnd(mesh, start, name, center) {
+  const geometry = new T.BufferGeometry()
+  for (const [key, attr] of Object.entries(mesh.geometry.attributes)) {
+    const values = attr.array.slice(start * attr.itemSize)
+    geometry.setAttribute(key, new T.BufferAttribute(values, attr.itemSize))
+  }
+  geometry.translate(-center.x, -center.y, -center.z)
+  const loose = new T.Mesh(geometry, mesh.material)
+  loose.name = name
+  loose.position.copy(center)
+  function separate(active) {
+    if (active === !!loose.parent) return
+    mesh.geometry.setDrawRange(0, active ? start : Infinity)
+    if (active) mesh.add(loose)
+    else loose.removeFromParent()
+  }
+  return { loose, separate }
+}
+
+function opacity(material, alpha) {
+  material.opacity = alpha
+  material.transparent = alpha < 1
+  material.depthWrite = alpha === 1
+}
+
+// Reuse one actual KO2 nut for five independently moving fasteners. All
+// temporary geometry is detached outside the service interval. The shared
+// batch remains untouched on the four driven wheels.
+function spareFasteners(spare) {
+  const batch = spare.getObjectByName('Lug nuts')
+  const order = [0, 2, 4, 1, 3].map((i) => ko2Lugs[i])
+  const geometry = new T.BufferGeometry()
+  const { attributes, index } = batch.geometry
+  for (const [key, attr] of Object.entries(attributes)) {
+    const values = attr.array.slice(0, attr.array.length / order.length)
+    geometry.setAttribute(key, new T.BufferAttribute(values, attr.itemSize))
+  }
+  geometry.setIndex(new T.BufferAttribute(index.array.slice(0, index.count / order.length), 1))
+  geometry.translate(...order[0].map((v) => -v))
+  const service = new T.Group()
+  service.name = 'Spare wheel service'
+  const nuts = order.map(() => {
+    const nut = new T.Mesh(geometry, batch.material)
+    nut.name = 'Spare threaded lug'
+    return nut
+  })
+  const { body, socket } = makeImpactWrench()
+  body.add(socket)
+  service.add(...nuts, body)
+
+  function update(progress) {
+    batch.visible = progress >= 0.94 || progress <= 0
+    if (progress < 0.54 || batch.visible) {
+      service.removeFromParent()
+      return
+    }
+    if (!service.parent) spare.add(service)
+    // Run down ten turns at 1.5 mm pitch. Back the socket clear of all
+    // five studs before crossing the hub to engage the next nut.
+    const pass = (progress - 0.54) / 0.08
+    const i = Math.min(4, Math.floor(pass))
+    const t = pass - i
+    for (let j = 0; j < nuts.length; j++) {
+      const [x, y, z] = order[j]
+      const start = j * 0.06
+      const approach = 1 - smoothstep(pass, start, start + 0.19)
+      const turns = 10 * smoothstep(pass - j, 0.24, 0.5)
+      const nut = nuts[j]
+      nut.position.set(x, y, z + 0.105 * approach + 0.0015 * (10 - turns))
+      nut.rotation.z = -turns * 2 * Math.PI
+      nut.visible = pass >= start
+    }
+    const current = nuts[i]
+    const next = nuts[Math.min(4, i + 1)]
+    const withdraw = smoothstep(t, 0.56, 0.75)
+    const approach = 1 - smoothstep(t, 0, 0.22)
+    const entry = 1 - smoothstep(pass, 0, 0.22)
+    const exit = smoothstep(pass, 4.75, 5)
+    const shift = smoothstep(t, 0.75, 1)
+    body.position.copy(current.position).lerp(next.position, shift)
+    body.position.z += 0.086 * (withdraw + approach) + 0.22 * (entry + exit)
+    body.rotation.z = 0.21 + 0.075 * Math.sin(Math.PI * smoothstep(t, 0.42, 0.61))
+    socket.rotation.z = current.rotation.z - body.rotation.z
+    const visibility = 1 - entry - exit
+    opacity(body.material, visibility)
+    opacity(socket.material, visibility)
+  }
+  function dispose() {
+    update(0)
+    geometry.dispose()
+    for (const tool of [body, socket]) {
+      tool.geometry.dispose()
+      tool.material.dispose()
+    }
+  }
+  return { update, dispose }
 }
 
 function fixed({ box, pin, beam }) {
@@ -235,12 +337,19 @@ export function makeTrailCarrier(spare) {
     metalness: 0.06,
   })
   const shank = casting(root, 'Two-inch tongue and spindle', frame, fixed)
+  let collarStart
   const lock = casting(root, 'Receiver lock pin', frame, ({ pin }) => {
     pin(zinc, [2.173, 0.232, 0], 0.0079, 0.11, 'z')
     pin(black, [2.173, 0.232, 0.053], 0.015, 0.026, 'z')
-    pin(red, [2.173, 0.232, 0.068], 0.013, 0.005, 'z')
+    collarStart = pin(red, [2.173, 0.232, 0.068], 0.013, 0.005, 'z')
     pin(steel, [2.173, 0.232, -0.05], 0.01, 0.009, 'z')
   })
+  const collar = looseEnd(
+    lock,
+    collarStart,
+    'Receiver pin collar',
+    new T.Vector3(2.173, 0.232, -0.05),
+  )
   const hinge = new T.Group(),
     arm = new T.Group()
   hinge.name = 'Passenger-side swing pivot'
@@ -256,6 +365,12 @@ export function makeTrailCarrier(spare) {
     pin(black, [pivot.x, 0.443, 0.55], 0.009, 0.005, 'y')
   })
   const can = casting(arm, 'Red recovery can', plastic, recoveryCan)
+  const handle = looseEnd(
+    can,
+    can.geometry.userData.pieces.at(-2).end,
+    'Can quarter-turn handle',
+    new T.Vector3(2.579, 0.639, -0.446),
+  )
   // A centre-bore camera keeps the spare out of the reversing feed.
   const camera = casting(arm, 'Spare hub camera', frame, ({ pin }) => {
     pin(black, [hub.x + 0.095, hub.y, hub.z], 0.023, 0.094)
@@ -276,6 +391,7 @@ export function makeTrailCarrier(spare) {
   for (const mesh of spare.children) mesh.userData.trailPart = stack[mesh.userData.ko2]
   const plate = plateOnGate(root, arm)
   arm.add(spare)
+  const fasteners = spareFasteners(spare)
 
   // The road wheels share the spare's geometry and finishes. Use a separate
   // temporary finish for its entrance rather than fading all five wheels.
@@ -297,46 +413,59 @@ export function makeTrailCarrier(spare) {
   }
   function update(progress, open = 0, groundOffset = 0.0738) {
     root.visible = progress > 0
-    plate(progress >= 0.42)
+    plate(progress >= 0.245)
+    fasteners.update(progress)
+    collar.separate(progress > 0.16 && progress < 0.22)
+    handle.separate(progress > 0.205 && progress < 0.32)
     if (!root.visible) {
       appear(1)
       return
     }
-    const fade = smoothstep(progress, 0, 0.115)
-    const insert = smoothstep(progress, 0.04, 0.365)
+    // Lift to bore height before insertion, drive the pin through the
+    // aligned holes, then lock its larger collar from the other side.
+    opacity(frame, smoothstep(progress, 0, 0.04))
+    const insert = smoothstep(progress, 0.015, 0.15)
     root.position.x = 0.46 * (1 - insert)
-    frame.opacity = fade
-    frame.transparent = fade < 1
-    frame.depthWrite = fade === 1
-    lock.visible = progress > 0.33
-    lock.position.z = 0.148 * (1 - smoothstep(progress, 0.33, 0.46))
+    root.position.y = -0.043 * (1 - smoothstep(progress, 0, 0.066))
+    lock.visible = progress > 0.16
+    lock.position.z = 0.148 * (1 - smoothstep(progress, 0.16, 0.205))
+    collar.loose.position.z =
+      -0.05 - lock.position.z - 0.066 * (1 - smoothstep(progress, 0.205, 0.22))
 
     // Pull the latch before moving the gate. The receiver, crossbeam and
     // spindle never leave the vehicle when the hatch is opened.
-    latch.position.y = 0.062 * smoothstep(open, 0, 0.14)
+    latch.position.y =
+      0.062 * Math.max(1 - smoothstep(progress, 0.22, 0.245), smoothstep(open, 0, 0.14))
     hinge.rotation.y = 1.81 * smoothstep(open, 0.12, 1)
-    const load = smoothstep(progress, 0.34, 0.71)
-    can.visible = load > 0
-    can.position.set(0.26 * (1 - load), 0.24 * (1 - smoothstep(progress, 0.36, 0.56)), 0)
-    plastic.opacity = smoothstep(progress, 0.34, 0.46)
-    plastic.transparent = plastic.opacity < 1
-    plastic.depthWrite = plastic.opacity === 1
+    can.visible = progress > 0.205
+    opacity(plastic, smoothstep(progress, 0.205, 0.235))
+    can.position.x = 0.26 * (1 - smoothstep(progress, 0.205, 0.285))
+    can.position.y = 0.19 * (1 - smoothstep(progress, 0.23, 0.3))
+    handle.loose.position.x = 2.579 + 0.12 * (1 - smoothstep(progress, 0.276, 0.304))
+    handle.loose.rotation.x = (Math.PI / 2) * (1 - smoothstep(progress, 0.3, 0.32))
 
     // Roll along the floor, then lift axially onto the five-stud flange.
-    spare.visible = progress > 0.285
-    const distance = 1.28 * (1 - smoothstep(progress, 0.285, 0.665))
+    spare.visible = progress > 0.21
+    const distance = 1.28 * (1 - smoothstep(progress, 0.21, 0.365))
     const resting = ko2Radius - groundOffset
-    const lift = smoothstep(progress, 0.605, 0.829)
-    const seat = smoothstep(progress, 0.82, 0.992)
-    camera.visible = seat > 0.85
-    camera.position.x = (1 - seat) * 0.69
+    const lift = smoothstep(progress, 0.365, 0.45)
+    const seat = smoothstep(progress, 0.45, 0.54)
     spare.position.set(hub.x + 0.406 * (1 - seat), lerp(resting, hub.y, lift), hub.z + distance)
     spare.rotation.set(0, Math.PI / 2, distance / ko2Radius, 'YXZ')
-    appear(spare.visible ? smoothstep(progress, 0.285, 0.4) : 1)
+    appear(spare.visible ? smoothstep(progress, 0.21, 0.25) : 1)
+
+    // Only fit the reverse camera after the powered socket is clear.
+    camera.visible = progress >= 0.94
+    camera.position.x = 0.26 * (1 - smoothstep(progress, 0.94, 0.995))
   }
   function dispose() {
     plate(false)
     appear(1)
+    fasteners.dispose()
+    for (const piece of [collar, handle]) {
+      piece.separate(false)
+      piece.loose.geometry.dispose()
+    }
     spare.removeFromParent()
     root.removeFromParent()
     for (const obj of [shank, lock, rail, latch, can, camera]) obj.geometry.dispose()

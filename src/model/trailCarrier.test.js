@@ -4,15 +4,17 @@ import * as T from 'three'
 import { panels } from '../inspection.js'
 import { backupLens, rearPath } from './rearCamera.js'
 import { makeTrailCarrier, carrierEye } from './trailCarrier.js'
-import { makeKo2Wheel, ko2Radius } from './ko2.js'
+import { makeKo2Wheel, ko2Lugs, ko2Radius } from './ko2.js'
+
+const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-6, a + ' versus ' + b)
 
 function rig(t) {
   const wheel = makeKo2Wheel()
   const spare = wheel.clone()
   const { root, update, dispose } = makeTrailCarrier(spare)
   t.after(dispose)
-  function pose(progress, open = 0) {
-    update(progress, open, 0.0738)
+  function pose(progress, open = 0, lift = 0.0738) {
+    update(progress, open, lift)
     root.updateMatrixWorld(true)
     return spare.getWorldPosition(new T.Vector3())
   }
@@ -21,12 +23,12 @@ function rig(t) {
 
 test('the spare rolls in on its tread, seats on its flange and clears the plate, lights and recovery pack', (t) => {
   const { wheel, spare, root, pose } = rig(t)
-  const floor = pose(0.48)
+  const floor = pose(0.27)
   assert.ok(Math.abs(floor.y + 0.0738 - ko2Radius) < 1e-7)
   const roll = spare.rotation.z
-  const later = pose(0.59)
+  const later = pose(0.33)
   assert.ok(Math.abs(floor.z - later.z - (roll - spare.rotation.z) * ko2Radius) < 1e-6)
-  assert.ok(pose(0.81).x > 2.93)
+  assert.ok(pose(0.45).x > 2.93)
   const home = pose(1)
   assert.ok(home.z > 0 && Math.abs(home.x - 2.565) < 1e-6)
   assert.ok(new T.Vector3(0, 0, 1).applyQuaternion(spare.quaternion).x > 0.999)
@@ -35,12 +37,80 @@ test('the spare rolls in on its tread, seats on its flange and clears the plate,
   assert.ok(bounds.min.z > pack.max.z && bounds.min.y > 0.49)
   // The inner lamp starts at z=370 mm and rises above the tread.
   assert.ok(Math.hypot(0.37 - home.z, 1.225 - home.y) > ko2Radius)
-  assert.ok(pose(0.48).distanceTo(floor) < 1e-6)
-  pose(0.33)
+  assert.ok(pose(0.27).distanceTo(floor) < 1e-6)
+  for (const height of [-0.04, 0, 0.0738]) {
+    near(pose(0.27, 0, height).y + height, ko2Radius)
+    near(pose(0.54, 0, height).distanceTo(home), 0)
+  }
+  pose(0.23)
   assert.ok(wheel.children.every((m) => m.material.opacity === 1))
   pose(0)
   assert.equal(root.visible, false)
   assert.ok(spare.children.every((m, i) => m.material === wheel.children[i].material))
+})
+
+test('the receiver aligns before pinning and the collar and can handle lock from outside', (t) => {
+  const { root, pose } = rig(t)
+  const lock = root.getObjectByName('Receiver lock pin')
+  const can = root.getObjectByName('Red recovery can')
+  for (const p of [0.16, 0.18, 0.205, 0.22, 0.205, 0.18, 0.16]) {
+    pose(p)
+    near(root.position.length(), 0)
+    assert.equal(lock.visible, p > 0.16)
+    const collar = lock.getObjectByName('Receiver pin collar')
+    if (p > 0.16 && p < 0.22) {
+      near(collar.getWorldPosition(new T.Vector3()).z, -0.116)
+      assert.ok(lock.geometry.drawRange.count < lock.geometry.attributes.position.count)
+    } else {
+      assert.equal(collar, undefined)
+      assert.equal(lock.geometry.drawRange.count, Infinity)
+    }
+  }
+  pose(0.3)
+  const handle = can.getObjectByName('Can quarter-turn handle')
+  near(can.position.length(), 0)
+  near(handle.rotation.x, Math.PI / 2)
+  pose(0.31)
+  near(handle.rotation.x, Math.PI / 4)
+  pose(0.32)
+  assert.equal(handle.parent, null)
+  assert.equal(can.geometry.drawRange.count, Infinity)
+})
+
+test('the spare fits bare, torques five nuts once in a star, then receives the camera', (t) => {
+  const { wheel, spare, root, pose } = rig(t)
+  const original = spare.getObjectByName('Lug nuts')
+  const camera = root.getObjectByName('Spare hub camera')
+  const home = pose(1)
+  for (const i of [0, 1, 2, 3, 4, 3, 2, 1, 0]) {
+    const strike = 0.58 + i * 0.08
+    near(pose(strike - 0.01).distanceTo(home), 0)
+    assert.ok(!original.visible && !camera.visible)
+    assert.ok(wheel.getObjectByName('Lug nuts').visible)
+    const wrench = spare.getObjectByName('Cordless impact wrench')
+    const nuts = wrench.parent.children.filter((obj) => obj.name === 'Spare threaded lug')
+    const [x, y, z] = ko2Lugs[[0, 2, 4, 1, 3][i]]
+    assert.equal(nuts.length, 5)
+    near(wrench.position.x, x)
+    near(wrench.position.y, y)
+    near(wrench.position.z, nuts[i].position.z)
+    const socket = wrench.getObjectByName('Rotating deep socket')
+    assert.ok(nuts[i].rotation.z < 0 && nuts[i].position.z > z)
+    near(wrench.rotation.z + socket.rotation.z, nuts[i].rotation.z)
+    pose(strike)
+    near(nuts[i].rotation.z, -20 * Math.PI)
+    near(wrench.position.z, z)
+    assert.equal(nuts.filter((n) => Math.abs(n.position.z - z) < 1e-6).length, i + 1)
+    pose(strike + 0.03)
+    assert.ok(wrench.position.z > z + 0.08)
+  }
+  for (const p of [0.53, 0.94, 0.995, 1, 0.53]) {
+    pose(p)
+    assert.equal(original.visible, p >= 0.94)
+    assert.equal(camera.visible, p >= 0.94)
+    assert.equal(spare.getObjectByName('Spare wheel service'), undefined)
+    if (p >= 0.995) near(camera.position.x, 0)
+  }
 })
 
 test('the receiver stays fixed, the loaded gate swings clear before the hatch rises', (t) => {

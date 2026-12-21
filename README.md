@@ -55,15 +55,22 @@ Pearl’s custom Three.js model approximates the RAV4 Hybrid SE using photos and
 
 Tap either plate in the garage or choose **Edit plate** under **Controls**. Pick New Jersey, New York, Delaware or California. **Randomize** generates a number in the selected state’s passenger format. You can also type one to seven letters or digits. **Save plate** updates both ends of Pearl and remembers the design in this browser. **Restore sample** selects the original New Jersey design. The editor does not check registration or availability.
 
-### Off-road kit
+### Off-road accessories
 
-In Park, choose **Accessories** > **Off-road**. Four supports lift Pearl while impact wrenches remove the SE wheels and tighten the replacement wheels in a star pattern. The camera follows each stage. Drag to take over the view, or use reduced motion to skip the sequence.
+In Park, open **Accessories** and choose any combination of the four off-road upgrades. Tap a fitted item again to remove it. Drag to take over the camera during installation, or enable reduced motion to skip the sequence.
 
-- The kit adds a **2-inch suspension lift** and five **BFGoodrich All-Terrain T/A KO2** tires on bronze 17-inch wheels with flush Toyota center caps. Each road wheel gets a **1-inch spacer** in addition to the 18 mm wheel offset, moving the tire 43.4 mm outward from stock. The hitch spare keeps its original mounting position. The taller tires add another 23 mm of ground clearance in the model. The dimensions are illustrative. Check fitment separately for a real vehicle.
-- Tap the spare or choose **Trunk** to swing the 2-inch hitch carrier and red can clear of the liftgate. The rear plate moves with the carrier. In Free Drive, the spare’s hub camera shows the reversing view and the guides account for the extra overhang.
-- The Prinsu-style rack carries an awning, a camp case, a bedroll, recovery boards and a Starlink Mini. A slotted black panel holds a removable red fuel pack over the driver’s side rear quarter window. **Accessories** > **Flood bar and ditch lights** switches all three lamps together.
-- **Exploded view** starts with the installed configuration. Use **Whole car** to separate the entire build or **Off-road** to inspect the rack, gear, side panel, carrier and wheels. Select a part and move the separation slider to trace it back to its mount.
-- Choose **Off-road** again to reverse the installation and restore any bikes, roof box or folded tent that used the same mounts. The kit stays with Pearl while driving and is set aside for the stock test car in Impact Lab.
+- **Ditch lights** installs two cowl brackets, tightens their bolts and aims the LED pods before they switch on.
+- **Wheels + lift** adds a **2-inch suspension lift**, four BFGoodrich All-Terrain T/A KO2 tires on 17-inch bronze wheels, and **four 1-inch spacers**. The modeled wheels move 43.4 mm outward, including the 18 mm wheel offset. Each spacer slides onto the bare hub before the impact wrench tightens the lug nuts in a star pattern.
+- **Hitch spare** seats the swing-away carrier in the 2-inch receiver, locks the pin, mounts the KO2 spare and fits its hub camera. Choose **Trunk** or tap the spare to swing the carrier away from the hatch. The plate travels with the arm. Free Drive uses the hub camera when reversing.
+- **Prinsu rack** installs the platform, flood bar, awning, camp case, bedroll, recovery boards and Starlink Mini. A slotted side panel carries a red fuel pack over the driver's side rear quarter window.
+
+The light switch controls whichever lamps are fitted. The spare shares the receiver with the bike rack. The Prinsu rack shares the roof with the box or tent. Removing the spare or roof rack restores equipment it displaced on that mount, unless you select a replacement.
+
+### Sport kit
+
+In Park, choose **Accessories** > **Sport** to lower Pearl by 52 mm (about 2 inches), fit gloss-black five-spoke 20-inch wheels with Continental SportContact 7 tires, and smoke the headlight lenses. The projector beams and running lights still work. The kit includes a braced front splitter, winglets, side and rear skirts and a finned rear diffuser. Remove Sport to restore the original stance, wheels and clear lenses.
+
+**Sport** and **Wheels + lift** replace each other at the hubs. Both work with the other roof, lighting and hitch accessories. These are visual models with illustrative dimensions. **Exploded view** shows the fitted build, with **Sport** and **Off-road** tabs for the installed hardware. Select a part and move the separation slider to trace it back to its mount. Drive and Free Drive retain your setup. Impact Lab uses the stock test car.
 
 ### Roof accessories
 

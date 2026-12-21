@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { bikeOuting } from './ride.js'
 import { roofSequence } from './roofKit.js'
-import { trailDuration, trailPose, trailSequence } from './trailKit.js'
+import { trailSequence } from './trailKit.js'
 
 function garage() {
   const camera = { azimuth: 0.8, elevation: 0.2, zoom: 1.1 }
@@ -14,101 +14,212 @@ function garage() {
   return { camera, carrier, roof, kit, step, sounds }
 }
 
-test('wait for closed panels, then change wheels before mounting the spare and loading the rack', () => {
+const slots = ['ditch', 'wheels', 'carrier', 'roof']
+
+test('each off-road part can be added or removed with every other combination installed', () => {
+  for (let mask = 0; mask < 16; mask++) {
+    const { kit } = garage()
+    const selected = slots.filter((_, i) => (mask >> i) & 1)
+    for (const id of selected) kit.toggle(id, true)
+    const before = kit.pose
+    assert.deepEqual(Object.keys(kit.config), selected)
+    for (const id of slots) {
+      kit.toggle(id, true)
+      for (const key of slots) {
+        const expected = (key === id) !== selected.includes(key)
+        assert.equal(kit.pose?.[key] ?? 0, Number(expected))
+      }
+      kit.toggle(id, true)
+      assert.deepEqual(kit.pose, before)
+    }
+  }
+})
+
+test('wait for closed panels, fit the 1-inch spacers, torque five nuts and settle the lift', () => {
   const { kit, step, sounds } = garage()
-  kit.toggle(false)
+  kit.toggle('wheels', false)
   step(3, true)
-  assert.equal(kit.pose, null)
-  assert.equal(kit.rackState, 'moving')
+  assert.equal(kit.pose.wheels, 0)
+  assert.equal(kit.rackState, null)
   assert.deepEqual(sounds, [])
   step(4.6)
   assert.equal(kit.caption, 'Fitting 1-inch wheel spacers')
-  step(3.9)
-  assert.deepEqual(trailPose(8.5), { wheels: 1, carrier: 0, roof: 0 })
+  step(5)
   assert.equal(kit.pose.wheels, 1)
+  assert.equal(kit.pose.carrier, 0)
+  assert.equal(kit.pose.roof, 0)
+  assert.equal(kit.pose.ditch, 0)
   assert.equal(sounds.filter((s) => s === 'loosen').length, 5)
   assert.equal(sounds.filter((s) => s === 'tighten').length, 5)
-  step(4)
-  assert.equal(kit.pose.carrier, 1)
-  assert.equal(kit.pose.roof, 0)
-  step(6)
-  assert.equal(kit.rackState, 'loaded')
-  assert.equal(kit.pose.roof, 1)
+  assert.ok(sounds.includes('lock'))
   assert.equal(kit.pose.shot, null)
-  assert.equal(kit.pose.lit, true)
-  assert.equal(sounds.at(-1), 'power')
-  kit.toggle(false)
-  step(20)
+  kit.toggle('wheels', false)
+  step(9)
   assert.equal(kit.pose, null)
-  assert.equal(kit.fitted, false)
-  assert.equal(kit.rackState, null)
 })
 
-test('reverse the install without a jump and let manual orbit take over mid-swap', () => {
-  const { kit, step, camera, sounds } = garage()
-  kit.toggle(false)
-  step(2.18)
-  const partial = kit.pose
-  assert.equal(partial.shot.weight, 1)
-  kit.toggle(false)
-  assert.deepEqual(kit.pose, partial)
-  step(0.2)
-  assert.ok(kit.pose.wheels < partial.wheels)
-  kit.toggle(false)
-  kit.cancelLook()
-  camera.azimuth = 2.74
+test('each install reverses in place, and manual orbit cancels the camera without stopping work', () => {
+  for (const id of [...slots, 'sport']) {
+    const { kit, camera, step } = garage()
+    kit.toggle(id, false)
+    step(2.18)
+    const partial = kit.pose
+    const key = id === 'sport' ? 'wheels' : id
+    assert.equal(partial.shot.weight, 1)
+    kit.toggle(id, false)
+    assert.deepEqual(kit.pose, partial)
+    step(0.2)
+    assert.ok(kit.pose[key] < partial[key])
+    kit.toggle(id, false)
+    kit.cancelLook()
+    camera.azimuth = 2.74
+    step(3)
+    assert.equal(kit.pose.shot, null)
+    assert.equal(camera.azimuth, 2.74)
+    step(20)
+    assert.equal(kit.pose[key], 1)
+    assert.equal(kit.busy, false)
+    kit.toggle(id, false)
+    step(21)
+    assert.equal(kit.pose, null)
+  }
+})
+
+test('the hitch locks before loading and torquing the spare, independent of the roof and road wheels', () => {
+  const { kit, step, sounds } = garage()
+  kit.toggle('carrier', false)
+  assert.equal(kit.rackState, 'moving')
+  step(4)
+  assert.equal(kit.caption, 'Mounting the KO2 spare')
+  assert.ok(sounds.includes('lock'))
+  assert.ok(!sounds.includes('tighten'))
+  step(4.4)
+  assert.equal(kit.caption, 'Fitting the hub camera')
+  assert.equal(sounds.filter((s) => s === 'tighten').length, 5)
   step(3)
-  assert.equal(kit.pose.shot, null)
-  assert.equal(camera.azimuth, 2.74)
-  kit.toggleLights()
-  step(11.6)
-  assert.equal(kit.pose.lit, false)
-  assert.doesNotMatch(kit.caption, /lights on/)
-  step(trailDuration)
-  assert.equal(sounds.includes('power'), false)
-  assert.equal(kit.busy, false)
+  assert.equal(kit.rackState, 'loaded')
+  assert.deepEqual(kit.config, { carrier: true })
 })
 
-test('stow both occupied mounts, then return them in travel position', () => {
-  const { kit, step, carrier, roof } = garage()
-  carrier.toggle(false)
-  carrier.finish()
+test('one light power setting follows only fitted lights and persists when swapping other equipment', () => {
+  for (const [first, second] of [
+    ['roof', 'ditch'],
+    ['ditch', 'roof'],
+  ]) {
+    const { kit, step, sounds } = garage()
+    kit.toggle(first, false)
+    step(11)
+    assert.ok(sounds.includes('power'))
+    kit.toggleLights()
+    kit.toggle('wheels', true)
+    kit.toggle(second, false)
+    step(12)
+    assert.equal(kit.pose.lit, false)
+    assert.equal(sounds.filter((s) => s === 'power').length, 1)
+    kit.toggle(first, true)
+    assert.equal(kit.pose.lit, false)
+    kit.toggle(second, true)
+    kit.toggle(second, true)
+    assert.equal(kit.pose.lit, true)
+  }
+})
+
+test('Sport replaces only the KO2 road wheels and lift, with reversible aero and lens tint', () => {
+  const { kit, step } = garage()
+  for (const id of slots) kit.toggle(id, true)
+  kit.toggle('sport', false)
+  step((9.35 - 4.11) / 1.42 + (9.2 - 4.11))
+  const partial = kit.pose
+  assert.ok(partial.tint > 0 && partial.tint < 1)
+  assert.ok(partial.aero > 0 && partial.aero < 1)
+  kit.toggle('sport', false)
+  assert.deepEqual(kit.pose, partial)
+  kit.toggle('sport', false)
+  kit.finish()
+  assert.deepEqual(kit.config, { sport: true, ditch: true, carrier: true, roof: true })
+  assert.equal(kit.pose.tint, 1)
+  kit.toggle('wheels', true)
+  assert.equal(kit.pose.sport, undefined)
+  assert.equal(kit.pose.tint, undefined)
+  for (const id of slots) assert.equal(kit.pose[id], 1)
+})
+
+test('stow and restore only the conflicting mount, retaining the other accessories', () => {
+  const { carrier, roof, kit } = garage()
+  carrier.toggle(true)
   roof.toggleTent(true)
   roof.toggleTent(true)
   assert.equal(roof.deployed, true)
-  kit.toggle(false)
+  kit.toggle('sport', true)
+  kit.toggle('ditch', true)
+  assert.equal(carrier.active, true)
+  kit.toggle('carrier', true)
   assert.equal(carrier.active, false)
-  assert.equal(roof.tent, false)
-  step(20)
-  kit.toggle(false)
-  step(6)
-  assert.equal(roof.tent, false)
-  step(12)
   assert.equal(roof.tent, true)
-  assert.equal(roof.deployed, false)
+  kit.toggle('roof', true)
+  assert.equal(roof.tent, false)
+  kit.toggle('carrier', true)
   assert.equal(carrier.active, true)
   assert.equal(carrier.boarding, false)
-  kit.toggle(true)
-  assert.equal(kit.busy, false)
-  assert.equal(kit.pose.roof, 1)
+  assert.equal(roof.tent, false)
+  kit.toggle('roof', true)
+  assert.equal(roof.tent, true)
+  assert.equal(roof.deployed, false)
+  assert.deepEqual(kit.config, { sport: true, ditch: true })
+  kit.toggle('carrier', true)
+  kit.toggle('roof', true)
   kit.clear()
   assert.equal(kit.pose, null)
   assert.equal(roof.tent, false)
   assert.equal(carrier.active, false)
 })
 
-test('changing a single accessory only restores the other mount and hands off once', () => {
+test('changing a single mount hands off once and keeps the rest of the build intact', () => {
   for (const item of ['bike', 'tent', 'box']) {
     const { kit, step, carrier, roof } = garage()
     carrier.toggle(true)
     roof.toggle(true)
-    kit.toggle(true)
-    kit.toggle(false, item)
+    for (const id of slots) kit.toggle(id, true)
+    const id = item === 'bike' ? 'carrier' : 'roof'
+    kit.toggle(id, false, item)
     assert.equal(step(0.5), undefined)
     assert.equal(item === 'tent' ? kit.finish() : step(4), item)
     assert.equal(kit.finish(), null)
-    assert.equal(carrier.active, item !== 'bike')
-    assert.equal(roof.active, item === 'bike')
-    assert.equal(kit.fitted, false)
+    assert.equal(carrier.active, false)
+    assert.equal(roof.active, false)
+    for (const key of slots) assert.equal(kit.pose[key], Number(key !== id))
+  }
+})
+
+test('direct wheel swaps never refit SE wheels or remove an unrelated part between sets', () => {
+  for (const [from, to] of [
+    ['sport', 'wheels'],
+    ['wheels', 'sport'],
+  ]) {
+    const { kit, step, sounds } = garage()
+    kit.toggle('carrier', true)
+    kit.toggle(from, true)
+    kit.toggle(to, false)
+    assert.equal(!!kit.pose.sport, from === 'sport')
+    const types = new Set()
+    for (let i = 0; i < 500 && kit.busy; i++) {
+      step(0.05)
+      assert.equal(kit.pose.carrier, 1)
+      assert.ok(kit.pose.wheels >= 0.45 - 1e-6)
+      types.add(!!kit.pose.sport)
+    }
+    assert.equal(kit.busy, false)
+    assert.equal(types.size, 2)
+    assert.equal(!!kit.pose.sport, to === 'sport')
+    assert.equal(sounds.filter((cue) => cue === 'loosen').length, 5)
+    assert.equal(sounds.filter((cue) => cue === 'tighten').length, 5)
+    kit.toggle(from, false)
+    step(1.75)
+    const pose = kit.pose
+    kit.toggle(from, false)
+    assert.deepEqual(kit.pose, pose)
+    step(23)
+    assert.equal(kit.config[to], true)
+    assert.equal(!!kit.pose.sport, to === 'sport')
   }
 })

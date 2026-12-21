@@ -2,21 +2,22 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Box3, Group, Raycaster, Vector3 } from 'three'
 import { panels } from '../inspection.js'
-import { makeTrailRoof } from './trailRoof.js'
+import { makeDitchLights, makeTrailRoof } from './trailRoof.js'
 
 const bounds = (part) => new Box3().setFromObject(part, true)
-const installed = (t) => {
-  const roof = makeTrailRoof()
-  t.after(roof.dispose)
-  roof.update(1, true)
-  roof.root.updateMatrixWorld(true)
-  return roof
+const installed = (t, make = makeTrailRoof) => {
+  const kit = make()
+  t.after(kit.dispose)
+  kit.update(1, true)
+  kit.root.updateMatrixWorld(true)
+  return kit
 }
 
 test('Prinsu rail clamps land on both flush rails and the last crossbars clear the antenna and open gate', (t) => {
   const { root } = installed(t)
   const frame = root.getObjectByName('Prinsu platform')
   const rack = bounds(frame)
+  const feet = root.getObjectByName('Prinsu feet')
   assert.ok(rack.max.x < panels.hatch.pivot[0] - 0.21)
   assert.ok(rack.min.x > -0.36 && rack.min.y > 1.6)
   for (const sign of [1, -1]) {
@@ -27,7 +28,7 @@ test('Prinsu rail clamps land on both flush rails and the last crossbars clear t
       [1.386, 1.696, 0.6],
     ]) {
       const ray = new Raycaster(new Vector3(x, y - 0.02, z * sign), new Vector3(0, 1, 0))
-      const contact = ray.intersectObject(frame)[0].point.y
+      const contact = ray.intersectObject(feet)[0].point.y
       assert.ok(Math.abs(contact - y) < 0.005)
     }
   }
@@ -43,65 +44,140 @@ test('Prinsu rail clamps land on both flush rails and the last crossbars clear t
   }
 })
 
-test('both ditch beams face outboard of the hood and all optics activate after their mounts settle', (t) => {
+test('ditch beams and the roof flood bar install and power independently', (t) => {
   const roof = installed(t)
+  const ditch = installed(t, makeDitchLights)
   const bar = roof.root.getObjectByName('40-inch LED flood bar')
   const size = bounds(bar).getSize(new Vector3())
   assert.ok(size.z > 1 && size.z < 1.05)
-  const left = roof.root.getObjectByName('Left ditch light')
-  const right = roof.root.getObjectByName('Right ditch light')
+  assert.equal(ditch.root.getObjectByName(bar.name), undefined)
+  const left = ditch.root.getObjectByName('Left ditch light')
+  const right = ditch.root.getObjectByName('Right ditch light')
   assert.ok(bounds(left).min.z > 0.655 && bounds(right).max.z < -0.655)
-  assert.ok(left.rotation.y > 0 && right.rotation.y === -left.rotation.y)
-  for (const [progress, power, lit] of [
-    [0.55, true, false],
-    [1, false, false],
-    [1, true, true],
+  for (const [lamp, side] of [
+    [left, 1],
+    [right, -1],
+  ]) {
+    assert.equal(roof.root.getObjectByName(lamp.name), undefined)
+    const seat = new Vector3(-1.05, 1.234, side * 0.732)
+    assert.ok(lamp.getWorldPosition(new Vector3()).distanceTo(seat) < 1e-8)
+    const axis = new Vector3(-1, 0, 0).transformDirection(lamp.matrixWorld)
+    assert.ok(Math.abs(axis.z - Math.sin(side * 0.41)) < 1e-8)
+  }
+  for (const [progress, power, roofOn, ditchOn] of [
+    [0.55, true, false, false],
+    [0.92, true, false, false],
+    [0.93, true, false, true],
+    [0.97, true, true, true],
+    [1, false, false, false],
+    [1, true, true, true],
   ]) {
     roof.update(progress, power)
+    ditch.update(progress, power)
     for (const lamp of [bar, left, right]) {
+      const lit = lamp === bar ? roofOn : ditchOn
       assert.equal(lamp.getObjectByName('LED spill').visible, lit)
       const lens = lamp.getObjectByName('LED reflector cells')
       assert.equal(lens.material.emissiveIntensity > 0, lit)
     }
   }
+  roof.update(0, false)
+  assert.equal(left.getObjectByName('LED spill').visible, true)
+  ditch.update(0, false)
+  roof.update(1, true)
+  assert.equal(left.getObjectByName('LED spill').visible, false)
+  assert.equal(bar.getObjectByName('LED spill').visible, true)
 })
 
-test('installation reverses cleanly, never passing the platform through the cabin', () => {
-  const roof = makeTrailRoof()
-  const car = new Group()
-  car.add(roof.root)
-  const frame = roof.root.getObjectByName('Prinsu platform')
-  const camp = roof.root.getObjectByName('Camping case')
-  assert.equal(roof.root.visible, false)
-  const state = (p) => {
-    roof.update(p, true)
-    if (camp.visible) assert.equal(frame.position.y, 1.725)
-    if (frame.visible) assert.ok(bounds(frame).min.y > 1.6)
-    return roof.root.children.map((part) => [
-      part.visible,
-      ...part.position.toArray(),
-      part.scale.x,
-    ])
+test('brackets and base bolts seat before each pod pivots and aims', (t) => {
+  const lights = installed(t, makeDitchLights)
+  for (const [name, delay, sign] of [
+    ['Left ditch light', 0, 1],
+    ['Right ditch light', 0.05, -1],
+  ]) {
+    const part = (suffix) => lights.root.getObjectByName(name + suffix)
+    const pod = part('')
+    const bolt = part(' base bolt')
+    const pivot = part(' · Outer pivot')
+    lights.update(0.23 + delay, true)
+    assert.equal(part(' bracket').position.y, -0.057)
+    assert.ok(bolt.visible && bolt.rotation.y > 0)
+    assert.ok(!pod.visible && !pivot.visible)
+    lights.update(0.42 + delay, true)
+    assert.equal(bolt.rotation.y, 0)
+    assert.ok(pod.visible && pod.position.y > 0 && pod.rotation.z < 0)
+    lights.update(0.68 + delay, true)
+    assert.equal(pod.position.y, 0)
+    assert.ok(pivot.visible && Math.abs(pivot.position.z) > 0.054)
+    assert.equal(Math.abs(pod.parent.rotation.y), 0)
+    lights.update(0.8 + delay, true)
+    assert.equal(pivot.position.z, sign * 0.054)
+    assert.ok(Math.abs(pod.parent.rotation.y) > 0 && Math.abs(pod.parent.rotation.y) < 0.41)
   }
-  const poses = Array.from({ length: 41 }, (_, i) => state(i / 40))
-  for (let i = 40; i >= 0; i--) assert.deepEqual(state(i / 40), poses[i])
-  assert.equal(roof.root.visible, false)
-  let resources = 0
-  roof.root.traverse((m) => {
-    if (!m.isMesh) return
-    for (const resource of [m.geometry, m.material]) {
-      resources++
-      resource.addEventListener('dispose', () => resources--)
-    }
-  })
-  assert.ok(resources > 0)
-  roof.dispose()
-  assert.equal(resources, 0)
-  assert.equal(car.children.length, 0)
 })
+
+test('feet seat before the rack levels, clamps engage, and cargo arrives', (t) => {
+  const roof = installed(t)
+  const part = (name) => roof.root.getObjectByName(name)
+  roof.update(0.16, true)
+  assert.equal(part('Prinsu feet').position.y, 1.715)
+  assert.ok(part('Prinsu platform').rotation.z > 0)
+  assert.equal(part('Left rack bolts').visible, false)
+  roof.update(0.36, true)
+  assert.equal(part('Prinsu platform').rotation.z, 0)
+  assert.ok(part('Left rack bolts').position.z > 0.632)
+  assert.ok(part('Right rack bolts').position.z < -0.632)
+  assert.ok(part('Prinsu clamps').position.y > 1.8)
+  roof.update(0.44, true)
+  assert.equal(part('Prinsu clamps').position.y, 1.8)
+  assert.equal(part('Left rack bolts').position.z, 0.632)
+  assert.equal(part('Right rack bolts').position.z, -0.632)
+  assert.equal(part('Awning').visible, false)
+  assert.equal(part('Camping case').visible, false)
+})
+
+for (const make of [makeTrailRoof, makeDitchLights]) {
+  test(make.name + ' reverses cleanly and disposes all hardware', () => {
+    const kit = make()
+    const car = new Group()
+    car.add(kit.root)
+    const frame = kit.root.getObjectByName('Prinsu platform')
+    const camp = kit.root.getObjectByName('Camping case')
+    assert.equal(kit.root.visible, false)
+    const state = (p) => {
+      kit.update(p, true)
+      if (camp?.visible) assert.equal(frame.position.y, 1.725)
+      if (frame?.visible) assert.ok(bounds(frame).min.y > 1.6)
+      const pose = []
+      kit.root.traverse((part) => {
+        part.updateMatrix()
+        pose.push(part.visible, ...part.matrix.elements)
+      })
+      return pose
+    }
+    const poses = Array.from({ length: 41 }, (_, i) => state(i / 40))
+    for (let i = 40; i >= 0; i--) assert.deepEqual(state(i / 40), poses[i])
+    assert.equal(kit.root.visible, false)
+    let resources = 0
+    kit.root.traverse((m) => {
+      if (!m.isMesh) return
+      for (const resource of [m.geometry, m.material]) {
+        resources++
+        resource.addEventListener('dispose', () => resources--)
+      }
+    })
+    assert.ok(resources > 0)
+    kit.dispose()
+    assert.equal(resources, 0)
+    assert.equal(car.children.length, 0)
+  })
+}
 
 test('rack hardware, optics and cargo separate into individually pickable parts above the roof', (t) => {
-  const { root } = installed(t)
+  const root = new Group()
+  const ditch = installed(t, makeDitchLights)
+  root.add(installed(t).root, ditch.root)
+  root.updateMatrixWorld(true)
   const boxes = new Map()
   const point = new Vector3()
   root.traverseVisible((mesh) => {
@@ -117,7 +193,8 @@ test('rack hardware, optics and cargo separate into individually pickable parts 
     let cursor = 0
     for (const { assembly, end } of ranges ?? [{ assembly: single, end: position.count }]) {
       const { section, name, offset } = assembly
-      assert.ok(['trailRoof', 'trailGear', 'trailLights'].includes(section))
+      if (ditch.root.getObjectById(mesh.id)) assert.equal(section, 'trailDitch')
+      else assert.ok(['trailRoof', 'trailGear', 'trailLights'].includes(section))
       assert.ok(end > cursor && end % 3 === 0, name)
       assert.ok(!boxes.has(name), name)
       const box = new Box3()

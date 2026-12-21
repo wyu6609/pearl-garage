@@ -42,10 +42,8 @@ export function frameCamera(
   trail = null,
 ) {
   const aspect = camera.aspect
-  if (trail) {
-    rack = 0.46 * ease(trail.carrier, 0, 0.58)
-    roof = ease(trail.roof, 0, 0.47)
-  }
+  if (trail?.carrier) rack = 0.46 * ease(trail.carrier, 0, 0.24)
+  if (trail?.roof) roof = ease(trail.roof, 0, 0.47)
   const verticalAngle = (span, distance) => (Math.atan(span / (2 * distance)) * 360) / Math.PI
   let radius,
     x = 0,
@@ -84,7 +82,7 @@ export function frameCamera(
     y -= (0.07 * rack + 0.1 * rackTilt) * Math.max(0, Math.cos(a)) * (1 - closeUp)
     const loadedRoof = roof * (1 - closeUp)
     // The low platform needs less headroom than a box or tent.
-    y += (trail ? 0.097 : 0.216) * loadedRoof * (1 - tall)
+    y += (trail?.roof ? 0.097 : 0.216) * loadedRoof * (1 - tall)
     // Rise with the wedge shell, leaving room on the driver's side for the ladder.
     const camp = ease(tentDeploy, 0.025, 0.61) * (1 - closeUp)
     y += (1.63 - y) * camp
@@ -141,7 +139,7 @@ export function frameCamera(
         ;[x, y, z, radius, width, height] = [2.5 + 0.17 * rackTilt, 1.02, 0, 5.45, 3.04, 2.58]
         // Swing back to the centerline over the lowered bikes for a close-up.
         const wide = 1 - (kennel?.amount ?? 0)
-        a += (trail ? -0.53 : 0.72) * wide
+        a += (trail?.carrier ? -0.53 : 0.72) * wide
         e += 0.13 * wide
       } else {
         // Let the hatch clear the lens, then frame the two tiers of carriers.

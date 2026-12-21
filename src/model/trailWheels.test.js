@@ -162,3 +162,17 @@ test('one-inch spacers seat between each rotor and KO2 pad without moving the br
   change.dispose()
   assert.equal(wheels.getObjectByName(name), undefined)
 })
+
+test('a direct wheel exchange keeps the SE tire and its floor shadow out of the hub handoff', () => {
+  const { change, corners } = rig()
+  for (const t of [0.51, 0.49, 0.45, 0.46, 0.5]) {
+    change.update(t, true)
+    for (const { hub, stock } of corners) {
+      assert.equal(stock.visible, false)
+      assert.equal(hub.getObjectByName('SE wheel withdrawal').visible, false)
+      const fixture = hub.getObjectByName('Wheel lift')
+      assert.ok(fixture.children.filter((m) => m.name === 'Tire contact').every((m) => !m.visible))
+    }
+  }
+  change.dispose()
+})

@@ -1,169 +1,317 @@
 import { ease } from './rack.js'
 
-// The lift, tools, wheels, camera and sound all follow this reversible clock.
+// All work on one mount follows a single reversible clock. Installed parts
+// on the other mounts stay in their finished pose while the clock runs.
 const wheelStart = 0.78
 const wheelSeconds = 7.4
-const hitchStart = 8.95
-const roofStart = 13
-export const trailDuration = 17.5
+// Both wheel sequences have bare hubs and identical jack heights here.
+const bareHubs = wheelStart + wheelSeconds * 0.45
+export const sportDuration = 15.3
 const fraction = (t, from, duration) => Math.max(0, Math.min(1, (t - from) / duration))
 
-export function trailPose(time) {
+export function sportPose(time) {
   return {
+    sport: true,
     wheels: fraction(time, wheelStart, wheelSeconds),
-    carrier: fraction(time, hitchStart, 3.35),
-    roof: fraction(time, roofStart, 3.35),
+    aero: fraction(time, 8.9, 5.15),
+    tint: ease(time, 8.55, 9.58),
   }
 }
 
-const cues = [
+const wheelCues = [
   [0.87, 'lift', 'fit'],
-  [3.39, 'fit', 'fit'],
-  [4.92, 'lock', 'lock'],
-  [5.74, 'fit', 'fit'],
+  [3.39, 'fit'],
+  [5.74, 'fit'],
   [7.44, 'fit', 'lift'],
-  [9.89, 'lock', 'lock'],
-  [12.15, 'fit', 'fit'],
-  [14.2, 'lock', 'lock'],
-  [15.7, 'lock', 'lock'],
-  [16.14, 'power', 'power'],
 ]
 for (let i = 0; i < 5; i++) {
-  for (const p of [0.14, 0.7]) {
-    const fastening = p > 0.5
-    cues.push([
-      wheelStart + (p + i * 0.04) * wheelSeconds,
-      fastening ? 'tighten' : 'loosen',
-      fastening ? 'loosen' : 'tighten',
-    ])
-  }
+  wheelCues.push(
+    [wheelStart + (0.14 + i * 0.04) * wheelSeconds, 'loosen', 'tighten'],
+    [wheelStart + (0.7 + i * 0.04) * wheelSeconds, 'tighten', 'loosen'],
+  )
 }
 
-function caption(t, installing, lit) {
-  const { wheels, carrier, roof } = trailPose(t)
-  if (t > 16.34) {
-    if (!lit) return installing ? 'Securing the roof gear' : 'Releasing the roof gear'
-    return installing ? 'Off-road lights on' : 'Disconnecting lights'
-  }
-  if (roof > 0.76) return installing ? 'Locking the side fuel pack' : 'Releasing the side fuel pack'
-  if (roof > 0.57) return installing ? 'Loading camp gear and Starlink' : 'Unloading camp gear'
-  if (roof > 0) return installing ? 'Fitting Prinsu rack and lights' : 'Removing rack and lights'
-  if (carrier > 0.49) return installing ? 'Mounting the KO2 spare' : 'Unloading the spare'
-  if (t > 8.2) return installing ? 'Locking the 2-inch hitch mount' : 'Removing the carrier'
-  if (wheels > 0.88) return installing ? 'Settling the 2-inch lift' : 'Raising Pearl'
-  if (wheels > 0.68) return installing ? 'Torquing the lug nuts' : 'Loosening the lug nuts'
-  if (wheels > 0.56) return installing ? 'Fitting BFGoodrich KO2s' : 'Removing the KO2s'
-  if (wheels > 0.435) return installing ? 'Fitting 1-inch wheel spacers' : 'Removing wheel spacers'
-  if (wheels > 0.32) return installing ? 'Removing the SE wheels' : 'Refitting the SE wheels'
-  if (wheels > 0.12) return installing ? 'Loosening the lug nuts' : 'Torquing the lug nuts'
-  return installing ? 'Raising Pearl' : 'Lowering Pearl'
-}
-
-// Keyframes are in vehicle space. Specify minimum width AND height so the
-// close-ups cover the working parts on narrow phones and wide desktops.
+// Angle, elevation, focal point, minimum width and height, close-up blend.
+// Keep the same composition on portrait and landscape screens.
 const socket = [1.045, 0.14, -1.345, 0.52, 0.93, 1.36, 1.07, 1]
 const exchange = [1.29, 0.28, 0, 0.72, 0.68, 6.42, 2.92, 1]
-const hitch = [2.64, 0.21, 2.46, 0.79, 0.08, 3.4, 2.13, 1]
+const spacer = [0.97, 0.17, -1.345, 0.49, 0.95, 0.89, 0.7, 1]
+const hitch = [2.49, 0.105, 2.42, 0.42, 0.04, 2.36, 1.28, 1]
+const roll = [2.88, 0.18, 2.62, 0.73, 0.38, 2.94, 1.85, 1]
+const flange = [2.69, 0.14, 2.565, 0.92, 0.125, 1.24, 0.95, 1]
+const cowl = [0.78, 0.37, -1.05, 1.26, 0.73, 0.74, 0.53, 1]
+const pods = [0.19, 0.19, -1.05, 1.26, 0, 2.48, 1.48, 1]
 const platform = [0.96, 0.49, 0.31, 1.87, 0, 3.72, 2.04, 1]
 const sidePack = [1.83, 0.22, 1.12, 1.61, 0.73, 2.17, 1.38, 1]
-const final = [0.88, 0.205, 0, 0, 0, 0, 0, 0]
-const shots = [
+const frontLip = [0.53, 0.14, -2.04, 0.54, 0.04, 2.85, 1.55, 1]
+const skirt = [1.44, 0.075, 0, 0.32, 0.85, 3.68, 1.34, 1]
+const diffuser = [2.82, 0.056, 2.08, 0.33, 0, 2.72, 1.38, 1]
+const wheelShots = [
   [0.94, socket],
   [3.04, socket],
   [3.85, exchange],
   [4.1, exchange],
-  [4.8, socket],
+]
+const settle = [
+  [5.73, socket],
   [7.35, socket],
   [8.12, exchange],
-  [9.35, hitch],
-  [12.16, hitch],
-  [13.75, platform],
-  [14.93, platform],
-  [15.9, sidePack],
-  [16.23, sidePack],
 ]
 
-function mixShot(a, b, f) {
-  return a.map((v, i) => v + (b[i] - v) * f)
+// The short lead-in and tail on each track move the camera before handling
+// the part, and allow time to see the finished installation.
+const tracks = {
+  wheels: {
+    start: wheelStart,
+    seconds: wheelSeconds,
+    duration: 9.35,
+    angle: 1.08,
+    shots: [...wheelShots, [4.74, spacer], [5.13, spacer], ...settle],
+    cues: [...wheelCues, [4.92, 'lock']],
+  },
+  sport: {
+    start: wheelStart,
+    seconds: wheelSeconds,
+    duration: sportDuration,
+    angle: 0.88,
+    shots: [
+      ...wheelShots,
+      [4.8, socket],
+      ...settle,
+      [8.99, frontLip],
+      [10.43, frontLip],
+      [11.24, skirt],
+      [12.02, skirt],
+      [12.94, diffuser],
+      [14.01, diffuser],
+    ],
+    cues: [...wheelCues, [9.4, 'lock'], [10.6, 'fit'], [12.1, 'fit'], [13.92, 'lock']],
+  },
+  carrier: {
+    start: 0.84,
+    seconds: 8,
+    duration: 10.14,
+    angle: 2.37,
+    shots: [
+      [0.91, hitch],
+      [2.54, hitch],
+      [3.25, roll],
+      [4.96, roll],
+      [5.52, flange],
+      [8.18, flange],
+      [8.93, roll],
+    ],
+    cues: [
+      [2.04, 'fit'],
+      [2.48, 'lock'],
+      [2.8, 'lock'],
+      [3.4, 'lock'],
+      [5.16, 'fit'],
+      ...Array.from({ length: 5 }, (_, i) => [5.48 + i * 0.64, 'tighten', 'loosen']),
+      [8.8, 'lock'],
+    ],
+  },
+  ditch: {
+    start: 0.72,
+    seconds: 4.8,
+    duration: 6.38,
+    angle: 0.58,
+    shots: [
+      [0.91, cowl],
+      [4.36, cowl],
+      [5.14, pods],
+      [5.6, pods],
+    ],
+    cues: [
+      [1.78, 'lock'],
+      [2.59, 'tighten', 'loosen'],
+      [2.83, 'tighten', 'loosen'],
+      [3.94, 'fit'],
+      [4.51, 'lock'],
+      [4.75, 'lock'],
+      [5.24, 'power'],
+    ],
+  },
+  roof: {
+    start: 0.78,
+    seconds: 7.3,
+    duration: 9.35,
+    angle: 1.23,
+    shots: [
+      [0.86, platform],
+      [5.66, platform],
+      [6.41, sidePack],
+      [8.07, sidePack],
+    ],
+    cues: [
+      [1.8, 'lock'],
+      [3.19, 'fit'],
+      [3.99, 'tighten', 'loosen'],
+      [5.16, 'lock'],
+      [6.33, 'tighten', 'loosen'],
+      [7.58, 'fit'],
+      [7.84, 'power'],
+      [8.06, 'lock'],
+    ],
+  },
+}
+
+function caption(id, t, p, installing, lit) {
+  if (id === 'ditch') {
+    if (lit && p > 0.92) return installing ? 'Ditch lights on' : 'Disconnecting ditch lights'
+    if (p > 0.76) return installing ? 'Aiming the ditch lights' : 'Releasing pivot bolts'
+    if (p > 0.44) return installing ? 'Seating both LED pods' : 'Removing the LED pods'
+    return installing ? 'Bolting down cowl brackets' : 'Removing cowl brackets'
+  }
+  if (id === 'roof') {
+    if (p > 0.8) return installing ? 'Locking the side fuel pack' : 'Releasing the side fuel pack'
+    if (p > 0.68) return installing ? 'Securing the window panel' : 'Unbolting the window panel'
+    if (p > 0.55) return installing ? 'Loading camp gear and Starlink' : 'Unloading camp gear'
+    if (p > 0.4) return installing ? 'Mounting the flood bar' : 'Releasing the flood bar'
+    return installing ? 'Seating the Prinsu rack' : 'Removing the Prinsu rack'
+  }
+  if (id === 'carrier') {
+    if (p > 0.94) return installing ? 'Fitting the hub camera' : 'Removing the hub camera'
+    if (p > 0.54) return installing ? 'Torquing the spare in a star pattern' : 'Loosening the spare'
+    if (p > 0.24) return installing ? 'Mounting the KO2 spare' : 'Unloading the spare'
+    return installing ? 'Locking the 2-inch hitch mount' : 'Removing the carrier'
+  }
+  const sport = id === 'sport'
+  if (sport && t > 8.15) {
+    if (t > 12.18) return installing ? 'Fitting rear skirts and diffuser' : 'Removing rear aero'
+    if (t > 10.7) return installing ? 'Securing side skirts' : 'Removing side skirts'
+    if (t > 9.58)
+      return installing ? 'Bolting on the front splitter' : 'Removing the front splitter'
+    return installing ? 'Smoking the headlight lenses' : 'Restoring clear lenses'
+  }
+  if (p > 0.88)
+    return !installing
+      ? 'Raising Pearl'
+      : sport
+        ? 'Lowering the suspension'
+        : 'Settling the 2-inch lift'
+  if (p > 0.68) return installing ? 'Torquing the lug nuts' : 'Loosening the lug nuts'
+  if (sport && p > 0.44)
+    return installing ? 'Fitting Continental SportContact 7s' : 'Removing sport wheels'
+  if (p > 0.56) return installing ? 'Fitting BFGoodrich KO2s' : 'Removing the KO2s'
+  if (!sport && p > 0.435)
+    return installing ? 'Fitting 1-inch wheel spacers' : 'Removing wheel spacers'
+  if (p > 0.32) return installing ? 'Removing the SE wheels' : 'Refitting the SE wheels'
+  if (p > 0.12) return installing ? 'Loosening the lug nuts' : 'Torquing the lug nuts'
+  return installing ? 'Raising Pearl' : 'Lowering Pearl'
 }
 
 export function trailSequence(camera, carrier, roof) {
-  let time = 0
-  let active = false
+  const selected = new Set()
+  let job, savedRoof, savedBikes, shot
   let lit = true
-  let saved, replacement, shot, origin, destination
-  const busy = () => time !== (active ? trailDuration : 0)
-
-  // Only one receiver and one set of roof rails are available. Restore the
-  // previous loadout in travel position when the package comes back off.
-  function stow() {
-    saved = { bikes: carrier.active, top: roof.tent ? 'tent' : roof.active ? 'box' : null }
-    carrier.clear()
-    roof.clear()
-  }
-  function restore() {
-    if (!saved) return
-    if (saved.bikes && replacement !== 'bike') {
-      carrier.toggle(false)
-      carrier.finish()
-    }
-    if (saved.top && (!replacement || replacement === 'bike')) {
-      if (saved.top === 'tent') roof.toggleTent(false)
-      else roof.toggle(false)
-      roof.finish()
-    }
-    saved = null
+  const progress = (id) => {
+    if (job?.phase !== id) return Number(selected.has(id))
+    return fraction(job.time, tracks[id].start, tracks[id].seconds)
   }
   function cancelLook() {
-    origin = destination = shot = null
+    if (job) job.origin = null
+    shot = null
   }
   function finish() {
-    time = active ? trailDuration : 0
+    if (!job) return null
+    const { id, next } = job
     cancelLook()
-    if (!active) restore()
-    const next = replacement
-    replacement = null
+    job = null
+    // Only restore the displaced accessory on the mount we just freed.
+    if (id === 'carrier' && !selected.has(id)) {
+      if (savedBikes && !next) {
+        carrier.toggle(true)
+        carrier.finish()
+      }
+      savedBikes = false
+    }
+    if (id === 'roof' && !selected.has(id)) {
+      if (savedRoof && !next) {
+        if (savedRoof === 'tent') roof.toggleTent(true)
+        else roof.toggle(true)
+        roof.finish()
+      }
+      savedRoof = null
+    }
     return next
   }
-  function toggle(reduced, next = null) {
-    const moving = busy()
-    active = !next && !active
-    replacement = next
-    if (active && !saved) {
-      lit = true
-      stow()
+  function toggle(id, reduced, next = null) {
+    if (job && job.id !== id) finish()
+    const installing = !selected.has(id) && !next
+    const other = id === 'wheels' ? 'sport' : id === 'sport' ? 'wheels' : null
+    const outgoing = selected.has(other) ? other : null
+    if (installing) {
+      if (outgoing) selected.delete(outgoing)
+      if (!job && id === 'carrier') {
+        savedBikes = carrier.active
+        carrier.clear()
+      }
+      if (!job && id === 'roof') {
+        savedRoof = roof.tent ? 'tent' : roof.active ? 'box' : null
+        roof.clear()
+      }
+      if ((id === 'roof' || id === 'ditch') && !selected.has('roof') && !selected.has('ditch'))
+        lit = true
+      selected.add(id)
+    } else {
+      selected.delete(id)
+      if (job?.outgoing) selected.add(job.outgoing)
     }
-    if (reduced || !busy()) return finish()
-    if (next) return cancelLook()
-    if (moving) return
-    const [a] = active ? socket : final
-    const angle = camera.azimuth - a
-    const home = [
-      a + Math.atan2(Math.sin(angle), Math.cos(angle)),
-      camera.elevation,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      camera.zoom,
-    ]
-    origin = active ? home : final
-    destination = active ? final : home
+    if (job) {
+      // Reverse at the current pose, including the wrench and camera.
+      job.installing = installing
+      job.next = next
+    } else {
+      const track = tracks[id]
+      const final = [track.angle, 0.205, 0, 0, 0, 0, 0, 0]
+      const first = outgoing
+        ? tracks[outgoing].shots.at(-1)
+        : installing
+          ? track.shots[0]
+          : track.shots.at(-1)
+      const angle = first[1][0]
+      const delta = camera.azimuth - angle
+      const home = [
+        angle + Math.atan2(Math.sin(delta), Math.cos(delta)),
+        camera.elevation,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        camera.zoom,
+      ]
+      job = {
+        id,
+        installing,
+        next,
+        outgoing,
+        phase: outgoing || id,
+        time: outgoing ? tracks[outgoing].duration : installing ? 0 : track.duration,
+        origin: installing ? home : final,
+        destination: installing ? final : home,
+      }
+    }
+    if (reduced || (!job.outgoing && job.time === (installing ? tracks[id].duration : 0)))
+      return finish()
+    if (next) cancelLook()
   }
   function frame() {
+    const { origin, time, phase } = job
+    const track = tracks[phase]
+    const destination = phase === job.outgoing ? origin : job.destination
     if (!origin) return
     let from = origin,
       start = 0
-    for (const [end, to] of [...shots, [trailDuration, destination]]) {
+    for (const [end, to] of [...track.shots, [track.duration, destination]]) {
       if (time <= end) {
         const f = ease(time, start, end)
-        const [a, e, x, y, z, width, height, weight] = mixShot(from.slice(0, 8), to, f)
+        const [a, e, x, y, z, width, height, weight] = from.map((v, i) => v + (to[i] - v) * f)
         camera.azimuth = a
         camera.elevation = e
         camera.zoom = (from[8] ?? 1) * (1 - f) + (to[8] ?? 1) * f
-        // The underlying whole-car composition handles the two endpoints.
         const target = !from[7] ? to : !to[7] ? from : null
         shot = target
           ? {
@@ -182,20 +330,29 @@ export function trailSequence(camera, carrier, roof) {
     }
   }
   function step(dt, blocked, sound) {
-    if (!busy() || blocked) return
-    const before = time
-    time = active
-      ? Math.min(trailDuration, time + dt)
-      : Math.max(0, time - dt * (replacement ? 5 : 1.42))
-    if (sound && !replacement) {
-      for (const [at, on, off] of cues) {
+    if (!job || blocked) return
+    const { phase, outgoing, next, time: before } = job
+    const track = tracks[phase]
+    const installing = phase === job.id ? job.installing : !job.installing
+    const end = installing ? track.duration : outgoing ? bareHubs : 0
+    const rate = installing ? 1 : next ? 5 : 1.42
+    const time = installing ? Math.min(end, before + dt) : Math.max(end, before - dt * rate)
+    job.time = time
+    if (sound && !next) {
+      for (const [at, on, off = on] of track.cues) {
         if (on === 'power' && !lit) continue
-        const crossed = active ? before < at && time >= at : time < at && before >= at
-        if (crossed) sound.trail(active ? on : off)
+        const crossed = installing ? before < at && time >= at : time < at && before >= at
+        if (crossed) sound.trail(installing ? on : off)
       }
     }
     frame()
-    if (!busy()) return finish()
+    if (time !== end) return
+    if (!outgoing || installing) return finish()
+    // A direct Sport/KO2 swap runs half of each sequence. Never show the
+    // factory tires in between, or lower Pearl until all five studs are tight.
+    job.phase = phase === outgoing ? job.id : outgoing
+    const remaining = dt - (before - end) / rate
+    if (remaining > 0) return step(remaining, false, sound)
   }
   return {
     toggle,
@@ -203,35 +360,53 @@ export function trailSequence(camera, carrier, roof) {
     finish,
     cancelLook,
     clear() {
-      saved = null
-      active = false
-      finish()
+      selected.clear()
+      savedRoof = savedBikes = job = shot = null
+      lit = true
     },
     toggleLights() {
       lit = !lit
     },
-    get active() {
-      return active
+    get config() {
+      return Object.fromEntries([...selected].map((id) => [id, true]))
+    },
+    get moving() {
+      return job?.id
     },
     get lit() {
       return lit
     },
     get busy() {
-      return busy()
-    },
-    get fitted() {
-      return active || time > 0
+      return !!job
     },
     get pose() {
-      return time ? { ...trailPose(time), lit, shot } : null
+      if (!selected.size && !job) return null
+      const wheelJob = job?.phase === 'sport' || job?.phase === 'wheels'
+      const sport = wheelJob ? job.phase === 'sport' : selected.has('sport')
+      return {
+        ...(sport
+          ? sportPose(wheelJob ? job.time : sportDuration)
+          : { wheels: progress('wheels') }),
+        exchange: !!job?.outgoing,
+        carrier: progress('carrier'),
+        roof: progress('roof'),
+        ditch: progress('ditch'),
+        lit,
+        shot,
+      }
     },
     get caption() {
-      if (replacement) return 'Removing off-road kit'
-      if (busy()) return caption(time, active, lit)
-      return active ? '2-inch lift · BFGoodrich All-Terrain T/A KO2' : ''
+      if (job) {
+        const installing = job.phase === job.id ? job.installing : !job.installing
+        return caption(job.phase, job.time, progress(job.phase), installing, lit)
+      }
+      if (selected.has('sport'))
+        return 'Sport · 20″ gloss black wheels · Continental SportContact 7'
+      if (selected.has('wheels')) return '2-inch lift · BFGoodrich KO2 · 1-inch spacers'
+      return ''
     },
     get rackState() {
-      return busy() ? 'moving' : active ? 'loaded' : null
+      return job?.id === 'carrier' ? 'moving' : selected.has('carrier') ? 'loaded' : null
     },
   }
 }

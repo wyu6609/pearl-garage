@@ -502,12 +502,8 @@ export function createScene(canvas) {
     // installed wheels and equipment with the carrier latched.
     if (test) trail = null
     if (exploded) rackTilt = 0
-    if (trail && !trailKit) trailKit = makeTrailPackage(body, wheels)
-    if (!trail && trailKit) {
-      if (inspection?.trail === trailKit) {
-        inspection.dispose()
-        inspection = null
-      }
+    if (trail) trailKit ??= makeTrailPackage(body, wheels)
+    else if (trailKit) {
       trailKit.dispose()
       trailKit = null
     }
@@ -541,7 +537,12 @@ export function createScene(canvas) {
     else if (walker)
       walker.root.visible = walker.left.shadow.visible = walker.right.shadow.visible = false
     const rideHeight = trailKit?.update(trail, rackTilt) ?? 0
-    const spare = ease(trail?.carrier ?? 0, 0, 0.58)
+    const fitment = trailKit?.fitment ?? null
+    if (inspection && inspection.trail !== fitment) {
+      inspection.dispose()
+      inspection = null
+    }
+    const spare = ease(trail?.carrier ?? 0, 0, 0.24)
     const platform = ease(trail?.roof ?? 0, 0, 0.47)
     if (rackTime && !rack) rack = makeBikeRack(body)
     if ((rackTime || spare) && !rackShadow) {
@@ -698,10 +699,9 @@ export function createScene(canvas) {
       vapor.update(5, 0)
       body.rotation.set(0, 0, 0)
       body.position.set(0, 0, 0)
-      if (!inspection || inspection.trail !== (trailKit ?? null)) {
-        inspection?.dispose()
+      if (!inspection) {
         body.getObjectByName('engine-bay').visible = true
-        inspection = makeExploded(carParts, wheels, trailKit)
+        inspection = makeExploded(carParts, wheels, fitment)
         scene.add(inspection.root)
       }
       inspection.accessories(body.children)
@@ -855,7 +855,7 @@ export function createScene(canvas) {
     )
     if (free?.reverse) {
       rearCamera ??= makeRearCamera(renderer, scene, body, tablet, grid)
-      rearCamera.update(free, trailKit?.carrierEye)
+      rearCamera.update(free, fitment?.carrierEye)
     }
     // Wheels start rolling before the highway appears and stop after it fades.
     drive?.audio?.update(drive, camera, road)

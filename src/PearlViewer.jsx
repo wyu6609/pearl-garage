@@ -2,6 +2,10 @@ import React, { useEffect, useRef, useState } from 'react'
 import {
   Bike,
   MountainSnow,
+  Disc3,
+  SunMedium,
+  Grid3X3,
+  Gauge,
   Lightbulb,
   Luggage,
   Layers3,
@@ -211,7 +215,7 @@ function connectViewer(
       ready,
       spinning,
       rackOn: carrier.active,
-      trailOn: trail.active,
+      equipment: trail.config,
       trailLights: trail.lit,
       catFocused: cats.selected != null,
       roofOn: roof.active,
@@ -232,8 +236,11 @@ function connectViewer(
         test: free.test && { ...free.test, driverView: isDummyCamera(free) },
         staged: free.staged,
       },
-      rackCaption:
-        trail.caption || (carrier.boarding && !roof.busy ? carrier.caption : roof.caption || carrier.caption),
+      rackCaption: trail.busy
+        ? trail.caption
+        : carrier.boarding && !roof.busy
+          ? carrier.caption
+          : roof.caption || trail.caption || carrier.caption,
       cinematic: !!cinema,
       driveView: drive?.preset,
       entering: !!drive?.intro,
@@ -1092,7 +1099,12 @@ function connectViewer(
       rearWheel: [0.26, 0.16],
       frontBrake: [0.97, 0.75],
       rearBrake: [2.17, 0.75],
-      trail: [2.21, 0.35],
+      sport: [1.02, 0.39],
+      sportFront: [0.51, 0.45],
+      sportSides: [0.93, 0.48],
+      sportRear: [2.77, 0.33],
+      trail: exploded.equipment.carrier ? [2.21, 0.35] : [0.94, 0.37],
+      trailDitch: [0.52, 0.24],
       trailRoof: [1.01, 0.41],
       trailGear: [1.13, 0.59],
       trailPanel: [2.43, 0.19],
@@ -1159,7 +1171,11 @@ function connectViewer(
     savedView = { view, spinning, camera: { ...camera } }
     spinning = false
     view = 'exterior'
-    exploded = { amount: 0, target: 1, bikes: carrier.active, trail: trail.active }
+    const equipment = trail.config
+    exploded = {
+      amount: 0, target: 1, bikes: carrier.active, equipment, sport: equipment.sport,
+      trail: equipment.wheels || equipment.ditch || equipment.roof || equipment.carrier,
+    }
     lastTime = null
     inspectSystem('all', 'all')
     separate(1, true, false)
@@ -1309,25 +1325,35 @@ function connectViewer(
     roof.clear()
     group(allPanels, false, false)
   }
-  function toggleTrail(next = null) {
+  function finishOtherMount(id) {
+    if (trail.busy && trail.moving !== id) installReplacement(trail.finish())
+  }
+  function toggleTrail(id, next = null) {
     if (drive || free || exploded || cinema) return
+    finishOtherMount(id)
     feedback.cancel()
     if (carrier.boarding) garage.stop()
     if (effects) garage.unlock()
     if (view !== 'exterior') leaveInspection()
     spin(false)
     for (const key of allPanels) assembly.set(key, false)
-    if (!reduced.matches && (carrier.active || roof.active || roof.tent)) {
+    const swap =
+      (id === 'carrier' && carrier.active) ||
+      (id === 'roof' && (roof.active || roof.tent))
+    if (!reduced.matches && swap) {
       scene.renderStill()
       dissolveView(440)
     }
-    trail.toggle(reduced.matches, next)
+    carrier.finish()
+    roof.finish()
+    trail.toggle(id, reduced.matches, next)
     lastTime = null
     publish()
     requestDraw()
   }
   function toggleTrailLights() {
-    if (!trail.active) return
+    const { ditch, roof } = trail.config
+    if (!ditch && !roof) return
     trail.toggleLights()
     if (effects && garage.unlock()) garage.trail('power')
     publish()
@@ -1338,8 +1364,10 @@ function connectViewer(
     else if (item) toggleRoof(item)
   }
   function swapTrail(item) {
-    if (!trail.fitted) return false
-    toggleTrail(item)
+    const mount = item === 'bike' ? 'carrier' : 'roof'
+    finishOtherMount(mount)
+    if (!trail.config[mount] && trail.moving !== mount) return false
+    toggleTrail(mount, item)
     return trail.busy
   }
   function toggleRoof(item = 'box', side) {
@@ -1711,7 +1739,7 @@ function connectViewer(
     toggleFreeSound,
     toggleRack,
     toggleRoof,
-    toggleTrail: () => toggleTrail(),
+    toggleTrail,
     toggleTrailLights,
     prepareInspection: garage.unlock,
     beginInspection,
@@ -1990,6 +2018,14 @@ function CameraButton({ controls, onCapture }) {
   )
 }
 
+const packages = [
+  ['sport', 'Sport', Gauge, 'Lowered suspension, Continental tires, gloss black wheels, aero and smoked headlights'],
+  ['ditch', 'Ditch lights', SunMedium, 'Two adjustable LED pods on hood brackets'],
+  ['wheels', 'Wheels + lift', MountainSnow, 'BFGoodrich KO2 tires, 2-inch lift and four 1-inch spacers'],
+  ['carrier', 'Hitch spare', Disc3, 'Swing-away 2-inch hitch mount with KO2 spare and hub camera'],
+  ['roof', 'Prinsu rack', Grid3X3, 'Rack, LED flood bar, camp gear, window panel and red fuel pack'],
+]
+
 export function PearlViewer({
   intro,
   covered,
@@ -2062,7 +2098,7 @@ export function PearlViewer({
       drivePaused,
       navigation,
       rackOn,
-      trailOn,
+      equipment = {},
       trailLights,
       catFocused,
       roofOn,
@@ -2420,8 +2456,8 @@ export function PearlViewer({
                 aria-label="Accessories"
                 aria-expanded={drawer === 'gear'}
                 aria-controls={drawer === 'gear' ? 'garage-gear' : undefined}
-                title="Bike rack, roof box, tent and off-road kit"
-                data-equipped={!!(roofOn || tentOn || rackOn || trailOn)}
+                title="Bikes, roof gear, wheels, lighting and Sport"
+                data-equipped={!!(roofOn || tentOn || rackOn || Object.keys(equipment).length)}
                 onClick={() => toggleDrawer('gear')}
               >
                 <Luggage size={18} aria-hidden="true" />
@@ -2478,18 +2514,21 @@ export function PearlViewer({
                   Roof tent
                   <small>{tentOn ? (tentOpen ? 'Fold' : 'Deploy') : 'Install'}</small>
                 </button>
-                <button
-                  type="button"
-                  aria-label="Off-road"
-                  aria-pressed={!!trailOn}
-                  title={trailOn ? 'Remove off-road equipment' : '2-inch lift, BFGoodrich KO2s, hitch spare, Prinsu rack, side panel and lights'}
-                  onClick={() => controls.current.toggleTrail()}
-                >
-                  <MountainSnow size={20} aria-hidden="true" />
-                  Off-road
-                  <small>{trailOn ? 'Remove' : 'Install'}</small>
-                </button>
-                {trailOn && (
+                {packages.map(([id, label, Icon, description]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    aria-label={label}
+                    aria-pressed={!!equipment[id]}
+                    title={equipment[id] ? 'Remove ' + label : description}
+                    onClick={() => controls.current.toggleTrail(id)}
+                  >
+                    <Icon size={20} aria-hidden="true" />
+                    {label}
+                    <small>{equipment[id] ? 'Remove' : 'Install'}</small>
+                  </button>
+                ))}
+                {(equipment.ditch || equipment.roof) && (
                   <button
                     type="button"
                     className="trail-light-switch"
@@ -2498,7 +2537,9 @@ export function PearlViewer({
                     onClick={() => controls.current.toggleTrailLights()}
                   >
                     <Lightbulb size={15} aria-hidden="true" />
-                    Flood bar and ditch lights
+                    {equipment.ditch && equipment.roof
+                      ? 'Flood bar and ditch lights'
+                      : equipment.roof ? 'Flood bar power' : 'Ditch lights'}
                     <b>{trailLights ? 'On' : 'Off'}</b>
                   </button>
                 )}

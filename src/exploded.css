@@ -552,3 +552,46 @@ body:has([data-exploded='true']) {
   border-radius: 3px;
   box-shadow: inset 0 0 0 1px #1d27331a;
 }
+
+/* Combined kits can add Sport, Off-road and Bikes at the same time. */
+@media (min-width: 831px) and (max-width: 1220px) {
+  .assembly-tabs:has(button:nth-child(7)) button {
+    padding-inline: clamp(6px, 3vw - 19px, 16px);
+    white-space: nowrap;
+  }
+}
+@media (max-width: 830px) {
+  .assembly-tabs:has(button:nth-child(7)) {
+    width: min(100%, 550px);
+  }
+  .assembly-tabs:has(button:nth-child(7)) button {
+    padding-inline: 3px;
+    font-size: clamp(11px, 2.58vw, 14px);
+  }
+}
+@media (max-width: 540px) {
+  .assembly-detail:is([data-count='7'], [data-count='6']) {
+    gap: 1px;
+    padding-inline: 4px;
+  }
+  .assembly-detail:is([data-count='7'], [data-count='6']) button {
+    font-size: clamp(10px, 2.65vw, 13px);
+    white-space: normal;
+    padding-inline: clamp(2px, 0.92vw, 6px);
+    line-height: 1.12;
+  }
+}
+@media (max-width: 460px) and (min-height: 541px) {
+  .pearl-viewer[data-exploded='true'] .orbit-stage[data-view]:has(.assembly-tabs button:nth-child(7)) {
+    --top-room: calc(182px + env(safe-area-inset-top));
+  }
+  .assembly-tabs:has(button:nth-child(7)) {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    border-radius: 22px;
+  }
+  .assembly-tabs:has(button:nth-child(7)) button {
+    min-height: 35px;
+    font-size: clamp(11px, 3.3vw, 13px);
+  }
+}

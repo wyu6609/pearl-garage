@@ -15,8 +15,8 @@ test('the fitted build separates reversibly, including the receiver, wheel space
   const body = batchParts(kit.body)
   const wheels = makeWheels()
   const trail = makeTrailPackage(body, wheels)
-  trail.update({ wheels: 1, roof: 1, carrier: 1, lit: true }, 0)
-  const view = makeExploded([body], wheels, trail)
+  trail.update({ wheels: 1, roof: 1, ditch: 1, carrier: 1, lit: true }, 0)
+  const view = makeExploded([body], wheels, trail.fitment)
   const camera = new PerspectiveCamera(18, 1.4)
 
   function show(mode, amount, part) {
@@ -41,6 +41,7 @@ test('the fitted build separates reversibly, including the receiver, wheel space
       'trailWheels',
       'trailRoof',
       'trailLights',
+      'trailDitch',
       'trailGear',
       'trailPanel',
       'trailCarrier',
@@ -107,4 +108,50 @@ test('the fitted build separates reversibly, including the receiver, wheel space
   trail.dispose()
   assert.ok(freed > 0)
   assert.ok(wheels.children.every((hub) => hub.getObjectByName('Black alloy').visible))
+})
+
+test('each mount updates independently, retaining the KO2 spare across changes of ride height', () => {
+  const body = makeKit().body
+  const wheels = makeWheels()
+  const trail = makeTrailPackage(body, wheels)
+  const setup = { wheels: 1, carrier: 0, ditch: 0, roof: 0, lit: true }
+  const spacers = () => wheels.children.filter((hub) => hub.getObjectByName('1-inch wheel spacer'))
+  const lift = trail.update(setup, 0)
+  assert.ok(lift > 0.0508)
+  assert.equal(spacers().length, 4)
+  assert.equal(trail.fitment.inspectionRoots.length, 0)
+  assert.equal(trail.fitment.carrierEye, undefined)
+  setup.carrier = 1
+  near(trail.update(setup, 0), lift)
+  const [mount] = trail.fitment.inspectionRoots
+  assert.ok(mount.userData.trailCarrier)
+  assert.ok(trail.fitment.carrierEye)
+  setup.wheels = 0
+  near(trail.update(setup, 0), 0)
+  assert.equal(spacers().length, 0)
+  assert.equal(trail.fitment.inspectionRoots[0], mount)
+  assert.equal(wheels.userData.rollingRadius, undefined)
+  assert.ok(wheels.children.every((hub) => hub.getObjectByName('Black alloy').visible))
+  setup.ditch = 1
+  setup.roof = 1
+  trail.update(setup, 0)
+  const full = trail.fitment
+  assert.equal(full.inspectionRoots.length, 3)
+  setup.lit = false
+  trail.update(setup, 0.5)
+  assert.equal(trail.fitment, full)
+  assert.ok(trail.update({ ...setup, sport: true, wheels: 1, tint: 1, aero: 1 }, 0) < 0)
+  assert.notEqual(trail.fitment, full)
+  assert.equal(spacers().length, 0)
+  for (const root of full.inspectionRoots) assert.ok(trail.fitment.inspectionRoots.includes(root))
+  setup.wheels = 1
+  setup.carrier = 0
+  near(trail.update(setup, 0), lift)
+  assert.equal(spacers().length, 4)
+  assert.equal(mount.parent, null)
+  assert.equal(trail.fitment.carrierEye, undefined)
+  assert.equal(trail.fitment.inspectionRoots.length, 2)
+  trail.dispose()
+  assert.equal(spacers().length, 0)
+  assert.equal(wheels.userData.rollingRadius, undefined)
 })

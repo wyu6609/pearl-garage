@@ -120,6 +120,50 @@ function print(word, width, stroke) {
   return g
 }
 
+// Stock flush rail centre lines from the XA50 roof.
+const feet = [
+  [145, 1689, 605],
+  [550, 1702, 599],
+  [1005, 1705, 597],
+  [1386, 1696, 600],
+]
+
+function rackFeet({ box, part }) {
+  for (const s of [-1, 1]) {
+    const side = s > 0 ? 'Left' : 'Right'
+    for (const [i, [x, y, z]] of feet.entries()) {
+      const label = side + ' rack foot ' + (i + 1)
+      part(label + ' · Isolator', 0, 2.4, s * 0.3)
+      box(rubber, x, y + 3, s * z, 96, 13, 57, 5)
+      part(label, 0, 2.5, s * 0.3)
+      box(powder, x, y + 15, s * z, 77, 15, 48, 3)
+      box(powder, x, 1721, s * 618, 77, 36, 11)
+    }
+  }
+}
+
+function rackBolts({ pin, part }, s) {
+  const side = s > 0 ? 'Left' : 'Right'
+  for (const [i, [x]] of feet.entries()) {
+    part(side + ' rack foot ' + (i + 1) + ' · Screws', 0, 2.5, s * 0.46)
+    for (const d of [-24, 24]) pin(alloy, x + d, 1719, s * 632, 4, 4, 'z', 6)
+  }
+}
+
+function rackClamps({ box, part }) {
+  for (const s of [-1, 1]) {
+    // Mount the awning and the locking posts to the side plates.
+    for (const x of [550, 1240]) {
+      const post = s > 0 ? 'Recovery board post' : 'Awning clamp'
+      part(post + (x === 550 ? ' · Front' : ' · Rear'), 0, 2.89, s * 0.24)
+      if (s > 0) {
+        box(powder, x, 1797, 578, 35, 89, 31, 3)
+        box(black, x, 1838, 592, 40, 39, 51, 3)
+      } else box(powder, x, 1779, -650, 52, 75, 37, 3)
+    }
+  }
+}
+
 function platform({ add, box, pin, part }) {
   // The final pair straddle the shark fin. T-slots on each extrusion
   // carry the cargo straps and adjustable dish shoe.
@@ -169,22 +213,6 @@ function platform({ add, box, pin, part }) {
       }
     }
 
-    // Stock flush rail centre lines from the XA50 roof.
-    for (const [i, [x, y, z]] of [
-      [145, 1689, 605],
-      [550, 1702, 599],
-      [1005, 1705, 597],
-      [1386, 1696, 600],
-    ].entries()) {
-      const label = side + ' rack foot ' + (i + 1)
-      part(label + ' · Isolator', 0, 2.4, s * 0.3)
-      box(rubber, x, y + 3, s * z, 96, 13, 57, 5)
-      part(label, 0, 2.5, s * 0.3)
-      box(powder, x, y + 15, s * z, 77, 15, 48, 3)
-      box(powder, x, 1721, s * 618, 77, 36, 11)
-      part(label + ' · Screws', 0, 2.5, s * 0.46)
-      for (const d of [-24, 24]) pin(alloy, x + d, 1719, s * 632, 4, 4, 'z', 6)
-    }
     // Fairing cheeks, clamps and the light-bar swivels.
     part(side + ' fairing end plate', -0.29, 2.68, s * 0.14)
     box(powder, -258, 1698, s * 580, 197, 9, 89, 3, 0.85)
@@ -193,15 +221,6 @@ function platform({ add, box, pin, part }) {
     pin(gunmetal, -226, 1729, s * 533, 11, 38, 'z', 6)
     part(side + ' fairing screws', -0.29, 2.68, s * 0.34)
     for (const x of [-270, -235]) pin(alloy, x, 1702 + (x + 255) * 1.13, s * 632, 5, 6, 'z', 6)
-    // Mount the awning and the locking posts to the side plates.
-    for (const x of [550, 1240]) {
-      const post = s > 0 ? 'Recovery board post' : 'Awning clamp'
-      part(post + (x === 550 ? ' · Front' : ' · Rear'), 0, 2.89, s * 0.24)
-      if (s > 0) {
-        box(powder, x, 1797, 578, 35, 89, 31, 3)
-        box(black, x, 1838, 592, 40, 39, 51, 3)
-      } else box(powder, x, 1779, -650, 52, 75, 37, 3)
-    }
   }
   part('Prinsu wind fairing', -0.29, 2.68, 0)
   box(powder, -288, 1657, 0, 106, 8, 1075, 3, 0.85)
@@ -209,8 +228,6 @@ function platform({ add, box, pin, part }) {
   box(rubber, -320, 1620, 0, 13, 13, 1252, 4)
 }
 
-// Angle the pods away from the central beam. The cast brackets land on
-// the stationary shoulder of the bonnet, outboard of the opening seam.
 function housing(bar, label, offset) {
   return casting(
     label,
@@ -225,25 +242,16 @@ function housing(bar, label, offset) {
       for (const s of [-1, 1]) {
         for (const h of [-1, 1])
           pin(alloy, -38, h * (height / 2 - 8), s * (width / 2 - 9), 2.5, 4, 'x', 6)
-        if (!bar) {
-          box(powder, 4, -26, s * 49, 37, 64, 6, 3)
-          pin(gunmetal, 4, 0, s * 54, 8, 8, 'z', 6)
-        }
-      }
-      if (!bar) {
-        box(black, 5, -57, 0, 45, 7, 104, 3)
-        pin(powder, 5, -64, 0, 14, 14, 'y')
-        box(black, 5, -73, 0, 62, 8, 46, 3)
       }
     },
     0.34,
-    'trailLights',
+    bar ? 'trailLights' : 'trailDitch',
   )
 }
 
 function lamp(bar, side = 0) {
   const label = bar ? '40-inch LED flood bar' : side > 0 ? 'Left ditch light' : 'Right ditch light'
-  const offset = bar ? [-0.29, 2.99, 0] : [-0.12, 2.93, side * 0.19]
+  const offset = bar ? [-0.29, 2.99, 0] : [-0.12, 3.1, side * 0.19]
   const shell = housing(bar, label, offset)
   const count = bar ? 36 : 2
   const pitch = bar ? 28 : 32
@@ -270,15 +278,10 @@ function lamp(bar, side = 0) {
       }
     },
     0.61,
-    'trailLights',
+    bar ? 'trailLights' : 'trailDitch',
   )
   lens.material.emissive.setHex(0xd3ebff)
   shell.add(lens)
-  if (bar) shell.position.set(-0.223, 1.731, 0)
-  else {
-    shell.position.set(-1.05, 1.234, side * 0.732)
-    shell.rotation.y = side * 0.41
-  }
 
   // A camera-facing quad for each patch of spill. Project its actual
   // diameter so orbit, zoom and screen resolution need no special cases.
@@ -468,53 +471,34 @@ function satellite({ add, box, pin, part }) {
   add(black, new T.TubeGeometry(cable, 14, 4, 6))
 }
 
-export function makeTrailRoof() {
-  const root = new T.Group()
-  root.name = 'Trail roof and auxiliary lighting'
-  const panel = makeTrailPanel()
-  root.add(panel.root)
-  const frame = casting('Prinsu platform', platform, 0.34, 'trailRoof')
-  // Keep the first movement above the vehicle even when scaled down.
-  frame.geometry.translate(-0.625, -1.725, 0)
-  frame.position.set(0.625, 1.725, 0)
-  const pair = casting('Recovery boards', boards, 0.1)
-  pair.rotation.x = 0.84
-  const camp = casting('Camping case', casework, 0.12)
-  const bed = casting('Bedroll', roll, 0.06)
-  const shade = casting('Awning', awning, 0.13)
-  const dish = casting('Starlink Mini', satellite)
-  const lamps = [lamp(true), lamp(false, 1), lamp(false, -1)]
-  // Sequential easing lets the rack seat before the clamps and gear.
-  const motions = [
-    [frame, 0, 0.36, 0, 0, 0],
-    [lamps[0].shell, 0.23, 0.57, 0, 0, 0, -0.29],
-    [lamps[1].shell, 0.15, 0.48, 0, 0, 0, -0.07, 0.14],
-    [lamps[2].shell, 0.2, 0.53, 0, 0, 0, -0.07, -0.14],
-    [shade, 0.33, 0.66, 0.639, 1.824, -0.693, 0, -0.31],
-    [camp, 0.42, 0.78, 0.857, 1.765, 0.115],
-    [bed, 0.52, 0.82, 0.127, 1.867, 0.314],
-    [dish, 0.58, 0.92, 0.075, 1.837, -0.054],
-    [pair, 0.61, 1, 0.895, 1.865, 0.622, 0, 0.32],
-  ].map(([part, start, end, x, y, z, dx = 0, dz = 0]) => {
-    root.add(part)
-    const home = part.position.clone().add(new T.Vector3(x, y, z))
-    return { part, start, end, home, travel: new T.Vector3(dx, dx || dz ? 0.23 : 0.46, dz) }
-  })
+// All travel is relative to the installed pose. Derive every transform from
+// the same clock so removing a partially fitted accessory retraces its path.
+function stage(parent, mesh, start, end, seat, travel, rotation = [0, 0, 0]) {
+  parent.add(mesh)
+  const home = new T.Vector3(...seat)
+  const approach = new T.Vector3(...travel)
+  const angle = mesh.rotation.clone()
+  return (progress) => {
+    const t = smoothstep(progress, start, end)
+    mesh.visible = t > 0
+    mesh.position.copy(home).addScaledVector(approach, 1 - t)
+    mesh.rotation.set(
+      angle.x + rotation[0] * (1 - t),
+      angle.y + rotation[1] * (1 - t),
+      angle.z + rotation[2] * (1 - t),
+    )
+    mesh.scale.setScalar(smoothstep(t, 0, 0.1))
+  }
+}
+
+function installation(root, pose) {
   let previous, powered
   function update(progress, lit) {
     if (progress === previous && lit === powered) return
     previous = progress
     powered = lit
     root.visible = progress > 0
-    panel.update(progress)
-    for (const { part, start, end, home, travel } of motions) {
-      const p = smoothstep(progress, start, end)
-      part.visible = p > 0
-      part.position.copy(home).addScaledVector(travel, 1 - p)
-      part.scale.setScalar(smoothstep(p, 0, 0.17))
-    }
-    const power = lit ? smoothstep(progress, 0.9, 1) : 0
-    for (const light of lamps) light.set(power)
+    pose(progress, lit)
   }
   function dispose() {
     root.removeFromParent()
@@ -525,4 +509,140 @@ export function makeTrailRoof() {
   }
   update(0, false)
   return { root, update, dispose }
+}
+
+function ditchPod(root, side) {
+  const pod = lamp(false, side)
+  const label = pod.shell.name
+  const swivel = new T.Group()
+  swivel.name = label + ' swivel'
+  // The hinge on the hood shoulder is 5 mm aft of the lens housing centre.
+  const yaw = side * 0.41
+  swivel.position.set(-1.05 + 0.005 * Math.cos(yaw), 1.234, side * 0.732 - 0.005 * Math.sin(yaw))
+  root.add(swivel)
+  const bracket = casting(
+    label + ' bracket',
+    ({ box, pin, part }) => {
+      part(label + ' · Bracket', -0.12, 2.94, side * 0.19)
+      for (const s of [-1, 1]) box(powder, -1, 31, s * 49, 37, 64, 6, 3)
+      box(black, 0, 0, 0, 45, 7, 104, 3)
+      pin(powder, 0, -7, 0, 14, 14, 'y')
+      box(black, 0, -16, 0, 62, 8, 46, 3)
+    },
+    0.34,
+    'trailDitch',
+  )
+  const bolt = casting(
+    label + ' base bolt',
+    ({ part, pin }) => {
+      part(label + ' · Base bolt', -0.12, 3.035, side * 0.19)
+      pin(gunmetal, 0, -8, 0, 4, 16, 'y')
+      pin(alloy, 0, 0, 0, 10, 2, 'y', 16)
+      pin(gunmetal, 0, 4, 0, 7, 6, 'y', 6)
+    },
+    0.62,
+    'trailDitch',
+  )
+  const motions = [
+    stage(swivel, bracket, 0, 0.22, [0, -0.057, 0], [-0.06, 0.16, side * 0.09]),
+    stage(swivel, bolt, 0.2, 0.39, [0, -0.0525, 0], [0, 0.11, 0], [0, Math.PI * 4, 0]),
+    stage(swivel, pod.shell, 0.37, 0.67, [-0.005, 0, 0], [-0.06, 0.2, 0], [0, 0, -0.33]),
+  ]
+  for (const s of [-1, 1]) {
+    const name = label + (s === side ? ' · Outer pivot' : ' · Inner pivot')
+    const pin = casting(
+      name,
+      ({ part, pin }) => {
+        part(name, -0.12 + s * 0.09 * Math.sin(yaw), 3.1, side * 0.19 + s * 0.09 * Math.cos(yaw))
+        pin(alloy, 0, 0, -s * 7, 4, 12)
+        pin(gunmetal, 0, 0, 0, 8, 8, 'z', 6)
+      },
+      0.55,
+      'trailDitch',
+    )
+    motions.push(
+      stage(
+        swivel,
+        pin,
+        0.62,
+        0.79,
+        [-0.001, 0, s * 0.054],
+        [0, 0, s * 0.1],
+        [0, 0, -s * Math.PI * 3],
+      ),
+    )
+  }
+  return (progress, power) => {
+    const t = progress - (side > 0 ? 0 : 0.05)
+    for (const move of motions) move(t)
+    swivel.rotation.y = yaw * smoothstep(t, 0.74, 0.87)
+    pod.set(power)
+  }
+}
+
+export function makeDitchLights() {
+  const root = new T.Group()
+  root.name = 'Ditch lights'
+  const left = ditchPod(root, 1)
+  const right = ditchPod(root, -1)
+  return installation(root, (progress, lit) => {
+    const power = lit ? smoothstep(progress, 0.92, 1) : 0
+    left(progress, power)
+    right(progress, power)
+  })
+}
+
+export function makeTrailRoof() {
+  const root = new T.Group()
+  root.name = 'Prinsu rack and gear'
+  const panel = makeTrailPanel()
+  root.add(panel.root)
+  const flood = lamp(true)
+  const pair = casting('Recovery boards', boards, 0.1)
+  pair.rotation.x = 0.84
+  const camp = casting('Camping case', casework, 0.12)
+  const bed = casting('Bedroll', roll, 0.06)
+  const shade = casting('Awning', awning, 0.13)
+  const dish = casting('Starlink Mini', satellite)
+
+  // Keep each moving batch centred above the vehicle during its approach.
+  function rackPart(name, build, start, end, seat, travel, rotation) {
+    const mesh = casting(name, build, 0.34, 'trailRoof')
+    mesh.geometry.translate(-seat[0], -seat[1], -seat[2])
+    return stage(root, mesh, start, end, seat, travel, rotation)
+  }
+  const motions = [
+    rackPart('Prinsu feet', rackFeet, 0, 0.14, [0.76, 1.715, 0], [0, 0.24, 0]),
+    rackPart(
+      'Prinsu platform',
+      platform,
+      0.08,
+      0.33,
+      [0.625, 1.725, 0],
+      [0.14, 0.46, 0],
+      [0, 0, 0.12],
+    ),
+    ...[1, -1].map((side) =>
+      rackPart(
+        (side > 0 ? 'Left' : 'Right') + ' rack bolts',
+        (tools) => rackBolts(tools, side),
+        0.3,
+        0.44,
+        [0.76, 1.719, side * 0.632],
+        [0, 0, side * 0.16],
+      ),
+    ),
+    rackPart('Prinsu clamps', rackClamps, 0.33, 0.44, [0.895, 1.8, 0], [0, 0.16, 0]),
+    stage(root, flood.shell, 0.39, 0.6, [-0.223, 1.731, 0], [-0.29, 0.23, 0], [0, 0, -0.23]),
+    stage(root, shade, 0.45, 0.61, [0.639, 1.824, -0.693], [0, 0.23, -0.31]),
+    stage(root, camp, 0.49, 0.71, [0.857, 1.765, 0.115], [0, 0.46, 0]),
+    stage(root, bed, 0.54, 0.75, [0.127, 1.867, 0.314], [0, 0.46, 0]),
+    stage(root, dish, 0.58, 0.8, [0.075, 1.837, -0.054], [0, 0.46, 0]),
+    stage(root, pair, 0.61, 0.9, [0.895, 1.865, 0.622], [0, 0.23, 0.32]),
+  ]
+  return installation(root, (progress, lit) => {
+    for (const move of motions) move(progress)
+    panel.update(progress)
+    flood.set(lit ? smoothstep(progress, 0.94, 1) : 0)
+  })
 }

@@ -47,7 +47,7 @@ function hardware(name, build) {
   return mesh
 }
 
-function tools() {
+export function makeImpactWrench() {
   const body = hardware('Cordless impact wrench', (box, pin) => {
     // Rubber boots, alloy hammer case, air slots and a slide-in battery.
     pin(steel, 0, 0, 78, 30, 60)
@@ -78,6 +78,11 @@ function tools() {
     pin(steel, 0, 0, 44, 10, 17, 6)
     box(amber, 0, 15, 12, 4, 2, 36)
   })
+  return { body, socket }
+}
+
+function tools() {
+  const { body, socket } = makeImpactWrench()
   const nut = hardware('Threaded lug', (box, pin) => {
     pin(steel, 0, 0, -19, 13.3, 7)
     pin(steel, 0, 0, -8, 12.15, 16, 6)
@@ -154,12 +159,12 @@ function tools() {
 
 // One powered socket visits all five lugs in a star pattern. Reversing
 // the same trajectory seats and torques them on the replacement wheel.
-function fasteners(kit) {
+function fasteners(kit, lugs, offset) {
   const root = new T.Group()
   const wrench = kit.body.clone()
   const socket = kit.socket.clone()
   wrench.add(socket)
-  const order = [0, 2, 4, 1, 3].map((i) => ko2Lugs[i])
+  const order = [0, 2, 4, 1, 3].map((i) => lugs[i])
   const nuts = order.map(() => kit.nut.clone())
   root.add(wrench, ...nuts)
   function update(t, fitting) {
@@ -170,7 +175,7 @@ function fasteners(kit) {
     const u = sequence - index
     const [x, y, z] = order[index]
     const [nx, ny] = order[(index + 1) % 5]
-    const tip = fitting ? z + roadOffset : 0.0855
+    const tip = fitting ? z + offset : 0.0855
     const spin = smoothstep(u, 0.21, 0.61)
     const pull = 0.019 * spin + 0.082 * smoothstep(u, 0.57, 0.78)
     const shift = index === 4 ? 0 : smoothstep(u, 0.73, 1)
@@ -217,7 +222,17 @@ function changeSet(group) {
   }
 }
 
-export function makeTrailWheels(wheels, template) {
+const trailFit = {
+  radius: ko2Radius,
+  offset: roadOffset,
+  bodyLift: trailLift,
+  lugs: ko2Lugs,
+  spacer: true,
+}
+
+// Both wheel packages use the same jacks, five-stud hubs and torque sequence.
+export function makeTrailWheels(wheels, template, fitment = trailFit) {
+  const { radius: tireRadius, offset, bodyLift, lugs } = fitment
   const kit = tools()
   const stock = new T.Group()
   stock.name = 'SE wheel withdrawal'
@@ -245,8 +260,8 @@ export function makeTrailWheels(wheels, template) {
     fixture.add(jack, stockContact, newContact, kit.knuckle.clone())
     const change = new T.Group()
     change.name = 'Wheel service'
-    const tool = fasteners(kit)
-    const spacer = kit.spacer.clone()
+    const tool = fasteners(kit, lugs, offset)
+    const spacer = fitment.spacer ? kit.spacer.clone() : null
     const before = old.group.clone(),
       after = next.group.clone()
     const stockNuts = before.getObjectByName('Lug nuts'),
@@ -256,7 +271,7 @@ export function makeTrailWheels(wheels, template) {
       fixture.removeFromParent()
       change.removeFromParent()
       after.removeFromParent()
-      spacer.removeFromParent()
+      spacer?.removeFromParent()
       hub.position.y = base
       if (strut) strut.position.y = start
       for (const [mesh, visible] of originals) mesh.visible = visible
@@ -267,14 +282,14 @@ export function makeTrailWheels(wheels, template) {
       contact.visible = false
       wheel.visible = out < 1
       if (!wheel.visible) return
-      const radius = incoming ? ko2Radius : stockRadius
+      const radius = incoming ? tireRadius : stockRadius
       const release = smoothstep(out, 0.01, 0.45)
       const lower = smoothstep(out, 0.36, 0.6)
       const dx = direction * (incoming ? -0.85 : 1.17) * smoothstep(out, 0.57, 1)
       wheel.position.set(
         dx,
         (radius - hub.position.y) * lower,
-        (incoming ? roadOffset : 0) + 0.46 * release,
+        (incoming ? offset : 0) + 0.46 * release,
       )
       wheel.rotation.z = -dx / radius
       if (out > 0) {
@@ -288,16 +303,19 @@ export function makeTrailWheels(wheels, template) {
     function show(t, raise, lift, withdraw, fit) {
       if (!t) return reset()
       if (!after.parent) {
-        rim.add(after, spacer)
+        rim.add(after)
+        if (spacer) rim.add(spacer)
         for (const [mesh] of originals) mesh.visible = false
       }
       hub.position.y = base + raise
       if (strut) strut.position.y = start + lift - raise
       // Slide on after the SE wheel clears the axle. Keep the spacer on
       // the rotating hub as the replacement wheel approaches and seats.
-      const seat = smoothstep(t, 0.435, 0.56)
-      spacer.visible = seat > 0
-      spacer.position.z = 0.03 + 0.265 * (1 - seat)
+      if (spacer) {
+        const seat = smoothstep(t, 0.435, 0.56)
+        spacer.visible = seat > 0
+        spacer.position.z = 0.03 + 0.265 * (1 - seat)
+      }
       move(after, newContact, fit, true)
       newNuts.visible = 1 - t < 0.1
       if (t === 1) {
@@ -322,23 +340,26 @@ export function makeTrailWheels(wheels, template) {
   })
   let previous = 0
   let lift = 0
-  function update(progress) {
+  function update(progress, exchange = false) {
     const t = clamp(progress, 0, 1)
     if (previous === t) return lift
     previous = t
     const rise = smoothstep(t, 0.025, 0.115)
     const settle = smoothstep(t, 0.885, 0.973)
-    const raise = 0.1192 * (rise - settle) + (ko2Radius - stockRadius) * settle
-    lift = raise + suspension * rise
-    const withdraw = clamp((t - 0.32) / 0.17, 0, 1)
+    const raise = 0.1192 * (rise - settle) + (tireRadius - stockRadius) * settle
+    // The jacks reach the same service height before settling onto the
+    // selected suspension. Only the change in tire radius raises the hubs.
+    lift = (0.1192 + suspension) * (rise - settle) + bodyLift * settle
+    // A Sport/KO2 exchange has no stock tires rolling across the floor.
+    const withdraw = exchange ? 1 : clamp((t - 0.32) / 0.17, 0, 1)
     const fit = clamp((0.68 - t) / 0.17, 0, 1)
-    const alpha = smoothstep(t, 0.435, 0.46)
+    const alpha = smoothstep(t, 0.45, 0.475)
     kit.spacer.material.opacity = alpha
     kit.spacer.material.transparent = alpha < 1
     old.fade(withdraw)
     next.fade(fit)
     for (const show of corners) show(t, raise, lift, withdraw, fit)
-    if (t >= 0.5) wheels.userData.rollingRadius = ko2Radius
+    if (t >= 0.5) wheels.userData.rollingRadius = tireRadius
     else delete wheels.userData.rollingRadius
     return lift
   }

@@ -1,34 +1,82 @@
 import { makeKo2Wheel } from './ko2.js'
+import { makeSportPackage } from './sportPackage.js'
 import { makeTrailCarrier, carrierEye } from './trailCarrier.js'
-import { makeTrailRoof } from './trailRoof.js'
+import { makeDitchLights, makeTrailRoof } from './trailRoof.js'
 import { makeTrailWheels, trailLift } from './trailWheels.js'
 
-// The fifth wheel shares the road wheels' buffers. Keep the carrier and
-// platform on the sprung body while the wheels steer and roll on their hubs.
+// The road wheels and hitch spare can use the same KO2 buffers. Keep all
+// other mounts independent, including when the car changes ride height.
 export function makeTrailPackage(body, wheels) {
-  const tire = makeKo2Wheel()
-  const running = makeTrailWheels(wheels, tire)
-  const mount = makeTrailCarrier(tire.clone())
-  const platform = makeTrailRoof()
-  body.add(mount.root, platform.root)
+  let tire, running, sport, mount, platform, ditch, fitment
+  function attach(item) {
+    body.add(item.root)
+    return item
+  }
+  function release(item) {
+    item?.dispose()
+    return null
+  }
+  function releaseTire() {
+    tire?.traverse((part) => {
+      part.geometry?.dispose()
+      part.material?.dispose()
+    })
+    tire = null
+  }
+  function configure(pose) {
+    const ko2 = !pose.sport && pose.wheels > 0
+    if (
+      fitment &&
+      !!sport === !!pose.sport &&
+      !!running === ko2 &&
+      !!mount === !!pose.carrier &&
+      !!platform === !!pose.roof &&
+      !!ditch === !!pose.ditch
+    )
+      return
+    // Both wheel sets must release the original hubs before changing tires.
+    if (!pose.sport) sport = release(sport)
+    if (!ko2) running = release(running)
+    if (!pose.carrier) mount = release(mount)
+    if (!pose.roof) platform = release(platform)
+    if (!pose.ditch) ditch = release(ditch)
+    if (ko2 || pose.carrier) tire ??= makeKo2Wheel()
+    else releaseTire()
+    if (ko2) running ??= makeTrailWheels(wheels, tire)
+    if (pose.sport) sport ??= makeSportPackage(body, wheels)
+    if (pose.carrier) mount ??= attach(makeTrailCarrier(tire.clone()))
+    if (pose.roof) platform ??= attach(makeTrailRoof())
+    if (pose.ditch) ditch ??= attach(makeDitchLights())
+    // A new snapshot invalidates the inspection batches only on a hardware change.
+    fitment = {
+      lift: sport?.lift ?? (running ? trailLift : 0),
+      sport: !!sport,
+      carrierEye: mount ? carrierEye : undefined,
+      inspectionRoots: [
+        ...(sport?.inspectionRoots ?? []),
+        ...[platform, ditch, mount].filter(Boolean).map((item) => item.root),
+      ],
+    }
+  }
   return {
-    carrierEye,
-    lift: trailLift,
-    inspectionRoots: [platform.root, mount.root],
+    get fitment() {
+      return fitment
+    },
     update(pose, swing) {
-      const lift = running.update(pose.wheels)
-      mount.update(pose.carrier, swing, lift)
-      platform.update(pose.roof, pose.lit)
+      configure(pose)
+      const lift = sport?.update(pose) ?? running?.update(pose.wheels, pose.exchange) ?? 0
+      mount?.update(pose.carrier, swing, lift)
+      platform?.update(pose.roof, pose.lit)
+      ditch?.update(pose.ditch, pose.lit)
       return lift
     },
     dispose() {
-      running.dispose()
-      mount.dispose()
-      platform.dispose()
-      tire.traverse((part) => {
-        part.geometry?.dispose()
-        part.material?.dispose()
-      })
+      sport?.dispose()
+      running?.dispose()
+      mount?.dispose()
+      platform?.dispose()
+      ditch?.dispose()
+      releaseTire()
     },
   }
 }
