@@ -597,3 +597,49 @@ test('boarding, empty seats and restoring a parked door after Drive do not trigg
   assert.equal(idle(0.1, false, true), null)
   assert.equal(passengerLife(idle(0.9, true, true)).annoyed, 0)
 })
+
+test('phone follows her hand, scrolls, stays put during a glance, then returns to her side', () => {
+  const actor = makePassenger(new Group())
+  const phone = actor.group.getObjectByName('Passenger phone')
+  const feed = phone.children.find((m) => m.material.map).material.map
+  function sample(at, extra = {}) {
+    const d = { elapsed: at * highwayRate, ...extra }
+    actor.pose(aboardAt, d)
+    return {
+      ...passengerLife(d),
+      visible: phone.visible,
+      y: phone.getWorldPosition(new Vector3()).y,
+      scroll: feed.offset.y,
+    }
+  }
+  assert.equal(sample(18).visible, false)
+  const reading = sample(20.7)
+  assert.ok(reading.visible && reading.y > 1 && reading.pitch > 0.35)
+  const flick = sample(20.92)
+  assert.ok(flick.swipe > 0.95 && flick.scroll < reading.scroll)
+  assert.deepEqual(sample(20.92, { paused: true }), flick)
+  const look = sample(23.3)
+  assert.ok(look.visible && look.y < reading.y && look.pitch < 0.17)
+  assert.equal(look.scroll, sample(23.8).scroll)
+  assert.ok(sample(27.5).scroll < look.scroll)
+  assert.equal(sample(33).visible, false)
+  assert.ok(sample(39).visible && sample(40).feed > sample(39).feed)
+  assert.equal(sample(48).visible, false)
+  assert.ok(sample(70 + 21).visible)
+  actor.pose(aboardAt + 0.45, null)
+  assert.equal(phone.visible, false)
+})
+
+test('passenger interrupts reading to react to the door or the driver', () => {
+  const parked = { parkedSeconds: 21.7 }
+  const reaction = passengerLife({ ...parked, doorAge: 1.2, doorWeight: 1 })
+  assert.ok(reaction.annoyed > 0.9 && reaction.palmUp > 0.9 && reaction.yaw < -0.8)
+  assert.ok(reaction.liftPhone < 0.6 && reaction.swipe === 0)
+  const driver = passengerLife({
+    elapsed: 21.7 * highwayRate,
+    remark: { start: 20 * highwayRate, until: 24 * highwayRate, pan: 0 },
+  })
+  assert.ok(driver.yaw > 0.65 && driver.pitch < 0.15 && driver.swipe === 0)
+  const reduced = passengerLife({ parkedSeconds: 21.7 / 0.76, reduced: true })
+  assert.ok(reduced.liftPhone > 0.9)
+})

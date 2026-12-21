@@ -60,6 +60,10 @@ const still = {
   annoyed: 0,
   palmUp: 0,
   adjust: 0,
+  reachPhone: 0,
+  liftPhone: 0,
+  swipe: 0,
+  feed: 0,
 }
 
 // The dash lens is closer to the passenger in portrait. The side glance
@@ -142,7 +146,54 @@ function reactToDoor(pose, age, weight, range) {
     weight * band(age, 2.25, 2.35, 2.49, 2.69),
   )
   for (const key of ['play', 'curl', 'raise', 'tuck', 'cheek', 'adjust']) pose[key] *= 1 - hands
+  pose.liftPhone *= 1 - 0.48 * hands
+  pose.swipe *= 1 - hands
   pose.palmUp = range * weight * band(age, 0.68, 1.19, 1.79, 2.48) * (1 - 0.07 * shake)
+}
+
+// Reach down beside the seat, lift the phone, scan a few posts, glance
+// over the glass and read again. Times are in the seated gesture clock.
+// Each pause lines up with a different glance on the existing gaze track.
+const visits = [
+  {
+    start: 19.02,
+    end: 31.97,
+    pause: 22.38,
+    resume: 24.45,
+    flicks: [20.72, 21.53, 24.89, 26.56, 27.23, 28.77, 30.01],
+  },
+  { start: 37.04, end: 45.64, pause: 40.42, resume: 42.33, flicks: [38.49, 39.47, 42.52, 43.79] },
+  {
+    start: 55.42,
+    end: 65.83,
+    pause: 58.33,
+    resume: 62.34,
+    flicks: [56.91, 57.64, 62.71, 63.38, 64.24],
+  },
+]
+
+function phoneGesture(t, road, cycle) {
+  const hand = { reachPhone: 0, liftPhone: 0, swipe: 0, feed: 0, read: 0 }
+  for (const [index, visit] of visits.entries()) {
+    const { start, end, pause, resume, flicks } = visit
+    if (t < start || t > end || (index === 1 && cycle % 2) || (index === 2 && cycle % 3 === 2))
+      continue
+    const up = band(t, start + 0.53, start + 1.32, end - 1.46, end - 0.58) * road
+    const glance = band(t, pause - 0.33, pause + 0.36, resume - 0.52, resume + 0.15)
+    hand.reachPhone = band(t, start, start + 0.51, end - 0.56, end) * road
+    hand.liftPhone = up * (1 - 0.32 * glance)
+    hand.read = band(t, start + 0.19, start + 1.13, end - 1.19, end - 0.39) * (1 - glance) * road
+    hand.feed = (index * 3 + cycle * 7) % 10
+    for (const at of flicks) {
+      // Keep the dragging thumb in contact, then let the feed coast as it resets.
+      const age = t - at
+      const length = 0.45 + 0.29 * Math.sin(2.1 * at + cycle)
+      hand.swipe += band(age, 0, 0.18, 0.24, 0.5)
+      hand.feed += length * (0.46 * ease(age, 0, 0.2) + 0.54 * ease(age, 0.1, 0.59))
+    }
+    break
+  }
+  return hand
 }
 
 export function passengerLife(motion) {
@@ -195,20 +246,25 @@ export function passengerLife(motion) {
     sweep = 0,
     tuck = 0,
     comb = 0
-  for (const [start, long] of [
-    [4.12, true],
-    [9.61],
-    [23.97, true],
-    [34.02],
-    [46.02],
-    [56.1, true],
-  ]) {
+  for (const [start, long] of [[4.12, true], [9.61], [34.02], [46.02], [56.1, true]]) {
     const u = t - start
     if (u < 0 || u > 4.5) continue
     raise = band(u, 0, 0.76, long ? 1.87 : 1.53, long ? 2.82 : 2.5) * road
     sweep = ease(u, 0.76, 1.44)
     comb = long ? ease(u, 1.02, 1.97) : 0
     tuck = band(u, 0.83, 1.49, 2.13, 4.5) * road
+  }
+  const phone = phoneGesture(t, road, Math.floor((seconds * tempo) / 69.5))
+  const { reachPhone, liftPhone, feed, read } = phone
+  let swipe = phone.swipe
+  if (reachPhone) {
+    raise *= 1 - reachPhone
+    tuck *= 1 - reachPhone
+    yaw += (0.46 + 0.04 * sin(2.3 * t) - yaw) * read
+    pitch += (0.54 + 0.084 * (1 - liftPhone) - 0.043 * swipe - pitch) * read
+    eyes += (0.29 + 0.06 * sin(4.2 * t) - eyes) * read
+    tilt += (0.046 * sin(1.2 * t) - tilt) * read
+    smile += (0.13 + 0.085 * sin(2.3 * t) - smile) * read
   }
   // Follow a passenger-side voice or turn to share a laugh with the driver.
   // The reaction ends before the caption clears, even on a short line.
@@ -220,6 +276,8 @@ export function passengerLife(motion) {
     const listen = band(u, 0.22, 0.92, length - 1, length - 0.12) * road
     const look = line.pan ? -Math.sign(line.pan) * 0.72 : 1.02
     const reaction = listen * (1 - raise * 0.72)
+    pitch *= 1 - read * reaction
+    swipe *= 1 - reaction
     yaw += (look - yaw) * reaction
     eyes += (look - eyes) * reaction
     if (!line.pan) {
@@ -237,13 +295,11 @@ export function passengerLife(motion) {
     road
   let play = Math.max(
     band(t, 0.56, 1.35, 2.93, 3.9),
-    band(t, 19.53, 20.32, 22.23, 23.19),
-    band(t, 28.9, 29.86, 31.25, 32.47),
     band(t, 38.11, 39.03, 40.52, 41.5),
     band(t, 51.15, 52.06, 53.95, 55.06),
-    band(t, 64.4, 65.38, 67.58, 68.61),
+    band(t, 65.95, 66.88, 67.58, 68.61),
   )
-  let blink = sample(blinkAt) * active
+  let blink = Math.max(sample(blinkAt) * active, 0.13 * read)
   const action = motion.passengerLook
   if (action) {
     const u = (seconds - action.at) * tempo
@@ -252,6 +308,7 @@ export function passengerLife(motion) {
     if (u >= 0 && u < 3.25) {
       const [target, chin, gaze] = gazes[action.lens]
       const turn = band(u, 0.31, 1.03, 2.19, 3.16) * road
+      swipe *= 1 - turn
       const nod = band(u, 1.23, 1.53, 1.61, 1.96)
       // Eyes lead the head. Blend from the current pose, including if
       // she was already looking out of the window when the view changed.
@@ -263,7 +320,7 @@ export function passengerLife(motion) {
       blink = Math.max(blink, band(u, 0.24, 0.328, 0.396, 0.545) * road)
     }
   }
-  play *= road * (1 - raise)
+  play *= road * (1 - raise) * (1 - reachPhone)
   const curl = (0.5 + 0.36 * sin(6.5 * t) + 0.14 * sin(10.1 * t)) * play
   // Shift her weight between the seat back and the armrest. Separate
   // these slower movements from eye movements and the breathing rhythm.
@@ -278,13 +335,16 @@ export function passengerLife(motion) {
     road *
     range *
     (1 - cheek) *
+    (1 - reachPhone) *
     (1 - raise) *
     (band(shiftTime, 2.81, 3.59, 4.1, 4.97) +
       band(shiftTime, 11.41, 12.52, 13.35, 14.82) +
       band(shiftTime, 19.65, 20.49, 21.24, 22.17) +
       band(shiftTime, 29.04, 29.88, 30.11, 31.64))
   const leanForward =
-    range * (0.104 * stretch * road + 0.094 * cheek + 0.027 * play) + 0.065 * adjust
+    range *
+      (0.104 * stretch * road * (1 - reachPhone) + 0.034 * read + 0.094 * cheek + 0.027 * play) +
+    0.065 * adjust
   const settle = active * sample((c) => 0.5 * sin(0.68 * c) + 0.5 * sin(1.33 * c))
   // Small searches along the horizon, with a little body movement
   // under braking and in bends. All use simulation time so Pause holds.
@@ -305,6 +365,10 @@ export function passengerLife(motion) {
       0.047 * adjust,
     leanForward,
     adjust,
+    reachPhone,
+    liftPhone,
+    swipe,
+    feed,
     palmUp: 0,
     annoyed: 0,
     cheek,

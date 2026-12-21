@@ -7,6 +7,8 @@ import { addDriver } from './model/driver'
 import { makePassenger } from './model/passenger.js'
 import { walkOffTime } from './model/passengerWalk.js'
 import { ridePanels, aboardAt } from './ride.js'
+import { makeRoofKit } from './model/roofBox.js'
+import { roofDuration } from './roofKit.js'
 import { makeBikeRack } from './model/bikeRack'
 import { rackAngle, rackDuration, ease } from './rack'
 import { makePearl } from './model/body'
@@ -168,6 +170,7 @@ export function createScene(canvas) {
   let updateDriver,
     rack,
     rackShadow,
+    roofKit,
     passenger,
     lighting,
     body,
@@ -390,6 +393,8 @@ export function createScene(canvas) {
       rackTime = 0,
       rackTilt = 0,
       rackCloseUp = 0,
+      roofTime = 0,
+      roofCloseUp = 0,
       passengerTime = 0,
       passengerIdle = null,
       consoleView = false,
@@ -471,6 +476,8 @@ export function createScene(canvas) {
         ease(rackTime, 0, 0.7) * (0.42 + 0.58 * ease(rackTime, 1.42, rackDuration))
     }
     rack?.(rackTime, rackTilt)
+    if (roofTime && !roofKit) roofKit = makeRoofKit(body)
+    roofKit?.(roofTime)
     updateDriver(
       walking ? null : drive,
       view === 'cabin' && drive?.preset !== 'driver',
@@ -490,7 +497,7 @@ export function createScene(canvas) {
     vehicle.rotation.y = drive?.yaw ?? 0
     wheels.userData.roll(drive?.wheelDistance ?? 0)
     if (drive) {
-      highway.driveCamera(camera, view === 'cabin', a, e, zoom, drive, rackTime > 0)
+      highway.driveCamera(camera, view === 'cabin', a, e, zoom, drive, rackTime > 0, roofTime > 0)
       const powerAt = startAt - 0.32
       if (!intro || intro.time >= powerAt) {
         poweredSeconds = !intro || mode !== 'off' ? 1 : intro.time - powerAt
@@ -513,6 +520,8 @@ export function createScene(canvas) {
         ease(rackTime, 0, 1.4),
         rackCloseUp,
         rackTilt,
+        ease(roofTime, 2.61, 4.08),
+        roofCloseUp,
       )
     }
     fill.position.copy(camera.position)
@@ -556,6 +565,7 @@ export function createScene(canvas) {
         rackTime === rackDuration,
         drive?.preset === 'cabin' && !intro,
         passengerTime === aboardAt,
+        roofTime === roofDuration,
       )
     mirrors.setRoad(road > 0 ? highway.draw(renderer, camera, view, drive) : null)
     // Wheels start rolling before the highway appears and stop after it fades.

@@ -53,7 +53,7 @@ import { createDriveAudio } from './audio'
 const up = new T.Vector3(0, 1, 0)
 const smooth = T.MathUtils.smoothstep
 const windowAt = (s, lo, hi, fade) => smooth(s, lo - fade, lo) * (1 - smooth(s, hi, hi + fade))
-function driveCamera(camera, cabin, a, e, zoom, drive, rack = false) {
+function driveCamera(camera, cabin, a, e, zoom, drive, rack = false, roof = false) {
   const aspect = camera.aspect
   let verticalOffset = 0
   camera.far = 600
@@ -163,7 +163,7 @@ function driveCamera(camera, cabin, a, e, zoom, drive, rack = false) {
     camera.fov = T.MathUtils.radToDeg(
       2 * Math.atan(Math.max(0.363 + 0.14 * vista, (0.29 + side * 0.155 + 0.12 * vista) / aspect)),
     )
-    if (drive.intro) verticalOffset = arrivalCamera(camera, drive, rack, a, pitch, radius)
+    if (drive.intro) verticalOffset = arrivalCamera(camera, drive, rack, a, pitch, radius, roof)
     if (drive.tour && drive.yaw) {
       camera.position.applyAxisAngle(up, drive.yaw)
       camera.rotateOnWorldAxis(up, drive.yaw)

@@ -6,7 +6,7 @@ const { lerp, degToRad } = MathUtils
 
 // Orbit in polar coordinates to stay outside the body. Frame each beat by
 // both its width and height so a portrait screen still shows the waving hand.
-export function arrivalCamera(camera, drive, rack, chaseAngle, chasePitch, chaseRadius) {
+export function arrivalCamera(camera, drive, rack, chaseAngle, chasePitch, chaseRadius, roof = false) {
   const { time: t, camera: start, parking } = drive.intro
   const aspect = camera.aspect
   // Stay beside the driver until he walks out. Then orbit to the saved view.
@@ -41,7 +41,7 @@ export function arrivalCamera(camera, drive, rack, chaseAngle, chasePitch, chase
     leaving,
   )
   const y =
-    lerp(lerp(lerp(lerp(0.806, 0.97, pan), 1.405, wave), 0.975, door), 0.965, follow) +
+    lerp(lerp(lerp(lerp(roof ? 1.022 : 0.806, 0.97, pan), 1.405, wave), 0.975, door), 0.965, follow) +
     0.145 * doorway
   const z = lerp(lerp(lerp(0, 1.32, pan), 1.05, door), 0, leaving) - 0.25 * doorway
   const frame = (width, height) => Math.max(width / aspect, height)
@@ -55,7 +55,7 @@ export function arrivalCamera(camera, drive, rack, chaseAngle, chasePitch, chase
   const wide =
     Math.max(
       (4.28 + 1.21 * (1 - (1 - broadside) ** 2) + (rack ? 1.05 * broadside : 0)) / parkedAspect,
-      2.63 + Math.max(0, Math.sin(start.elevation) - 0.105) * (rack ? 4.94 : 3.94),
+      (roof ? 2.85 : 2.63) + Math.max(0, Math.sin(start.elevation) - 0.105) * (rack ? 4.94 : 3.94),
     ) / start.zoom
   let span = lerp(wide, frame(2.84, 2.42), pan)
   span = lerp(span, frame(1.68, 1.32), wave)

@@ -24,10 +24,12 @@ import { CinemaControls } from './CinemaControls'
 import { DriveControls, DriveButton } from './DriveControls'
 import { createEntrance, createParking, greeting, nextJoke, tickDrive } from './drive/entrance'
 import { createGarageAudio } from './garageAudio'
-import { newConversation, updateRemarks } from './drive/remarks.js'
+import { newConversation, syncRemarks, updateRemarks } from './drive/remarks.js'
 import { createTrip, presets } from './drive/trip'
 import { createHybrid } from './hybrid'
 import { aboardAt, bikeOuting } from './ride.js'
+import { roofSequence } from './roofKit.js'
+import { RoofBoxButton } from './RoofBoxButton'
 import { rackAngle } from './rack.js'
 import { createPassengerIdle, noticeCamera } from './model/passengerLife.js'
 import {
@@ -69,6 +71,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
   let effects = true
   const camera = { azimuth: cameras.exterior[0], elevation: cameras.exterior[1], zoom: 1 }
   const carrier = bikeOuting(camera, scene.passengerExitAt)
+  const roof = roofSequence(camera)
   const passengerIdle = createPassengerIdle()
   const assembly = createPanels(
     (key, open, duration, from) => {
@@ -145,7 +148,8 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
       ready,
       spinning,
       rackOn: carrier.active,
-      rackCaption: carrier.caption,
+      roofOn: roof.active,
+      rackCaption: roof.caption || carrier.caption,
       cinematic: !!cinema,
       driveView: drive?.preset,
       entering: !!drive?.intro,
@@ -194,6 +198,8 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     lastTime = time
     const moving = assembly.step(time)
     const caption = carrier.caption
+    const roofCaption = roof.caption
+    const fittingRoof = roof.step(dt)
     const loadingBikes = carrier.step(
       dt,
       !!(
@@ -205,7 +211,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
       effects ? garage : null,
       scene.passengerInFrame,
     )
-    if (carrier.caption !== caption) publish()
+    if (carrier.caption !== caption || roof.caption !== roofCaption) publish()
     if (drive) {
       const { localTime, weather } = drive.conditions
       const speed = Math.round(drive.mph)
@@ -250,6 +256,8 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
         view,
         drive,
         rackTime: carrier.time,
+        roofTime: roof.time,
+        roofCloseUp: roof.closeUp,
         rackTilt: assembly.rackTilt,
         rackCloseUp: carrier.closeUp,
         passengerTime: carrier.passenger,
@@ -288,6 +296,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     if (
       moving ||
       loadingBikes ||
+      fittingRoof ||
       (spinning && welcome.current !== 'waiting') ||
       animating ||
       idling
@@ -377,6 +386,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
   function startDrive(make, line) {
     if (disposed || drive || cinema || covered) return
     const createAudio = scene.prepareDrive(make)
+    roof.finish()
     carrier.finish()
     const stage = canvas.parentElement
     parked = {
@@ -440,7 +450,10 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     if (!active) garage.stop()
     drive?.audio?.setActive(active)
     const intro = drive?.intro
-    if (active && drive?.audio && intro?.speech) garage.say(intro.line, intro.speech.time)
+    if (active && drive?.audio) {
+      syncRemarks(drive, garage)
+      if (intro?.speech) garage.say(intro.line, intro.speech.time)
+    }
   }
   function toggleDriveSound() {
     if (!drive) return
@@ -519,6 +532,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     if (active) {
       if (carrier.boarding) garage.stop()
       carrier.finish()
+      roof.finish()
       cinema = { view, spinning, camera: { ...camera } }
       if (view !== 'exterior') camera.azimuth = cameras.exterior[0]
       view = 'exterior'
@@ -537,7 +551,10 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
   }
   function spin(value) {
     if (spinning === value) return
-    if (value) carrier.cancelLook()
+    if (value) {
+      carrier.cancelLook()
+      roof.cancelLook()
+    }
     if (value && view !== 'exterior') focus('exterior')
     spinning = value
     lastTime = null
@@ -547,6 +564,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
   function adjust(horizontal, vertical, zoomFactor = 1) {
     if (drive?.intro || drive?.tabletView) return
     carrier.cancelLook()
+    roof.cancelLook()
     if (!drive) spin(false)
     const magnification = drive?.preset === 'cabin' ? Math.max(1, camera.zoom) : 1
     const previous = camera.azimuth
@@ -582,6 +600,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
   }
   function focus(name, { raised = false, restore } = {}) {
     carrier.cancelLook()
+    roof.cancelLook()
     spin(false)
     if (name !== 'cabin') markers.ignition.hidden = true
     highlight(null)
@@ -604,9 +623,21 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
   function reset() {
     if (carrier.boarding) garage.stop()
     carrier.clear()
+    roof.clear()
     group(allPanels, false)
   }
+  function toggleRoof() {
+    if (drive || cinema) return
+    if (view !== 'exterior') leaveInspection()
+    spin(false)
+    carrier.cancelLook()
+    roof.toggle(reduced.matches)
+    lastTime = null
+    publish()
+    requestDraw()
+  }
   function toggleRack() {
+    roof.cancelLook()
     if (drive || cinema) return
     if (carrier.boarding) garage.stop()
     if (effects) garage.unlock()
@@ -895,6 +926,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     pauseDrive,
     toggleDriveSound,
     toggleRack,
+    toggleRoof,
     park,
     reset,
     group,
@@ -1160,6 +1192,7 @@ export function PearlViewer({ intro, covered, onDetails }) {
       drivePaused,
       navigation,
       rackOn,
+      roofOn,
       rackCaption,
       driveMph,
       driveStation,
@@ -1497,6 +1530,7 @@ export function PearlViewer({ intro, covered, onDetails }) {
               >
                 <Bike size={19} aria-hidden="true" />
               </button>
+              <RoofBoxButton active={roofOn} onClick={() => controls.current?.toggleRoof()} />
             </div>
             <ViewSelector controls={controls} view={view} opened={opened} />
             <button

@@ -33,6 +33,8 @@ export function frameCamera(
   rack = 0,
   closeUp = 0,
   rackTilt = 0,
+  roof = 0,
+  roofCloseUp = 0,
 ) {
   const aspect = camera.aspect
   const verticalAngle = (span, distance) => (Math.atan(span / (2 * distance)) * 360) / Math.PI
@@ -71,13 +73,19 @@ export function frameCamera(
     // From the front, the aft shift brings the near tire closer to the
     // lower edge. Aim down slightly rather than shrinking the whole car.
     y -= (0.07 * rack + 0.1 * rackTilt) * Math.max(0, Math.cos(a)) * (1 - closeUp)
+    const loadedRoof = roof * (1 - closeUp)
+    y += 0.216 * loadedRoof * (1 - tall)
+    x += (0.51 - x) * roofCloseUp
+    y += (1.96 - y) * roofCloseUp
     const span = Math.max(
       (4.28 + 1.21 * (1 - (1 - broadside) ** 2) + extraWidth + rack * 1.05 * broadside) / aspect,
-      2.63 + 0.56 * tall + Math.max(0, Math.sin(e) - 0.105) * (3.94 + sides * 0.7 + rack),
+      2.63 + 0.22 * loadedRoof + 0.56 * tall + Math.max(0, Math.sin(e) - 0.105) * (3.94 + sides * 0.7 + rack),
     )
     camera.fov = 17.7
     const rackSpan = Math.max(2.68, 5.72 / aspect)
-    const framing = (span + (rackSpan - span) * closeUp) / zoom
+    const carSpan = span + (rackSpan - span) * closeUp
+    const roofSpan = Math.max(1.78, 2.84 / aspect)
+    const framing = (carSpan + (roofSpan - carSpan) * roofCloseUp) / zoom
     radius = framing / (2 * Math.tan((camera.fov * Math.PI) / 360))
     // A narrow portrait viewport can back the camera almost 60 m away.
     // Leave space beyond the car for the passenger's walk out of frame.

@@ -20,3 +20,8 @@ https://huggingface.co/hexgrad/Kokoro-82M
 
 Passenger greeting synthesized with the CMU SLT US English voice in Flite.
 http://www.festvox.org/flite/
+
+In-drive remarks and replies were synthesized offline with Kokoro-82M.
+Pearl's driver uses bm_lewis and bm_george. The other motorists use
+am_michael, am_eric, am_fenrir, af_bella and af_heart.
+https://huggingface.co/hexgrad/Kokoro-82M

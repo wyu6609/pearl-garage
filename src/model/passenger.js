@@ -11,6 +11,7 @@ import {
   shinLength,
   upperScale,
 } from './passengerBody.js'
+import { makePassengerPhone, phoneRoll } from './passengerPhone.js'
 import { makePassengerHead } from './passengerHead.js'
 import { makeHelmets } from './helmets.js'
 
@@ -57,6 +58,8 @@ export function makePassenger(body) {
   const { root, spine, neck, left, right, updateCloth } = makePassengerBody(face)
   root.updateMatrixWorld(true)
   face.userData.bindHair(neck, spine)
+  const phone = makePassengerPhone(left.wrist)
+  const phoneAngle = new T.Euler(0, 0, 0, 'YZX')
   const helmets = makeHelmets()
   const limbs = [left, right]
   const feet = [vec(), vec()]
@@ -102,8 +105,13 @@ export function makePassenger(body) {
       const weight = 1 - S(0, 0.42)
       life = { ...lastSeated }
       for (const key in life) life[key] *= weight
+      life.feed = lastSeated.feed
+      life.liftPhone *= weight
     } else lastSeated = null
     const { raise, sweep, comb, breathe, play, curl, cheek, palmUp, adjust } = life
+    const { reachPhone, liftPhone, swipe } = life
+    const holding = ease(liftPhone, 0, 0.18)
+    phone(liftPhone > 0.013, life.feed)
     const [x, z, yaw] = position(t, leaving)
     const walk = leaving
       ? band(4.34, 4.78, 5.8, 6.52) + S(7.47, 8.13)
@@ -290,6 +298,17 @@ export function makePassenger(body) {
         aim.lerp(temp.set(-0.195, 0.413, -0.248), palmUp)
         aim.x -= 0.042 * sin(PI * palmUp)
       }
+      if (!i && reachPhone) {
+        const arc = sin(PI * liftPhone)
+        aim.lerp(
+          temp.set(
+            -0.074 - 0.121 * liftPhone - 0.064 * arc,
+            0.095 + 0.259 * liftPhone + 0.008 * life.breathe + 0.006 * swipe,
+            0.181 - 0.04 * liftPhone + 0.014 * life.settle,
+          ),
+          reachPhone,
+        )
+      }
       aim.applyQuaternion(root.quaternion).add(root.position)
       const letGo = ease(gear, 1.59 + delay, 1.95 + delay)
       aim.lerp(dock, 1 - letGo)
@@ -339,6 +358,14 @@ export function makePassenger(body) {
           .premultiply(spine.quaternion)
         hand.slerp(dest, gesture)
       }
+      if (!i && reachPhone) {
+        phoneAngle.set(
+          PI / 2 + phoneRoll + 0.065 * life.settle,
+          0.425 * liftPhone,
+          0.08 + 0.404 * liftPhone - 0.07 * swipe,
+        )
+        hand.slerp(dest.setFromEuler(phoneAngle), reachPhone)
+      }
       aim
         .add(temp.set(0, 0.076 * upperScale, 0).applyQuaternion(hand))
         .sub(root.position)
@@ -349,6 +376,7 @@ export function makePassenger(body) {
       pole.lerp(temp.set(0.16, -1, side * 0.1), sit)
       if (gesture) pole.lerp(i ? temp.set(-0.61, -1, -0.13) : temp.set(-0.23, -1, 0.68), gesture)
       if (i && palmUp) pole.lerp(temp.set(0.32, -1, -0.22), palmUp)
+      if (!i && reachPhone) pole.lerp(temp.set(0.34, -1, 0.42), reachPhone)
       solve(shoulder, elbow, wrist, aim, pole, hand)
       grip[i] = Math.max(
         carrying * 0.94,
@@ -387,6 +415,9 @@ export function makePassenger(body) {
       if (deposit === 1) helmet.position.copy(rearSeat[i])
       else helmet.position.copy(palm).sub(temp.set(0, 0.23, 0).applyQuaternion(helmet.quaternion))
     }
+    grip[0] *= 1 - holding
+    left.hand.morphTargetInfluences[1] = holding
+    left.hand.morphTargetInfluences[2] = swipe * holding
     updateCloth(seated, stride, time, grip, belt)
   }
   return { group, root, face, helmets, left, right, palms, pose }

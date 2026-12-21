@@ -7,6 +7,8 @@ export function createGarageAudio() {
     disposed = false
   const active = new Map()
   let prepared, deferred, speaking, comment
+  const tracks = new Map()
+  const requests = new AbortController()
   function unlock() {
     if (disposed) return null
     try {
@@ -45,9 +47,10 @@ export function createGarageAudio() {
   }
   function endRemark() {
     cancel('horn')
-    if (!comment) return
+    cancel('remark')
+    const fallback = comment?.fallback
     comment = null
-    window.speechSynthesis?.cancel()
+    if (fallback) window.speechSynthesis?.cancel()
   }
   function stop() {
     endRemark()
@@ -374,12 +377,42 @@ export function createGarageAudio() {
       }
     })
   }
-  // Keep the longer recorded greetings separate from quick local banter.
-  // Short horns share the garage effects bus and follow the passing side.
-  function remark(line) {
-    if (disposed || !ctx || ctx.state !== 'running' || active.has('speech') || speaking || comment)
+  // Keep the short tracks compressed between cues. A long trip should
+  // only retain one decoded track at a time, even on high-rate devices.
+  function loadTrack(id) {
+    if (tracks.has(id)) return tracks.get(id)
+    const url = import.meta.env.BASE_URL + 'audio/remarks-' + id + '.mp3'
+    const pending = fetch(url, { signal: requests.signal })
+      .then((response) => {
+        if (!response.ok) throw Error('Missing remark track')
+        return response.arrayBuffer()
+      })
+      .catch(() => {
+        tracks.delete(id)
+        return null
+      })
+    tracks.set(id, pending)
+    return pending
+  }
+  function prepareRemarks(ids) {
+    if (disposed || !ctx) return
+    for (const id of ids) loadTrack(id)
+  }
+  async function remark(line, offset = 0) {
+    if (
+      disposed ||
+      !ctx ||
+      ctx.state === 'closed' ||
+      active.has('speech') ||
+      speaking ||
+      comment ||
+      offset >= line.duration
+    )
       return
-    if (line.honk) {
+    const cue = {}
+    comment = cue
+    const context = ctx
+    if (line.honk && !offset) {
       effect('horn', line.pan, 0.8, (tone) => {
         for (const hz of [407, 503]) {
           tone(0, 0.163, hz, hz * 0.992, 0.032, 0.09, 0.69)
@@ -387,6 +420,36 @@ export function createGarageAudio() {
           tone(0, 0.142, hz * 3, hz * 2.98, 0.004, 0.11, 0.6)
         }
       })
+    }
+    try {
+      const data = await loadTrack(line.track)
+      if (comment !== cue || !data) throw Error('Remark unavailable')
+      // decodeAudioData transfers its argument. Retain the compressed original.
+      const buffer = await context.decodeAudioData(data.slice(0))
+      if (comment !== cue || context !== ctx) return
+      const source = context.createBufferSource()
+      const bus = context.createGain()
+      source.buffer = buffer
+      bus.gain.value = line.pan ? 0.55 : 0.62
+      source.connect(bus)
+      const pan = line.pan && context.createStereoPanner?.()
+      if (pan) {
+        pan.pan.value = line.pan
+        bus.connect(pan).connect(master)
+      } else bus.connect(master)
+      source.onended = () => {
+        source.disconnect()
+        bus.disconnect()
+        if (pan) pan.disconnect()
+        if (active.get('remark')?.bus === bus) active.delete('remark')
+      }
+      source.start(0, line.offset + offset, line.duration - offset)
+      active.set('remark', { bus, sources: [source] })
+      // Keep the cue booked until its caption ends to avoid replay on resume.
+      return
+    } catch {
+      // Only try installed speech when a track can't be fetched or decoded.
+      if (comment !== cue || context !== ctx || offset > 0.18) return
     }
     try {
       const synth = window.speechSynthesis
@@ -407,17 +470,19 @@ export function createGarageAudio() {
       utterance.pitch = line.pan ? 0.96 + Math.random() * 0.19 : 0.86
       utterance.volume = line.pan ? 0.52 : 0.65
       utterance.onend = utterance.onerror = () => {
-        if (comment === utterance) comment = null
+        cue.fallback = false
       }
-      comment = utterance
+      cue.fallback = true
       synth.speak(utterance)
     } catch {
-      comment = null // Captions still work if no voice is installed.
+      cue.fallback = false // Captions still work if no voice is installed.
     }
   }
 
   function dispose() {
     disposed = true
+    requests.abort()
+    tracks.clear()
     stop()
     prepared?.request.abort()
     prepared = null
@@ -430,6 +495,7 @@ export function createGarageAudio() {
   return {
     unlock,
     prepareGreeting,
+    prepareRemarks,
     say,
     speechTime,
     step,

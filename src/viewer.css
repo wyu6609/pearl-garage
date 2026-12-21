@@ -342,6 +342,22 @@
     flex: 1.04;
   }
 }
+@media (max-width: 430px) {
+  .orbit-dock {
+    grid-template-areas: 'guide guide' 'spin more' 'views views';
+    grid-template-columns: 4fr 1fr;
+    gap: 8px 0;
+    padding: 4px 0 10px;
+  }
+  .orbit-media {
+    justify-self: stretch;
+    justify-content: space-around;
+    gap: 0;
+  }
+  .expand-controls {
+    justify-self: center;
+  }
+}
 @media (max-width: 370px) {
   .orbit-dock {
     width: calc(100% - 18px);

@@ -1,6 +1,5 @@
 .orbit-media,
-.rack-button,
-.spin-button,
+.orbit-media button,
 .photo-toggle,
 .photo-dock,
 .photo-nav,
@@ -16,8 +15,7 @@
   justify-self: start;
   gap: 10px;
 }
-.rack-button,
-.spin-button,
+.orbit-media button,
 .photo-toggle,
 .photo-nav button,
 .photo-frame a,
@@ -40,6 +38,7 @@
   display: none;
 }
 .orbit-media .rack-button[aria-pressed='true'],
+.orbit-media .roof-button[aria-pressed='true'],
 .orbit-media .spin-button[data-spinning='true'] {
   color: white;
   background: var(--ink);

@@ -114,9 +114,10 @@ function shape(material, draw) {
           indices.push(a, a + 1, a + n + 1, a + 1, a + n + 2, a + n + 1)
         }
       }
+    return offset
   }
   function loft(rows, color = skin, n = 20) {
-    patch(color, n, rows.length - 1, (u, v) => {
+    return patch(color, n, rows.length - 1, (u, v) => {
       const [y, d, w, x = 0, z = 0, k = 1] = rows[Math.round(v * (rows.length - 1))]
       return [x - d * cos(tau * u), y, z + w * sin(tau * u), k]
     })
@@ -126,7 +127,7 @@ function shape(material, draw) {
     const n = points.length * 3
     const frames = path.computeFrenetFrames(n, false)
     const centers = path.getSpacedPoints(n)
-    patch(color, 6, n, (u, v) => {
+    return patch(color, 6, n, (u, v) => {
       const i = Math.round(v * n)
       return centers[i]
         .clone()
@@ -277,7 +278,7 @@ function bodice(loft, patch) {
   })
 }
 
-function fingers(loft, patch, piping) {
+function fingers(loft, patch, piping, thumb) {
   loft([
     [24, 3, 3],
     [14, 16, 21],
@@ -307,7 +308,7 @@ function fingers(loft, patch, piping) {
       8,
     )
   }
-  loft(
+  thumb.start = loft(
     [
       [-12, 1, 1, 2, -17],
       [-28, 14, 14, 6, -24],
@@ -319,7 +320,7 @@ function fingers(loft, patch, piping) {
     skin,
     12,
   )
-  piping(
+  thumb.end = piping(
     thread,
     Array.from({ length: 13 }, (_, j) => [19 * cos((j * PI) / 6), 5, 25 * sin((j * PI) / 6)]),
     1.8,
@@ -327,7 +328,8 @@ function fingers(loft, patch, piping) {
 }
 
 function handShape(material) {
-  const hand = shape(material, fingers)
+  const thumb = {}
+  const hand = shape(material, (...parts) => fingers(...parts, thumb))
   const pos = hand.geometry.attributes.position
   const hold = pos.clone()
   for (let i = 0; i < pos.count; i++) {
@@ -341,7 +343,24 @@ function handShape(material) {
       pos.getZ(i) * 0.9,
     )
   }
-  hand.geometry.morphAttributes.position = [hold]
+  // A second grip wraps the fingertips around the far edge of the case.
+  // The thumb has a separate travel so it can drag and release the feed.
+  const cradle = pos.clone(),
+    swipe = pos.clone()
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i),
+      y = pos.getY(i),
+      z = pos.getZ(i)
+    if (i >= thumb.start && i < thumb.end) {
+      const reach = smoothstep(-y, 0.019, 0.08)
+      cradle.setXYZ(i, x + 0.01 * reach, y - 0.012 * reach, z + 0.004 * reach)
+      swipe.setXYZ(i, x - 0.001 * reach, y - 0.016 * reach, z - 0.019 * reach)
+    } else if (y < -0.085) {
+      const bend = smoothstep(-y, 0.106, 0.158)
+      cradle.setXYZ(i, x + 0.004 * bend, y + 0.012 * bend, z)
+    }
+  }
+  hand.geometry.morphAttributes.position = [hold, cradle, swipe]
   hand.updateMorphTargets()
   return hand
 }

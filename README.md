@@ -41,13 +41,19 @@ Pearl’s custom Three.js model approximates the RAV4 Hybrid SE using photos and
 
 Tap either plate in the garage or choose **Edit plate** under **Controls**. Pick New Jersey, New York, Delaware or California. **Randomize** generates a number in the selected state’s passenger format. You can also type one to seven letters or digits. **Save plate** updates both ends of Pearl and remembers the design in this browser. **Restore sample** selects the original New Jersey design. The editor does not check registration or availability.
 
+### Roof box
+
+Tap **Roof box** beside the bicycle to fit two black crossbars, tighten the four mounts and lower the **Thule Motion 3 L** onto the bars. Tap again to reverse the installation. Drag to take over the camera. The box stays on in Drive and works independently of the bike rack. Reset removes both.
+
+The exterior uses [Thule’s published dimensions](https://www.thule.com/en-us/cargo-carrier/car-top-carrier/thule-motion-3-l-_-639750) of 76.5 × 34.2 × 16.5 inches, including the clamps, with 15 inches above the bars. The sculpted shell and mounting details are modeled from reference photos.
+
 ### Bike rack
 
 Tap the bicycle beside the camera to start a ride for two. The camera pans to the hitch as the **Yakima RidgeBack 2** slides into place, unfolds and takes two Trek bikes. The wider passenger-side view keeps the rack and doors in frame. While the rack goes on, the passenger puts both helmets on the rear seat behind her, closes the door and gets in up front. The second restraint locks as she settles into her seat, about 11.6 seconds after the pan begins. Starting **Drive** early finishes loading immediately.
 
 While parked, she glances around, shifts her weight and brushes back her hair. Open her front door while she is seated to get a quick frown, a palm-up gesture and a small head shake. She settles back on her own.
 
-Switch to **Driver** or turn toward her in **Cabin** to see her glance over. She looks out the window, shifts in her seat, plays with her hair and reacts to remarks from the driver and nearby traffic. Pausing freezes the scene. With reduced motion, her gestures are slower and smaller.
+Switch to **Driver** or turn toward her in **Cabin** to see her glance over. She looks out the window, shifts in her seat, plays with her hair and reacts to remarks from the driver and nearby traffic. After about 19 seconds seated in the garage or on the road, she takes out a phone, scrolls through photos, looks up and reads a little more before putting it away. Subsequent visits vary in length and timing. Pausing freezes the scene. With reduced motion, her gestures are slower and smaller.
 
 Tap the bicycle again in the garage to unload. The camera centers on the rack as the bikes come off, the arms fold and the rack slides out of the hitch. While the bikes come off, she gets out, opens the rear passenger door and picks up both helmets by their straps. She closes the door and carries them past the front of the car and out of view. Drag to take over the view at any time. Reduced motion cuts directly to the hitch. The rack leaves the hitch as she clears the edge of the shot. Resetting the car clears the rack.
 
@@ -85,7 +91,7 @@ Pearl takes the signed Midtown exit, waits for pedestrians and passes Central Pa
 
 On two neighborhood blocks, Pearl signals, brakes at a red arrow, waits for crossing traffic and turns on green. The left and right turns lead to the suburbs. Pearl accelerates up the on-ramp, signals left and merges into a gap on I-80. The rest of the loop passes the Jersey Shore, Port Newark, Newark Airport, the Meadowlands and the Palisades with a view of the George Washington Bridge. On later laps Pearl takes the city exit when traffic allows.
 
-Occasional captions come from Pearl’s driver and nearby motorists. A short horn tap may come from the side of the car that speaks. The browser uses local English voices when available. Muting the trip keeps the captions.
+Occasional captions come from Pearl’s driver and nearby motorists. A short horn tap may come from the side of the car that speaks. Sound-enabled trips load six compressed audio tracks with 73 spoken lines for Pearl’s driver, cabbies and other motorists. Browser speech is a fallback if a track cannot load or decode. Muting the trip keeps the captions.
 
 The expressway has three lanes in each direction and ten signed interchanges inspired by New Jersey. Watch cars leave the right lane, wind around elevated loops, cross over the highway and merge in from ramps. Tractor-trailers, delivery trucks, cargo vans and pickups share the road with simplified models of the Camry XV80, 11th-generation Accord, sixth-generation CR-V and Focus Mk4. Faster drivers sometimes follow closely, signal into the center lane and pull left again to pass.
 
