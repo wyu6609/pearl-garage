@@ -129,16 +129,15 @@ export function addCabin(kit, optics) {
 
     // Floating roof break and smoked trim at the edge of the liftgate.
     panel(m.gloss, 0.009, [
-      [1.284, 1.496, 1.542],
+      [1.25, 1.494, 1.54],
       [1.48, 1.508, 1.552],
-      [1.601, 1.518, 1.556],
-      [1.618, 1.52, 1.557],
-      [1.704, 1.527, 1.583],
-      [1.79, 1.534, 1.586],
+      [1.601, 1.518, 1.558],
+      [1.704, 1.527, 1.564],
+      [1.79, 1.534, 1.568],
       [end, 1.538, 1.57],
     ])
     grid(m.gloss, 8, 18, (u, v) => {
-      const y = mix(1.29, 1.57, v)
+      const y = mix(1.29, 1.57 - 0.012 * u, v)
       const x = dPillar(y) - u * (0.024 + 0.082 * v * v)
       return side(x, y, s, 0.007)
     })
@@ -190,7 +189,7 @@ export function addCabin(kit, optics) {
   }
 
   addAntenna(kit, roof)
-  addSpoiler(kit, optics, roof)
+  addSpoiler(kit, optics)
 }
 
 // Horizontal sections of the fin, in millimetres from the roof mount.

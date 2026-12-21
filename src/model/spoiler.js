@@ -1,22 +1,8 @@
 import { MathUtils } from 'three'
 import { mix, samples } from './parts.js'
 
-// Each section follows the upper edge, pressed crease and rounded lower
-// return of the side cover. The front cover tapers back under the hinge.
-const roofCaps = [
-  [1.61, 1.61, 1.586, 1.564, 0.713, 0.995],
-  [1.614, 1.627, 1.586, 1.55, 0.72, 0.98],
-  [1.621, 1.635, 1.586, 1.541, 0.724, 0.95],
-  [1.632, 1.638, 1.586, 1.534, 0.729, 0.935],
-  [1.647, 1.638, 1.585, 1.532, 0.733, 0.907],
-  [1.683, 1.636, 1.585, 1.532, 0.737, 0.885],
-  [1.724, 1.635, 1.585, 1.532, 0.738, 0.853],
-  [1.755, 1.634, 1.586, 1.533, 0.737, 0.841],
-  [1.773, 1.634, 1.587, 1.534, 0.736, 0.829],
-  [1.79, 1.634, 1.588, 1.536, 0.733, 0.817],
-  [1.818, 1.63, 1.595, 1.544, 0.727, 0.805],
-  [1.835, 1.62, 1.599, 1.558, 0.724, 0.786],
-]
+// The side returns belong to the moving blade. The fixed roof corners
+// continue the pearl-white body all the way to the liftgate.
 const bladeSides = [
   [1.781, 1.63, 1.588, 1.537, 0.754],
   [1.784, 1.633, 1.588, 1.535, 0.758],
@@ -32,21 +18,20 @@ const bladeSides = [
   [1.991, 1.664, 1.659, 1.651, 0.755],
 ]
 
-function cover(kit, finish, profiles, roof) {
+function addBladeSides(kit, finish) {
   for (const side of [-1, 1]) {
-    const rows = profiles.map(([x, top, ridge, base, w, u]) => {
+    const rows = bladeSides.map(([x, top, ridge, base, w]) => {
       const at = (y, z) => [x, y, side * z]
-      const [rx, roofY, rz] = roof ? roof(x, u) : [x, top - 0.004, w - 0.01]
-      const ry = Math.min(roofY, top + 0.012)
+      const inner = w - 0.01
       const above = top - ridge
       const below = ridge - base
       const radius = Math.min(1, above / 0.038)
       const depth = Math.min(1, below / 0.038)
       const roll = 0.005 * depth
       return [
-        [rx, ry - 0.004, side * rz],
-        [rx, ry + 0.002, side * rz],
-        at(mix(ry + 0.002, top, 0.55), mix(rz, w - 0.009, 0.67)),
+        at(top - 0.008, inner),
+        at(top - 0.002, inner),
+        at(top - 0.0009, inner + 0.00067),
         at(top, w - 0.009 * radius),
         at(top - 0.001, w - 0.006 * radius),
         at(top - 0.003, w - 0.004 * radius),
@@ -61,7 +46,7 @@ function cover(kit, finish, profiles, roof) {
         at(base + 0.06 * below, w + 0.8 * roll),
         at(base, w + 0.45 * roll),
         at(base, w - 0.006),
-        at(ridge - 0.004, rz),
+        at(ridge - 0.004, inner),
       ]
     })
     kit.loft(finish, rows)
@@ -154,15 +139,14 @@ function bladeSection(row) {
   ].map(([x, y]) => [x, y, z])
 }
 
-export function addSpoiler(kit, optics, roof) {
+export function addSpoiler(kit, optics) {
   const { m } = kit
   const lacquer = m.gloss.clone()
   lacquer.name = 'Gloss black roof spoiler'
   lacquer.color.set(0x131519)
   lacquer.envMapIntensity = 0.86
-  cover(kit, lacquer, roofCaps, roof)
   kit.section('hatch', () => {
-    cover(kit, lacquer, bladeSides)
+    addBladeSides(kit, lacquer)
     addWing(kit, optics, lacquer)
   })
 }
