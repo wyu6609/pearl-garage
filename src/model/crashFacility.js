@@ -369,12 +369,43 @@ function serviceArea(box, beam) {
   }
 }
 
+function instruments({ root, box, beam }) {
+  // Instrument tripods, each with its own aim point on the test lane.
+  for (const x of cameraStations) {
+    const z = -3.38
+    for (let i = 0; i < 3; i++) {
+      const a = (i * 2 * Math.PI) / 3
+      beam(zinc, [x, 1.1, z], [x + Math.cos(a) * 0.42, 0.02, z + Math.sin(a) * 0.42], 0.039)
+    }
+    box(dark, x, 1.13, z, 0.27, 0.14, 0.24)
+    box(amber, x, 1.35, z, 0.36, 0.31, 0.38)
+    box(dark, x, 1.35, z + 0.24, 0.21, 0.19, 0.12)
+    box(0x31516a, x, 1.35, z + 0.31, 0.14, 0.14, 0.04)
+    box(white, x, 1.61, z, 0.48, 0.14, 0.24)
+  }
+  const lamps = [0, 1, 2].map(() => new T.MeshBasicMaterial({ toneMapped: false }))
+  for (const x of [0.04, 32.65]) {
+    box(dark, x, 1.02, -2.86, 0.09, 2.04, 0.09)
+    box(amber, x, 0.08, -2.86, 0.49, 0.16, 0.42)
+    box(dark, x, 2.28, -2.86, 0.53, 1.32, 0.26)
+    for (let i = 0; i < 3; i++) {
+      const lens = new T.Mesh(new T.SphereGeometry(0.152, 14, 10), lamps[i])
+      lens.position.set(x, 2.67 - i * 0.389, -2.74)
+      root.add(lens)
+    }
+  }
+  return lamps
+}
+
 export function makeCrashFacility() {
   const { root, box, beam, bake, dispose } = shop('Pearl impact lab')
   panel(root, paint(2400, 1000, concrete), 20, -0.006, 1.5, 60, 25, 0, floorRotation)
   box(dark, 21.51, -0.013, 0, 43, 0.028, 0.116)
   for (const s of [-1, 1]) box(zinc, 21.51, -0.006, s * 0.089, 43, 0.023, 0.046)
-  impactWall(root, box, beam)
+  // Keep the barrier separate for the post-test inspection camera.
+  const barrier = shop('Impact barrier')
+  impactWall(barrier.root, barrier.box, barrier.beam)
+  root.add(barrier.bake())
   serviceArea(box, beam)
 
   // High bay and glazed observation gallery. Keep the near side clear
@@ -430,35 +461,15 @@ export function makeCrashFacility() {
   for (const x of [14.64, 29.4]) panel(root, bay, x, 3.39, -10.37, 3.61, 1.805)
   panel(root, bay, -9.65, 3.45, -6.32, 4.62, 2.31, Math.PI / 2)
 
-  // Instrument tripods, each with its own aim point on the test lane.
-  for (const x of cameraStations) {
-    const z = -3.38
-    for (let i = 0; i < 3; i++) {
-      const a = (i * 2 * Math.PI) / 3
-      beam(zinc, [x, 1.1, z], [x + Math.cos(a) * 0.42, 0.02, z + Math.sin(a) * 0.42], 0.039)
-    }
-    box(dark, x, 1.13, z, 0.27, 0.14, 0.24)
-    box(amber, x, 1.35, z, 0.36, 0.31, 0.38)
-    box(dark, x, 1.35, z + 0.24, 0.21, 0.19, 0.12)
-    box(0x31516a, x, 1.35, z + 0.31, 0.14, 0.14, 0.04)
-    box(white, x, 1.61, z, 0.48, 0.14, 0.24)
-  }
-  const lamps = [0, 1, 2].map(() => new T.MeshBasicMaterial({ toneMapped: false }))
-  for (const x of [0.04, 32.65]) {
-    box(dark, x, 1.02, -2.86, 0.09, 2.04, 0.09)
-    box(amber, x, 0.08, -2.86, 0.49, 0.16, 0.42)
-    box(dark, x, 2.28, -2.86, 0.53, 1.32, 0.26)
-    for (let i = 0; i < 3; i++) {
-      const lens = new T.Mesh(new T.SphereGeometry(0.152, 14, 10), lamps[i])
-      lens.position.set(x, 2.67 - i * 0.389, -2.74)
-      root.add(lens)
-    }
-  }
+  // Fade this rig independently when inspecting from across the rail.
+  const rig = shop('Test instruments')
+  const lamps = instruments(rig)
+  root.add(rig.bake())
   function update(test) {
     for (let i = 0; i < 3; i++) {
       const lit = test.phase === 'countdown' ? i < 4 - test.count : test.phase === 'launch'
       lamps[i].color.setHex(lit ? (test.phase === 'launch' ? 0x47ff86 : 0xff2515) : 0x47252a)
     }
   }
-  return { root: bake(), update, dispose }
+  return { root: bake(), barrier: barrier.root, instruments: rig.root, update, dispose }
 }

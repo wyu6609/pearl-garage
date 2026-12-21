@@ -2,7 +2,8 @@ import * as T from 'three'
 import { dropTrim } from './loosePart.js'
 import { makeImpactChips } from './impactChips.js'
 
-const { clamp } = T.MathUtils
+const { clamp, smoothstep } = T.MathUtils
+const hardFront = 27 * 0.44704
 // Release real trim along its existing assembly seams. Speeds are normal
 // contact speeds (m/s), so skimming a barrier does less than hitting it square.
 function releaseAt(hit, part, panel, z) {
@@ -15,6 +16,11 @@ function releaseAt(hit, part, panel, z) {
       if (part === 'doorGarnish') return 8
     }
   } else if (x < -1.5) {
+    if (!side && hit.speed > hardFront) {
+      if (part === 'frontBumperEmblem' && outboard < 0.54) return hardFront + outboard * 5
+      if (part === 'lampCover' && (outboard < 0.25 || z * localZ > 0))
+        return 13 + 2 * (1 - outboard)
+    }
     if (part === 'frontBumperSideInsert' && outboard > 0.38 && z * localZ > 0) return 5
     if (part === 'frontBumperChin') return 7 + 4 * outboard
     if (part === 'frontBumperGarnish' && outboard < 0.76) return 13
@@ -70,6 +76,19 @@ function dent(hit) {
   const radius = 0.46 + 0.59 * energy
   const height = 0.44 + energy * 0.29
   const max = side ? 0.107 : 0.255
+  // The bonnet folds up between the latch and hinges. Shift the apex
+  // towards an offset strike, easing to zero at the fenders and cowl.
+  const severity = !side && x0 < -1.5 ? clamp((hit.speed - hardFront) / 7, 0, 1) : 0
+  function buckle(x, y, z) {
+    if (x <= -2.14 || x >= -1.16 || y < 1 || Math.abs(z) > 0.76) return 0
+    const width = 1 - smoothstep(Math.abs(z), 0.46, 0.76)
+    const shoulder = 1 - smoothstep(Math.abs(z - z0 * 0.58), 0.05, 0.82)
+    const crease = x + 1.68 - 0.12 * Math.abs(z) + 0.024 * Math.sin(z * 11)
+    const ridge = Math.max(0, 1 - Math.abs(crease) / 0.39)
+    const fold = Math.max(0, 1 - Math.abs(crease - 0.23) / 0.12)
+    const ends = smoothstep(x, -2.14, -1.99) * (1 - smoothstep(x, -1.33, -1.16))
+    return severity * width * shoulder * ends * (0.235 * ridge + 0.054 * fold)
+  }
   function weight(x, y, z) {
     if (y > 1.2 || y < 0.21 || Math.abs(x - x0) > radius || Math.abs(z - z0) > radius) return 0
     const u = (x - x0) / radius,
@@ -100,15 +119,21 @@ function dent(hit) {
       const x = original[i],
         y = original[i + 1],
         z = original[i + 2]
+      if (severity && x > -1.12) continue
       const d = plate ? rigid : displacement(x, y, z)
-      if (!d) continue
+      const lift = severity && buckle(x, y, z)
+      if (!d && !lift) continue
       // Never mutate the garage geometry. The inspection renderer may
       // already share it, and resetting a run must restore it bit for bit.
       if (mesh.geometry === geometry) mesh.geometry = geometry.clone()
       const { position, normal, color } = mesh.geometry.attributes
       const p = position.array
-      const amount = Math.min(max - (p[i] - x) * dx - (p[i + 2] - z) * dz, d)
-      if (amount <= 0) continue
+      const amount = clamp(max - (p[i] - x) * dx - (p[i + 2] - z) * dz, 0, d)
+      // Preserve the pleat profile under repeated strikes rather than
+      // flattening every high point onto the same height limit.
+      const rise = lift && clamp((1.06 * lift) / severity - (p[i + 1] - y), 0, lift)
+      if (amount <= 0 && rise <= 0) continue
+      p[i + 1] += rise
       p[i] += dx * amount
       p[i + 2] += dz * amount
       if (plate) continue
@@ -120,6 +145,11 @@ function dent(hit) {
       const k = side ? i : i + 2
       n[k] -= slope * (displacement(x + (side ? 0.01 : 0), y, z + (side ? 0 : 0.01)) - d)
       n[i + 1] -= slope * (displacement(x, y + 0.01, z) - d)
+      if (rise > 0) {
+        const slopeY = (n[i + 1] * rise) / (0.01 * lift)
+        n[i] -= slopeY * (buckle(x + 0.01, y, z) - lift)
+        n[i + 2] -= slopeY * (buckle(x, y, z + 0.01) - lift)
+      }
       const inv = 1 / Math.sqrt(n[i] ** 2 + n[i + 1] ** 2 + n[i + 2] ** 2 || 1)
       for (let j = i; j < i + 3; j++) n[j] *= inv
       if (color && mesh.material.name === 'pearl-paint') {
@@ -137,22 +167,29 @@ function dent(hit) {
   return { crush, movePlate }
 }
 
-function unclip(batch, range, group) {
+// Many strips can share a lens or emblem. Preserve the original triangles
+// and materials but issue just one draw per finish on each loose piece.
+function unclip(batch, ranges, group) {
   const { mesh, geometry } = batch
   if (mesh.geometry === geometry) mesh.geometry = geometry.clone()
   const copy = new T.BufferGeometry()
+  const count = ranges.reduce((sum, range) => sum + range.end - range.first, 0)
   for (const [name, attr] of Object.entries(mesh.geometry.attributes)) {
-    const a = range.first * attr.itemSize,
-      b = range.end * attr.itemSize
-    copy.setAttribute(
-      name,
-      new T.BufferAttribute(attr.array.slice(a, b), attr.itemSize, attr.normalized),
-    )
-    if (name === 'position') attr.array.fill(0, a, b)
+    const values = new attr.array.constructor(count * attr.itemSize)
+    let offset = 0
+    for (const range of ranges) {
+      const a = range.first * attr.itemSize,
+        b = range.end * attr.itemSize
+      values.set(attr.array.subarray(a, b), offset)
+      offset += b - a
+      if (name === 'position') attr.array.fill(0, a, b)
+    }
+    copy.setAttribute(name, new T.BufferAttribute(values, attr.itemSize, attr.normalized))
   }
-  range.detached = true
   const part = new T.Mesh(copy, mesh.material.clone())
   part.layers.set(1)
+  if (ranges[0].assembly === 'lampCover' && part.material.transparent)
+    part.material.opacity = Math.max(0.55, part.material.opacity)
   part.userData.opacity = part.material.opacity
   group.add(part)
 }
@@ -172,14 +209,20 @@ export function makeCrashDamage(parts) {
     for (const batch of batches) {
       const { mesh, geometry, panel } = batch
       const position = geometry.attributes.position
+      const detached = new Map()
       for (const range of batch.ranges) {
         if (range.detached) continue
         const part = range.assembly
-        if (hit.speed >= releaseAt(hit, part, panel, position.getZ(range.first))) {
-          if (!released.has(part)) released.set(part, new T.Group())
-          unclip(batch, range, released.get(part))
+        const z = position.getZ(range.first)
+        if (hit.speed >= releaseAt(hit, part, panel, z)) {
+          const id = part === 'lampCover' ? part + (z > 0 ? 'Left' : 'Right') : part
+          if (!released.has(id)) released.set(id, new T.Group())
+          if (!detached.has(id)) detached.set(id, [])
+          detached.get(id).push(range)
+          range.detached = true
         } else crush(batch, range)
       }
+      for (const [id, ranges] of detached) unclip(batch, ranges, released.get(id))
       if (mesh.geometry !== geometry) {
         for (const attr of Object.values(mesh.geometry.attributes)) attr.needsUpdate = true
         mesh.geometry.boundingSphere = mesh.geometry.boundingBox = null

@@ -7,7 +7,14 @@ export function dropTrim(group, hit, center, bounds) {
   const across = size.z > size.x && Math.abs(center.x) > 1.5
   const c = Math.cos(hit.yaw),
     s = Math.sin(hit.yaw)
-  const side = Math.sign(hit.localZ || center.z || 1)
+  // Each lens exits towards its own fender. Send the centre badge the
+  // other way from the broad chin trim, keeping their slide paths apart.
+  const lens = group.name.startsWith('lampCover')
+  const badge = group.name === 'frontBumperEmblem'
+  const garnish = group.name === 'frontBumperGarnish'
+  const side = lens
+    ? Math.sign(center.z)
+    : (badge ? -1 : 1) * Math.sign(hit.localZ || center.z || 1)
   const end = Math.sign(hit.localX || center.x || 1)
   const face = hit.side ?? (Math.abs(hit.localX) < 2.25 && Math.abs(hit.localZ) > 0.8)
   const nx = hit.normalX ?? (face ? -side * s : -end * c)
@@ -19,8 +26,14 @@ export function dropTrim(group, hit, center, bounds) {
   const limit = -tz * (hit.localX - center.x) + tx * (hit.localZ - center.z)
   const strength = Math.min(1, hit.speed / 16)
   const direction = Math.sign(Math.abs(tz) > Math.abs(tx) ? tz * side : tx * (center.x || end)) || 1
-  const distance =
-    direction * ((across ? 0.96 + size.z / 2 : 0.87 + 0.52 * size.x) + 0.61 * strength)
+  const throwDistance = lens
+    ? 2.45
+    : badge
+      ? 1.05
+      : across
+        ? 0.96 + size.z / 2
+        : 0.87 + 0.52 * size.x
+  const distance = direction * (throwDistance + 0.61 * strength)
   const spin =
     (across ? end : -side) * (size.y > (across ? size.x : size.z) ? Math.PI / 2 : Math.PI)
   const axis = new Vector3()
@@ -45,7 +58,7 @@ export function dropTrim(group, hit, center, bounds) {
 
   // Solve flight and two successively smaller rebounds analytically.
   pose(spin, 1)
-  const kick = 0.23 + 0.69 * strength
+  const kick = 0.23 + 0.69 * strength + (lens ? 0.84 : badge ? 0.38 : 0)
   const gravity = 9.81
   const down = Math.sqrt(kick * kick + 2 * gravity * Math.max(0, center.y - clearance(0, 1, 0)))
   const landing = (kick + down) / gravity
@@ -70,7 +83,10 @@ export function dropTrim(group, hit, center, bounds) {
     const y =
       t < landing ? Math.max(floor, center.y + t * (kick - (gravity / 2) * t)) : floor + lift
     const along = distance * progress
-    const away = Math.max(0.04 * progress, limit + clearance(nx, 0, nz))
+    // The narrow garnish skids further from the wall once it is clear of
+    // the bumper, so it does not settle inside the wider chin spoiler.
+    const drift = garnish ? 0.57 * Math.max(0, 2 * progress - 1) : 0
+    const away = Math.max(0.04 * progress + drift, limit + clearance(nx, 0, nz))
     group.position.set(
       startX + nz * along + nx * away - car.x,
       y,

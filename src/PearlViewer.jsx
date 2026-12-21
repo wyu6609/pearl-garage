@@ -741,6 +741,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     if (!free?.test) return
     const test = free.test
     test.shot = isDummyCamera(free) ? 'side' : 'dummy'
+    delete test.inspect
     publish()
     requestDraw()
   }
@@ -831,8 +832,23 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     publish()
     requestDraw()
   }
+  function inspectWreck(dx, dy, magnification = 1) {
+    const test = free?.test
+    if (test?.phase !== 'result' || !Number.isFinite(magnification) || magnification <= 0) return
+    const orbit = test.inspect ??= { yaw: 0, pitch: 0, zoom: 1 }
+    const reach = Math.max(1, canvas.clientWidth, .64 * canvas.clientHeight)
+    orbit.yaw -= dx * 1.55 * Math.PI / reach
+    orbit.pitch = clamp(orbit.pitch + 1.65 * dy / Math.max(1, canvas.clientHeight), -.26, .95)
+    orbit.zoom = clamp(orbit.zoom * magnification, .72, 2.6)
+    if (test.shot !== 'auto') {
+      test.shot = 'auto'
+      publish()
+    }
+    requestDraw()
+  }
   function freeZoom(factor) {
-    if (!free || free.test || free.parking || free.preset !== 'cabin' || !Number.isFinite(factor) || factor <= 0) return
+    if (free?.test) return inspectWreck(0, 0, factor)
+    if (!free || free.parking || free.preset !== 'cabin' || !Number.isFinite(factor) || factor <= 0) return
     free.monitor = false
     free.focus = 0
     free.zoom = clamp((free.zoom ?? 1) * factor, 0.83, 2.75)
@@ -840,7 +856,8 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     requestDraw()
   }
   function freeLook(dx, dy) {
-    if (!free || free.test || free.parking) return
+    if (free?.test) return inspectWreck(dx, dy)
+    if (!free || free.parking) return
     if (free.monitor) {
       free.monitor = false
       free.focus = 0

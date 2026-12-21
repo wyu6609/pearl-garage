@@ -110,6 +110,20 @@ export function FreeDriveControls({
       const down = event.type === 'keydown'
       if (down && (event.metaKey || event.altKey || event.ctrlKey)) return
       if (overlay.dataset.test && key !== 'tab') {
+        if (
+          overlay.dataset.test === 'result' &&
+          down &&
+          (key.startsWith('arrow') || ['+', '=', '-'].includes(key))
+        ) {
+          event.preventDefault()
+          if (key.startsWith('arrow'))
+            viewer.freeLook(
+              30 * ((key === 'arrowright') - (key === 'arrowleft')),
+              24 * ((key === 'arrowdown') - (key === 'arrowup')),
+            )
+          else viewer.freeZoom(key === '-' ? 1 / 1.12 : 1.12)
+          return
+        }
         if (key === 'escape' || key === 'c' || key === 'v' || driveKeys.has(key)) {
           event.preventDefault()
           if (!down || event.repeat) return
@@ -161,9 +175,10 @@ export function FreeDriveControls({
       }
     }
     function start(event) {
+      const inspecting = overlay.dataset.test === 'result'
       if (
         event.button !== 0 ||
-        overlay.dataset.test ||
+        (overlay.dataset.test && !inspecting) ||
         overlay.dataset.parking === 'true' ||
         event.target.closest('button')
       )
@@ -171,11 +186,17 @@ export function FreeDriveControls({
       const { left, top, width, height } = stage.current.getBoundingClientRect()
       // Assign a role at pointer-down, so crossing the middle of the screen
       // cannot interrupt the other finger. Mouse always looks; keys drive.
-      const cameraGesture = event.pointerType === 'mouse' || event.clientY < top + height / 2
+      const cameraGesture =
+        inspecting || event.pointerType === 'mouse' || event.clientY < top + height / 2
       event.preventDefault()
       if (cameraGesture) {
         if (look) {
-          if (event.pointerType !== 'touch' || pinch || overlay.dataset.view !== 'cabin') return
+          if (
+            event.pointerType !== 'touch' ||
+            pinch ||
+            (!inspecting && overlay.dataset.view !== 'cabin')
+          )
+            return
           pinch = { id: event.pointerId, x: event.clientX, y: event.clientY }
           look.moved = true
           overlay.setPointerCapture(pinch.id)
@@ -265,8 +286,9 @@ export function FreeDriveControls({
       'wheel',
       (event) => {
         if (
-          overlay.dataset.test ||
-          overlay.dataset.view !== 'cabin' ||
+          (overlay.dataset.test
+            ? overlay.dataset.test !== 'result'
+            : overlay.dataset.view !== 'cabin') ||
           event.ctrlKey ||
           event.metaKey
         )
@@ -305,7 +327,7 @@ export function FreeDriveControls({
   useLayoutEffect(() => {
     cancelInputs.current?.()
     hud.current.focus({ preventScroll: true })
-  }, [parking, testing])
+  }, [parking, testing, test?.run])
 
   const soundLabel = sound ? 'Mute sound' : 'Unmute sound'
   const canMap = !parking && gear !== 'R'
@@ -326,7 +348,7 @@ export function FreeDriveControls({
     >
       <p className="orbit-keyboard" id="free-drive-help">
         {test ? (
-          'Press V to switch cameras or Escape to return to Free Drive.'
+          'Press V to switch cameras or Escape to return to Free Drive. After impact, drag or use the arrow keys to inspect damage. Pinch, scroll or use plus and minus to zoom.'
         ) : (
           <>
             Hold and drag the mouse to look. Drive with WASD or the arrow keys. On touchscreens,

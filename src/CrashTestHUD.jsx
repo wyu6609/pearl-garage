@@ -38,6 +38,12 @@ export function CrashTestHUD({ test, controls, sound, soundLabel }) {
           </button>
         </div>
       </div>
+      {done && (
+        <div className="lab-inspect-hint" aria-hidden="true">
+          Drag to inspect <span>· Scroll to zoom</span>
+          <span>· Pinch to zoom</span>
+        </div>
+      )}
       <div className="lab-readout">
         <div className="lab-data">
           <div className="lab-label" role="status">

@@ -1,37 +1,10 @@
 import * as T from 'three'
 import { nose, maxCrush, crushAtContact } from '../crashTest.js'
 import { makeImpactChips } from './impactChips.js'
+import { cowlX, fold } from './crushPanels.js'
 
 const { clamp, smoothstep } = T.MathUtils
-const cowlX = -1.12
 const gravity = 9.81
-
-// A fixed crush envelope in Pearl's closed-panel coordinates. All finishes
-// sample the same field across their seams. The cowl is the rear hard stop.
-// This is a visual crumple model, not a structural prediction.
-function fold(out, x, y, z) {
-  if (x > cowlX) return out.set(0, 0, 0)
-  const w = Math.abs(z)
-  const shoulder = smoothstep(w, 0.5, 0.89)
-  const bow = smoothstep(-x, -cowlX, 1.62)
-  const advance = (cowlX - x) / (nose + cowlX)
-  const pleat = x + 1.68 - 0.09 * w + 0.033 * Math.sin(z * 10)
-  const ridge = Math.max(0, 1 - Math.abs(pleat) / 0.49)
-  const bonnet = smoothstep(y, 0.94, 1.075) * (1 - 0.58 * shoulder)
-  const crease = Math.sin(33 * x + 8 * y - 4 * z)
-  const ripple = Math.sin(16 * y + 4 * z + 6 * x)
-  const corner = shoulder * bow
-  // Crown folds up, wings bulge around the retreating wheels, and the
-  // lower grille tucks under the bumper beam. Reserve room for body pitch.
-  const buckle = ridge * bonnet * (0.42 + 0.042 * Math.sin(z * 13))
-  const inward = advance * 0.645 + corner * 0.03 * crease + bow * (0.022 * ripple - 0.06 * bonnet)
-  const up =
-    buckle +
-    corner * (0.037 * crease + 0.03) +
-    bow * (0.047 * ripple - 0.082 * (1 - smoothstep(y, 0.25, 0.67)))
-  const outboard = corner * (0.12 + 0.058 * ripple + 0.045 * crease)
-  return out.set(Math.max(-1.65 - x, inward), up, Math.sign(z) * outboard)
-}
 
 const delta = new T.Vector3()
 const tangent = new T.Vector3()
@@ -39,9 +12,9 @@ const slope = new T.Vector3()
 const cross = new T.Vector3()
 const normal = new T.Vector3()
 
-// Transform the original smooth sheet normals using the local deformation
-// gradient. Flat-shading the non-indexed triangles would expose every seam.
-function bendNormal(input, target, i, x, y, z) {
+// Carry the original smooth normals through each fold. Recomputing them on
+// the non-indexed finish batches would harden every triangle edge.
+function bendNormal(input, target, i, x, y, z, assembly, stage) {
   const h = 0.002
   const n = normal.fromBufferAttribute(input, i)
   tangent
@@ -51,98 +24,178 @@ function bendNormal(input, target, i, x, y, z) {
     .normalize()
   slope.crossVectors(n, tangent)
   for (const v of [tangent, slope]) {
-    fold(cross, x + h * v.x, y + h * v.y, z + h * v.z)
+    fold(cross, x + h * v.x, y + h * v.y, z + h * v.z, assembly, stage)
     v.multiplyScalar(h).add(cross).sub(delta)
   }
   cross.crossVectors(tangent, slope).normalize().sub(n)
   target.setXYZ(i, cross.x, cross.y, cross.z)
 }
 
+// Physical release time, rebound, outboard and lift speeds (m/s), tumble
+// turns and yaw. Light lenses scatter first. The torn painted corner and
+// the projector carrier follow with much less lift than the lens fragments.
 const fractures = {
-  lampCover: [0.021, 1.2, 3.55, 1.43],
-  frontBumperSideInsert: [0.038, 1.85, 3.04, 0.63],
-  lampMarker: [0.054, 2.38, 4.67, 1.91],
+  lampCover: [0.021, 1.2, 3.55, 1.43, 1, 2.8],
+  frontBumperSideInsert: [0.038, 1.9, 3.2, 0.63, 1, 2.65],
+  lampMarker: [0.054, 2.38, 4.67, 1.91, 1, 2.8],
+  frontBumperChin: [0.049, 0.22, 3.36, 0.23, 0.5, 0.48],
+  frontBumperCover: [0.064, 1.27, 3.45, 0.03, 0.5, 1.7],
+  lampCarrier: [0.07, 0.6, 2.03, 0.34, 0.5, 1.28],
+  grilleWing: [0.058, 0.18, 3.63, 0.71, 0.5, 0.96],
+  grille: [0.077, 0, 0, 0, 0, 0],
 }
 
-// Extract the original pieces at their release pose. The retained triangles
-// are drawn first so a draw-range change can release each entire piece.
-function separate(groups, mesh, range, morph) {
-  const { assembly, first, end, time, side } = range
-  const id = assembly + side
-  if (!groups.has(id)) groups.set(id, { group: new T.Group(), assembly, side, time })
-  const { group } = groups.get(id)
-  const { position, normal } = mesh.geometry.attributes
+// The unpainted internal lamp parts stay together. The body-side connector
+// and pigtail stay in the car. The other lamp keeps its mount.
+function release(assembly, y, z) {
+  const side = z >= 0 ? 1 : -1
+  if (assembly === 'frontBumperCover') {
+    // A tear crosses the narrow strip of paint between the grille opening
+    // and the side duct, then follows the wheel opening back.
+    if (z < 0.566 + 0.084 * (0.82 - y) + 0.018 * Math.sin(59 * y)) return
+  } else if (assembly === 'frontBumperGrille' || assembly === 'frontBumperHeritage') {
+    // Split through the mesh itself so the departing chunk has its own
+    // real lattice, edge moulding and tricolour badge.
+    return z > 0.119 + 0.08 * (y - 0.75) + 0.013 * Math.sin(108 * y) ||
+      assembly === 'frontBumperHeritage'
+      ? 'grilleWing'
+      : 'grille'
+  } else if (assembly === 'frontBumperEmblem' || assembly === 'frontBumperGarnish') {
+    return 'grille'
+  } else if (assembly?.startsWith('lamp') && !fractures[assembly]) {
+    if (side < 0 || assembly === 'lampHarness') return
+    return 'lampCarrier left'
+  }
+  if (fractures[assembly]) return assembly + (side > 0 ? ' left' : ' right')
+}
+
+function groupFor(groups, name) {
+  if (!groups.has(name)) {
+    const assembly = name.split(' ')[0]
+    const side = name.endsWith('right') ? -1 : 1
+    const time = fractures[assembly][0] + (side > 0 ? 0.003 : 0)
+    const group = new T.Group()
+    group.name = name
+    groups.set(name, { group, assembly, side, time })
+  }
+  return groups.get(name)
+}
+
+// Map compression to the half-stroke and full-stroke displacement targets.
+function weights(f) {
+  const full = Math.max(0, 2 * f - 1)
+  return [2 * f - 2 * full, full]
+}
+
+// Copy only released triangles. Combine hundreds of original material
+// ranges (reflectors, ribs, grille cells) into one draw per finish per part.
+function separate(piece, mesh, indices, morph, tilt) {
   const geometry = new T.BufferGeometry()
-  const p = new T.BufferAttribute(position.array.slice(3 * first, 3 * end), 3)
-  const f = crushAtContact(time) / maxCrush
-  for (let i = 0; i < p.array.length; i++) p.array[i] += f * morph.array[3 * first + i]
-  geometry.setAttribute('position', p)
-  geometry.setAttribute('normal', new T.BufferAttribute(normal.array.slice(3 * first, 3 * end), 3))
+  const { time, group, assembly } = piece
+  const [early, full] = weights(crushAtContact(time) / maxCrush)
+  const attrs = mesh.geometry.attributes
+  for (const name of ['position', 'normal', 'color']) {
+    const source = attrs[name]
+    if (!source || (name === 'color' && !mesh.material.vertexColors)) continue
+    const output = new T.BufferAttribute(new Float32Array(indices.length * 3), 3)
+    const targets = name === 'position' ? morph : name === 'normal' ? tilt : null
+    for (let i = 0; i < indices.length; i++) {
+      const j = indices[i]
+      delta.fromBufferAttribute(source, j)
+      if (targets) {
+        delta.addScaledVector(cross.fromBufferAttribute(targets[0], j), early)
+        delta.addScaledVector(cross.fromBufferAttribute(targets[1], j), full)
+        if (name === 'normal') delta.normalize()
+      }
+      output.setXYZ(i, delta.x, delta.y, delta.z)
+    }
+    geometry.setAttribute(name, output)
+  }
   const material = mesh.material.clone()
-  material.vertexColors = false
+  material.vertexColors = !!geometry.attributes.color
   if (assembly === 'lampCover') {
-    material.opacity = 0.67
+    material.opacity = 0.68
     material.color.setHex(0x9daeba)
   }
-  const piece = new T.Mesh(geometry, material)
-  piece.layers.set(1)
-  group.add(piece)
+  if (material.emissive) material.emissive.set(0)
+  const part = new T.Mesh(geometry, material)
+  part.layers.set(1)
+  group.add(part)
 }
 
-function prepare(mesh, groups) {
+function prepare(mesh, groups, panel) {
   const original = mesh.geometry
   const { position, normal } = original.attributes
-  const ranges = []
-  let first = 0,
-    active = false
-  for (const { end, assembly } of original.userData.pieces) {
-    const side = Math.sign(position.getZ(first)) || 1
-    const fracture = fractures[assembly]
-    const time = fracture ? fracture[0] + (side > 0 ? 0.003 : 0) : Infinity
-    ranges.push({ first, end, assembly, side, time })
-    for (let i = first; !active && i < end; i++) active = position.getX(i) < cowlX
-    first = end
-  }
-  if (!active) return
-  // Only the morph targets and cut list belong to the lab. Reuse static
-  // body buffers, including the undamaged half of each material batch.
+  if (!original.boundingBox) original.computeBoundingBox()
+  if (original.boundingBox.min.x >= cowlX) return
   const g = new T.BufferGeometry()
   g.userData = original.userData
   for (const [name, attr] of Object.entries(original.attributes)) g.setAttribute(name, attr)
-  const morph = new T.BufferAttribute(new Float32Array(position.count * 3), 3)
-  const tilt = new T.BufferAttribute(new Float32Array(position.count * 3), 3)
-  const cuts = []
-  let offset = 0
-  const index = ranges.some((r) => isFinite(r.time)) ? new Uint32Array(position.count) : null
-  for (const range of ranges.sort((a, b) => b.time - a.time)) {
-    const { first, end, assembly, time } = range
-    if (isFinite(time)) cuts.push([time, offset])
+  const target = () => new T.BufferAttribute(new Float32Array(position.count * 3), 3)
+  const morph = [target(), target()]
+  const tilt = [target(), target()]
+  const breaks = new Map()
+  let first = 0
+  for (const { end, assembly } of original.userData.pieces) {
+    const id = panel === 'hood' ? 'hood' : assembly
+    const canBreak = id?.startsWith('frontBumper') || id?.startsWith('lamp')
     for (let i = first; i < end; i++) {
-      if (index) index[offset++] = i
       const x = position.getX(i)
       if (x >= cowlX) continue
       const y = position.getY(i),
         z = position.getZ(i)
-      if (assembly === 'nose') delta.set(0.648, -0.03, 0)
-      else fold(delta, x, y, z)
-      morph.setXYZ(i, delta.x, delta.y, delta.z)
-      if (assembly !== 'nose' && !assembly?.startsWith('lamp')) bendNormal(normal, tilt, i, x, y, z)
+      for (let k = 0; k < 2; k++) {
+        const stage = (k + 1) * 0.5
+        fold(delta, x, y, z, id, stage)
+        morph[k].setXYZ(i, delta.x, delta.y, delta.z)
+        if (id !== 'nose' && !id?.startsWith('lamp'))
+          bendNormal(normal, tilt[k], i, x, y, z, id, stage)
+      }
     }
-    if (isFinite(time)) separate(groups, mesh, range, morph)
+    if (canBreak) {
+      for (let i = first; i < end; i += 3) {
+        const y = (position.getY(i) + position.getY(i + 1) + position.getY(i + 2)) / 3
+        const z = (position.getZ(i) + position.getZ(i + 1) + position.getZ(i + 2)) / 3
+        const name = release(id, y, z)
+        if (!name) continue
+        const piece = groupFor(groups, name)
+        if (!breaks.has(piece)) breaks.set(piece, [])
+        breaks.get(piece).push(i, i + 1, i + 2)
+      }
+    }
+    first = end
   }
-  if (index) g.setIndex(new T.BufferAttribute(index, 1))
+  // Put the earliest break at the end of the index. A single, reversible
+  // draw range then removes the source triangles on their release frame.
+  const cuts = []
+  if (breaks.size) {
+    const index = new Uint32Array(position.count)
+    const loose = new Uint8Array(position.count)
+    let offset = index.length
+    for (const [piece, indices] of [...breaks].sort(([a], [b]) => a.time - b.time)) {
+      separate(piece, mesh, indices, morph, tilt)
+      offset -= indices.length
+      index.set(indices, offset)
+      for (const i of indices) loose[i] = 1
+      cuts.unshift([piece.time, offset])
+    }
+    let fixed = 0
+    for (let i = 0; i < position.count; i++) if (!loose[i]) index[fixed++] = i
+    g.setIndex(new T.BufferAttribute(index, 1))
+  }
   g.morphTargetsRelative = true
-  g.morphAttributes.position = [morph]
-  g.morphAttributes.normal = [tilt]
-  const weights = mesh.morphTargetInfluences,
+  g.morphAttributes.position = morph
+  g.morphAttributes.normal = tilt
+  const previous = mesh.morphTargetInfluences,
     names = mesh.morphTargetDictionary
   mesh.geometry = g
   mesh.updateMorphTargets()
   return {
-    update(f, t) {
-      mesh.morphTargetInfluences[0] = f
-      if (index) {
-        let count = index.length
+    update(early, full, t) {
+      mesh.morphTargetInfluences[0] = early
+      mesh.morphTargetInfluences[1] = full
+      if (cuts.length) {
+        let count = position.count
         for (const [time, end] of cuts)
           if (t >= time) {
             count = end
@@ -153,9 +206,8 @@ function prepare(mesh, groups) {
     },
     dispose() {
       mesh.geometry = original
-      mesh.morphTargetInfluences = weights
+      mesh.morphTargetInfluences = previous
       mesh.morphTargetDictionary = names
-      // Leave the original attribute buffers in the renderer for Free Drive.
       for (const name of Object.keys(original.attributes)) g.deleteAttribute(name)
       g.dispose()
     },
@@ -183,39 +235,96 @@ function flight(height, speed) {
   }
 }
 
-function tumble(root, { group, assembly, side, time }) {
-  const [, vx, vz, vy] = fractures[assembly]
+// The remaining web is retained by the far (passenger) corner. It pivots
+// out of the cooling pack as the rebounding vehicle clears the barrier.
+function hangGrille(root, { group, time }) {
+  const pivot = new T.Vector3(-1.584, 0.846, -0.48)
+  for (const part of group.children) part.geometry.translate(-pivot.x, -pivot.y, -pivot.z)
+  root.add(group)
+  return (t, x) => {
+    group.visible = t >= time
+    if (!group.visible) return
+    const elapsed = t - time
+    const drop = smoothstep(elapsed, 0, 0.46)
+    const swing =
+      drop + 0.11 * Math.sin(21 * elapsed) * drop * Math.exp(-4 * Math.max(0, elapsed - 0.35))
+    group.rotation.set(0.52 * swing, -0.14 * drop, -0.23 * drop)
+    group.position.set(
+      Math.max(-x + 0.205 * drop + 0.04, pivot.x - 0.068 * drop),
+      pivot.y - 0.08 * drop,
+      pivot.z,
+    )
+  }
+}
+
+function shadowMap() {
+  const image = new Uint8Array(32 * 32 * 4)
+  for (let i = 0; i < 1024; i++) {
+    const r = (((i % 32) - 15.5) ** 2 + ((i >> 5) - 15.5) ** 2) / 256
+    image.set([0, 0, 0, Math.round(255 * Math.max(0, 1 - r) ** 2)], i * 4)
+  }
+  const map = new T.DataTexture(image, 32, 32)
+  map.magFilter = T.LinearFilter
+  map.needsUpdate = true
+  return map
+}
+function tumble(root, { group, assembly, side, time }, map) {
+  const [, vx, vz, vy, turns, yaw] = fractures[assembly]
   const box = new T.Box3().setFromObject(group)
   const center = box.getCenter(new T.Vector3())
   const half = box.getSize(new T.Vector3()).multiplyScalar(0.5)
   for (const part of group.children) part.geometry.translate(-center.x, -center.y, -center.z)
-  group.name = assembly + (side > 0 ? ' left' : ' right')
   group.visible = false
   root.add(group)
   const start = nose - crushAtContact(time) + center.x
-  // End the tumble on the broadest face. The centre follows a parabola
-  // until a rotating edge meets the slab.
   const rest = Math.min(half.x, half.y, half.z)
   const pitch = rest === half.z ? Math.PI / 2 : 0
   const roll = rest === half.x ? Math.PI / 2 : 0
   const arc = flight(center.y - rest, vy)
   const state = {}
   const travel = side > 0 ? 1 : 0.81
-  return (t, x) => {
-    group.visible = t >= time
+  const shadow = new T.Mesh(
+    new T.PlaneGeometry(1, 1),
+    new T.MeshBasicMaterial({ map, transparent: true, depthWrite: false }),
+  )
+  shadow.rotation.x = -Math.PI / 2
+  shadow.layers.set(1)
+  root.add(shadow)
+  const move = (t, x) => {
+    shadow.visible = group.visible = t >= time
     if (!group.visible) return
     const { spin, height, bounce, travel: d } = arc(t - time, state)
-    const turn = 2 * Math.PI * spin + 0.21 * bounce
-    group.rotation.set((turn + pitch * spin) * side, travel * spin * 2.8, turn + roll * spin, 'YXZ')
+    const turn = 2 * Math.PI * turns * spin + 0.21 * bounce
+    group.rotation.set(
+      (turn + pitch * spin) * side,
+      travel * spin * yaw * side,
+      turn + roll * spin,
+      'YXZ',
+    )
     const m = group.matrix.makeRotationFromEuler(group.rotation).elements
     const extent = (i) =>
       half.x * Math.abs(m[i]) + half.y * Math.abs(m[i + 4]) + half.z * Math.abs(m[i + 8])
+    const ex = extent(0),
+      ey = extent(1),
+      ez = extent(2)
+    // A part trapped between the cooler and the slab has to slide out
+    // along the wall before it can move back along the side of the car.
+    const z = center.z + side * d * vz * travel
+    const clear = smoothstep(Math.abs(z) - ez, 0.64, 1.04)
     group.position.set(
-      Math.max(extent(0) + 0.004, start + d * vx) - x,
-      Math.max(extent(1), rest + height) + 0.002,
-      center.z + side * d * vz * travel,
+      Math.max(ex + 0.005, start + d * vx * (0.08 + 0.92 * clear)) - x,
+      Math.max(ey, rest + height) + 0.002,
+      z,
     )
+    shadow.position.set(group.position.x, 0.013, z)
+    shadow.scale.set(3.55 * ex + 0.13, 3.55 * ez + 0.13, 1)
+    shadow.material.opacity = 0.53 * (1 - smoothstep(group.position.y - ey, 0.01, 0.4))
   }
+  move.dispose = () => {
+    shadow.geometry.dispose()
+    shadow.material.dispose()
+  }
+  return move
 }
 
 function scatter(root) {
@@ -350,7 +459,7 @@ export function makeCrashDeformation(carParts) {
     if (obj.userData.panel && obj.userData.panel !== 'hood') continue
     for (const mesh of obj.userData.panel ? obj.children[0].children : [obj]) {
       if (mesh.geometry?.userData.pieces) {
-        const batch = prepare(mesh, groups)
+        const batch = prepare(mesh, groups, obj.userData.panel)
         if (batch) batches.push(batch)
       } else if (
         mesh.position.x < 0 &&
@@ -360,13 +469,17 @@ export function makeCrashDeformation(carParts) {
       }
     }
   }
-  const loose = [...groups.values()].map((piece) => tumble(root, piece))
+  const map = shadowMap()
+  const loose = [...groups.values()].map((piece) =>
+    piece.assembly === 'grille' ? hangGrille(root, piece) : tumble(root, piece, map),
+  )
   const debris = scatter(root)
   const puff = dust(root)
   function update(test) {
     const t = test.impactTime
     const f = t >= 0 ? clamp(test.crush / maxCrush, 0, 1) : 0
-    for (const batch of batches) batch.update(f, t)
+    const [early, full] = weights(f)
+    for (const batch of batches) batch.update(early, full, t)
     for (const [mesh, home] of plates)
       mesh.position.set(home.x + f * 0.648, home.y - f * 0.03, home.z)
     root.visible = t >= 0
@@ -384,6 +497,8 @@ export function makeCrashDeformation(carParts) {
         part.geometry.dispose()
         part.material.dispose()
       }
+    for (const move of loose) move.dispose?.()
+    map.dispose()
     debris.dispose()
     puff.dispose()
   }

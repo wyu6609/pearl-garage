@@ -200,3 +200,39 @@
     display: none;
   }
 }
+
+.free-drive-hud[data-test='result']:not([data-test='']) {
+  cursor: grab;
+}
+.free-drive-hud[data-test='result']:active {
+  cursor: grabbing;
+}
+.lab-inspect-hint {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  top: calc(var(--edge) + env(safe-area-inset-top) + 8px);
+  padding: 8px 14px;
+  border-radius: 18px;
+  pointer-events: none;
+  white-space: nowrap;
+  background: #10151dd9;
+  font-size: 12px;
+  font-weight: 550;
+}
+.lab-inspect-hint span:last-child {
+  display: none;
+}
+@media (pointer: coarse) {
+  .lab-inspect-hint span:first-child {
+    display: none;
+  }
+  .lab-inspect-hint span:last-child {
+    display: inline;
+  }
+}
+@media (max-width: 590px) {
+  .lab-inspect-hint {
+    top: calc(var(--edge) + env(safe-area-inset-top) + 56px);
+  }
+}
