@@ -53,11 +53,11 @@ Pearl’s custom Three.js model approximates the RAV4 Hybrid SE using photos and
 
 ### Builds and presets
 
-Open **Accessories** (**Build** on narrow phones). Turn Pearl in the preview while you browse **Parts**. Choose **Presets** for Original Pearl, Street Sport, Overland or Weekend Explorer. Presets apply immediately. Original Pearl restores the starting equipment, including the black spoiler. **Reset view** and Home leave equipment in place.
+Open **Accessories** (**Build** on narrow phones). Turn Pearl in the preview while you browse **Parts**. Choose **Presets** for Original Pearl, Street Sport, Overland or Weekend Explorer. With animations enabled, Pearl removes displaced hardware and fits only the parts that change. Original Pearl restores the starting equipment, including the black spoiler. **Reset view** and Home leave equipment in place.
 
 Pearl remembers your current setup across reloads and page changes, even if you leave during a fitting. **Save build** keeps a named copy. Under **My builds**, select a copy to fit it, or open its menu to rename, duplicate, replace or delete it. Changing the car never overwrites a named copy unless you confirm **Replace**.
 
-Use **Skip** during a fitting, or turn on **Instant installs** to skip future installation and removal sequences. The switch leaves the parts tray open for successive changes. You can still open the roof box or unfold the tent. The equipment, named copies and switch are stored locally for this browser and site. Clearing site data removes them. When storage fails, changes last only until you reload the page.
+Use **Skip** to finish the entire selection, or turn on **Instant installs** to skip future installation and removal sequences for individual parts, presets and named builds. The switch defaults to your reduced motion preference. The tray stays open while you work. Choose **Done** to close it. You can still open the roof box or unfold the tent. The equipment, named copies and switch are stored locally for this browser and site. Clearing site data removes them. When storage fails, changes last only until you reload the page.
 
 ### License plates
 

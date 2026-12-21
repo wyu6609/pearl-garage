@@ -17,32 +17,26 @@ const packages = [
   ['roof', 'Prinsu rack', Grid3X3, 'Rack, LED flood bar, camp gear, window panel and red fuel pack'],
 ]
 
-function Parts({ build, controls, boxOpen, tentOpen, instant, close }) {
+function Parts({ build, controls, boxOpen, tentOpen }) {
   const rackOn = build.hitch === 'bikes'
   const roofOn = build.roof === 'box'
   const tentOn = build.roof === 'tent'
   const flood = build.roof === 'rack'
   const equipment = { ...build, roof: flood, carrier: build.hitch === 'spare' }
-  function toggle(action, lid = false) {
-    action()
-    // Leave the editor open for quick successive changes in instant mode.
-    // Give the full stage back to animated installs and lid close-ups.
-    if (!instant || lid) close()
-  }
   return (
     <div className="parts-grid" role="group" aria-label="Vehicle accessories">
       <button type="button" aria-label="Bike rack" aria-pressed={rackOn}
         title={rackOn ? 'Remove bikes and Yakima RidgeBack 2' : 'Fit the rack with two Trek bikes'}
-        onClick={() => toggle(controls.toggleRack)}>
+        onClick={controls.toggleRack}>
         <Bike size={20} aria-hidden="true" />
         Bike rack
         <small>{rackOn ? 'Remove' : 'Install'}</small>
       </button>
       <RoofBoxButton active={roofOn} open={boxOpen}
-        onClick={() => toggle(() => controls.toggleRoof(roofOn ? 'lid' : 'box'), roofOn)} />
+        onClick={() => controls.toggleRoof(roofOn ? 'lid' : 'box')} />
       <button type="button" aria-label="Roof tent" aria-pressed={tentOn}
         title={tentOn ? (tentOpen ? 'Fold roof tent' : 'Deploy roof tent') : 'Install folded roof tent'}
-        onClick={() => toggle(() => controls.toggleRoof('tent'), tentOn)}>
+        onClick={() => controls.toggleRoof('tent')}>
         <Tent size={20} aria-hidden="true" />
         Roof tent
         <small>{tentOn ? (tentOpen ? 'Fold' : 'Deploy') : 'Install'}</small>
@@ -50,7 +44,7 @@ function Parts({ build, controls, boxOpen, tentOpen, instant, close }) {
       {packages.map(([id, label, Icon, description]) => (
         <button key={id} type="button" aria-label={label} aria-pressed={equipment[id]}
           title={equipment[id] ? 'Remove ' + label : description}
-          onClick={() => toggle(() => controls.toggleTrail(id))}>
+          onClick={() => controls.toggleTrail(id)}>
           <Icon size={20} aria-hidden="true" />
           {label}
           <small>{equipment[id] ? 'Remove' : 'Install'}</small>
@@ -66,7 +60,7 @@ function Parts({ build, controls, boxOpen, tentOpen, instant, close }) {
       )}
       {(tentOn || roofOn) && (
         <button type="button" className="part-extra"
-          onClick={() => toggle(() => controls.toggleRoof(tentOn ? 'remove' : 'box'))}>
+          onClick={() => controls.toggleRoof(tentOn ? 'remove' : 'box')}>
           <X size={15} aria-hidden="true" /> Remove roof {tentOn ? 'tent' : 'box'}
         </button>
       )}
@@ -185,9 +179,12 @@ export function BuildPanel({ library, boxOpen, tentOpen, installing, caption, co
         <button type="button" className="secondary" onClick={close}><X size={15} /> Done</button>
       </div>
       {installing && (
-        <button type="button" className="skip-fitting workshop-skip" onClick={controls.skipFitting}>
-          {caption} <SkipForward size={14} /> Skip
-        </button>
+        <div className="workshop-progress">
+          <span>{caption}</span>
+          <button type="button" className="skip-fitting" aria-label="Skip installation" onClick={controls.skipFitting}>
+            <SkipForward size={14} aria-hidden="true" /> Skip
+          </button>
+        </div>
       )}
       <aside className="build-panel" id="garage-gear" aria-label="Customize Pearl">
         {change ? (
@@ -205,8 +202,7 @@ export function BuildPanel({ library, boxOpen, tentOpen, installing, caption, co
             </div>
             <div className="build-body" key={tab}>
               {tab === 'Parts' ? (
-                <Parts build={current} boxOpen={boxOpen} tentOpen={tentOpen} controls={controls}
-                  instant={instant} close={close} />
+                <Parts build={current} boxOpen={boxOpen} tentOpen={tentOpen} controls={controls} />
               ) : (
                 <BuildList items={tab === 'Presets' ? buildPresets : saved} current={current}
                   load={controls.loadBuild} edit={tab === 'My builds' ? edit : null} />
@@ -214,7 +210,8 @@ export function BuildPanel({ library, boxOpen, tentOpen, installing, caption, co
             </div>
             <div className="build-footer">
               <button type="button" role="switch" className="instant-switch" aria-checked={instant}
-                title="Skip fitting and removal animations" onClick={() => controls.setInstant(!instant)}>
+                title="Skip installation and removal animations for parts, presets and saved builds"
+                onClick={() => controls.setInstant(!instant)}>
                 <span aria-hidden="true" /> Instant installs
               </button>
               <button type="button" className="primary" onClick={() => edit({ action: 'save' })}>

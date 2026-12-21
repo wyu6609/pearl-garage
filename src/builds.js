@@ -67,7 +67,7 @@ export function editSaved({ saved, current }, { action, target, name }) {
   }
 }
 
-export function readLibrary(raw) {
+export function readLibrary(raw, reducedMotion = false) {
   const saved = []
   for (const entry of Array.isArray(raw?.saved) ? raw.saved : []) {
     const name = cleanName(entry?.name)
@@ -75,7 +75,10 @@ export function readLibrary(raw) {
     if (!entry.build || typeof entry.build !== 'object' || Array.isArray(entry.build)) continue
     saved.push({ name, build: normalizeBuild(entry.build) })
   }
-  return { current: normalizeBuild(raw?.current), saved, instant: raw?.instant === true }
+  // Start with the system preference. An explicit choice on the switch
+  // then applies to the same equipment whether loaded or fitted by hand.
+  const instant = typeof raw?.instant === 'boolean' ? raw.instant : reducedMotion
+  return { current: normalizeBuild(raw?.current), saved, instant }
 }
 
 // With storage blocked or full, retain changes across in-app navigation and
@@ -83,7 +86,8 @@ export function readLibrary(raw) {
 export function createBuildStore(load = read, write = persist) {
   let temporary
   function open() {
-    return temporary ?? readLibrary(load('builds', null))
+    const reduced = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    return temporary ?? readLibrary(load('builds', null), reduced)
   }
   function save(changes) {
     const { current, instant, saved } = { ...open(), ...changes }

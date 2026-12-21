@@ -73,6 +73,12 @@ test('rename and duplicate retain hardware, replace updates only its target, del
   assert.deepEqual(library.current, normalizeBuild())
 })
 
+test('instant installs defaults to reduced motion until the user explicitly chooses', () => {
+  assert.equal(readLibrary(null, true).instant, true)
+  assert.equal(readLibrary({ instant: false }, true).instant, false)
+  assert.equal(readLibrary({ instant: true }, false).instant, true)
+})
+
 test('storage failure preserves the live session and displays a temporary-save warning', () => {
   let fail = true
   let stored

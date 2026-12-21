@@ -46,6 +46,7 @@ import { trailSequence } from './trailKit.js'
 import { roofSequence } from './roofKit.js'
 import { buildStore, editSaved, sameBuild } from './builds.js'
 import { applyBuild, captureBuild, isInstalling, skipInstall } from './buildMounts.js'
+import { createBuildSequence } from './buildSequence.js'
 import { BuildPanel } from './BuildPanel.jsx'
 import { rackAngle, ease } from './rack.js'
 import { createPassengerIdle, noticeCamera } from './model/passengerLife.js'
@@ -119,7 +120,8 @@ function connectViewer(
   const trail = trailSequence(camera, carrier, roof)
   let library = buildStore.open()
   applyBuild(library.current, trail, carrier, roof)
-  const installing = () => isInstalling(trail, carrier, roof)
+  const sequence = createBuildSequence(trail, carrier, roof)
+  const installing = () => sequence.active || isInstalling(trail, carrier, roof)
   const passengerIdle = createPassengerIdle()
   const feedback = createLockFeedback(() => {
     if (effects) garage.chirp()
@@ -208,6 +210,11 @@ function connectViewer(
     for (const key in markers) markers[key].classList.toggle('pointed', key === name)
   }
   function publish() {
+    const caption = trail.busy
+      ? trail.caption
+      : carrier.boarding && !roof.busy
+        ? carrier.caption
+        : roof.caption || trail.caption || carrier.caption
     update({
       ready,
       spinning,
@@ -231,11 +238,7 @@ function connectViewer(
         test: free.test && { ...free.test, driverView: isDummyCamera(free) },
         staged: free.staged,
       },
-      rackCaption: trail.busy
-        ? trail.caption
-        : carrier.boarding && !roof.busy
-          ? carrier.caption
-          : roof.caption || trail.caption || carrier.caption,
+      rackCaption: sequence.progress ? sequence.progress + ' · ' + caption : caption,
       cinematic: !!cinema,
       driveView: drive?.preset,
       entering: !!drive?.intro,
@@ -362,8 +365,9 @@ function connectViewer(
       effects ? garage : null,
       scene.passengerInFrame,
     )
+    const nextStep = !loadingBikes && !fittingRoof && sequence.advance()
     if (
-      wasInstalling !== installing() || carrier.caption !== caption ||
+      nextStep || wasInstalling !== installing() || carrier.caption !== caption ||
       roof.caption !== roofCaption || trail.caption !== trailCaption
     ) publish()
     if (drive) {
@@ -548,7 +552,7 @@ function connectViewer(
       feedback.active ||
       loadingBikes ||
       fittingRoof ||
-      trail.busy ||
+      installing() ||
       (spinning && welcome.current !== 'waiting') ||
       animating ||
       idling
@@ -647,10 +651,8 @@ function connectViewer(
   function startDrive(make, line) {
     if (disposed || drive || free || exploded || cinema || covered) return
     feedback.cancel()
-    installReplacement(trail.finish())
+    finishMounts()
     const createAudio = scene.prepareDrive(make)
-    roof.finish()
-    carrier.finish()
     parked = { view, spinning, camera: { ...camera }, frame: garageFrame() }
     spinning = false
     markers.ignition.hidden = true
@@ -931,7 +933,7 @@ function connectViewer(
   }
   function startFreeDrive() {
     if (disposed || free || drive || cinema || exploded || covered) return
-    installReplacement(trail.finish())
+    finishMounts()
     savedView = { view, spinning, camera: { ...camera }, frame: garageFrame() }
     spinning = false
     if (view !== 'cabin') view = 'exterior'
@@ -939,8 +941,6 @@ function connectViewer(
     highlight(null)
     markers.ignition.hidden = true
     feedback.cancel()
-    carrier.finish()
-    roof.finish()
     meows.stop()
     hybrid.setDriving(true)
     resetFreeDrive()
@@ -1161,9 +1161,7 @@ function connectViewer(
     feedback.cancel()
     meows.stop()
     garage.stop()
-    installReplacement(trail.finish())
-    carrier.finish()
-    roof.finish()
+    finishMounts()
     fingers.clear()
     highlight(null)
     savedView = { view, spinning, camera: { ...camera } }
@@ -1207,9 +1205,7 @@ function connectViewer(
     highlight(null)
     if (active) {
       if (carrier.boarding) garage.stop()
-      installReplacement(trail.finish())
-      carrier.finish()
-      roof.finish()
+      finishMounts()
       cinema = { view, spinning, camera: { ...camera } }
       if (view !== 'exterior') camera.azimuth = cameras.exterior[0]
       view = 'exterior'
@@ -1309,6 +1305,7 @@ function connectViewer(
     feedback.request(open, group)
   }
   function group(keys, open, confirm = true) {
+    finishBuild()
     if (confirm) confirmDoors(open, true)
     else feedback.cancel()
     if (carrier.boarding && (keys.includes('frontRight') || keys.includes('rearRight')))
@@ -1322,23 +1319,44 @@ function connectViewer(
     const current = captureBuild(trail, carrier, roof)
     if (!sameBuild(current, library.current)) library = buildStore.save({ current })
   }
-  function loadBuild(build) {
+  function loadBuild(build, instant = library.instant) {
     if (drive || free || exploded || cinema) return
+    if (sequence.active && !instant && sameBuild(build, library.current)) return
     garage.stop()
     feedback.cancel()
     assembly.closeImmediately(allPanels)
-    applyBuild(build, trail, carrier, roof)
-    rememberEquipment()
-    focus('exterior')
+    if (instant || view !== 'exterior') focus('exterior')
+    else if (effects) garage.unlock()
+    // Save the destination once. A reload, Save build or route change in
+    // the middle of fitting should never capture just the first few parts.
+    if (!sameBuild(build, library.current)) library = buildStore.save({ current: build })
+    sequence.start(build, instant)
+    lastTime = null
+    publish()
+    requestDraw()
   }
   function reset() {
-    loadBuild(library.current)
+    loadBuild(library.current, true)
+  }
+  // The parts tray already reflects the destination. Apply a manual edit
+  // to that setup and discard any unplayed steps before they can override it.
+  function finishBuild() {
+    if (!sequence.active) return
+    garage.stop()
+    sequence.finish()
+  }
+  function finishMounts() {
+    finishBuild()
+    skipInstall(trail, carrier, roof)
+    carrier.finish()
+    roof.finish()
   }
   const bikePanels = ['hatch', 'frontRight', 'rearRight']
   function skipFitting() {
     if (!installing()) return
     garage.stop()
     if (carrier.boarding || trail.moving === 'carrier') assembly.closeImmediately(bikePanels)
+    sequence.finish()
     skipInstall(trail, carrier, roof)
     rememberEquipment()
     focus('exterior')
@@ -1360,13 +1378,14 @@ function connectViewer(
   }
   function toggleTrail(id, next = null) {
     if (drive || free || exploded || cinema) return
+    finishBuild()
     finishOtherMount(id)
     feedback.cancel()
     if (carrier.boarding) garage.stop()
     if (effects) garage.unlock()
     if (view !== 'exterior') leaveInspection()
     spin(false)
-    const instant = reduced.matches || library.instant
+    const { instant } = library
     if (instant) assembly.closeImmediately(allPanels)
     else for (const key of allPanels) assembly.set(key, false)
     const swap =
@@ -1385,6 +1404,7 @@ function connectViewer(
     requestDraw()
   }
   function toggleTrailLights() {
+    finishBuild()
     const { ditch, roof } = trail.config
     if (!ditch && !roof) return
     trail.toggleLights()
@@ -1398,6 +1418,7 @@ function connectViewer(
     else if (item) toggleRoof(item)
   }
   function swapTrail(item) {
+    finishBuild()
     const mount = item === 'bike' ? 'carrier' : 'roof'
     finishOtherMount(mount)
     if (!trail.config[mount]) {
@@ -1415,7 +1436,7 @@ function connectViewer(
     spin(false)
     carrier.cancelLook()
     // The shortcut applies to mounting, not to opening an installed tent or box.
-    const instant = reduced.matches || library.instant
+    const { instant } = library
     if (item === 'remove') roof.removeTent(instant)
     else if (item === 'lid') roof.toggleLid(reduced.matches, side)
     else if (item === 'tent') roof.toggleTent(roof.tent ? reduced.matches : instant)
@@ -1431,7 +1452,7 @@ function connectViewer(
     if (drive || cinema || swapTrail('bike')) return
     if (carrier.boarding) garage.stop()
     if (effects) garage.unlock()
-    const instant = library.instant || reduced.matches
+    const { instant } = library
     if (instant) assembly.closeImmediately(bikePanels)
     else for (const key of bikePanels) assembly.set(key, false)
     if (view !== 'exterior') leaveInspection()
@@ -1449,6 +1470,7 @@ function connectViewer(
     focus('exterior')
   }
   function inspect(key) {
+    finishBuild()
     if (key === 'exterior' && isHeadlamp(view))
       return focus('exterior', { restore: exteriorCamera })
     if (!panels[key]) return focus(key)
@@ -1497,6 +1519,7 @@ function connectViewer(
     const key = scene.panelAt(u, v, touch && view === 'exterior')
     if (!key) return
     if (key === 'plate') return editPlate()
+    finishBuild()
     if (isHeadlamp(key)) {
       if (view === 'exterior') inspect(key)
       return

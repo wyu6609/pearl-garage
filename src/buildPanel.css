@@ -237,12 +237,33 @@
   font-weight: 650;
   box-shadow: 0 2px 6px #1f273111;
 }
-.workshop-skip {
+.workshop-progress {
   grid-area: preview;
   align-self: end;
   justify-self: center;
   z-index: 2;
-  margin-bottom: 6px;
+  display: flex;
+  align-items: center;
+  width: min(344px, 100% - 16px);
+  margin-bottom: 8px;
+  border-radius: 24px;
+  background: #ffffffed;
+  box-shadow: 0 2px 8px #1f273117;
+}
+.workshop-progress span {
+  flex: 1;
+  min-width: 0;
+  padding: 0 10px 0 15px;
+  font-size: 12px;
+  font-weight: 600;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.workshop-progress .skip-fitting {
+  min-height: 40px;
+  background: var(--ink);
+  color: #fff;
 }
 .orbit-dock .orbit-status:has(.skip-fitting) {
   display: flex;
