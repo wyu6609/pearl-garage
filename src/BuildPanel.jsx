@@ -1,0 +1,229 @@
+import React, { useState } from 'react'
+import {
+  Bike, BookmarkPlus, Check, ChevronRight, Disc3, Ellipsis, Gauge, Grid3X3, Lightbulb,
+  MountainSnow, SkipForward, SunMedium, Tent, Wind, X,
+} from 'lucide-react'
+import { buildName, buildPresets, sameBuild } from './builds.js'
+import { BuildProfile } from './BuildProfile.jsx'
+import { RoofBoxButton } from './RoofBoxButton.jsx'
+import './buildPanel.css'
+
+const packages = [
+  ['sport', 'Sport', Gauge, 'Air suspension, low-profile Continental tires, gloss black wheels, blue calipers, aero and smoked headlights'],
+  ['spoiler', 'Spoiler', Wind, 'Fit the gloss-black roof spoiler above the liftgate'],
+  ['ditch', 'Ditch lights', SunMedium, 'Two adjustable LED pods on hood brackets'],
+  ['wheels', 'Wheels + lift', MountainSnow, 'BFGoodrich KO2 tires, 2-inch lift and four 1-inch spacers'],
+  ['carrier', 'Hitch spare', Disc3, 'Swing-away 2-inch hitch mount with KO2 spare and hub camera'],
+  ['roof', 'Prinsu rack', Grid3X3, 'Rack, LED flood bar, camp gear, window panel and red fuel pack'],
+]
+
+function Parts({ build, controls, boxOpen, tentOpen, instant, close }) {
+  const rackOn = build.hitch === 'bikes'
+  const roofOn = build.roof === 'box'
+  const tentOn = build.roof === 'tent'
+  const flood = build.roof === 'rack'
+  const equipment = { ...build, roof: flood, carrier: build.hitch === 'spare' }
+  function toggle(action, lid = false) {
+    action()
+    // Leave the editor open for quick successive changes in instant mode.
+    // Give the full stage back to animated installs and lid close-ups.
+    if (!instant || lid) close()
+  }
+  return (
+    <div className="parts-grid" role="group" aria-label="Vehicle accessories">
+      <button type="button" aria-label="Bike rack" aria-pressed={rackOn}
+        title={rackOn ? 'Remove bikes and Yakima RidgeBack 2' : 'Fit the rack with two Trek bikes'}
+        onClick={() => toggle(controls.toggleRack)}>
+        <Bike size={20} aria-hidden="true" />
+        Bike rack
+        <small>{rackOn ? 'Remove' : 'Install'}</small>
+      </button>
+      <RoofBoxButton active={roofOn} open={boxOpen}
+        onClick={() => toggle(() => controls.toggleRoof(roofOn ? 'lid' : 'box'), roofOn)} />
+      <button type="button" aria-label="Roof tent" aria-pressed={tentOn}
+        title={tentOn ? (tentOpen ? 'Fold roof tent' : 'Deploy roof tent') : 'Install folded roof tent'}
+        onClick={() => toggle(() => controls.toggleRoof('tent'), tentOn)}>
+        <Tent size={20} aria-hidden="true" />
+        Roof tent
+        <small>{tentOn ? (tentOpen ? 'Fold' : 'Deploy') : 'Install'}</small>
+      </button>
+      {packages.map(([id, label, Icon, description]) => (
+        <button key={id} type="button" aria-label={label} aria-pressed={equipment[id]}
+          title={equipment[id] ? 'Remove ' + label : description}
+          onClick={() => toggle(() => controls.toggleTrail(id))}>
+          <Icon size={20} aria-hidden="true" />
+          {label}
+          <small>{equipment[id] ? 'Remove' : 'Install'}</small>
+        </button>
+      ))}
+      {(build.ditch || flood) && (
+        <button type="button" className="part-extra" aria-label="Off-road lights"
+          aria-pressed={build.lit} onClick={controls.toggleTrailLights}>
+          <Lightbulb size={16} aria-hidden="true" />
+          {build.ditch && flood ? 'Flood bar & ditch lights' : flood ? 'Flood bar' : 'Ditch lights'}
+          <b>{build.lit ? 'On' : 'Off'}</b>
+        </button>
+      )}
+      {(tentOn || roofOn) && (
+        <button type="button" className="part-extra"
+          onClick={() => toggle(() => controls.toggleRoof(tentOn ? 'remove' : 'box'))}>
+          <X size={15} aria-hidden="true" /> Remove roof {tentOn ? 'tent' : 'box'}
+        </button>
+      )}
+    </div>
+  )
+}
+
+const descriptions = {
+  'Original Pearl': 'SE wheels and a gloss-black spoiler',
+  'Street Sport': 'Lowered stance, 20″ wheels and aero',
+  Overland: 'Lift, Prinsu rack, lights and spare',
+  'Weekend Explorer': 'Roof tent and two Trek bikes',
+}
+
+const actions = { rename: 'Rename', duplicate: 'Duplicate', replace: 'Replace', delete: 'Delete' }
+
+function BuildList({ items, current, load, edit }) {
+  const [menu, setMenu] = useState(null)
+  if (!items.length) return (
+    <div className="build-empty">
+      <BuildProfile build={current} />
+      <strong>No saved builds yet</strong>
+      <p>Save a copy to keep it while you try other setups.</p>
+    </div>
+  )
+  return items.map(({ name, build }) => {
+    const active = sameBuild(build, current)
+    return (
+      <div className="build-row" key={name} data-selected={active}>
+        <button type="button" className="build-choose" aria-pressed={active}
+          aria-label={name} onClick={() => { setMenu(null); load(build) }}>
+          <BuildProfile build={build} />
+          <span>
+            <strong>{name}</strong>
+            <small>{edit ? describeBuild(build) : descriptions[name]}</small>
+          </span>
+          {active ? <Check size={18} /> : <ChevronRight size={17} />}
+        </button>
+        {edit && (
+          <button type="button" className="icon-btn build-more" aria-label={'Manage ' + name}
+            aria-expanded={menu === name} onClick={() => setMenu(menu === name ? null : name)}>
+            <Ellipsis size={19} />
+          </button>
+        )}
+        {edit && menu === name && (
+          <div className="build-menu">
+            {Object.entries(actions).map(([action, label]) => (
+              <button key={action} className={action === 'delete' ? 'danger' : ''}
+                type="button" onClick={() => edit({ action, target: name })}>{label}</button>
+            ))}
+          </div>
+        )}
+      </div>
+    )
+  })
+}
+
+function describeBuild(build) {
+  return [
+    build.sport ? 'Sport' : build.wheels ? 'Lift' : 'SE',
+    build.roof === 'rack' && 'Prinsu',
+    build.roof === 'tent' && 'Tent',
+    build.roof === 'box' && 'Box',
+    build.hitch === 'spare' && 'Spare',
+    build.hitch === 'bikes' && 'Bikes',
+    build.ditch && 'Ditch lights',
+    !build.spoiler && 'No spoiler',
+  ].filter(Boolean).join(' · ')
+}
+
+function BuildForm({ change, manage, done, cancel }) {
+  const { action, target } = change
+  const [error, setError] = useState('')
+  const label = actions[action] ?? 'Save'
+  const confirm = action === 'delete' || action === 'replace'
+  function submit(event) {
+    event.preventDefault()
+    const error = manage({ ...change, name: new FormData(event.currentTarget).get('name') })
+    if (error) setError(error)
+    else done()
+  }
+  return (
+    <form className="build-form" onSubmit={submit} onKeyDown={(e) => {
+      if (e.key === 'Escape') { e.stopPropagation(); cancel() }
+    }}>
+      <strong>{label} {action === 'save' ? 'current build' : '“' + target + '”'}</strong>
+      {confirm ? (
+        <p>{action === 'delete'
+          ? 'Remove this saved copy? Your current setup will stay on the car.'
+          : 'Overwrite this saved copy with the equipment currently on Pearl?'}</p>
+      ) : (
+        <input name="name" type="text" required autoFocus autoComplete="off" maxLength={32}
+          defaultValue={action === 'rename' ? target : action === 'duplicate' ? target.slice(0, 27) + ' copy' : ''}
+          placeholder="Build name" aria-label="Build name" onChange={() => setError('')} />
+      )}
+      {error && <p className="danger" role="alert">{error}</p>}
+      <div>
+        <button type="button" className="secondary" autoFocus={confirm} onClick={cancel}>Cancel</button>
+        <button type="submit" className={action === 'delete' ? 'primary remove' : 'primary'}>{label}</button>
+      </div>
+    </form>
+  )
+}
+
+export function BuildPanel({ library, boxOpen, tentOpen, installing, caption, controls, close }) {
+  const [tab, setTab] = useState('Parts')
+  const [change, edit] = useState(null)
+  const { current, saved, instant, temporary } = library
+  return (
+    <>
+      <div className="build-heading">
+        <div aria-live="polite">
+          <strong>{buildName(library)}</strong>
+          <small>{temporary ? 'Session only · Storage unavailable' : 'Autosave on this device'}</small>
+        </div>
+        <button type="button" className="secondary" onClick={close}><X size={15} /> Done</button>
+      </div>
+      {installing && (
+        <button type="button" className="skip-fitting workshop-skip" onClick={controls.skipFitting}>
+          {caption} <SkipForward size={14} /> Skip
+        </button>
+      )}
+      <aside className="build-panel" id="garage-gear" aria-label="Customize Pearl">
+        {change ? (
+          <BuildForm change={change} manage={controls.manageBuild} cancel={() => edit(null)}
+            done={() => { edit(null); setTab('My builds') }} />
+        ) : (
+          <>
+            <div className="build-tabs" role="group" aria-label="Customize Pearl">
+              {['Parts', 'Presets', 'My builds'].map((label) => (
+                <button type="button" key={label} aria-pressed={tab === label}
+                  autoFocus={tab === label} onClick={() => setTab(label)}>
+                  {label}{label === 'My builds' && saved.length > 0 && <b>{saved.length}</b>}
+                </button>
+              ))}
+            </div>
+            <div className="build-body" key={tab}>
+              {tab === 'Parts' ? (
+                <Parts build={current} boxOpen={boxOpen} tentOpen={tentOpen} controls={controls}
+                  instant={instant} close={close} />
+              ) : (
+                <BuildList items={tab === 'Presets' ? buildPresets : saved} current={current}
+                  load={controls.loadBuild} edit={tab === 'My builds' ? edit : null} />
+              )}
+            </div>
+            <div className="build-footer">
+              <button type="button" role="switch" className="instant-switch" aria-checked={instant}
+                title="Skip fitting and removal animations" onClick={() => controls.setInstant(!instant)}>
+                <span aria-hidden="true" /> Instant installs
+              </button>
+              <button type="button" className="primary" onClick={() => edit({ action: 'save' })}>
+                <BookmarkPlus size={16} /> Save build
+              </button>
+            </div>
+          </>
+        )}
+      </aside>
+    </>
+  )
+}

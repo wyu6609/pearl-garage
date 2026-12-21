@@ -1,0 +1,58 @@
+/* Netlify can inject this fixed iframe after startup. Leave it untouched
+   and reserve its 38px height, 18px bottom offset and an 8px tap gutter.
+   The home indicator and the badge occupy the same band of the screen. */
+:root:has(#nl-badge-frame:not([hidden])) {
+  --host-bottom: 64px;
+  --host-lift: max(0px, var(--host-bottom) - env(safe-area-inset-bottom));
+}
+
+/* The overview measures its canvas and the service links from --bottom.
+   At larger widths the badge sits to the right of the centered summary. */
+@media (max-width: 1279px) {
+  :root:has(#nl-badge-frame:not([hidden])) {
+    --bottom: var(--host-bottom);
+  }
+}
+@media (max-width: 790px) {
+  :root:has(#nl-badge-frame:not([hidden])) {
+    --bottom: calc(68px + max(var(--host-bottom), env(safe-area-inset-bottom)));
+  }
+  :root:has(#nl-badge-frame:not([hidden])) header nav {
+    padding-bottom: max(var(--host-bottom), env(safe-area-inset-bottom));
+  }
+}
+/* A short landscape screen fits the badge beside all four tabs. */
+@media (min-width: 568px) and (max-width: 790px) and (max-height: 520px) {
+  :root:has(#nl-badge-frame:not([hidden])) {
+    --bottom: calc(68px + env(safe-area-inset-bottom));
+  }
+  :root:has(#nl-badge-frame:not([hidden])) header nav {
+    padding: 0 200px env(safe-area-inset-bottom) max(4px, env(safe-area-inset-left));
+  }
+}
+
+/* The part trace is drawn over the canvas in the tools layer. Keep both
+   rectangles identical when raising the slider and zoom controls. */
+@media (max-width: 1024px), (max-height: 510px) {
+  :root:has(#nl-badge-frame:not([hidden])) .exploded-tools,
+  :root:has(#nl-badge-frame:not([hidden])) .orbit-stage[data-full='true']:not(:fullscreen) .drive-hud {
+    bottom: var(--host-lift);
+  }
+  :root:has(#nl-badge-frame:not([hidden])) .pearl-viewer[data-exploded='true'] .orbit-stage canvas {
+    height: calc(100% - var(--top-room) - var(--foot-room) - var(--host-lift));
+  }
+}
+
+/* Free Drive uses both halves of its surface for gestures, and Impact Lab
+   can split it into two camera views. Move controls, not the touch surface. */
+:root:has(#nl-badge-frame:not([hidden])) .free-drive-hud {
+  padding-bottom: calc(var(--edge) + max(var(--host-bottom), env(safe-area-inset-bottom)));
+}
+:root:has(#nl-badge-frame:not([hidden])) .free-drive-hud :is(.drive-remark, .lab-scrub) {
+  translate: 0 calc(-1 * var(--host-lift));
+}
+@media (max-width: 680px) {
+  :root:has(#nl-badge-frame:not([hidden])) .free-drive-hud[data-test='result'] .lab-auto {
+    translate: 0 calc(-1 * var(--host-lift));
+  }
+}

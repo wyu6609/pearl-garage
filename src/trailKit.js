@@ -390,6 +390,12 @@ export function trailSequence(camera, carrier, roof) {
     get moving() {
       return job?.id
     },
+    get replacement() {
+      return job?.next
+    },
+    get stowedBikes() {
+      return !!savedBikes
+    },
     get lit() {
       return lit
     },

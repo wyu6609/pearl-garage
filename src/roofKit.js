@@ -208,6 +208,14 @@ export function roofSequence(camera) {
     get deploy() {
       return kind === 'tent' ? deploy : 0
     },
+    get installing() {
+      // A switch can still be waiting for an open lid to shut at full height.
+      return time !== targetTime() || (requested !== null && requested !== kind)
+    },
+    finishInstall() {
+      // Keep a queued lid or tent request, unlike entering a driving view.
+      settle(opened)
+    },
     get busy() {
       return !!nextShot() || hold > 0
     },

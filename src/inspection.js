@@ -96,6 +96,15 @@ export function createPanels(onMove = () => {}, rackState = () => 'empty') {
     targets,
     set,
     step,
+    // An instant fitting cannot wait for a moving liftgate to clear the hitch.
+    closeImmediately(keys) {
+      for (const key of keys) {
+        delete transitions[key]
+        positions[key] = 0
+        targets[key] = false
+        if (key === 'hatch') rackTilt = 0
+      }
+    },
     get rackTilt() {
       return rackTilt
     },

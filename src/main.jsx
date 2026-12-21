@@ -7,6 +7,7 @@ import { Overview, ServicePlan, VehicleInfo } from './Overview'
 import { ServiceLog } from './ServiceLog'
 import { Health, Coverage } from './Archive'
 import './style.css'
+import './hostInsets.css'
 import { read, persist } from './storage'
 import { garageBase, parseRoute, routePath } from './routes.js'
 

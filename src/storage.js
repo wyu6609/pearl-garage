@@ -3,6 +3,7 @@ const keys = {
   custom: 'pearl-records-v1',
   hybrid: 'pearl-hybrid-power-v1',
   plate: 'pearl-plate-v1',
+  builds: 'pearl-builds-v1',
 }
 
 export function read(key, fallback) {

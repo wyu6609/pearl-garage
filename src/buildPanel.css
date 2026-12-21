@@ -1,0 +1,308 @@
+/* The same interactive canvas stays mounted. Give it a dedicated preview
+   area beside the editor or, on a phone, directly above the parts tray. */
+.pearl-viewer[data-workshop='true'] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(364px, 32vw, 420px);
+  grid-template-rows: 64px minmax(0, 1fr);
+  grid-template-areas: 'heading panel' 'preview panel';
+  height: clamp(410px, var(--space) - 108px, 820px);
+  padding: 0 clamp(18px, 3vw, 64px) 0 0;
+  background: linear-gradient(var(--studio-top), var(--studio-base));
+}
+.pearl-viewer[data-workshop='true'] > :is(.orbit-dock, .vehicle-heading, .drive-entry, .cinema-entry) {
+  display: none;
+}
+.pearl-viewer[data-workshop='true'] .orbit-stage[data-view] {
+  grid-area: preview;
+  width: 100%;
+  height: 100%;
+  top: 0;
+  margin: auto;
+}
+.build-heading {
+  grid-area: heading;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 22px 0 clamp(16px, 3vw, 64px);
+  text-align: left;
+}
+.build-heading div { min-width: 0; }
+.build-heading strong {
+  display: block;
+  font-size: 22px;
+  letter-spacing: -0.8px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.build-heading small {
+  display: block;
+  color: #525963;
+  font-size: 12px;
+}
+.build-heading .secondary {
+  padding-inline: 14px;
+  min-height: 40px;
+  background: #ffffffdb;
+}
+.build-panel {
+  grid-area: panel;
+  align-self: center;
+  display: flex;
+  flex-direction: column;
+  height: min(472px, 100% - 34px);
+  min-height: 0;
+  padding: 14px;
+  border: 1px solid #fff;
+  background: white;
+  border-radius: 25px;
+  box-shadow: 0 8px 28px #1d28331a, 0 1px 5px #1d283309;
+  font-size: 14px;
+  letter-spacing: -0.2px;
+}
+.build-panel button { font-weight: 630; }
+.build-tabs {
+  display: flex;
+  padding: 4px;
+  gap: 2px;
+  background: #eff0f2;
+  border-radius: 28px;
+}
+.build-tabs button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  flex: 1;
+  font-size: 13px;
+  min-height: 38px;
+  border-radius: 24px;
+  color: #51565e;
+}
+.build-tabs b { font-size: 10px; opacity: .8; }
+.build-tabs button[aria-pressed='true'] { background: var(--ink); color: #fff; }
+.build-body {
+  flex: 1;
+  min-height: 0;
+  padding: 4px;
+  margin: 8px -4px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.parts-grid {
+  display: grid;
+  min-height: 100%;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-rows: repeat(3, minmax(74px, 1fr));
+  gap: 6px;
+}
+.parts-grid button {
+  grid-column: span 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  font-size: 13px;
+  border-radius: 16px;
+  background: #f5f6f8;
+}
+.parts-grid button[aria-pressed='true'], .build-row[data-selected='true'] {
+  background: #e7f0ff;
+  color: #1a477f;
+  box-shadow: inset 0 0 0 1px #c6dbfb;
+}
+.parts-grid small {
+  color: #535e6c;
+  font-size: 11px;
+  font-weight: 500;
+}
+.parts-grid .part-extra {
+  grid-column: 1 / -1;
+  flex-direction: row;
+  gap: 5px;
+  font-size: 12px;
+  min-height: 40px;
+}
+.parts-grid:has(.part-extra + .part-extra) .part-extra { grid-column: span 3; }
+.part-extra b { font-size: 11px; }
+.build-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  border-radius: 16px;
+  background: #f5f6f8;
+}
+.build-row + .build-row { margin-top: 6px; }
+.build-choose {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 12px;
+  min-height: 70px;
+  text-align: left;
+  border-radius: inherit;
+}
+.build-row:has(.build-more) .build-choose { padding-right: 0; }
+.build-choose span {
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.build-choose strong { display: block; font-size: 14px; }
+.build-choose small, .build-empty p, .build-form p:not(.danger) {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: #59606a;
+  font-weight: 460;
+}
+.build-more { color: inherit; }
+.build-menu {
+  display: flex;
+  flex-basis: 100%;
+  margin: 0 8px;
+  border-top: 1px solid #2632451a;
+}
+.build-menu button { flex: 1; min-height: 42px; font-size: 12px; }
+.build-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  gap: 5px;
+}
+.build-empty p { max-width: 228px; }
+.build-footer, .instant-switch, .build-form > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.build-footer {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.build-footer button { font-size: 13px; min-height: 42px; }
+.instant-switch span {
+  display: flex;
+  width: 34px;
+  height: 21px;
+  padding: 3px;
+  background: #8b939d;
+  border-radius: 14px;
+}
+.instant-switch span::after {
+  content: '';
+  width: 15px;
+  border-radius: 50%;
+  background: #fff;
+}
+.instant-switch[aria-checked='true'] span { background: #235998; justify-content: flex-end; }
+.build-form {
+  margin-block: auto;
+  padding: 8px 4px;
+  overflow: auto;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.build-form strong { font-size: 18px; }
+.build-form input {
+  width: 100%;
+  margin: 14px 0 3px;
+  padding: 10px 14px;
+  border-radius: 13px;
+  border: 1px solid #bfc5cf;
+  font-size: 16px;
+}
+.build-form > div { margin-top: 16px; justify-content: flex-end; }
+.build-form p { margin-top: 8px; }
+.pearl-viewer .skip-fitting {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 0 14px;
+  min-height: 36px;
+  border-radius: 20px;
+  background: white;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 650;
+  box-shadow: 0 2px 6px #1f273111;
+}
+.workshop-skip {
+  grid-area: preview;
+  align-self: end;
+  justify-self: center;
+  z-index: 2;
+  margin-bottom: 6px;
+}
+.orbit-dock .orbit-status:has(.skip-fitting) {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+}
+@media (hover: hover) {
+  .parts-grid button:hover, .build-choose:hover, .build-more:hover, .skip-fitting:hover {
+    outline: 1px solid #899cb6;
+    outline-offset: -1px;
+  }
+  .build-menu button:hover { text-decoration: underline; }
+}
+@media (max-width: 790px) and (min-height: 521px), (max-width: 567px) {
+  .pearl-viewer[data-workshop='true'] {
+    grid-template-areas: 'heading' 'preview' 'panel';
+    grid-template-columns: 100%;
+    grid-template-rows: 54px minmax(130px, 1fr) min(408px, 62%, 100% - 184px);
+    height: max(418px, var(--space));
+    padding: 0;
+  }
+  .build-heading { padding: 6px 15px 0; }
+  .build-heading strong { font-size: 18px; }
+  .build-heading small { font-size: 11px; }
+  .build-panel {
+    justify-self: center;
+    width: min(100%, 510px);
+    padding: 10px 12px;
+    height: 100%;
+    border-radius: 22px 22px 0 0;
+  }
+  .build-footer { padding-top: 8px; }
+  .parts-grid { gap: 5px; grid-template-rows: repeat(3, minmax(64px, 1fr)); }
+  .parts-grid button:not(.part-extra) { font-size: 12px; gap: 1px; }
+  .build-body { margin-block: 4px; }
+  .build-choose { min-height: 59px; gap: 7px; padding: 4px 8px; }
+  .build-choose > svg:first-child { width: 70px; }
+}
+@media (max-height: 520px) and (min-width: 568px) {
+  .pearl-viewer[data-workshop='true'] {
+    grid-template-columns: minmax(0, 1fr) min(48%, 376px);
+    grid-template-rows: 48px minmax(0, 1fr);
+    padding-right: 6px;
+    height: max(215px, var(--space));
+  }
+  .build-panel { height: calc(100% - 8px); padding: 7px 10px; border-radius: 18px; }
+  .build-heading { padding: 6px 10px 0; }
+  .build-heading strong { font-size: 16px; }
+  .build-footer { padding-top: 5px; }
+  .build-body { margin-block: 3px; }
+  .build-choose { min-height: 54px; }
+  .parts-grid { grid-template-rows: repeat(3, minmax(58px, 1fr)); }
+}
+@media (max-width: 365px), (max-height: 520px) {
+  .build-tabs button, .build-footer button { font-size: 12px; }
+  .build-choose { gap: 5px; padding-inline: 7px; }
+  .build-choose > svg:first-child { width: 62px; }
+  .build-choose strong { font-size: 13px; }
+  .build-choose small { font-size: 11px; }
+  .build-footer .primary { padding-inline: 10px; }
+  .instant-switch { gap: 4px; }
+}

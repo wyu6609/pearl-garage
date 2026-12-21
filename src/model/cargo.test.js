@@ -27,6 +27,21 @@ function garage(t, reduced = false) {
   return { rack, panels, step, sounds }
 }
 
+test('instant fitting cancels a moving liftgate and tilt without disturbing other panels', (t) => {
+  const { rack, panels, step } = garage(t)
+  rack.toggle(true)
+  panels.set('hatch', true)
+  panels.set('hood', true)
+  step(1400)
+  assert.ok(panels.positions.hatch > 0)
+  panels.closeImmediately(['hatch'])
+  step(2000)
+  assert.equal(panels.rackTilt, 0)
+  assert.equal(panels.positions.hatch, 0)
+  assert.equal(panels.targets.hatch, false)
+  assert.equal(panels.positions.hood, 1)
+})
+
 test('Trunk tilts the mounted rack first, then the liftgate moves with its sound cue', (t) => {
   const { rack, panels, step, sounds } = garage(t)
   rack.toggle(true)

@@ -1,17 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react'
 import {
-  Bike,
-  MountainSnow,
-  Disc3,
-  SunMedium,
-  Grid3X3,
-  Gauge,
-  Wind,
-  Lightbulb,
+  SkipForward,
   Luggage,
   Layers3,
-  Tent,
-  X,
   Camera,
   Info,
   Maximize,
@@ -53,7 +44,9 @@ import { createHybrid } from './hybrid'
 import { aboardAt, bikeOuting } from './ride.js'
 import { trailSequence } from './trailKit.js'
 import { roofSequence } from './roofKit.js'
-import { RoofBoxButton } from './RoofBoxButton'
+import { buildStore, editSaved, sameBuild } from './builds.js'
+import { applyBuild, captureBuild, isInstalling, skipInstall } from './buildMounts.js'
+import { BuildPanel } from './BuildPanel.jsx'
 import { rackAngle, ease } from './rack.js'
 import { createPassengerIdle, noticeCamera } from './model/passengerLife.js'
 import {
@@ -124,6 +117,9 @@ function connectViewer(
   const carrier = bikeOuting(camera, scene.passengerExitAt)
   const roof = roofSequence(camera)
   const trail = trailSequence(camera, carrier, roof)
+  let library = buildStore.open()
+  applyBuild(library.current, trail, carrier, roof)
+  const installing = () => isInstalling(trail, carrier, roof)
   const passengerIdle = createPassengerIdle()
   const feedback = createLockFeedback(() => {
     if (effects) garage.chirp()
@@ -216,12 +212,10 @@ function connectViewer(
       ready,
       spinning,
       rackOn: carrier.active,
-      equipment: trail.config,
-      trailLights: trail.lit,
+      library,
+      installing: installing(),
       catFocused: cats.selected != null,
-      roofOn: roof.active,
       boxOpen: roof.boxOpen,
-      tentOn: roof.tent,
       tentOpen: roof.deployed,
       exploded: exploded && { ...exploded },
       manual: free && {
@@ -346,6 +340,7 @@ function connectViewer(
       )
         publish()
     }
+    const wasInstalling = installing()
     const caption = carrier.caption
     const roofCaption = roof.caption
     const trailCaption = trail.caption
@@ -367,8 +362,10 @@ function connectViewer(
       effects ? garage : null,
       scene.passengerInFrame,
     )
-    if (carrier.caption !== caption || roof.caption !== roofCaption || trail.caption !== trailCaption)
-      publish()
+    if (
+      wasInstalling !== installing() || carrier.caption !== caption ||
+      roof.caption !== roofCaption || trail.caption !== trailCaption
+    ) publish()
     if (drive) {
       const { localTime, weather } = drive.conditions
       const speed = Math.round(drive.mph)
@@ -1319,12 +1316,44 @@ function connectViewer(
     for (const key of keys) assembly.set(key, open)
     focus('exterior', { raised: open })
   }
+  // Record the requested configuration immediately, even if the next frame
+  // never runs (for example, a visitor follows a Service Log link mid-fit).
+  function rememberEquipment() {
+    const current = captureBuild(trail, carrier, roof)
+    if (!sameBuild(current, library.current)) library = buildStore.save({ current })
+  }
+  function loadBuild(build) {
+    if (drive || free || exploded || cinema) return
+    garage.stop()
+    feedback.cancel()
+    assembly.closeImmediately(allPanels)
+    applyBuild(build, trail, carrier, roof)
+    rememberEquipment()
+    focus('exterior')
+  }
   function reset() {
-    if (carrier.boarding) garage.stop()
-    trail.clear()
-    carrier.clear()
-    roof.clear()
-    group(allPanels, false, false)
+    loadBuild(library.current)
+  }
+  const bikePanels = ['hatch', 'frontRight', 'rearRight']
+  function skipFitting() {
+    if (!installing()) return
+    garage.stop()
+    if (carrier.boarding || trail.moving === 'carrier') assembly.closeImmediately(bikePanels)
+    skipInstall(trail, carrier, roof)
+    rememberEquipment()
+    focus('exterior')
+  }
+  function setInstant(instant) {
+    library = buildStore.save({ instant, current: library.current })
+    if (instant && installing()) skipFitting()
+    else publish()
+  }
+  function manageBuild(change) {
+    // Include new saves made in another tab while keeping this car as the source.
+    const result = editSaved({ ...buildStore.open(), current: library.current }, change)
+    if (result.error) return result.error
+    library = buildStore.save({ ...result, current: library.current })
+    publish()
   }
   function finishOtherMount(id) {
     if (trail.busy && trail.moving !== id) installReplacement(trail.finish())
@@ -1337,17 +1366,20 @@ function connectViewer(
     if (effects) garage.unlock()
     if (view !== 'exterior') leaveInspection()
     spin(false)
-    for (const key of allPanels) assembly.set(key, false)
+    const instant = reduced.matches || library.instant
+    if (instant) assembly.closeImmediately(allPanels)
+    else for (const key of allPanels) assembly.set(key, false)
     const swap =
       (id === 'carrier' && carrier.active) ||
       (id === 'roof' && (roof.active || roof.tent))
-    if (!reduced.matches && swap) {
+    if (!instant && swap) {
       scene.renderStill()
       dissolveView(440)
     }
     carrier.finish()
     roof.finish()
-    trail.toggle(id, reduced.matches, next)
+    trail.toggle(id, instant, next)
+    rememberEquipment()
     lastTime = null
     publish()
     requestDraw()
@@ -1356,6 +1388,7 @@ function connectViewer(
     const { ditch, roof } = trail.config
     if (!ditch && !roof) return
     trail.toggleLights()
+    rememberEquipment()
     if (effects && garage.unlock()) garage.trail('power')
     publish()
     requestDraw()
@@ -1367,7 +1400,12 @@ function connectViewer(
   function swapTrail(item) {
     const mount = item === 'bike' ? 'carrier' : 'roof'
     finishOtherMount(mount)
-    if (!trail.config[mount] && trail.moving !== mount) return false
+    if (!trail.config[mount]) {
+      // The panel already shows the incoming payload. Settle its queued
+      // handoff before applying a second tap (open, remove or switch).
+      if (trail.moving === mount) skipFitting()
+      return false
+    }
     toggleTrail(mount, item)
     return trail.busy
   }
@@ -1376,10 +1414,13 @@ function connectViewer(
     if (view !== 'exterior') leaveInspection()
     spin(false)
     carrier.cancelLook()
-    if (item === 'remove') roof.removeTent(reduced.matches)
+    // The shortcut applies to mounting, not to opening an installed tent or box.
+    const instant = reduced.matches || library.instant
+    if (item === 'remove') roof.removeTent(instant)
     else if (item === 'lid') roof.toggleLid(reduced.matches, side)
-    else if (item === 'tent') roof.toggleTent(reduced.matches)
-    else roof.toggle(reduced.matches)
+    else if (item === 'tent') roof.toggleTent(roof.tent ? reduced.matches : instant)
+    else roof.toggle(instant)
+    rememberEquipment()
     lastTime = null
     publish()
     requestDraw()
@@ -1390,13 +1431,13 @@ function connectViewer(
     if (drive || cinema || swapTrail('bike')) return
     if (carrier.boarding) garage.stop()
     if (effects) garage.unlock()
-    assembly.set('hatch', false)
-    assembly.set('frontRight', false)
-    assembly.set('rearRight', false)
+    const instant = library.instant || reduced.matches
+    if (instant) assembly.closeImmediately(bikePanels)
+    else for (const key of bikePanels) assembly.set(key, false)
     if (view !== 'exterior') leaveInspection()
     spin(false)
-    // Skip the orbit in reduced motion while keeping the hardware visible.
-    carrier.toggle(false, reduced.matches)
+    carrier.toggle(instant)
+    rememberEquipment()
     lastTime = null
     publish()
     requestDraw()
@@ -1671,6 +1712,7 @@ function connectViewer(
       if (free) free.reduced = reduced.matches
       if (reduced.matches) {
         if (drive?.intro) skipIntro()
+        if (installing()) skipFitting()
         if (drive && !drive.paused) pauseDrive()
         welcome.current = null
         spin(false)
@@ -1742,6 +1784,10 @@ function connectViewer(
     toggleRoof,
     toggleTrail,
     toggleTrailLights,
+    loadBuild,
+    manageBuild,
+    skipFitting,
+    setInstant,
     prepareInspection: garage.unlock,
     beginInspection,
     endInspection,
@@ -2019,15 +2065,6 @@ function CameraButton({ controls, onCapture }) {
   )
 }
 
-const packages = [
-  ['sport', 'Sport', Gauge, 'Air suspension, low-profile Continental tires, gloss black wheels, blue calipers, aero and smoked headlights'],
-  ['spoiler', 'Spoiler', Wind, 'Fit the gloss-black roof spoiler above the liftgate'],
-  ['ditch', 'Ditch lights', SunMedium, 'Two adjustable LED pods on hood brackets'],
-  ['wheels', 'Wheels + lift', MountainSnow, 'BFGoodrich KO2 tires, 2-inch lift and four 1-inch spacers'],
-  ['carrier', 'Hitch spare', Disc3, 'Swing-away 2-inch hitch mount with KO2 spare and hub camera'],
-  ['roof', 'Prinsu rack', Grid3X3, 'Rack, LED flood bar, camp gear, window panel and red fuel pack'],
-]
-
 export function PearlViewer({
   intro,
   covered,
@@ -2100,12 +2137,10 @@ export function PearlViewer({
       drivePaused,
       navigation,
       rackOn,
-      equipment = {},
-      trailLights,
+      library,
+      installing,
       catFocused,
-      roofOn,
       boxOpen,
-      tentOn,
       tentOpen,
       exploded,
       rackCaption,
@@ -2133,6 +2168,10 @@ export function PearlViewer({
   const allOpen = ready && allPanels.every((key) => opened[key])
   const activeView = views[view] ?? (doors.includes(view) ? 'Doors' : 'Exterior')
   function toggleDrawer(name) {
+    if (name === 'gear' && drawer !== 'gear') {
+      if (view !== 'exterior') controls.current.inspect('exterior')
+      controls.current.stopSpin()
+    }
     setDrawer((open) => (open === name ? null : name))
   }
   function closeDrawer() {
@@ -2141,7 +2180,8 @@ export function PearlViewer({
       { views: viewButton, gear: gearButton, drive: driveButton, controls: controlsButton }[
         drawer
       ] ?? controlsButton
-    trigger.current?.focus({ preventScroll: true })
+    if (drawer === 'gear') requestAnimationFrame(() => gearButton.current?.focus({ preventScroll: true }))
+    else trigger.current?.focus({ preventScroll: true })
   }
   useEffect(() => {
     if (!drawer) return
@@ -2151,6 +2191,7 @@ export function PearlViewer({
     }
     // Dismiss before the next camera drag, without consuming the tap.
     const outside = (event) => {
+      if (drawer === 'gear' && stage.current?.parentElement.contains(event.target)) return
       const container = drawer === 'drive' ? drivePicker : dock
       if (!container.current?.contains(event.target)) setDrawer(null)
     }
@@ -2243,6 +2284,7 @@ export function PearlViewer({
       className="pearl-viewer"
       aria-label="Interactive 3D view"
       data-expanded={expanded}
+      data-workshop={drawer === 'gear'}
       data-cinematic={!!cinematic}
       data-exploded={!!exploded}
       data-free={!!manual}
@@ -2415,6 +2457,17 @@ export function PearlViewer({
         </p>
       ) : (
         <>
+          {drawer === 'gear' && (
+            <BuildPanel
+              library={library}
+              boxOpen={boxOpen}
+              tentOpen={tentOpen}
+              installing={installing}
+              caption={rackCaption}
+              controls={controls.current}
+              close={closeDrawer}
+            />
+          )}
           <div
             className="orbit-dock"
             ref={dock}
@@ -2429,6 +2482,12 @@ export function PearlViewer({
                   <Guidance view={view} consoleView={consoleView} catFocused={catFocused} />
                 )}
               </span>
+              {installing && (
+                <button className="skip-fitting" type="button" onClick={() => controls.current.skipFitting()}
+                  aria-label="Skip installation">
+                  <SkipForward size={14} aria-hidden="true" /> Skip
+                </button>
+              )}
               <span className="orbit-keyboard">
                 {view === 'exterior' && 'L inspects a headlight. '}
                 {isHeadlamp(view) && 'L returns to the exterior. '}
@@ -2455,107 +2514,21 @@ export function PearlViewer({
                 type="button"
                 className="garage-gear"
                 ref={gearButton}
-                aria-label="Accessories"
+                aria-label="Accessories and builds"
                 aria-expanded={drawer === 'gear'}
                 aria-controls={drawer === 'gear' ? 'garage-gear' : undefined}
-                title="Bikes, roof gear, spoiler, wheels, lighting and Sport"
-                data-equipped={!!(roofOn || tentOn || rackOn || Object.keys(equipment).length)}
+                title="Accessories, presets and saved builds"
+                data-equipped={!!library.current.spoiler || library.current.roof !== 'none' ||
+                  library.current.hitch !== 'none' || library.current.ditch ||
+                  library.current.sport || library.current.wheels}
                 onClick={() => toggleDrawer('gear')}
               >
                 <Luggage size={18} aria-hidden="true" />
-                <span>Accessories</span>
+                <span className="gear-long">Accessories</span>
+                <span className="gear-short">Build</span>
                 <ChevronDown size={14} aria-hidden="true" />
               </button>
             </div>
-            {drawer === 'gear' && (
-              <div
-                className="garage-popover gear-picker"
-                id="garage-gear"
-                role="group"
-                aria-label="Vehicle accessories"
-                onClick={(e) => {
-                  if (e.target.closest('button')) closeDrawer()
-                }}
-              >
-                <button
-                  type="button"
-                  className="rack-button"
-                  aria-label="Bike rack"
-                  aria-pressed={!!rackOn}
-                  title={
-                    rackOn
-                      ? 'Remove bikes and Yakima RidgeBack 2'
-                      : 'Bring a passenger, two helmets and two Trek bikes'
-                  }
-                  onClick={() => controls.current?.toggleRack()}
-                >
-                  <Bike size={20} aria-hidden="true" />
-                  Bike rack
-                  <small>{rackOn ? 'Remove' : 'Install'}</small>
-                </button>
-                <RoofBoxButton
-                  active={roofOn}
-                  open={boxOpen}
-                  onClick={() => controls.current?.toggleRoof(roofOn ? 'lid' : 'box')}
-                />
-                <button
-                  type="button"
-                  className="tent-button"
-                  aria-label="Roof tent"
-                  aria-pressed={!!tentOn}
-                  title={
-                    tentOn
-                      ? tentOpen
-                        ? 'Fold roof tent'
-                        : 'Deploy roof tent'
-                      : 'Install folded roof tent'
-                  }
-                  onClick={() => controls.current.toggleRoof('tent')}
-                >
-                  <Tent size={20} aria-hidden="true" />
-                  Roof tent
-                  <small>{tentOn ? (tentOpen ? 'Fold' : 'Deploy') : 'Install'}</small>
-                </button>
-                {packages.map(([id, label, Icon, description]) => (
-                  <button
-                    key={id}
-                    type="button"
-                    aria-label={label}
-                    aria-pressed={!!equipment[id]}
-                    title={equipment[id] ? 'Remove ' + label : description}
-                    onClick={() => controls.current.toggleTrail(id)}
-                  >
-                    <Icon size={20} aria-hidden="true" />
-                    {label}
-                    <small>{equipment[id] ? 'Remove' : 'Install'}</small>
-                  </button>
-                ))}
-                {(equipment.ditch || equipment.roof) && (
-                  <button
-                    type="button"
-                    className="trail-light-switch"
-                    aria-label="Off-road lights"
-                    aria-pressed={!!trailLights}
-                    onClick={() => controls.current.toggleTrailLights()}
-                  >
-                    <Lightbulb size={15} aria-hidden="true" />
-                    {equipment.ditch && equipment.roof
-                      ? 'Flood bar and ditch lights'
-                      : equipment.roof ? 'Flood bar power' : 'Ditch lights'}
-                    <b>{trailLights ? 'On' : 'Off'}</b>
-                  </button>
-                )}
-                {(tentOn || roofOn) && (
-                  <button
-                    type="button"
-                    className="remove-tent"
-                    onClick={() => controls.current.toggleRoof(tentOn ? 'remove' : 'box')}
-                  >
-                    <X size={14} /> Remove roof {tentOn ? 'tent' : 'box'}
-                  </button>
-                )}
-              </div>
-            )}
             <button
               type="button"
               className="garage-views"
