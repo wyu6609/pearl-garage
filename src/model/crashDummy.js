@@ -2,7 +2,7 @@ import * as T from 'three'
 import { axis, columnTilt, hub } from './steering.js'
 
 const { PI, sin, cos } = Math
-const { smoothstep, lerp } = T.MathUtils
+const { smoothstep } = T.MathUtils
 const V = (x, y, z) => new T.Vector3(x, y, z)
 const gold = 0xffb54c,
   orange = 0xff6414,
@@ -17,7 +17,7 @@ const vertical = V(0, 1, 0)
 
 // Pack the marker graphics, fasteners and molded surfaces on each moving
 // segment into a single draw. All dimensions are in the seated car frame.
-function casting(name, material, shape) {
+export function casting(name, material, shape) {
   const positions = [],
     colors = [],
     normals = [],
@@ -100,7 +100,7 @@ function casting(name, material, shape) {
   return mesh
 }
 
-function headForm(mat) {
+export function headForm(mat) {
   return casting('ATD head', mat, ({ mold, oval, target, tube, drum }) => {
     // The steel neck coupling is the pitch pivot, below the ear.
     mold(
@@ -163,7 +163,7 @@ function headForm(mat) {
   })
 }
 
-function chestForm(mat) {
+export function chestForm(mat) {
   return casting('ATD torso', mat, ({ mold, oval, target, tube, drum }) => {
     mold(
       orange,
@@ -201,7 +201,7 @@ function chestForm(mat) {
 }
 
 // A ribbon whose ends stay on the pillar and buckle as the thorax moves.
-function shoulderWebbing() {
+export function shoulderWebbing() {
   const stations = [
     [0.22, 1.299, 0.674, 0],
     [0.013, 1.257, 0.596, 0.75],
@@ -246,7 +246,7 @@ function shoulderWebbing() {
   return { mesh, update }
 }
 
-function lowerBody(mat) {
+export function lowerBody(mat) {
   return casting('ATD pelvis and legs', mat, ({ oval, drum, target, tube }) => {
     for (const s of [-1, 1]) {
       const z = hub.z + 0.113 * s
@@ -275,7 +275,7 @@ function lowerBody(mat) {
 
 // Upper and lower arm lengths stay fixed. The elbow bends down and out
 // when the wrists are pushed off the wheel by the inflating cushion.
-function arm(side, mat, root) {
+export function arm(side, mat, root) {
   const s = side
   const upper = casting('ATD upper arm', mat, ({ mold, drum, target }) => {
     mold(gold, [
@@ -335,20 +335,31 @@ function arm(side, mat, root) {
     part.quaternion.setFromRotationMatrix(matrix.makeBasis(cross, line, pole))
     part.position.copy(from)
   }
-  return function (chest, release, raise, settle) {
+  return function (chest, release, raise, settle, side, drift, lap = false) {
     shoulder.copy(base).applyMatrix4(chest.matrix)
     wrist.set(
       -0.455 + 0.064 * release + 0.095 * settle,
       1.067 + 0.102 * raise - 0.16 * settle,
-      hub.z + s * (0.178 + 0.107 * release - 0.049 * settle),
+      hub.z + s * (0.178 + (side ? 0.012 : 0.107) * release - 0.049 * settle) + drift,
     )
+    // The outboard arm recoils below the curtain as its grip releases.
+    if (!side && !lap && s > 0) {
+      wrist.x += 0.088 * release
+      wrist.y -= 0.156 * raise
+      wrist.z -= 0.043 * release
+    }
+    if (lap) wrist.set(-0.355 - 0.06 * raise, 0.866 + 0.083 * raise, hub.z + s * 0.123 + drift)
     hand.position.copy(wrist)
-    hand.rotation.set(-s * 0.39 * release, s * 0.27 * release, -0.24 * raise + 0.22 * settle)
+    hand.rotation.set(
+      lap ? s * 1.42 : -s * 0.39 * release,
+      s * 0.27 * release,
+      -0.24 * raise + 0.22 * settle,
+    )
     line.subVectors(wrist, shoulder)
     const length = line.length()
     line.divideScalar(length)
     const projection = (length * length + 0.25 ** 2 - 0.237 ** 2) / (2 * length)
-    bend.set(0, -1, s * 0.28)
+    bend.set(0, -1, s * (lap ? 0.04 : side ? 0.28 - 0.34 * release : 0.28))
     bend.addScaledVector(line, -bend.dot(line)).normalize()
     elbow
       .copy(shoulder)
@@ -370,17 +381,26 @@ function airbag() {
     geometry,
     new T.MeshStandardMaterial({ color: 0xf2f0db, roughness: 0.89, side: T.DoubleSide }),
   )
+  // Both front cushions can inflate closer to the dash lens than its
+  // near plane (set to exclude the mirror). Keep the fabric closed in
+  // that view while preserving the projected silhouette and UVs.
+  mesh.material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader.replace(
+      '#include <project_vertex>',
+      '#include <project_vertex>\n gl_Position.z = max(gl_Position.z, -0.9999 * gl_Position.w);',
+    )
+  }
   mesh.name = 'ATD driver airbag'
   mesh.rotation.z = columnTilt
   mesh.position.copy(hub).addScaledVector(axis, 0.046)
   mesh.frustumCulled = false
-  function update(t) {
+  function update(t, motion) {
     mesh.visible = t > 0.013
     if (!mesh.visible) return
     const deploy = smoothstep(t, 0.013, 0.041)
     const compress = smoothstep(t, 0.041, 0.097) * (1 - smoothstep(t, 0.098, 0.17))
     const vent = smoothstep(t, 0.095, 0.39)
-    const depth = deploy * (0.232 - 0.092 * compress - 0.163 * vent)
+    const depth = deploy * (0.232 - 0.092 * compress * motion - 0.163 * vent)
     const r = deploy * (0.288 - 0.094 * vent)
     for (let i = 0; i < rest.length; i += 3) {
       const x = rest[i],
@@ -406,6 +426,192 @@ function airbag() {
   return { mesh, update }
 }
 
+// A broad, tapered cushion unfolds from the top of the dash toward the
+// passenger. Keep the root fixed as the nose compresses and fabric vents.
+function passengerBag(material) {
+  const geometry = new T.SphereGeometry(1, 40, 24)
+  const pos = geometry.attributes.position
+  const mesh = new T.Mesh(geometry, material)
+  mesh.name = 'ATD passenger airbag'
+  mesh.frustumCulled = false
+  mesh.position.set(-0.722, 1.153, -hub.z)
+  const profile = []
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i),
+      y = pos.getY(i),
+      z = pos.getZ(i)
+    const reach = 0.5 + 0.5 * x
+    const gather = sin(16 * Math.atan2(y, z) + 4 * x) * (1 - x * x)
+    const seam = 1 - 0.038 * Math.exp(-340 * (x - 0.18) ** 2)
+    profile.push({
+      reach,
+      gather,
+      rise: 0.156 * reach + 0.206 * y * reach ** 0.35 * seam,
+      width: 0.258 * z * seam,
+    })
+  }
+  pos.array.fill(0)
+  function update(t, motion) {
+    mesh.visible = t > 0.013
+    if (!mesh.visible) return
+    const fill = smoothstep(t, 0.013, 0.043)
+    const load = smoothstep(t, 0.043, 0.09) * (1 - smoothstep(t, 0.095, 0.17))
+    const vent = smoothstep(t, 0.098, 0.42)
+    const depth = 0.479 - 0.112 * load * motion - 0.263 * vent
+    for (let i = 0; i < profile.length; i++) {
+      const { reach, gather, rise, width } = profile[i]
+      const fold = gather * (0.006 + 0.016 * vent)
+      pos.setXYZ(
+        i,
+        fill * (depth * reach + fold),
+        fill * (rise * (1 - 0.49 * vent) - 0.27 * reach * vent + fold),
+        fill * width * (1 - 0.21 * vent),
+      )
+    }
+    pos.needsUpdate = true
+    geometry.computeVertexNormals()
+  }
+  return { mesh, update }
+}
+
+// A continuous roof-rail bag with a front chamber under the A pillar,
+// a narrower bridge at the B pillar and a second lobe over the rear seat.
+// Both sides share the fabric and the animated mesh on a frontal run.
+function roofCurtains(material) {
+  const geometry = new T.BoxGeometry(2, 2, 2, 144, 32, 1)
+  const pos = geometry.attributes.position
+  const fabric = material.clone()
+  fabric.vertexColors = true
+  const color = new T.BufferAttribute(new Float32Array(pos.count * 3), 3)
+  geometry.setAttribute('color', color)
+  const panel = new T.Mesh(geometry, fabric)
+  panel.name = 'ATD side curtain'
+  panel.frustumCulled = false
+  const opposite = panel.clone()
+  opposite.name = 'ATD opposite curtain'
+  opposite.scale.z = -1
+
+  // Each point is described once in the flat pattern. Depth and shading
+  // follow the stitched baffles, round tethers and the perimeter weld.
+  const profile = []
+  for (let i = 0; i < pos.count; i++) {
+    const u = (pos.getX(i) + 1) / 2
+    const v = (1 - pos.getY(i)) / 2
+    const x = -0.327 + 2.01 * u
+    const top = 1.609 - 0.094 * (1 - u) ** 10 - 0.038 * u ** 9
+    const front = u < 1 / 3
+    const section = front ? 3 * u : Math.min(1, (u - 1 / 3) * 2)
+    const lobe = Math.max(0, sin(PI * section)) ** 0.39
+    const edge = Math.min(4 * u, 4 * (1 - u), v, 1 - v)
+    const hem = 1 - smoothstep(edge, 0.012, 0.065)
+    const pleat = sin(PI * (12 * u + 0.052 * sin(PI * v)))
+    const ribs = smoothstep(v, 0.08, 0.2) * (1 - smoothstep(v, 0.77, 0.89))
+    const seam = (1 - smoothstep(Math.abs(pleat), 0.13, 0.61)) * ribs
+    const column = Math.round(12 * u - 0.5)
+    const radius = Math.hypot(
+      (12 * u - column - 0.5) * 0.186,
+      (v - (column % 2 ? 0.41 : 0.59)) * 0.485,
+    )
+    const dimple = 1 - smoothstep(radius, 0.006, 0.036)
+    const pinch = Math.max(hem, seam, dimple)
+    const shade = 1 - 0.34 * pinch - 0.11 * hem - 0.21 * dimple
+    color.setXYZ(i, shade, shade, shade)
+    const chamber = (0.041 + 0.025 * lobe) * (0.83 + 0.17 * Math.abs(pleat))
+    const thickness = pos.getZ(i) * (0.002 + chamber * (1 - 0.94 * pinch))
+    const fold = 0.0028 * sin(u * 157 + 4 * v) + 0.0016 * cos(46 * v + 12 * u)
+    const drop =
+      0.375 + 0.144 * lobe + 0.012 * Math.abs(pleat) - 0.078 * (1 - u) ** 8 - 0.067 * u ** 6
+    const reach = 0.409 * (1 - u) ** 3 - 0.012 * sin(22 * u)
+    const crush = (0.11 + 0.07 * v) * (1 - smoothstep(x, 0, 0.79))
+    const delay = 0.005 * Math.abs(u - 0.4) + 0.002 * v
+    profile.push({ x, v, top, drop, reach, fold, thickness, crush, delay })
+  }
+  pos.array.fill(0)
+  const center = V()
+  function update(t, side, intrusion, dual, head) {
+    panel.visible = (!!side || dual) && t > 0.009
+    opposite.visible = dual && panel.visible
+    if (!panel.visible) return
+    // The leading edge unrolls before the chambers round out. A damped
+    // swing brings the hem back against the glass after the initial pulse.
+    if (side > 0) center.set(0, 0.102, 0).applyQuaternion(head.quaternion).add(head.position)
+    const vent = smoothstep(t, 0.077, 0.43)
+    const sway = 0.025 * sin(77 * (t - 0.034)) * Math.exp(-15 * Math.max(0, t - 0.034))
+    for (let i = 0; i < profile.length; i++) {
+      const { x, v, top, drop, reach, fold, thickness, crush, delay } = profile[i]
+      const fill = smoothstep(t - delay, 0.009, 0.032)
+      const pressure = smoothstep(t - delay, 0.014, 0.036) * (1 - 0.26 * vent)
+      const hang = v * fill
+      const width = thickness * pressure * (1 - 0.53 * intrusion)
+      const across = x - reach * hang
+      const height = top - hang * (drop + 0.019 * vent + fold)
+      let z = 0.641 + hang * (0.088 + sway) + width + fill * fold * (1 + vent) - intrusion * crush
+      // The driver's larger outboard excursion compresses the curtain.
+      // Approximate the contact patch with a curved surface at the temple.
+      if (side > 0 && across < 0.12) {
+        const r2 = (across - center.x) ** 2 + (height - center.y) ** 2
+        z = Math.max(z, center.z + 0.102 + 0.12 * width - 2.7 * r2)
+      }
+      pos.setXYZ(i, across, height, (side || 1) * z)
+    }
+    pos.needsUpdate = true
+    geometry.computeVertexNormals()
+  }
+  return { panel, opposite, update }
+}
+
+// The outboard seat cushion opens toward the dash and vents on rebound.
+function seatAirbag(material) {
+  const geometry = new T.BoxGeometry(2, 2, 2, 24, 20, 1)
+  const pos = geometry.attributes.position
+  const panel = new T.Mesh(geometry, material)
+  panel.name = 'ATD seat airbag'
+  panel.frustumCulled = false
+  const profile = []
+  for (let i = 0; i < pos.count; i++) {
+    const u = (pos.getX(i) + 1) / 2
+    const v = (1 - pos.getY(i)) / 2
+    const rim = (sin(PI * u) * sin(PI * v)) ** 0.34
+    const seam = sin(3 * PI * u + 0.55 * sin(PI * v)) ** 8
+    const fold = 0.003 * sin(u * 137 + 2 * v) + 0.002 * cos(v * 42 - u * 24)
+    const thickness = pos.getZ(i) * (0.002 + rim * (0.056 - 0.035 * seam))
+    const x = u * (-0.43 + 0.055 * (2 * v - 1) ** 2)
+    const y = (0.5 - v) * (0.4 + 0.156 * rim)
+    const crush = 0.15 + 0.18 * v
+    profile.push({ x, y, fold, thickness, crush })
+  }
+  pos.array.fill(0)
+  function update(t, side, intrusion) {
+    panel.visible = !!side && t > 0.009
+    if (!panel.visible) return
+    const fill = smoothstep(t, 0.009, 0.027)
+    const vent = smoothstep(t, 0.087, 0.39) * 0.8
+    for (let i = 0; i < profile.length; i++) {
+      const { x, y, fold, thickness, crush } = profile[i]
+      const z = 0.631 + 0.101 * fill
+      const width = thickness * (1 - vent) * (1 - intrusion * 1.5)
+      pos.setXYZ(
+        i,
+        0.04 + fill * x,
+        0.95 + fill * (y - 0.095 * vent),
+        side * (z + fill * (width + fold * (1 + vent)) - intrusion * crush),
+      )
+    }
+    pos.needsUpdate = true
+    geometry.computeVertexNormals()
+  }
+  return { mesh: panel, update }
+}
+
+// Game response, normalized to the original 50 mph animation. Above that
+// speed the belt limits excursion, especially beside the struck door.
+// The speedless pose used in isolated model previews retains full motion.
+export function restraintMotion(mph = 50, near = false) {
+  const ratio = T.MathUtils.clamp(mph, 0, 150) / 50
+  if (ratio <= 1) return ratio
+  return 1 + (near ? 0.13 : 0.32) * (1 - Math.exp(1 - ratio))
+}
+
 export function makeCrashDummy() {
   const root = new T.Group()
   root.name = 'Belted test dummy'
@@ -413,50 +619,92 @@ export function makeCrashDummy() {
   const head = headForm(mat),
     torso = chestForm(mat),
     belt = shoulderWebbing(),
-    cushion = airbag()
+    cushion = airbag(),
+    passenger = passengerBag(cushion.mesh.material),
+    curtain = roofCurtains(cushion.mesh.material),
+    bolster = seatAirbag(cushion.mesh.material)
   const neck = casting('ATD neck', mat, ({ drum }) => {
     drum(rubber, [0, 0.042, 0], 0.043, 0.092)
     for (let i = 0; i < 5; i++)
       drum(i % 2 ? alloy : 0x45494e, [0, i * 0.017 + 0.009, 0], 0.047, 0.009)
   })
-  root.add(lowerBody(mat), torso, neck, head, belt.mesh, cushion.mesh)
+  root.add(
+    lowerBody(mat),
+    torso,
+    neck,
+    head,
+    belt.mesh,
+    cushion.mesh,
+    passenger.mesh,
+    curtain.panel,
+    curtain.opposite,
+    bolster.mesh,
+  )
   const arms = [arm(1, mat, root), arm(-1, mat, root)]
   const n = V(),
     up = V()
-  let lastTime
-  function update(test) {
+  let lastTime, lastSide, lastIntrusion, lastMph
+  function update(test, measureOnly = false) {
     const t = T.MathUtils.clamp(test.impactTime, 0, 0.46)
-    if (t === lastTime) return
-    lastTime = t
+    const side = test.side || 0
+    const intrusion = side ? T.MathUtils.clamp(test.intrusion || 0, 0, 0.32) : 0
+    const mph = test.mph
+    if (t === lastTime && side === lastSide && intrusion === lastIntrusion && mph === lastMph)
+      return
+    lastMph = mph
+    lastSide = side
+    lastIntrusion = intrusion
+    lastTime = measureOnly ? undefined : t
     // A staged, illustrative response to deceleration. The belt takes up
     // first, the head lags the chest, then both rebound toward the seat.
-    const pulse = (a, b, c) => smoothstep(t, a, b) * (1 - smoothstep(t, b, c))
+    const motion = restraintMotion(mph, side > 0)
+    const pulse = (a, b, c) => motion * smoothstep(t, a, b) * (1 - smoothstep(t, b, c))
     const load = pulse(0.001, 0.082, 0.2),
       rebound = pulse(0.146, 0.21, 0.34)
-    const slump = smoothstep(t, 0.21, 0.46)
+    const slump = smoothstep(t, 0.21, 0.46) * motion * smoothstep(motion, 0.25, 1)
     const angle = 0.127 * load - 0.036 * rebound + 0.04 * slump
-    torso.rotation.z = angle
+    // The struck door and seat cushion limit the driver's near-side
+    // excursion. A passenger-side hit leaves more room toward the console.
+    const lateral =
+      side && side * (pulse(0.003, 0.071, 0.171) - 0.43 * pulse(0.132, 0.205, 0.36) + 0.19 * slump)
+    const roll = lateral * (side > 0 ? 0.156 - 0.24 * intrusion : 0.31)
+    const pitch = side ? angle * 0.26 : angle
+    torso.rotation.set(roll, 0, pitch)
     torso.position.copy(hip).sub(n.copy(hip).applyQuaternion(torso.quaternion))
-    torso.position.x -= 0.021 * load + 0.006 * slump
+    torso.position.x -= (side ? 0.005 : 0.021) * load + 0.006 * slump
     torso.position.y -= 0.012 * load + 0.006 * slump
     torso.updateMatrix()
-    belt.update(torso)
+    if (!measureOnly) belt.update(torso)
     const nod = pulse(0.016, 0.096, 0.201) - 0.34 * pulse(0.167, 0.232, 0.36)
     neck.position.set(-0.11, 1.221, hub.z).applyMatrix4(torso.matrix)
-    neck.rotation.z = angle + 0.184 * nod + 0.064 * slump
+    const lateralNod =
+      side && side * (pulse(0.009, 0.086, 0.196) - 0.41 * pulse(0.159, 0.221, 0.39) + 0.15 * slump)
+    const flex = side ? 0.21 * nod : nod
+    neck.rotation.set(roll + 0.24 * lateralNod, 0, pitch + 0.184 * flex + 0.064 * slump)
     up.copy(vertical).applyQuaternion(neck.quaternion)
     head.position.copy(neck.position).addScaledVector(up, 0.067)
     head.position.x -= 0.026
-    head.rotation.z = angle + 0.313 * nod + 0.13 * slump
-    const release = smoothstep(t, 0.028, 0.067),
-      raise = pulse(0.03, 0.108, 0.27)
-    for (const place of arms) place(torso, release, raise, slump)
-    cushion.update(t)
+    head.rotation.set(roll + 0.43 * lateralNod, 0, pitch + 0.313 * flex + 0.13 * slump)
+    if (measureOnly) return
+    // A parking knock keeps both grips on the wheel. Once a bag opens,
+    // the hands release early, with less follow-through at lower speeds.
+    const deploy = mph === undefined || mph >= 15
+    const release = deploy ? smoothstep(t, 0.028, 0.067) * (0.6 + 0.4 * motion) : 0
+    const raise = deploy ? pulse(0.03, 0.108, 0.27) : 0
+    const drift = lateral * (side > 0 ? 0.029 : 0.115) * release
+    for (const place of arms)
+      place(torso, release, side ? raise * 0.33 : raise, deploy ? slump : 0, side, drift)
+    const front = deploy && !side ? t : 0
+    cushion.update(front, motion)
+    passenger.update(front, motion)
+    curtain.update(deploy ? t : 0, side, intrusion, !side && mph >= 50, head)
+    bolster.update(deploy ? t : 0, side, intrusion)
   }
   update({ impactTime: -1 })
   function dispose() {
-    root.traverse((part) => part.geometry?.dispose())
-    for (const material of [mat, belt.mesh.material, cushion.mesh.material]) material.dispose()
+    for (const geometry of new Set(root.children.map((part) => part.geometry))) geometry.dispose()
+    for (const material of [mat, belt.mesh.material, cushion.mesh.material, curtain.panel.material])
+      material.dispose()
     root.removeFromParent()
   }
   return { root, update, dispose }

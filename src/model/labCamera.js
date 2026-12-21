@@ -1,0 +1,291 @@
+import { Vector3, Euler } from 'three'
+import { contactTime, finish as defaultFinish } from '../crashTest.js'
+import { impactMph } from '../sideMotion.js'
+
+// Allow for a camera behind either end of the extended 236 m hall.
+const hallFar = 260
+
+const clamp = (v, low, high) => Math.max(low, Math.min(high, v))
+function smooth(time, start, duration) {
+  const u = clamp((time - start) / duration, 0, 1)
+  return u * u * (3 - 2 * u)
+}
+
+function pose(x, y, z, tx, ty, tz, span) {
+  return { x, y, z, tx, ty, tz, span }
+}
+
+function blend(a, b, amount) {
+  if (!amount) return a
+  if (amount === 1) return b
+  const mix = (u, v) => u + (v - u) * amount
+  return pose(
+    mix(a.x, b.x),
+    mix(a.y, b.y),
+    mix(a.z, b.z),
+    mix(a.tx, b.tx),
+    mix(a.ty, b.ty),
+    mix(a.tz, b.tz),
+    mix(a.span, b.span),
+  )
+}
+
+function frontal(test, aspect, auto) {
+  if (test.phase === 'ready') {
+    // Bake arrival into the pose so grabbing the camera during the
+    // transition starts from exactly the view already on screen.
+    const entry = auto ? 1 - smooth(test.arrival ?? 1, 0, 1) : 0
+    return pose(
+      -5.42 + entry * 0.45,
+      2.96 + entry * 0.78,
+      5.53,
+      -0.14,
+      0.8,
+      0,
+      Math.max(3.8, 6.34 / aspect) * (1 + 0.085 * entry),
+    )
+  }
+  // Hold the driver through the side window, then move out to the rail
+  // and briefly follow the released trim through the first impact.
+  const t = test.impactTime
+  const wide = auto ? smooth(test.elapsed, 1.42, 1.55) : 1
+  const approach = auto ? 1 - smooth(t, -3.2, 3) : 0
+  const detail = auto ? smooth(t, 0.032, 0.083) * (1 - smooth(t, 0.25, 0.55)) : 0
+  return blend(
+    pose(0.06, 1.35, 2.46, -0.24, 1.27, 0.43, Math.max(0.8, 1.08 / aspect)),
+    pose(
+      -0.63 - 4.54 * approach,
+      1.33 + 0.53 * approach + 0.68 * detail,
+      8 - 1.55 * approach,
+      -0.54 - 0.73 * detail,
+      0.87,
+      0,
+      Math.max(3.55, 7.15 / aspect) * (1 - 0.42 * detail),
+    ),
+    wide,
+  )
+}
+
+function crossing(test, aspect, auto) {
+  const side = test.side
+  // Leave room for the observation deck behind the passenger-side lens.
+  const reach = side < 0 ? 7.91 : 8.27
+  if (test.phase !== 'ready' && !auto)
+    return pose(-reach, 3.62, 2.45 * side, 0, 0.89, 1.85 * side, Math.max(5.44, 9.08 / aspect))
+
+  // View the launch along the rail. Swing across it as the gap closes.
+  // Bisect the bearings to the two outer corners so the distant striker
+  // never slides out of the frame as it draws alongside Pearl.
+  const range = Math.max(3.24, Math.abs(test.strikerZ ?? 35))
+  // A longer approach at high speed avoids a whip-pan at the last moment.
+  const swing = 24.76 + 21 * smooth(test.mph ?? impactMph, impactMph, 100)
+  const turn = smooth(swing + 3.24 - range, 0, swing)
+  const distance = 4.86 + (reach - 4.86) * turn
+  const z = -6.45 + 8.9 * turn
+  const left = Math.atan2(-1 - z, distance + (z < -1 ? 2.32 : -2.32))
+  const right = Math.atan2(range + 2.32 - z, distance - 1.22)
+  const aim = (left + right) * 0.5
+  const width = (2.32 * distance * Math.tan((right - left) / 2)) / Math.cos(aim)
+  const height = 2.86 + 0.76 * turn
+  const target = 0.6 + 0.3 * turn ** 3
+  // Leave vertical clearance under the nearest tire on short screens.
+  const rangeToAim = distance / Math.cos(aim)
+  const near = (distance - 2.32) * Math.cos(aim) - (1 + z) * Math.sin(aim)
+  const pitch = Math.atan2(height - target, rangeToAim)
+  const bottom = Math.tan(Math.atan2(height, near) - pitch)
+  const clearance = (2 * rangeToAim * bottom) / (0.8 * Math.cos(pitch))
+  const track = pose(
+    -distance,
+    height,
+    z * side,
+    0,
+    target,
+    (z + distance * Math.tan(aim)) * side,
+    Math.max(5.9 - 0.52 * turn, width / aspect, clearance),
+  )
+  // After a fast impact the cars can slide tens of metres apart. Follow
+  // Pearl once clear, leaving room for its full diagonal as it spins.
+  const slide = smooth(test.mph ?? impactMph, impactMph, 20) * smooth(test.impactTime, 0.1, 0.4)
+  return blend(
+    track,
+    pose(-7.65, 4.12, side * 1.6, 0, 0.78, 0.44 * side, Math.max(5.6, 7.84 / aspect)),
+    slide,
+  )
+}
+
+// Keep the orbit inside the hall. Raising the view exposes more of the
+// vehicle's length, so allow extra headroom for an overhead inspection.
+function orbit(aspect, yaw, pitch, zoom, side, carYaw = 0) {
+  const focus = smooth(zoom, 1, 1.3)
+  const dx = Math.cos(pitch) * Math.sin(yaw)
+  const dz = Math.cos(pitch) * Math.cos(yaw)
+  // The damaged door can face the opposite direction after a spin.
+  const offset = side ? -0.18 : -0.96
+  const c = Math.cos(carYaw)
+  const s = Math.sin(carYaw)
+  const x = 0.6 * dx + (offset * c + 0.45 * side * s) * focus
+  const y = 0.61 + 0.18 * focus
+  const z = 0.6 * dz + (0.45 * side * c - offset * s) * focus
+  const overhead = smooth(pitch, 0.26, 0.95)
+  const required = Math.max(3.48 + 2.54 * overhead, (5.5 + 0.22 * overhead) / aspect)
+  return pose(x + 7.3 * dx, y + 7.3 * Math.sin(pitch), z + 7.3 * dz, x, y, z, required / zoom)
+}
+
+// A straight dolly to the struck side after a large rotation can pass
+// through the wreck. Move on the shortest horizontal arc around it.
+function sideFinish(track, end, amount) {
+  if (amount === 1) return end
+  const start = Math.atan2(track.x, track.z)
+  const angle = Math.atan2(end.x, end.z) - start
+  const turn = Math.atan2(Math.sin(angle), Math.cos(angle))
+  const view = blend(track, end, amount)
+  if (Math.abs(turn) < 1) return view
+  const radius = Math.hypot(track.x, track.z) * (1 - amount) + Math.hypot(end.x, end.z) * amount
+  view.x = radius * Math.sin(start + turn * amount)
+  view.z = radius * Math.cos(start + turn * amount)
+  return view
+}
+
+function inspectPose(test, aspect, base, endYaw, settled) {
+  const input = test.inspect
+  const yaw = input.yaw ?? 0
+  const pitch = clamp(input.pitch ?? 0, -0.26, 0.95)
+  const zoom = clamp(input.zoom ?? 1, 0.72, 2.6)
+  // Pure zoom changes the field of view of the current camera. A zoom
+  // gesture alone must never pull the player out of the dummy camera.
+  if (!input.anchor && !yaw && !pitch && !settled) return { ...base, span: base.span / zoom }
+  // Start exactly at the live shot. Once the player takes control, hold
+  // their angle relative to Pearl instead of fighting the auto dolly.
+  if (!input.anchor) {
+    const dx = base.x - base.tx
+    const dz = base.z - base.tz
+    const elevation = Math.atan2(base.y - base.ty, Math.hypot(dx, dz))
+    input.anchor = {
+      base,
+      time: test.elapsed,
+      amount: settled ? 1 : 0,
+      yaw: settled ? endYaw : Math.atan2(dx, dz),
+      pitch: settled ? 0.3 : clamp(elevation, 0.2, 0.48),
+    }
+  }
+  const a = input.anchor
+  const movement = Math.max(Math.abs(yaw), Math.abs(pitch) * 1.8, Math.abs(Math.log(zoom)))
+  a.amount = Math.max(a.amount, smooth(movement, 0, 0.45), smooth(test.elapsed - a.time, 0, 0.65))
+  const target = orbit(
+    aspect,
+    a.yaw + yaw,
+    clamp(a.pitch + pitch, 0.04, 1.25),
+    zoom,
+    test.side || 0,
+    test.yaw,
+  )
+  return blend({ ...a.base, span: a.base.span / zoom }, target, a.amount)
+}
+
+// Cabin-mounted lens just below the rear-view mirror. Follow the sprung
+// body through pitch, roll and yaw. Looking around rotates in place.
+export function inside(camera, test, rear = false) {
+  const t = Math.max(0, test.impactTime)
+  const load = Math.min(1.35, (test.mph ?? impactMph) / impactMph)
+  const pitch = test.side ? 0 : load * 0.057 * Math.sin(17 * t) * Math.exp(-5 * t)
+  const roll = test.roll ?? 0,
+    yaw = test.yaw ?? 0
+  const eye = rear ? new Vector3(0.162, 1.355, 0) : new Vector3(-0.71, 1.397, 0)
+  const focus = new Vector3(rear ? 0.843 : -0.115, 1.2, 0)
+  const look = rear ? test.rearLook : test.inspect
+  const dir = focus.sub(eye)
+  const depth = dir.length()
+  const bearing = Math.atan2(dir.z, dir.x) - (look?.yaw ?? 0)
+  const tilt = clamp(Math.asin(dir.y / depth) - (look?.pitch ?? 0), -1.25, 0.85)
+  dir.set(Math.cos(bearing) * Math.cos(tilt), Math.sin(tilt), Math.sin(bearing) * Math.cos(tilt))
+  const chassis = new Euler(roll, yaw, pitch, 'YXZ')
+  const translation = new Vector3(
+    0.46 * Math.sin(pitch),
+    -0.28 * pitch - 0.025 * Math.abs(roll),
+    -0.46 * Math.sin(roll),
+  )
+  camera.position
+    .copy(eye)
+    .applyEuler(chassis)
+    .add(translation.applyAxisAngle(new Vector3(0, 1, 0), yaw))
+  camera.up.set(0, 1, 0).applyEuler(chassis)
+  camera.lookAt(dir.applyEuler(chassis).add(camera.position))
+  // Greater belt excursion brings the front dummies closer to the lens.
+  // Set the field once per run, without a zoom pulse during contact.
+  const extra = rear || test.side ? 0 : 0.13 * smooth(test.mph ?? impactMph, impactMph, 80)
+  const span = Math.max(1.05, 1.8 / camera.aspect) * (1 + extra)
+  camera.fov = (Math.atan(span / (2 * depth)) * 360) / Math.PI
+  camera.zoom = clamp(look?.zoom ?? 1, 0.72, 2.6)
+  camera.near = rear ? 0.055 : 0.267
+  camera.far = hallFar
+  camera.updateProjectionMatrix()
+  camera.updateMatrixWorld()
+}
+
+export function frameCrashCamera(camera, test, reduced) {
+  const { aspect } = camera
+  const side = test.side || 0
+  if (test.shot === 'dummy') {
+    inside(camera, test)
+    return side ? 0 : 1
+  }
+  const auto = !reduced && test.shot === 'auto'
+  const track = side ? crossing(test, aspect, auto) : frontal(test, aspect, auto)
+  const endYaw = side ? (side > 0 ? -0.21 : Math.PI + 0.21) + (test.yaw ?? 0) : -0.94
+  // Use playback time for the last move, independent of slow motion.
+  const time = test.elapsed - contactTime
+  const remaining = (test.finish ?? defaultFinish) - test.elapsed
+  const finish = auto ? (side ? smooth(1.46 - remaining, 0, 1.42) : smooth(time, 4.82, 1.84)) : 0
+  let view = track
+  if (finish) {
+    const end = orbit(aspect, endYaw, 0.3, 1, side)
+    view = side ? sideFinish(track, end, finish) : blend(track, end, finish)
+  }
+  if (test.inspect) view = inspectPose(test, aspect, view, endYaw, finish === 1)
+  const { x, y, z, tx, ty, tz, span } = view
+  const distance = Math.hypot(x - tx, y - ty, z - tz)
+  camera.position.set(x, y, z)
+  camera.fov = (Math.atan(span / (2 * distance)) * 360) / Math.PI
+  camera.zoom = 1
+  camera.near = 0.024
+  camera.far = hallFar
+  camera.up.set(0, 1, 0)
+  camera.lookAt(tx, ty, tz)
+  camera.updateProjectionMatrix()
+  camera.updateMatrixWorld()
+
+  if (side) return 0
+  const barrier = auto || test.inspect ? 1 - smooth(time, 4.5, 1.02) : 1
+  return test.inspect ? barrier * smooth(x + test.x, -0.2, 1.5) : barrier
+}
+
+// Both feeds use the same frozen or running simulation pose. Render straight
+// to two disjoint scissor rectangles and always restore the full drawing area.
+export function splitCabin(renderer, scene, camera, test, width, height) {
+  const horizontal = width >= 1.38 * height
+  const w = horizontal ? Math.floor(width / 2) : width
+  const h = horizontal ? height : Math.floor(height / 2)
+  const aspect = camera.aspect
+  const zoom = camera.zoom
+  renderer.setScissorTest(true)
+  function render(rear, x, y, wide, high) {
+    renderer.setScissor(x, y, wide, high)
+    renderer.setViewport(x, y, wide, high)
+    camera.aspect = wide / high
+    inside(camera, test, rear)
+    renderer.render(scene, camera)
+  }
+  try {
+    render(false, 0, height - h, w, h)
+    if (horizontal) render(true, w, 0, width - w, h)
+    else render(true, 0, 0, w, height - h)
+  } finally {
+    renderer.setScissorTest(false)
+    renderer.setViewport(0, 0, width, height)
+    renderer.setScissor(0, 0, width, height)
+    camera.aspect = aspect
+    camera.zoom = zoom
+    camera.up.set(0, 1, 0)
+    camera.updateProjectionMatrix()
+  }
+}

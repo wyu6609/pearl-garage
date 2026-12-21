@@ -30,6 +30,8 @@ export function RoofBoxButton({ active, open, onClick }) {
         <path d="M1.6 10.5C5 7.6 10 6.8 16.6 6.8c2.7 0 4.7.6 5.8 1.6l-.2 1.9-2.5 2.9H4l-1.8-.8Z" />
         <path d="M2 10.5 22 10M7.5 13.5l-1 4.5m10-4.5 1 4.5M2 19q10-2.5 20 0" />
       </svg>
+      Roof box
+      <small>{active ? (open ? 'Close' : 'Open') : 'Install'}</small>
     </button>
   )
 }

@@ -65,7 +65,7 @@ function chaseOrbit(car, dt, portrait) {
   const tracking = 1 - Math.exp(-dt * 7)
   follow.lead += (preview + steer - follow.lead) * tracking
   // Integral of a constant turn over this frame, including heading wraps.
-  if (dt > 0) follow.lead -= Math.atan2(Math.sin(turn), Math.cos(turn)) * tracking / (7 * dt)
+  if (dt > 0) follow.lead -= (Math.atan2(Math.sin(turn), Math.cos(turn)) * tracking) / (7 * dt)
   if (car.reduced) {
     follow.lead = 0
     follow.pace = 0
@@ -82,10 +82,19 @@ export function followPearl(camera, car, bikes, roof, dt) {
   const { pace, lead } = chaseOrbit(car, dt, portrait)
   const pan = car.look?.azimuth ?? 0
   const tilt = car.look?.elevation ?? 0
-  const angle = car.chase + pan
+  // Close in from the player's current chase angle as the car settles
+  // at the lab threshold. Stay behind the car and below the lintel.
+  const arrival =
+    car.parking?.lab && !car.reduced
+      ? smoothstep(car.parking.elapsed, 0, car.parking.duration + car.parking.hold)
+      : 0
+  const angle = car.chase + pan - 0.115 * arrival
   const pixels = camera.userData.viewportHeight ?? 800
   const short = 1 - smoothstep(pixels, 550, 740)
-  const h = 0.39 + 0.118 * portrait - 0.023 * pace - 0.038 * short + tilt
+  const h = Math.max(
+    0.08,
+    0.39 + 0.118 * portrait - 0.023 * pace - 0.038 * short + tilt - 0.158 * arrival,
+  )
   // Reserve the turn angle so steering alone cannot pump the zoom on phones.
   const side = Math.max(0.26, Math.abs(Math.sin(lead + pan)))
   const halfLength = 2.32 + 0.4 * bikes
@@ -102,7 +111,9 @@ export function followPearl(camera, car, bikes, roof, dt) {
   camera.near = 0.045
   camera.far = 160
   const halfFov = Math.tan(degToRad(camera.fov / 2))
-  const radius = span / (2 * halfFov)
+  const zoom = clamp(car.zoom ?? 1, 0.64, 2.05)
+  const normal = span / (2 * halfFov)
+  const radius = Math.max(4.2, normal * ((1 - arrival) / zoom + 0.71 * arrival))
   const distance = radius * Math.cos(h)
   const height = radius * Math.sin(h)
   camera.position.set(x + distance * Math.cos(angle), y + height, z - distance * Math.sin(angle))
@@ -112,7 +123,7 @@ export function followPearl(camera, car, bikes, roof, dt) {
   const rear = Math.atan2(height + y - 0.18, distance - halfLength) - h
   const offset = (0.31 + pace * 0.04) * (1 - smoothstep(Math.abs(pan) + Math.abs(tilt), 0, 1.25))
   const clearance = Math.atan((2 * bottom - 1) * halfFov) - rear
-  camera.rotateX(Math.min(Math.atan(offset * halfFov), clearance))
+  camera.rotateX((1 - 0.78 * arrival) * Math.min(Math.atan(offset * halfFov), clearance))
   camera.updateProjectionMatrix()
 }
 
@@ -158,7 +169,15 @@ export function makeTracks() {
     const { x, z, yaw, elapsed, distance } = car
     const last = samples.at(-1)
     if (!last || Math.abs(last.distance - distance) > 0.17) {
-      samples.push({ x, z, sin: Math.sin(yaw), cos: Math.cos(yaw), elapsed, distance, slip: car.slip ?? 0 })
+      samples.push({
+        x,
+        z,
+        sin: Math.sin(yaw),
+        cos: Math.cos(yaw),
+        elapsed,
+        distance,
+        slip: car.slip ?? 0,
+      })
     }
     while (samples.length > capacity || (samples.length && elapsed - samples[0].elapsed > 5.5))
       samples.shift()

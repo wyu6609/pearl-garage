@@ -3,6 +3,11 @@ import { nose, maxCrush } from '../crashTest.js'
 
 const { smoothstep } = MathUtils
 export const cowlX = -1.12
+// The front plate and its surround move as a rigid unit. Their bracket
+// folds an extra 38 mm to clear the slab as the sprung body pitches down.
+export const plateTravel = maxCrush + 0.038
+// The carrier releases its tether at the same instant its mount separates.
+export const carrierRelease = { mph: 34, phase: 0.93 }
 
 // Linear folds leave creases in the sheet without adding high-frequency
 // noise to the paint or tearing the trim off at material boundaries.
@@ -21,9 +26,9 @@ function ridge(distance, width) {
 // Both targets are offsets from the undamaged shell in body metres.
 // The first consumes space in the bumper and cooling pack. The second
 // transfers the load back through the rails and buckles the sheet metal.
-export function fold(out, x, y, z, assembly, stage = 1) {
+export function fold(out, x, y, z, assembly, stage = 1, severity = 1) {
   if (x >= cowlX || stage <= 0) return out.set(0, 0, 0)
-  if (assembly === 'nose') return out.set(stage * 0.648, -stage * 0.03, 0)
+  if (assembly === 'nose') return out.set(stage * plateTravel, -stage * 0.03, 0)
 
   const w = Math.abs(z)
   const side = Math.sign(z)
@@ -33,10 +38,10 @@ export function fold(out, x, y, z, assembly, stage = 1) {
   const face = smoothstep(-x, 1.79, 2.13)
   const wing = smoothstep(w, 0.59, 0.9)
   const flank = wing * load
-  const buckle = stage * 0.38 + late * 0.62
+  const buckle = (stage * 0.38 + late * 0.62) * severity
   // At half stroke the grille moves first. At full stroke even the panel
   // over the front wheel has shortened. Stop ahead of the windscreen.
-  let dx = stage * 0.647 * q * ((1 - late) * q * q + late * (0.61 + 0.39 * q))
+  let dx = stage * plateTravel * q * ((1 - late) * q * q + late * (0.61 + 0.39 * q))
   let dy = 0
   let dz = 0
 
@@ -49,19 +54,19 @@ export function fold(out, x, y, z, assembly, stage = 1) {
     const tent = ridge(axis, axis < 0 ? 0.43 : 0.53)
     const returnFold = ridge(axis - 0.09 - 0.22 * z, 0.113) * ridge(z - 0.23, 0.46)
     const lip = ridge(axis + 0.224 + 0.14 * z, 0.093) * ridge(z + 0.22, 0.48)
-    const crease = (0.362 - 0.043 * z) * tent - 0.096 * returnFold + 0.074 * lip
+    const crease = (0.398 - 0.048 * z) * tent - 0.108 * returnFold + 0.079 * lip
     const root = smoothstep(-x, -cowlX, 1.35)
     const lift = root * crown
-    dy += lift * (buckle * crease + (stage - late) * 0.14 * ridge(x + 1.85, 0.256))
+    dy += lift * (buckle * crease + (stage - late) * severity * 0.14 * ridge(x + 1.85, 0.256))
     // Keep the rolled edge, face and acoustic liner in the same order
     // as the raised ridge folds back toward the cowl.
-    const slide = 0.637 * q * ((stage - late) * q * q + late)
-    dx += crown * (slide + 0.059 * buckle * ridge(x + 1.635, 0.48) - dx)
+    const slide = (maxCrush + 0.055) * q * ((stage - late) * q * q + late)
+    dx += crown * (slide + 0.042 * buckle * ridge(x + 1.635, 0.48) - dx)
     // Two oblique crush lines fan back from the latch plate. Taper the
     // ridges into the primary fold before they reach the hinge line.
     const fan = ridge(z + 0.085 + 0.45 * (x + 2), 0.156)
     const trough = ridge(z - 0.33 - 0.55 * (x + 2), 0.155)
-    dx += lift * buckle * face * (0.046 * fan - 0.038 * trough)
+    dx += lift * buckle * face * (0.037 * fan - 0.027 * trough)
     dy += lift * buckle * face * (0.036 * trough - 0.042 * fan)
     dz += lift * buckle * (0.048 * tent - 0.036 * z)
     if (hood) {
@@ -82,7 +87,7 @@ export function fold(out, x, y, z, assembly, stage = 1) {
     const bend = buckle * flank
     dx += bend * (0.047 * kink - 0.048 * valley - 0.052 * (1 - face))
     dy += bend * (0.094 * kink - 0.06 * valley + 0.056 * flange + 0.023 * side)
-    dz += side * bend * (0.141 + 0.112 * kink - 0.083 * valley + 0.022 * side)
+    dz += side * bend * (0.166 + 0.127 * kink - 0.083 * valley + 0.022 * side)
   }
 
   if (face > 0) {

@@ -268,3 +268,18 @@ test('the parking view frames the steering grips and all selector positions', ()
     }
   }
 })
+
+test('Chase zoom changes distance without flipping the sightline or crossing the car',()=>{
+ for(const [w,h] of viewports) {
+   const camera=new PerspectiveCamera(36,w/h)
+   const car=createFreeDrive()
+   const distances=[]
+   for(const zoom of [.64,1,2.05]){
+     car.zoom=zoom
+     followPearl(camera,car,0,0,1/60)
+     distances.push(camera.position.length())
+     assert.ok(camera.position.x>3.1)
+   }
+   assert.ok(distances[0]>distances[1] && distances[1]>distances[2])
+ }
+})

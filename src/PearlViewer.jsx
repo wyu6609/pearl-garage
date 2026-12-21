@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import {
   Bike,
+  Luggage,
   Layers3,
   Tent,
   X,
@@ -58,9 +59,17 @@ import {
 } from './inspection'
 import './viewer.css'
 import { ExplodedControls } from './ExplodedControls'
-import { advanceCrashTest, createCrashTest, enteringLab, labApproach } from './crashTest.js'
+import {
+  advanceCrashTest,
+  createCrashTest,
+  createLabPreview,
+  enteringLab,
+  labApproach,
+  seekCrashTest,
+} from './crashTest.js'
 import { makeCrashAudio } from './crashAudio.js'
 import { FreeDriveControls } from './FreeDriveControls'
+import './garageDock.css'
 import { advanceFreeDrive, beginFreePark, createFreeDrive, freeMapFrame } from './freeDrive.js'
 import { createLockFeedback } from './lockFeedback.js'
 import { practiceFeedback, resumePracticeVoice, selectorSound } from './practiceFeedback.js'
@@ -88,7 +97,17 @@ const maxZoom = (view) => (view === 'cabin' ? 3.8 : 1.9)
 const clamp = (x, low, high) => Math.max(low, Math.min(high, x))
 
 // Keep input and animation off React's render path. A still model needs no render loop.
-function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriveError, editPlate, initialInspection) {
+function connectViewer(
+  canvas,
+  scene,
+  markers,
+  update,
+  fail,
+  welcome,
+  reportDriveError,
+  editPlate,
+  initialInspection,
+) {
   let view = 'exterior'
   const garage = createGarageAudio()
   let effects = true
@@ -202,6 +221,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
         monitor: free.monitor,
         gpsFrame: freeMapFrame(free),
         parking: !!free.parking,
+        arriving: !!free.parking?.lab,
         test: free.test && { ...free.test, driverView: isDummyCamera(free) },
         staged: free.staged,
       },
@@ -278,13 +298,21 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
       const gps = freeMapFrame(free)
       advanceFreeDrive(free, dt, free.forward, free.right)
       free.mph = Math.abs(free.speed) / 0.44704
-      if (free.parking) {
+      if (free.parking && !free.parking.lab) {
         free.parking.pan = clamp((free.parking.rest - free.parking.hold) / 1.5, 0, 1)
         free.parking.blend = ease(free.parking.pan)
       }
       free.load = free.brake ? -1 : free.throttle * 3
-      if (enteringLab(free)) startCrashTest()
-      else practiceFeedback(free, garage)
+      if (enteringLab(free)) {
+        // Use the same braking, shift to P and suspension settle as Park.
+        // Limit the approach to the available space inside the garage.
+        const stop = beginFreePark(free)
+        stop.lab = true
+        stop.duration = Math.min(stop.duration, 10 / Math.max(1, free.speed))
+        free.staged = false
+        free.remark = null
+        publish()
+      } else practiceFeedback(free, garage)
       if (free.staged && (Math.abs(free.z - labApproach.z) > 3 || free.x > labApproach.x + 2)) {
         free.staged = false
         publish()
@@ -361,7 +389,14 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
       rack: carrier.active,
       travelling,
       mph: free?.mph ?? drive?.mph ?? 0,
-      quiet: !!(free?.test || drive?.paused || drive?.intro || drive?.remark || free?.remark || free?.parking),
+      quiet: !!(
+        free?.test ||
+        drive?.paused ||
+        drive?.intro ||
+        drive?.remark ||
+        free?.remark ||
+        free?.parking
+      ),
       reduced: reduced.matches,
     })
     // Reuse Drive's return sequence so a loaded carrier tips away
@@ -408,7 +443,21 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
         }
       }
       if (free && !free.test) selectorSound(free, garage)
-      if (free?.parking) {
+      if (free?.parking?.lab) {
+        if (free.reduced || free.parking.rest >= free.parking.hold) free.labChange ??= 'ready'
+      }
+      if (free?.labChange) {
+        // WebGL clears its framebuffer between draws. Snapshot here, even
+        // when the command came from an idle inspection or test picker.
+        const change = free.labChange
+        delete free.labChange
+        if (!free.reduced) dissolveView(change === 'ready' ? 850 : 490)
+        if (change === 'stage' || change === 'leave')
+          resetFreeDrive(labApproach, change === 'stage')
+        else startCrashTest(change)
+        return
+      }
+      if (free?.parking && !free.parking.lab) {
         if (free.reduced || returning === 1) {
           if (!free.reduced && savedView.view !== 'exterior') dissolveView()
           finishFreePark()
@@ -446,7 +495,14 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
       publish()
     }
     if (free) {
-      if (free.test?.phase !== 'result') requestDraw()
+      const test = free.test
+      if (test?.paused) return
+      const idle = test?.phase === 'result' || (test?.phase === 'ready' && test.arrival === 1)
+      if (!idle) requestDraw()
+      else if (!free.reduced) {
+        // Keep the gallery alive at a lower cadence while the cars are still.
+        idleTimer = setTimeout(requestDraw, Math.max(0, 66 - (performance.now() - time)))
+      }
       return
     }
     if (drive) {
@@ -534,7 +590,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
   }
   // Crossfade out of an interior camera without flying through the glass.
   // Copy a single freshly rendered frame before WebGL clears its buffer.
-  function dissolveView() {
+  function dissolveView(duration = 520) {
     const still = document.createElement('canvas')
     still.width = canvas.width
     still.height = canvas.height
@@ -545,7 +601,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     still.setAttribute('aria-hidden', 'true')
     canvas.after(still)
     const fade = still.animate([{ opacity: 1 }, { opacity: 0 }], {
-      duration: 520,
+      duration,
       easing: 'ease-in-out',
     })
     fade.onfinish = fade.oncancel = () => still.remove()
@@ -708,45 +764,83 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     crashAudio?.dispose()
     crashAudio = null
   }
-  function startCrashTest() {
+  function startCrashTest(change) {
     garage.stop()
     meows.stop()
     free.remark = null
     free.looking = free.brakeOnly = free.monitor = false
     free.forward = free.right = 0
     lastTime = null
-    const shot = free.test?.shot ?? 'auto'
-    free.test = createCrashTest(++testNumber)
-    free.test.shot = shot
+    delete free.parking
+    if (change === 'ready') free.test = createLabPreview(++testNumber, free.test?.mph)
+    else {
+      const { side, shot, mph } = change
+      free.test = createCrashTest(++testNumber, side, mph)
+      free.test.shot = shot
+    }
     syncDriveSound()
     crashAudio?.update(free.test)
     publish()
     requestDraw()
   }
+  function changeLab(change) {
+    if (!free || free.labChange) return
+    free.labChange = change
+    requestDraw()
+  }
   function stageCrashTest() {
-    if (!free || free.test || free.parking) return
-    resetFreeDrive(labApproach, true)
+    if (free && !free.test && !free.parking) changeLab('stage')
   }
   function leaveCrashTest() {
-    if (!free?.test) return
-    resetFreeDrive(labApproach)
+    if (free?.test || free?.parking?.lab) changeLab('leave')
+  }
+  function chooseCrashTest(side, mph) {
+    if (free?.test?.phase === 'ready' && [-1, 0, 1].includes(side))
+      changeLab({ side, mph, shot: 'auto' })
   }
   function replayCrashTest() {
-    if (free?.test?.phase === 'result') startCrashTest()
+    const test = free?.test
+    if (test?.phase === 'result') changeLab({ side: test.side, mph: test.mph, shot: test.shot })
   }
-  function isDummyCamera({ test, reduced }) {
-    return test.shot === 'dummy' || (test.shot === 'auto' && !reduced && test.elapsed < 2.2)
+  function labMenu() {
+    if (free?.test && free.test.phase !== 'ready') changeLab('ready')
+  }
+  function isDummyCamera({ test }) {
+    return test.shot === 'dummy'
+  }
+  function setLabShot(shot) {
+    const test = free?.test
+    if (!test) return
+    test.shot = shot
+    delete test.inspect
+    delete test.rearLook
+    publish()
+    requestDraw()
   }
   function toggleTestCamera() {
-    if (!free?.test) return
-    const test = free.test
-    test.shot = isDummyCamera(free) ? 'side' : 'dummy'
-    delete test.inspect
+    if (!free?.test || free.test.phase === 'ready') return
+    setLabShot(isDummyCamera(free) ? 'auto' : 'dummy')
+  }
+  function pauseLab() {
+    const test = free?.test
+    if (!test || test.phase === 'ready' || test.phase === 'result') return
+    test.paused = !test.paused
+    lastTime = null
+    crashAudio?.update(test)
+    publish()
+    requestDraw()
+  }
+  function scrubLab(time, step = 0) {
+    const test = free?.test
+    if (!test || test.phase === 'ready') return
+    seekCrashTest(test, time ?? test.elapsed + step / 60)
+    lastTime = null
+    crashAudio?.update(test)
     publish()
     requestDraw()
   }
   function resetFreeDrive(location, staged = false) {
-    if (free?.parking) return
+    if (free?.parking && !free.parking.lab) return
     stopCrashSound()
     garage.stop()
     const audio = free?.audio
@@ -832,39 +926,54 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     publish()
     requestDraw()
   }
-  function inspectWreck(dx, dy, magnification = 1) {
+  function panLab(dx, dy, magnification = 1, rear = false) {
     const test = free?.test
-    if (test?.phase !== 'result' || !Number.isFinite(magnification) || magnification <= 0) return
-    const orbit = test.inspect ??= { yaw: 0, pitch: 0, zoom: 1 }
-    const reach = Math.max(1, canvas.clientWidth, .64 * canvas.clientHeight)
-    orbit.yaw -= dx * 1.55 * Math.PI / reach
-    orbit.pitch = clamp(orbit.pitch + 1.65 * dy / Math.max(1, canvas.clientHeight), -.26, .95)
-    orbit.zoom = clamp(orbit.zoom * magnification, .72, 2.6)
-    if (test.shot !== 'auto') {
-      test.shot = 'auto'
-      publish()
-    }
+    if (!test || !Number.isFinite(magnification) || magnification <= 0) return
+    const split = test.shot === 'dummy'
+    const horizontal = split && canvas.clientWidth >= 1.38 * canvas.clientHeight
+    const width = canvas.clientWidth / (horizontal ? 2 : 1)
+    const height = canvas.clientHeight / (split && !horizontal ? 2 : 1)
+    const key = rear && split ? 'rearLook' : 'inspect'
+    const first = !test[key]
+    const orbit = (test[key] ??= { yaw: 0, pitch: 0, zoom: 1 })
+    const reach = Math.max(1, width, 0.64 * height) * Math.max(1, orbit.zoom)
+    orbit.yaw -= (dx * (split ? 3.1 : 1.55 * Math.PI)) / reach
+    orbit.pitch = clamp(
+      orbit.pitch + (1.65 * dy) / Math.max(1, height),
+      split ? -0.95 : -0.26,
+      0.95,
+    )
+    orbit.zoom = clamp(orbit.zoom * magnification, 0.72, 2.6)
+    if (first) publish()
     requestDraw()
   }
-  function freeZoom(factor) {
-    if (free?.test) return inspectWreck(0, 0, factor)
-    if (!free || free.parking || free.preset !== 'cabin' || !Number.isFinite(factor) || factor <= 0) return
+  function freeZoom(factor, rear) {
+    if (free?.test) return panLab(0, 0, factor, rear)
+    if (!free || free.parking || !Number.isFinite(factor) || factor <= 0) return
     free.monitor = false
     free.focus = 0
-    free.zoom = clamp((free.zoom ?? 1) * factor, 0.83, 2.75)
+    const zoom = (free.zoom ?? 1) * factor
+    free.zoom = free.preset === 'cabin' ? clamp(zoom, 0.83, 2.75) : clamp(zoom, 0.64, 2.05)
     publish()
     requestDraw()
   }
-  function freeLook(dx, dy) {
-    if (free?.test) return inspectWreck(dx, dy)
+  function freeLook(dx, dy, rear) {
+    if (free?.test) return panLab(dx, dy, 1, rear)
     if (!free || free.parking) return
     if (free.monitor) {
       free.monitor = false
       free.focus = 0
       publish()
     }
-    const zoom = free.preset === 'cabin' ? Math.max(1, free.zoom) : 1
-    panFreeCamera(free.look, free.preset, dx / zoom, dy / zoom, canvas.clientWidth, canvas.clientHeight)
+    const zoom = Math.max(1, free.zoom)
+    panFreeCamera(
+      free.look,
+      free.preset,
+      dx / zoom,
+      dy / zoom,
+      canvas.clientWidth,
+      canvas.clientHeight,
+    )
     requestDraw()
   }
   function toggleFreeMonitor(event) {
@@ -896,7 +1005,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
   }
   function endFreeDrive() {
     if (!free) return
-    if (free.test) return leaveCrashTest()
+    if (free.test || free.parking?.lab) return leaveCrashTest()
     if (free.reduced || free.parking) return finishFreePark()
     const park = beginFreePark(free)
     park.camera =
@@ -1496,6 +1605,16 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
       if (free) free.looking = active
     },
     stageCrashTest,
+    labMonitor(slot) {
+      if (!free) return
+      free.balcony = slot
+      requestDraw()
+    },
+    chooseCrashTest,
+    labMenu,
+    pauseLab,
+    scrubLab,
+    resetLabCamera: () => setLabShot(free?.test?.shot === 'dummy' ? 'dummy' : 'auto'),
     leaveCrashTest,
     replayCrashTest,
     toggleTestCamera,
@@ -1543,7 +1662,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
   }
 }
 
-function ViewSelector({ controls, view, opened }) {
+function ViewSelector({ controls, view, opened, close }) {
   const [menu, setMenu] = useState(false)
   const box = useRef(null)
   const trigger = useRef(null)
@@ -1571,11 +1690,15 @@ function ViewSelector({ controls, view, opened }) {
   }, [menu])
   function select(key) {
     controls.current.inspect(key)
-    setMenu(false)
-    if (doors.includes(key)) trigger.current.focus()
+    close()
   }
   return (
-    <div className="view-selector" role="group" aria-label="Explore Pearl">
+    <div
+      className="view-selector garage-popover"
+      id="garage-views"
+      role="group"
+      aria-label="Explore Pearl"
+    >
       {Object.entries(views).map(([key, label]) => (
         <button
           key={key}
@@ -1607,8 +1730,7 @@ function ViewSelector({ controls, view, opened }) {
             <button
               onClick={() => {
                 controls.current.group(doors, !allDoors)
-                setMenu(false)
-                trigger.current.focus()
+                close()
               }}
             >
               {allDoors ? 'Close' : 'Open'} four doors
@@ -1735,7 +1857,7 @@ function studioPng(canvas) {
   })
 }
 
-function CameraButton({ controls }) {
+function CameraButton({ controls, onCapture }) {
   const [status, setStatus] = useState('idle')
   useEffect(() => {
     if (status !== 'error') return
@@ -1744,6 +1866,7 @@ function CameraButton({ controls }) {
   }, [status])
   async function download() {
     if (!controls.current || status === 'saving') return
+    onCapture()
     setStatus('saving')
     try {
       const blob = await studioPng(controls.current.renderStill())
@@ -1783,8 +1906,19 @@ function CameraButton({ controls }) {
   )
 }
 
-export function PearlViewer({ intro, covered, onDetails, inspecting, enterInspection, exitInspection }) {
-  const [expanded, setExpanded] = useState(false)
+export function PearlViewer({
+  intro,
+  covered,
+  onDetails,
+  inspecting,
+  enterInspection,
+  exitInspection,
+}) {
+  const [drawer, setDrawer] = useState(null)
+  const expanded = drawer === 'controls'
+  const dock = useRef(null)
+  const viewButton = useRef(null)
+  const gearButton = useRef(null)
   const stage = useRef(null)
   const cinemaButton = useRef(null)
   const explodeButton = useRef(null)
@@ -1873,6 +2007,33 @@ export function PearlViewer({ intro, covered, onDetails, inspecting, enterInspec
     setState,
   ] = useState({})
   const allOpen = ready && allPanels.every((key) => opened[key])
+  const activeView = views[view] ?? (doors.includes(view) ? 'Doors' : 'Exterior')
+  function toggleDrawer(name) {
+    setDrawer((open) => (open === name ? null : name))
+  }
+  function closeDrawer() {
+    setDrawer(null)
+    const trigger =
+      drawer === 'views' ? viewButton : drawer === 'gear' ? gearButton : controlsButton
+    trigger.current?.focus({ preventScroll: true })
+  }
+  useEffect(() => {
+    if (!drawer) return
+    if (suspended || cinematic || driveView || manual || inspecting) {
+      setDrawer(null)
+      return
+    }
+    // Dismiss before the next camera drag, without consuming the tap.
+    const outside = (event) => {
+      if (!dock.current?.contains(event.target)) setDrawer(null)
+    }
+    document.addEventListener('pointerdown', outside, true)
+    document.addEventListener('focusin', outside)
+    return () => {
+      document.removeEventListener('pointerdown', outside, true)
+      document.removeEventListener('focusin', outside)
+    }
+  }, [drawer, suspended, cinematic, driveView, !!manual, inspecting])
   useEffect(() => {
     let closed = false
     function disconnect() {
@@ -1922,7 +2083,7 @@ export function PearlViewer({ intro, covered, onDetails, inspecting, enterInspec
     if (inspecting) {
       welcome.current = null
       setEditingPlate(false)
-      setExpanded(false)
+      setDrawer(null)
       controls.current?.beginInspection()
     } else {
       controls.current?.endInspection()
@@ -1963,18 +2124,9 @@ export function PearlViewer({ intro, covered, onDetails, inspecting, enterInspec
       onWheelCapture={dismissHint}
       onKeyDownCapture={dismissHint}
       onKeyDown={(e) => {
-        if (
-          !cinematic &&
-          !editingPlate &&
-          !exploded &&
-          !manual &&
-          !driveView &&
-          e.key === 'Escape' &&
-          expanded &&
-          !e.target.closest('.door-picker')
-        ) {
-          setExpanded(false)
-          controlsButton.current?.focus()
+        if (drawer && e.key === 'Escape' && !e.target.closest('.door-picker:has(.door-menu)')) {
+          e.preventDefault()
+          closeDrawer()
         }
       }}
     >
@@ -2157,24 +2309,12 @@ export function PearlViewer({ intro, covered, onDetails, inspecting, enterInspec
         </p>
       ) : (
         <>
-          <div className="orbit-dock">
+          <div className="orbit-dock" ref={dock} data-drawer={drawer ?? ''}>
             <p id="orbit-help" className="orbit-status" aria-live="polite">
               <span className="orbit-guide">
                 {view === 'exterior' && <Rotate3D size={17} aria-hidden="true" />}
                 {view === 'exterior' && rackCaption ? (
-                  <>
-                    {rackCaption}
-                    {(tentOn || roofOn) && (
-                      <button
-                        type="button"
-                        className="remove-tent"
-                        onClick={() => controls.current.toggleRoof(tentOn ? 'remove' : 'box')}
-                        aria-label={tentOn ? 'Remove roof tent' : 'Remove roof box'}
-                      >
-                        <X size={13} /> Remove
-                      </button>
-                    )}
-                  </>
+                  rackCaption
                 ) : (
                   <Guidance view={view} consoleView={consoleView} catFocused={catFocused} />
                 )}
@@ -2191,50 +2331,106 @@ export function PearlViewer({ intro, covered, onDetails, inspecting, enterInspec
                 type="button"
                 className="spin-button"
                 data-spinning={spinning}
-                onClick={() => controls.current?.toggle()}
+                onClick={() => {
+                  setDrawer(null)
+                  controls.current?.toggle()
+                }}
                 aria-label={spinning ? 'Pause 360° auto-spin' : 'Start 360° auto-spin'}
                 title={spinning ? 'Pause 360° auto-spin' : 'Start 360° auto-spin'}
               >
                 <RotateCw size={18} aria-hidden="true" />
               </button>
-              <CameraButton controls={controls} />
+              <CameraButton controls={controls} onCapture={() => setDrawer(null)} />
               <button
                 type="button"
-                className="rack-button"
-                aria-label="Bike rack"
-                aria-pressed={!!rackOn}
-                title={
-                  rackOn
-                    ? 'Remove bikes and Yakima RidgeBack 2'
-                    : 'Bring a passenger, two helmets and two Trek bikes'
-                }
-                onClick={() => controls.current?.toggleRack()}
+                className="garage-gear"
+                ref={gearButton}
+                aria-label="Accessories"
+                aria-expanded={drawer === 'gear'}
+                aria-controls={drawer === 'gear' ? 'garage-gear' : undefined}
+                title="Bike rack, roof box and tent"
+                data-equipped={!!(roofOn || tentOn || rackOn)}
+                onClick={() => toggleDrawer('gear')}
               >
-                <Bike size={19} aria-hidden="true" />
-              </button>
-              <RoofBoxButton
-                active={roofOn}
-                open={boxOpen}
-                onClick={() => controls.current?.toggleRoof(roofOn ? 'lid' : 'box')}
-              />
-              <button
-                type="button"
-                className="tent-button"
-                aria-label="Roof tent"
-                aria-pressed={!!tentOn}
-                title={
-                  tentOn
-                    ? tentOpen
-                      ? 'Fold roof tent'
-                      : 'Deploy roof tent'
-                    : 'Install folded roof tent'
-                }
-                onClick={() => controls.current.toggleRoof('tent')}
-              >
-                <Tent size={19} aria-hidden="true" />
+                <Luggage size={18} aria-hidden="true" />
+                <span>Accessories</span>
+                <ChevronDown size={14} aria-hidden="true" />
               </button>
             </div>
-            <ViewSelector controls={controls} view={view} opened={opened} />
+            {drawer === 'gear' && (
+              <div
+                className="garage-popover gear-picker"
+                id="garage-gear"
+                role="group"
+                aria-label="Vehicle accessories"
+                onClick={(e) => {
+                  if (e.target.closest('button')) closeDrawer()
+                }}
+              >
+                <button
+                  type="button"
+                  className="rack-button"
+                  aria-label="Bike rack"
+                  aria-pressed={!!rackOn}
+                  title={
+                    rackOn
+                      ? 'Remove bikes and Yakima RidgeBack 2'
+                      : 'Bring a passenger, two helmets and two Trek bikes'
+                  }
+                  onClick={() => controls.current?.toggleRack()}
+                >
+                  <Bike size={20} aria-hidden="true" />
+                  Bike rack
+                  <small>{rackOn ? 'Remove' : 'Install'}</small>
+                </button>
+                <RoofBoxButton
+                  active={roofOn}
+                  open={boxOpen}
+                  onClick={() => controls.current?.toggleRoof(roofOn ? 'lid' : 'box')}
+                />
+                <button
+                  type="button"
+                  className="tent-button"
+                  aria-label="Roof tent"
+                  aria-pressed={!!tentOn}
+                  title={
+                    tentOn
+                      ? tentOpen
+                        ? 'Fold roof tent'
+                        : 'Deploy roof tent'
+                      : 'Install folded roof tent'
+                  }
+                  onClick={() => controls.current.toggleRoof('tent')}
+                >
+                  <Tent size={20} aria-hidden="true" />
+                  Roof tent
+                  <small>{tentOn ? (tentOpen ? 'Fold' : 'Deploy') : 'Install'}</small>
+                </button>
+                {(tentOn || roofOn) && (
+                  <button
+                    type="button"
+                    className="remove-tent"
+                    onClick={() => controls.current.toggleRoof(tentOn ? 'remove' : 'box')}
+                  >
+                    <X size={14} /> Remove roof {tentOn ? 'tent' : 'box'}
+                  </button>
+                )}
+              </div>
+            )}
+            <button
+              type="button"
+              className="garage-views"
+              ref={viewButton}
+              aria-label={'Views, ' + activeView}
+              aria-expanded={drawer === 'views'}
+              aria-controls={drawer === 'views' ? 'garage-views' : undefined}
+              onClick={() => toggleDrawer('views')}
+            >
+              {activeView} <ChevronDown size={15} aria-hidden="true" />
+            </button>
+            {drawer === 'views' && (
+              <ViewSelector controls={controls} view={view} opened={opened} close={closeDrawer} />
+            )}
             <div className="orbit-actions">
               <button
                 type="button"
@@ -2257,116 +2453,123 @@ export function PearlViewer({ intro, covered, onDetails, inspecting, enterInspec
                 ref={controlsButton}
                 aria-expanded={expanded}
                 aria-controls="viewer-controls"
-                onClick={() => setExpanded(!expanded)}
+                onClick={() => toggleDrawer('controls')}
               >
                 <SlidersHorizontal size={17} /> Controls
               </button>
             </div>
-          </div>
-          <div id="viewer-controls" className="viewer-controls" hidden={!expanded}>
-            <div className="controls-inner">
-              <div className="control-row">
-                <div className="hybrid-tools" role="group" aria-label="Simulated vehicle controls">
-                  <button
-                    type="button"
-                    className="beam-switch"
-                    aria-label="High beams"
-                    aria-pressed={highBeams}
-                    disabled={mode === 'off'}
-                    title={
-                      mode === 'off' ? 'Turn on Hybrid to use high beams' : 'Toggle high beams'
-                    }
-                    onClick={() => controls.current?.hybrid.toggleHighBeams()}
+            <div id="viewer-controls" className="viewer-controls garage-popover" hidden={!expanded}>
+              <div className="controls-inner">
+                <div className="control-row">
+                  <div
+                    className="hybrid-tools"
+                    role="group"
+                    aria-label="Simulated vehicle controls"
                   >
-                    <LampIcon />
-                    High beams
-                  </button>
-                  <button
-                    type="button"
-                    className="engine-switch"
-                    aria-label="Hybrid power"
-                    aria-pressed={mode !== 'off'}
-                    title="Switch hybrid power and cabin displays on or off"
-                    onClick={() => controls.current?.hybrid.togglePower()}
-                  >
-                    <Power size={17} /> Hybrid
-                  </button>
-                  <button
-                    type="button"
-                    className="sound-switch"
-                    aria-label="Hybrid sound"
-                    aria-pressed={sound}
-                    title={sound ? 'Mute' : 'Play hybrid sound'}
-                    onClick={() => controls.current?.hybrid.toggleSound()}
-                  >
-                    {sound ? <Volume2 size={18} /> : <VolumeX size={18} />} Sound
-                  </button>
-                </div>
-                <div className="orbit-tools" role="group" aria-label="3D view controls">
-                  <button
-                    className="panel-master"
-                    title={
-                      allOpen ? 'Close doors, hood and liftgate' : 'Open doors, hood and liftgate'
-                    }
-                    onClick={() => controls.current.group(allPanels, !allOpen)}
-                  >
-                    {allOpen ? 'Close all' : 'Open all'}
-                  </button>
-                  <div className="orbit-zoom">
                     <button
-                      className="icon-btn"
-                      aria-label="Zoom out"
-                      title="Zoom out"
-                      disabled={zoom <= minZoom}
-                      onClick={() => controls.current?.zoomOut()}
+                      type="button"
+                      className="beam-switch"
+                      aria-label="High beams"
+                      aria-pressed={highBeams}
+                      disabled={mode === 'off'}
+                      title={
+                        mode === 'off' ? 'Turn on Hybrid to use high beams' : 'Toggle high beams'
+                      }
+                      onClick={() => controls.current?.hybrid.toggleHighBeams()}
                     >
-                      <Minus size={18} />
+                      <LampIcon />
+                      High beams
                     </button>
                     <button
-                      className="icon-btn"
-                      aria-label="Zoom in"
-                      title="Zoom in"
-                      disabled={zoom >= maxZoom(view)}
-                      onClick={() => controls.current?.zoomIn()}
+                      type="button"
+                      className="engine-switch"
+                      aria-label="Hybrid power"
+                      aria-pressed={mode !== 'off'}
+                      title="Switch hybrid power and cabin displays on or off"
+                      onClick={() => controls.current?.hybrid.togglePower()}
                     >
-                      <Plus size={18} />
+                      <Power size={17} /> Hybrid
+                    </button>
+                    <button
+                      type="button"
+                      className="sound-switch"
+                      aria-label="Hybrid sound"
+                      aria-pressed={sound}
+                      title={sound ? 'Mute' : 'Play hybrid sound'}
+                      onClick={() => controls.current?.hybrid.toggleSound()}
+                    >
+                      {sound ? <Volume2 size={18} /> : <VolumeX size={18} />} Sound
                     </button>
                   </div>
-                  <button
-                    className="secondary"
-                    title="Reset view"
-                    aria-label="Reset view"
-                    onClick={() => controls.current?.reset()}
-                  >
-                    <RotateCcw size={17} />
-                    <span>Reset</span>
-                  </button>
+                  <div className="orbit-tools" role="group" aria-label="3D view controls">
+                    <button
+                      className="panel-master"
+                      title={
+                        allOpen ? 'Close doors, hood and liftgate' : 'Open doors, hood and liftgate'
+                      }
+                      onClick={() => controls.current.group(allPanels, !allOpen)}
+                    >
+                      {allOpen ? 'Close all' : 'Open all'}
+                    </button>
+                    <div className="orbit-zoom">
+                      <button
+                        className="icon-btn"
+                        aria-label="Zoom out"
+                        title="Zoom out"
+                        disabled={zoom <= minZoom}
+                        onClick={() => controls.current?.zoomOut()}
+                      >
+                        <Minus size={18} />
+                      </button>
+                      <button
+                        className="icon-btn"
+                        aria-label="Zoom in"
+                        title="Zoom in"
+                        disabled={zoom >= maxZoom(view)}
+                        onClick={() => controls.current?.zoomIn()}
+                      >
+                        <Plus size={18} />
+                      </button>
+                    </div>
+                    <button
+                      className="secondary"
+                      title="Reset view"
+                      aria-label="Reset view"
+                      onClick={() => controls.current?.reset()}
+                    >
+                      <RotateCcw size={17} />
+                      <span>Reset</span>
+                    </button>
+                  </div>
                 </div>
+                <button
+                  type="button"
+                  className="effects-switch"
+                  aria-pressed={effects}
+                  aria-label="Garage sounds"
+                  title="Door, liftgate, driver and exploded view sounds"
+                  onClick={() => controls.current.toggleEffects()}
+                >
+                  {effects ? <Volume2 size={16} /> : <VolumeX size={16} />} Garage sounds
+                </button>
+                <button
+                  type="button"
+                  className="effects-switch"
+                  onClick={() => {
+                    closeDrawer()
+                    editPlate()
+                  }}
+                  aria-haspopup="dialog"
+                >
+                  <RectangleEllipsis size={17} aria-hidden="true" /> Edit plate
+                </button>
+                <p className="orbit-instructions">
+                  <span className="orbit-mouse">
+                    Click the car, then scroll to zoom. Drag up or down to tilt.
+                  </span>
+                  <span className="orbit-touch">Pinch to zoom · Drag up or down to tilt</span>
+                </p>
               </div>
-              <button
-                type="button"
-                className="effects-switch"
-                aria-pressed={effects}
-                aria-label="Garage sounds"
-                title="Door, liftgate, driver and exploded view sounds"
-                onClick={() => controls.current.toggleEffects()}
-              >
-                {effects ? <Volume2 size={16} /> : <VolumeX size={16} />} Garage sounds
-              </button>
-              <button
-                type="button"
-                className="effects-switch"
-                onClick={editPlate}
-                aria-haspopup="dialog"
-              >
-                <RectangleEllipsis size={17} aria-hidden="true" /> Edit plate
-              </button>
-              <p className="orbit-instructions">
-                <span className="orbit-mouse">
-                  Click the car, then scroll to zoom. Drag up or down to tilt.
-                </span>
-                <span className="orbit-touch">Pinch to zoom · Drag up or down to tilt</span>
-              </p>
             </div>
           </div>
         </>

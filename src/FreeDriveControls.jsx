@@ -39,6 +39,7 @@ export function FreeDriveControls({
   gpsFrame,
   remark,
   parking,
+  arriving,
   test,
   staged,
 }) {
@@ -111,10 +112,30 @@ export function FreeDriveControls({
       if (down && (event.metaKey || event.altKey || event.ctrlKey)) return
       if (overlay.dataset.test && key !== 'tab') {
         if (
-          overlay.dataset.test === 'result' &&
-          down &&
-          (key.startsWith('arrow') || ['+', '=', '-'].includes(key))
-        ) {
+          event.target.matches('input') &&
+          key !== 'escape' &&
+          (event.target.type === 'number' ||
+            key.startsWith('arrow') ||
+            key === 'home' ||
+            key === 'end')
+        )
+          return
+        if (down && (key === 'k' || (key === ' ' && !event.target.closest('button')))) {
+          event.preventDefault()
+          if (!event.repeat) viewer.pauseLab()
+          return
+        }
+        if (down && (key === ',' || key === '.')) {
+          event.preventDefault()
+          viewer.scrubLab(null, key === ',' ? -1 : 1)
+          return
+        }
+        if (down && key === 'home') {
+          event.preventDefault()
+          viewer.resetLabCamera()
+          return
+        }
+        if (down && (key.startsWith('arrow') || ['+', '=', '-'].includes(key))) {
           event.preventDefault()
           if (key.startsWith('arrow'))
             viewer.freeLook(
@@ -152,7 +173,9 @@ export function FreeDriveControls({
         if (!event.repeat) viewer.resetFreeLook()
       } else if (down && key === 'tab') {
         event.preventDefault()
-        const buttons = [...overlay.querySelectorAll('button:enabled')]
+        const buttons = [...overlay.querySelectorAll('button:enabled,input:enabled')].filter(
+          (el) => el.getClientRects().length,
+        )
         const index = buttons.indexOf(document.activeElement)
         const next = event.shiftKey
           ? index <= 0
@@ -174,13 +197,19 @@ export function FreeDriveControls({
         send()
       }
     }
+    function rearPane(event) {
+      if (overlay.dataset.split !== 'true') return false
+      const { left, top, width, height } = overlay.getBoundingClientRect()
+      return width >= height * 1.38
+        ? event.clientX > left + width / 2
+        : event.clientY > top + height / 2
+    }
     function start(event) {
-      const inspecting = overlay.dataset.test === 'result'
+      const inspecting = !!overlay.dataset.test
       if (
         event.button !== 0 ||
-        (overlay.dataset.test && !inspecting) ||
         overlay.dataset.parking === 'true' ||
-        event.target.closest('button')
+        event.target.closest('button,input,.lab-scrub')
       )
         return
       const { left, top, width, height } = stage.current.getBoundingClientRect()
@@ -191,19 +220,20 @@ export function FreeDriveControls({
       event.preventDefault()
       if (cameraGesture) {
         if (look) {
-          if (
-            event.pointerType !== 'touch' ||
-            pinch ||
-            (!inspecting && overlay.dataset.view !== 'cabin')
-          )
-            return
-          pinch = { id: event.pointerId, x: event.clientX, y: event.clientY }
+          if (event.pointerType !== 'touch' || pinch) return
+          pinch = { id: event.pointerId, x: event.clientX, y: event.clientY, rear: look.rear }
           look.moved = true
           overlay.setPointerCapture(pinch.id)
           return
         }
         viewer.freeLooking(true)
-        look = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false }
+        look = {
+          id: event.pointerId,
+          x: event.clientX,
+          y: event.clientY,
+          moved: false,
+          rear: rearPane(event),
+        }
         overlay.setPointerCapture(look.id)
         return
       }
@@ -223,7 +253,10 @@ export function FreeDriveControls({
         const point = event.pointerId === pinch.id ? pinch : look
         point.x = event.clientX
         point.y = event.clientY
-        viewer.freeZoom(Math.max(1, Math.hypot(pinch.x - look.x, pinch.y - look.y)) / before)
+        viewer.freeZoom(
+          Math.max(1, Math.hypot(pinch.x - look.x, pinch.y - look.y)) / before,
+          look.rear,
+        )
         return
       }
       if (event.pointerId === look?.id) {
@@ -233,7 +266,7 @@ export function FreeDriveControls({
         look.moved = true
         look.x = event.clientX
         look.y = event.clientY
-        viewer.freeLook(dx, dy)
+        viewer.freeLook(dx, dy, look.rear)
         return
       }
       if (event.pointerId !== drag?.id) return
@@ -285,19 +318,12 @@ export function FreeDriveControls({
     overlay.addEventListener(
       'wheel',
       (event) => {
-        if (
-          (overlay.dataset.test
-            ? overlay.dataset.test !== 'result'
-            : overlay.dataset.view !== 'cabin') ||
-          event.ctrlKey ||
-          event.metaKey
-        )
-          return
+        if (event.ctrlKey || event.metaKey || event.target.closest('.lab-speed')) return
         event.preventDefault()
         const delta =
           event.deltaY *
           (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? overlay.clientHeight : 1)
-        viewer.freeZoom(Math.exp(-Math.max(-160, Math.min(160, delta)) * 0.0018))
+        viewer.freeZoom(Math.exp(-Math.max(-160, Math.min(160, delta)) * 0.0018), rearPane(event))
       },
       { passive: false, signal },
     )
@@ -339,6 +365,8 @@ export function FreeDriveControls({
       className="free-drive-hud"
       data-view={preset}
       data-test={test?.phase ?? ''}
+      data-split={test?.driverView || false}
+      data-paused={test?.paused || false}
       data-parking={parking}
       role="dialog"
       aria-modal="true"
@@ -348,13 +376,13 @@ export function FreeDriveControls({
     >
       <p className="orbit-keyboard" id="free-drive-help">
         {test ? (
-          'Press V to switch cameras or Escape to return to Free Drive. After impact, drag or use the arrow keys to inspect damage. Pinch, scroll or use plus and minus to zoom.'
+          'Set the launch speed from 5 to 150 mph and choose an impact test. Drag anywhere or use arrow keys to rotate. Pinch, scroll or use plus and minus to zoom. Home resets the camera. V switches views. Space pauses or resumes. Comma and period step one frame at a time. Escape returns to Free Drive.'
         ) : (
           <>
             Hold and drag the mouse to look. Drive with WASD or the arrow keys. On touchscreens,
             drag the upper half to look and the lower half for the analog stick. Both work together.
-            In Cabin, pinch the top half or use the mouse wheel to zoom. Up accelerates, down brakes
-            then reverses, Space brakes and left or right steers. Release to coast. Press Home or
+            Pinch the top half or use the mouse wheel to zoom. Up accelerates, down brakes then
+            reverses, Space brakes and left or right steers. Release to coast. Press Home or
             reselect a view to center the camera. Press C for cabin or V to cycle views. Tap the
             speedometer or press G for GPS. Follow the checkers for the circuit. Slalom and bay
             parking are left, parallel parking is right. Reset repairs the car. Tap the cabin
@@ -377,7 +405,7 @@ export function FreeDriveControls({
           <div className="free-drive-top">
             <div className="free-drive-title">
               <Navigation2 size={17} aria-hidden="true" />
-              {parking ? 'Parking' : 'Free drive'}
+              {arriving ? 'Entering impact lab' : parking ? 'Parking' : 'Free drive'}
             </div>
             {!parking && (
               <div
@@ -420,11 +448,13 @@ export function FreeDriveControls({
               <button
                 type="button"
                 className="free-drive-park"
-                title={parking ? 'Skip parking (Esc)' : 'Park (Esc)'}
+                title={
+                  arriving ? 'Cancel entry (Esc)' : parking ? 'Skip parking (Esc)' : 'Park (Esc)'
+                }
                 onClick={() => controls.current.endFreeDrive()}
               >
                 <CircleParking size={18} aria-hidden="true" />
-                {parking ? 'Skip' : 'Park'}
+                {arriving ? 'Cancel' : parking ? 'Skip' : 'Park'}
               </button>
             </div>
           </div>
@@ -458,7 +488,7 @@ export function FreeDriveControls({
                 gear !== 'R' &&
                 (staged ? (
                   <div className="lab-hint" role="status">
-                    Drive forward to start
+                    Drive forward to enter
                   </div>
                 ) : (
                   mph === 0 && (
@@ -492,14 +522,8 @@ export function FreeDriveControls({
                 </div>
               ) : (
                 <div className="free-drive-help" aria-hidden="true">
-                  <span>
-                    Drag to look · Arrows to drive{preset === 'cabin' && ' · Scroll to zoom'}
-                  </span>
-                  <span>
-                    {preset === 'cabin'
-                      ? 'Top to look or pinch · Bottom to drive'
-                      : 'Drag top to look · Bottom to drive'}
-                  </span>
+                  <span>Drag to look · Arrows to drive · Scroll to zoom</span>
+                  <span>Top to look or pinch · Bottom to drive</span>
                 </div>
               ))}
           </div>

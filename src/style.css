@@ -408,8 +408,8 @@ main {
 }
 @media (max-width: 790px) {
   .overview {
-    --stage: clamp(230px, min(100vw, var(--space) - var(--heading) - 288px), 500px);
-    --dock-height: 127px;
+    --stage: clamp(230px, min(110vw, var(--space) - var(--heading) - 251px), 500px);
+    --dock-height: 90px;
   }
   .garage-summary {
     max-width: 560px;
@@ -467,7 +467,7 @@ main {
 }
 @media (max-height: 725px) {
   .overview {
-    --stage: clamp(194px, var(--space) - var(--heading) - 264px, 390px);
+    --stage: clamp(194px, var(--space) - var(--heading) - 227px, 427px);
   }
   .garage-summary {
     padding-block: 5px;

@@ -1,3 +1,4 @@
+import { splitCabin } from './model/labCamera.js'
 import { makeCrashStage } from './model/crashStage.js'
 import * as THREE from 'three'
 import { panelPose, introRackTilt, seatedAt, startAt, roadMix } from './drive/entrance.js'
@@ -613,14 +614,18 @@ export function createScene(canvas) {
       grid.visible = false
       vapor.update(5, 0)
       vehicle.rotation.y = 0
-      stage ??= makeCrashStage(scene, body, wheels, carParts)
+      stage ??= makeCrashStage(scene, body, wheels, carParts, free.bikes)
       stage.update(camera, test, free.reduced)
       fill.position.set(-1, 3, 5)
       fill.intensity = 1.25
       lights(false, false, 0, canvas.height, view, null, null, 0, false)
       updateDashboard('off', 0, false, null)
       mirrors.setRoad(null)
-      renderer.render(scene, camera)
+      if (test.shot === 'dummy') splitCabin(renderer, scene, camera, test, width, height)
+      else {
+        renderer.render(scene, camera)
+        stage.monitor(renderer, free.balcony, width, height)
+      }
       return false
     }
     vehicle.rotation.y = free?.yaw ?? drive?.yaw ?? 0

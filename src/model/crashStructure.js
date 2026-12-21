@@ -1,5 +1,6 @@
 import * as T from 'three'
-import { maxCrush } from '../crashTest.js'
+import { maxCrush, nose, frontalProfile } from '../crashTest.js'
+import { carrierRelease } from './crushPanels.js'
 import { addFrontBumperParts } from './frontBumper.js'
 
 const { smoothstep, clamp } = T.MathUtils
@@ -7,7 +8,7 @@ const steel = 0xa2acb4,
   zinc = 0xd0d5d9,
   rubber = 0x17191e,
   graphite = 0x414851
-const lampBreak = 0.07
+const wall = maxCrush - nose
 
 // Bake the folded metal and its new face normals once. One draw for the
 // body structure, one for the loose harness, independent of fin count.
@@ -61,9 +62,9 @@ function batch() {
 function bendBeam(v, x, y, z, foam = 0) {
   const kink = smoothstep(Math.abs(z), 0.38, 0.7)
   const tear = foam * smoothstep(z, 0.015, 0.245)
-  const crease = 0.025 * Math.sin(11 * z) + 0.012 * Math.sin(30 * z)
+  const crease = 0.032 * Math.sin(11 * z) + 0.012 * Math.sin(30 * z)
   v.set(
-    -1.603 + 0.54 * (x + 2.216) + 0.015 * Math.cos(z * 14) - 0.018 * kink,
+    wall + 0.097 + 0.54 * (x + 2.216) + 0.015 * Math.cos(z * 14) - 0.018 * kink,
     0.56 + (y - 0.56) * (1 - 0.47 * tear) + crease - 0.062 * kink - 0.083 * tear,
     z * (1 + 0.028 * kink) + 0.014 * foam * Math.sin(20 * z),
   )
@@ -82,8 +83,8 @@ function bendCore(v, x, y, z) {
     0.49 * peak(0.44, 0.12)
   const left = smoothstep(z, 0.35, 0.73)
   v.set(
-    -1.47 + 0.62 * (x + 1.975) + 0.019 * ripple - 0.041 * raised - 0.047 * left,
-    y + 0.036 * raised * ripple - 0.044 * left + 0.009 * Math.sin(26 * y + 12 * z),
+    wall + 0.23 + 0.62 * (x + 1.975) + 0.019 * ripple - 0.041 * raised - 0.047 * left,
+    y + 0.048 * raised * ripple - 0.044 * left + 0.009 * Math.sin(26 * y + 12 * z),
     z + 0.062 * left + 0.019 * Math.sin(13 * y + 5 * z),
   )
 }
@@ -163,7 +164,9 @@ function lampLead(material) {
   return build('Torn left headlamp lead', material)
 }
 
-export function makeCrashStructure() {
+export function makeCrashStructure(mph = 50) {
+  const { pulse } = frontalProfile(mph)
+  const lampBreak = mph >= carrierRelease.mph ? carrierRelease.phase * pulse : Infinity
   const root = new T.Group()
   root.name = 'Front structure'
   root.visible = false
