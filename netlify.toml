@@ -1,0 +1,10 @@
+# Serve the same checked-in Vite build as GitHub Pages, including direct links.
+[build]
+  base = "docs"
+  publish = "."
+  command = ""
+
+[[headers]]
+  for = "/assets/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
