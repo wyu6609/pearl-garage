@@ -914,6 +914,7 @@ export function makeWheels() {
   }
   let previous = 0
   let previousSteer = 0
+  let previousRadius = radius
   let run
   group.userData.roll = (distanceMeters, steer = 0, free) => {
     if (steer !== previousSteer) {
@@ -926,16 +927,19 @@ export function makeWheels() {
       }
       previousSteer = steer
     }
+    const rollingRadius = group.userData.rollingRadius ?? radius
+    const changed = previousRadius !== rollingRadius
+    previousRadius = rollingRadius
     const time = free?.courseTime ?? 0
-    if (free && run?.car === free && time >= run.time) {
-      rollFromPose(rolling, radius, run, free)
+    if (!changed && free && run?.car === free && time >= run.time) {
+      rollFromPose(rolling, rollingRadius, run, free)
       return
     }
-    if (!free && !run && distanceMeters === previous) return
+    if (!changed && !free && !run && distanceMeters === previous) return
     run = free ? { car: free, x: free.x, z: free.z, yaw: free.yaw, time } : null
     previous = distanceMeters
     // Forward is -X. The mirrored hubs have opposite local Z axes.
-    const angle = (distanceMeters / radius) % turn
+    const angle = (distanceMeters / rollingRadius) % turn
     for (const { rim, side } of rolling) rim.rotation.z = side * angle
   }
   return group

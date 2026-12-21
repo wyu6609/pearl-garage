@@ -4,13 +4,13 @@ import { wheelbase } from '../freeDrive.js'
 // Vehicle coordinates, in metres. Positive Z is the driver's left.
 // Rotate the whole bumper about the instantaneous centre of the rear axle.
 const bumper = 2.322
-export function rearPath(steer, travel, lateral, out = new T.Vector3()) {
+export function rearPath(steer, travel, lateral, out = new T.Vector3(), rear = bumper) {
   const k = Math.tan(steer) / wheelbase
-  if (Math.abs(k) < 1e-7) return out.set(bumper + travel, 0, lateral)
+  if (Math.abs(k) < 1e-7) return out.set(rear + travel, 0, lateral)
   const angle = k * travel
   const c = Math.cos(angle)
   const s = Math.sin(angle)
-  const overhang = bumper - wheelbase / 2
+  const overhang = rear - wheelbase / 2
   return out.set(
     wheelbase / 2 + s / k + overhang * c - lateral * s,
     0,
@@ -22,10 +22,15 @@ const w = 800,
   h = 480
 // Just beyond the glass beneath the liftgate handle. Leave the top of the
 // actual bumper in frame. Mirror the image once, on the display.
-export function backupLens() {
+export function backupLens(eye = null) {
   const lens = new T.PerspectiveCamera(96, w / h, 0.017, 94)
-  lens.position.set(2.327, 1.084, 0.077)
-  lens.lookAt(3.327, -0.112, 0.077)
+  if (eye) {
+    lens.position.copy(eye)
+    lens.lookAt(eye.x + 1, eye.y - 0.86, eye.z)
+  } else {
+    lens.position.set(2.327, 1.084, 0.077)
+    lens.lookAt(3.327, -0.112, 0.077)
+  }
   lens.layers.enable(1)
   lens.updateMatrixWorld()
   return lens
@@ -39,17 +44,19 @@ function makeGuides() {
   const texture = new T.CanvasTexture(canvas)
   texture.colorSpace = T.SRGBColorSpace
   const point = new T.Vector3()
-  let lastSteer, lastPitch, lastRoll
+  let lastSteer, lastPitch, lastRoll, lastRear
 
-  function draw(steer, pitch, roll, projection) {
+  function draw(steer, pitch, roll, projection, rear) {
     // Ignore subpixel suspension settling to avoid continuously uploading
     // a new overlay while the car is stationary.
     if (
+      lastRear === rear &&
       Math.abs(steer - lastSteer) < 0.0005 &&
       Math.abs(pitch - lastPitch) < 0.0003 &&
       Math.abs(roll - lastRoll) < 0.0003
     )
       return
+    lastRear = rear
     lastSteer = steer
     lastPitch = pitch
     lastRoll = roll
@@ -57,7 +64,7 @@ function makeGuides() {
     ctx.lineJoin = 'round'
     ctx.lineCap = 'round'
     function vertex(t, d, z, start) {
-      rearPath(t, d, z, point).applyMatrix4(projection)
+      rearPath(t, d, z, point, rear).applyMatrix4(projection)
       const x = ((1 - point.x) * w) / 2
       const y = ((1 - point.y) * h) / 2
       if (start) ctx.moveTo(x, y)
@@ -145,11 +152,19 @@ export function makeRearCamera(renderer, scene, body, tablet, grid) {
   })
 
   let lastFrame = -Infinity
-  function update(active) {
+  let lastEye = null
+  function update(active, eye = null) {
     if (!active) {
       lastFrame = -Infinity
       tablet.material = home
       return
+    }
+    // Swap the optical mount and the guide origin together. The driver's
+    // camera and the stock bumper calibration stay unchanged.
+    if (lastEye !== eye) {
+      mount.copy(backupLens(eye).matrix)
+      lastEye = eye
+      lastFrame = -Infinity
     }
     // The in-dash feed stays live when viewed through the windows. Limit
     // its off-screen pass while the driver is looking at the pedals or body.
@@ -163,7 +178,7 @@ export function makeRearCamera(renderer, scene, body, tablet, grid) {
     projection
       .multiplyMatrices(lens.projectionMatrix, lens.matrixWorldInverse)
       .multiply(body.parent.matrixWorld)
-    guides.draw(active.steer, body.rotation.z, body.rotation.x, projection)
+    guides.draw(active.steer, body.rotation.z, body.rotation.x, projection, eye?.x ?? bumper)
     const previous = renderer.getRenderTarget()
     const oldBackground = scene.background
     const floor = grid.material.uniforms

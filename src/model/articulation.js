@@ -39,8 +39,13 @@ export function frameCamera(
   tentDeploy = 0,
   kennel = null,
   boxLid = 0,
+  trail = null,
 ) {
   const aspect = camera.aspect
+  if (trail) {
+    rack = 0.46 * ease(trail.carrier, 0, 0.58)
+    roof = ease(trail.roof, 0, 0.47)
+  }
   const verticalAngle = (span, distance) => (Math.atan(span / (2 * distance)) * 360) / Math.PI
   let radius,
     x = 0,
@@ -78,7 +83,8 @@ export function frameCamera(
     // lower edge. Aim down slightly rather than shrinking the whole car.
     y -= (0.07 * rack + 0.1 * rackTilt) * Math.max(0, Math.cos(a)) * (1 - closeUp)
     const loadedRoof = roof * (1 - closeUp)
-    y += 0.216 * loadedRoof * (1 - tall)
+    // The low platform needs less headroom than a box or tent.
+    y += (trail ? 0.097 : 0.216) * loadedRoof * (1 - tall)
     // Rise with the wedge shell, leaving room on the driver's side for the ladder.
     const camp = ease(tentDeploy, 0.025, 0.61) * (1 - closeUp)
     y += (1.63 - y) * camp
@@ -101,7 +107,14 @@ export function frameCamera(
     const rackSpan = Math.max(2.68, 5.72 / aspect)
     const carSpan = span + (rackSpan - span) * closeUp
     const roofSpan = Math.max(1.78, 2.84 / aspect)
-    const framing = (carSpan + (roofSpan - carSpan) * roofCloseUp) / zoom
+    let framing = (carSpan + (roofSpan - carSpan) * roofCloseUp) / zoom
+    const shot = trail?.shot
+    if (shot) {
+      x += (shot.x - x) * shot.weight
+      y += (shot.y - y) * shot.weight
+      z += (shot.z - z) * shot.weight
+      framing += (Math.max(shot.height, shot.width / aspect) - framing) * shot.weight
+    }
     radius = framing / (2 * Math.tan((camera.fov * Math.PI) / 360))
     // A narrow portrait viewport can back the camera almost 60 m away.
     // Leave space beyond the car for the passenger's walk out of frame.
@@ -128,7 +141,7 @@ export function frameCamera(
         ;[x, y, z, radius, width, height] = [2.5 + 0.17 * rackTilt, 1.02, 0, 5.45, 3.04, 2.58]
         // Swing back to the centerline over the lowered bikes for a close-up.
         const wide = 1 - (kennel?.amount ?? 0)
-        a += 0.72 * wide
+        a += (trail ? -0.53 : 0.72) * wide
         e += 0.13 * wide
       } else {
         // Let the hatch clear the lens, then frame the two tiers of carriers.

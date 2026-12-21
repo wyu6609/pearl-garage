@@ -1,0 +1,316 @@
+import * as T from 'three'
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { ko2Lugs, ko2Radius } from './ko2.js'
+
+const { smoothstep, lerp } = T.MathUtils
+const black = 0x16191d,
+  graphite = 0x32363e,
+  steel = 0x686e77,
+  zinc = 0xbac1c5
+const red = 0xcc161b,
+  bright = 0xf52b22,
+  darkRed = 0x8d0e11
+const pivot = new T.Vector3(2.396, 0, -0.665)
+const hub = new T.Vector3(2.565, 0.901, 0.125)
+export const carrierEye = new T.Vector3(hub.x + 0.155, hub.y, hub.z)
+
+// Build rigid assemblies in vehicle coordinates. Keep each moving piece
+// in a single draw, including its welds, bolts, reflectors and cast ribs.
+function casting(parent, name, material, build) {
+  const parts = []
+  function add(color, geometry, xyz) {
+    const g = geometry.index ? geometry.toNonIndexed() : geometry
+    g.deleteAttribute('uv')
+    g.translate(...xyz)
+    const tint = new T.Color(color)
+    const attribute = new T.BufferAttribute(new Float32Array(g.attributes.position.count * 3), 3)
+    for (let i = 0; i < attribute.count; i++) attribute.setXYZ(i, tint.r, tint.g, tint.b)
+    g.setAttribute('color', attribute)
+    parts.push(g)
+  }
+  function box(color, xyz, size, radius = 0, roll = 0) {
+    const g = radius ? new RoundedBoxGeometry(...size, 1, radius) : new T.BoxGeometry(...size)
+    add(color, g.rotateX(roll), xyz)
+  }
+  function pin(color, xyz, radius, length, axis = 'x', sides = 16) {
+    const cylinder = new T.CylinderGeometry(radius, radius, length, sides)
+    if (axis === 'x') cylinder.rotateZ(Math.PI / 2)
+    if (axis === 'z') cylinder.rotateX(Math.PI / 2)
+    add(color, cylinder, xyz)
+  }
+  function beam(color, start, end, size) {
+    const a = new T.Vector3(...start),
+      b = new T.Vector3(...end)
+    const g = new RoundedBoxGeometry(size, size, a.distanceTo(b), 1, 0.004)
+    const q = new T.Quaternion().setFromUnitVectors(
+      new T.Vector3(0, 0, 1),
+      b.clone().sub(a).normalize(),
+    )
+    add(color, g.applyQuaternion(q), a.lerp(b, 0.5).toArray())
+  }
+  build({ box, pin, beam })
+  const mesh = new T.Mesh(mergeGeometries(parts), material)
+  for (const g of parts) g.dispose()
+  mesh.name = name
+  parent.add(mesh)
+  return mesh
+}
+
+function fixed({ box, pin, beam }) {
+  // The shank slides into the existing 50.8 mm bore, centered below the
+  // bumper. The cross pin shares the holes in the CURT receiver cheeks.
+  box(black, [2.239, 0.232, 0], [0.238, 0.0504, 0.0504], 0.0025)
+  box(graphite, [2.311, 0.232, 0], [0.051, 0.06, 0.06], 0.004)
+  beam(black, [2.326, 0.232, 0], [2.397, 0.291, 0], 0.058)
+  box(black, [pivot.x, 0.286, -0.059], [0.066, 0.06, 1.206], 0.004)
+  for (const s of [-1, 1]) {
+    beam(black, [2.317, 0.236, s * 0.025], [2.396, 0.283, s * 0.225], 0.032)
+    box(graphite, [2.431, 0.286, s * 0.435], [0.006, 0.034, 0.117], 0.003)
+    box(0xab1019, [2.435, 0.286, s * 0.435], [0.004, 0.028, 0.11], 0.002)
+    for (let i = -2; i <= 2; i++)
+      box(bright, [2.438, 0.287, s * 0.435 + 0.02 * i], [0.001, 0.021, 0.016])
+  }
+  // Greasable passenger-side spindle with thrust washers.
+  for (const [y, r, h, c] of [
+    [0.288, 0.045, 0.079, black],
+    [0.323, 0.044, 0.007, steel],
+    [0.355, 0.041, 0.057, graphite],
+    [0.387, 0.044, 0.007, steel],
+    [0.399, 0.037, 0.018, black],
+  ]) {
+    pin(c, [pivot.x, y, pivot.z], r, h, 'y', 24)
+  }
+  pin(zinc, [pivot.x, 0.414, pivot.z], 0.021, 0.013, 'y', 6)
+  pin(graphite, [pivot.x, 0.422, pivot.z], 0.009, 0.005, 'y')
+  box(graphite, [pivot.x, 0.287, 0.553], [0.077, 0.066, 0.048], 0.005)
+}
+
+function gate({ box, pin, beam }) {
+  box(black, [pivot.x, 0.355, -0.027], [0.065, 0.062, 1.204], 0.005)
+  box(graphite, [pivot.x, 0.355, 0.574], [0.063, 0.059, 0.01], 0.003)
+  // Triangulate the load path between the hub flange and swing arm.
+  box(black, [pivot.x, 0.644, hub.z], [0.054, 0.541, 0.064], 0.004)
+  for (const s of [-1, 1]) {
+    beam(black, [pivot.x, 0.752, hub.z + s * 0.021], [pivot.x, 0.373, hub.z + s * 0.338], 0.044)
+    box(graphite, [pivot.x, 0.393, hub.z + s * 0.32], [0.062, 0.022, 0.087], 0.003)
+    for (const y of [0.403, 0.732])
+      pin(steel, [2.43, y, hub.z + s * (y === 0.403 ? 0.32 : 0.027)], 0.01, 0.007, 'x', 6)
+  }
+  pin(black, [2.408, hub.y, hub.z], 0.062, 0.062)
+  pin(graphite, [2.498, hub.y, hub.z], 0.037, 0.137)
+  pin(black, [hub.x + 0.006, hub.y, hub.z], 0.078, 0.012, 'x', 32)
+  // The spare's +Z face points aft, so the wheel's X coordinate becomes
+  // negative vehicle Z. The studs engage the same five holes as the hubs.
+  for (const [x, y] of ko2Lugs) {
+    pin(steel, [hub.x + 0.014, hub.y + y, hub.z - x], 0.011, 0.004)
+    pin(zinc, [hub.x + 0.038, hub.y + y, hub.z - x], 0.006, 0.046, 'x', 10)
+  }
+  // Can saddle, rubber pads and threaded retention boss.
+  box(black, [2.395, 0.514, -0.446], [0.049, 0.29, 0.059], 0.004)
+  box(graphite, [2.43, 0.629, -0.446], [0.021, 0.157, 0.233], 0.006)
+  box(black, [2.484, 0.426, -0.446], [0.18, 0.015, 0.286], 0.005)
+  box(graphite, [2.485, 0.438, -0.446], [0.161, 0.012, 0.27], 0.004)
+  for (const z of [-0.583, -0.309]) box(black, [2.485, 0.458, z], [0.172, 0.072, 0.009], 0.004)
+  pin(steel, [2.468, 0.639, -0.446], 0.027, 0.063)
+  // Low, rear-facing plate bracket sits clear of the tire.
+  for (const s of [-1, 1]) {
+    box(black, [2.543, 0.363, hub.z + s * 0.105], [0.244, 0.035, 0.025], 0.003)
+    pin(steel, [2.68, 0.463, hub.z + s * 0.091], 0.005, 0.004, 'x', 6)
+  }
+  box(black, [2.669, 0.393, hub.z], [0.016, 0.172, 0.327], 0.006)
+  box(graphite, [2.677, 0.481, hub.z], [0.031, 0.011, 0.116], 0.003)
+  box(0xe8ecea, [2.685, 0.474, hub.z], [0.012, 0.004, 0.091])
+}
+
+function recoveryCan({ box, pin, beam }) {
+  // A molded red pack with open carry handle, crossed ribs, threaded
+  // filler cap and the black quarter-turn fastener through its middle.
+  const z = -0.446
+  box(darkRed, [2.504, 0.639, z], [0.129, 0.39, 0.261], 0.026)
+  box(red, [2.5, 0.639, z], [0.145, 0.376, 0.25], 0.025)
+  box(red, [2.5, 0.639, z], [0.149, 0.345, 0.219], 0.024)
+  box(bright, [2.499, 0.639, z], [0.009, 0.392, 0.265], 0.004)
+  for (const s of [-1, 1]) {
+    const end = z + s * 0.104
+    for (const d of [-1, 1]) {
+      const y = 0.639 + d * 0.161
+      box(red, [2.57, y, end], [0.026, 0.05, 0.034], 0.009)
+      box(
+        red,
+        [2.575, 0.639 + d * 0.084, z + s * 0.053],
+        [0.016, 0.182, 0.029],
+        0.007,
+        s * d * 0.562,
+      )
+    }
+    box(bright, [2.579, 0.639, z + s * 0.106], [0.009, 0.171, 0.013], 0.003)
+  }
+  beam(red, [2.5, 0.811, z + 0.089], [2.5, 0.913, z + 0.096], 0.039)
+  beam(red, [2.5, 0.811, z - 0.032], [2.5, 0.913, z - 0.032], 0.036)
+  box(bright, [2.5, 0.91, z + 0.031], [0.044, 0.037, 0.166], 0.012)
+  pin(red, [2.5, 0.844, z - 0.088], 0.033, 0.056, 'y')
+  pin(black, [2.5, 0.877, z - 0.088], 0.039, 0.033, 'y', 18)
+  for (let i = 0; i < 12; i++) {
+    const a = (i * Math.PI) / 6
+    pin(
+      graphite,
+      [2.5 + 0.038 * Math.cos(a), 0.877, z - 0.088 + 0.038 * Math.sin(a)],
+      0.003,
+      0.029,
+      'y',
+      6,
+    )
+  }
+  pin(graphite, [2.5, 0.896, z - 0.088], 0.029, 0.005, 'y')
+  pin(darkRed, [2.579, 0.639, z], 0.068, 0.014, 'x', 28)
+  pin(black, [2.593, 0.639, z], 0.05, 0.026, 'x', 20)
+  box(black, [2.613, 0.639, z], [0.031, 0.038, 0.174], 0.01, 0.39)
+  pin(graphite, [2.63, 0.639, z], 0.025, 0.011)
+  pin(steel, [2.637, 0.639, z], 0.013, 0.005)
+  box(black, [2.64, 0.639, z], [0.002, 0.014, 0.003])
+}
+
+// Share the editable plate faces with the car. Only the empty factory
+// mounting recess stays on the hatch. Never own a copy of its textures.
+function plateOnGate(root, arm) {
+  const plates = []
+  const mount = () => {
+    let parent = root.parent
+    while (parent && !parent.getObjectByName('hatch')) parent = parent.parent
+    const hatch = parent?.getObjectByName('hatch')
+    for (const [name, y] of [
+      ['rear license plate', 0.399],
+      ['rear plate frame wordmark', 0.321],
+    ]) {
+      const source = hatch?.getObjectByName(name)
+      if (!source) continue
+      const copy = source.clone()
+      copy.name = 'Carrier ' + name
+      copy.position.set(2.678, y, hub.z)
+      arm.add(copy)
+      plates.push({ source, copy, visible: source.visible })
+      source.visible = false
+    }
+  }
+  return (installed) => {
+    if (installed && !plates.length) mount()
+    if (!installed && plates.length) {
+      for (const { source, copy, visible } of plates) {
+        source.visible = visible
+        copy.removeFromParent()
+      }
+      plates.length = 0
+    }
+  }
+}
+
+export function makeTrailCarrier(spare) {
+  const root = new T.Group()
+  root.name = 'Trail spare carrier'
+  root.userData.trailCarrier = true
+  root.visible = false
+  const frame = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.43, metalness: 0.37 })
+  const plastic = new T.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.52,
+    metalness: 0.06,
+  })
+  const shank = casting(root, 'Two-inch tongue and spindle', frame, fixed)
+  const lock = casting(root, 'Receiver lock pin', frame, ({ pin }) => {
+    pin(zinc, [2.173, 0.232, 0], 0.0079, 0.11, 'z')
+    pin(black, [2.173, 0.232, 0.053], 0.015, 0.026, 'z')
+    pin(red, [2.173, 0.232, 0.068], 0.013, 0.005, 'z')
+    pin(steel, [2.173, 0.232, -0.05], 0.01, 0.009, 'z')
+  })
+  const hinge = new T.Group(),
+    arm = new T.Group()
+  hinge.name = 'Passenger-side swing pivot'
+  hinge.position.copy(pivot)
+  arm.position.copy(pivot).negate()
+  hinge.add(arm)
+  root.add(hinge)
+  const rail = casting(arm, 'Triangulated wheel carrier', frame, gate)
+  const latch = casting(arm, 'Liftgate release', frame, ({ box, pin }) => {
+    pin(steel, [pivot.x, 0.344, 0.55], 0.01, 0.122, 'y')
+    pin(graphite, [pivot.x, 0.399, 0.55], 0.021, 0.019, 'y')
+    box(red, [pivot.x, 0.425, 0.55], [0.039, 0.036, 0.095], 0.009)
+    pin(black, [pivot.x, 0.443, 0.55], 0.009, 0.005, 'y')
+  })
+  const can = casting(arm, 'Red recovery can', plastic, recoveryCan)
+  // A centre-bore camera keeps the spare out of the reversing feed.
+  const camera = casting(arm, 'Spare hub camera', frame, ({ pin }) => {
+    pin(black, [hub.x + 0.095, hub.y, hub.z], 0.023, 0.094)
+    pin(graphite, [hub.x + 0.142, hub.y, hub.z], 0.019, 0.012)
+    pin(0x233f59, [hub.x + 0.149, hub.y, hub.z], 0.011, 0.004)
+  })
+  const plate = plateOnGate(root, arm)
+  arm.add(spare)
+
+  // The road wheels share the spare's geometry and finishes. Use a separate
+  // temporary finish for its entrance rather than fading all five wheels.
+  const reveal = new T.MeshStandardMaterial({
+    vertexColors: true,
+    transparent: true,
+    depthWrite: false,
+    roughness: 0.64,
+  })
+  const finishes = []
+  spare.traverse((part) => {
+    if (part.isMesh) finishes.push([part, part.material])
+  })
+  function appear(alpha) {
+    if (reveal.opacity !== alpha) {
+      for (const [part, home] of finishes) part.material = alpha < 1 ? reveal : home
+      reveal.opacity = alpha
+    }
+  }
+  function update(progress, open = 0, groundOffset = 0.0738) {
+    root.visible = progress > 0
+    plate(progress >= 0.42)
+    if (!root.visible) {
+      appear(1)
+      return
+    }
+    const fade = smoothstep(progress, 0, 0.115)
+    const insert = smoothstep(progress, 0.04, 0.365)
+    root.position.x = 0.46 * (1 - insert)
+    frame.opacity = fade
+    frame.transparent = fade < 1
+    frame.depthWrite = fade === 1
+    lock.visible = progress > 0.33
+    lock.position.z = 0.148 * (1 - smoothstep(progress, 0.33, 0.46))
+
+    // Pull the latch before moving the gate. The receiver, crossbeam and
+    // spindle never leave the vehicle when the hatch is opened.
+    latch.position.y = 0.062 * smoothstep(open, 0, 0.14)
+    hinge.rotation.y = 1.81 * smoothstep(open, 0.12, 1)
+    const load = smoothstep(progress, 0.34, 0.71)
+    can.visible = load > 0
+    can.position.set(0.26 * (1 - load), 0.24 * (1 - smoothstep(progress, 0.36, 0.56)), 0)
+    plastic.opacity = smoothstep(progress, 0.34, 0.46)
+    plastic.transparent = plastic.opacity < 1
+    plastic.depthWrite = plastic.opacity === 1
+
+    // Roll along the floor, then lift axially onto the five-stud flange.
+    spare.visible = progress > 0.285
+    const distance = 1.28 * (1 - smoothstep(progress, 0.285, 0.665))
+    const resting = ko2Radius - groundOffset
+    const lift = smoothstep(progress, 0.605, 0.829)
+    const seat = smoothstep(progress, 0.82, 0.992)
+    camera.visible = seat > 0.85
+    camera.position.x = (1 - seat) * 0.69
+    spare.position.set(hub.x + 0.406 * (1 - seat), lerp(resting, hub.y, lift), hub.z + distance)
+    spare.rotation.set(0, Math.PI / 2, distance / ko2Radius, 'YXZ')
+    appear(spare.visible ? smoothstep(progress, 0.285, 0.4) : 1)
+  }
+  function dispose() {
+    plate(false)
+    appear(1)
+    spare.removeFromParent()
+    root.removeFromParent()
+    for (const obj of [shank, lock, rail, latch, can, camera]) obj.geometry.dispose()
+    for (const mat of [frame, plastic, reveal]) mat.dispose()
+  }
+  return { root, update, dispose }
+}

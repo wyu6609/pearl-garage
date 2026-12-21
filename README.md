@@ -55,6 +55,15 @@ Pearl’s custom Three.js model approximates the RAV4 Hybrid SE using photos and
 
 Tap either plate in the garage or choose **Edit plate** under **Controls**. Pick New Jersey, New York, Delaware or California. **Randomize** generates a number in the selected state’s passenger format. You can also type one to seven letters or digits. **Save plate** updates both ends of Pearl and remembers the design in this browser. **Restore sample** selects the original New Jersey design. The editor does not check registration or availability.
 
+### Off-road kit
+
+In Park, choose **Accessories** > **Off-road**. Four supports lift Pearl while impact wrenches remove the SE wheels and tighten the replacement wheels in a star pattern. The camera follows each stage. Drag to take over the view, or use reduced motion to skip the sequence.
+
+- The kit adds a **2-inch suspension lift** and five **BFGoodrich All-Terrain T/A KO2** tires on bronze 17-inch wheels. The four road wheels sit 18 mm farther out per side. The taller tires add another 23 mm of ground clearance in the model. The dimensions are illustrative. Check fitment separately for a real vehicle.
+- Tap the spare or choose **Trunk** to swing the 2-inch hitch carrier and red can clear of the liftgate. The rear plate moves with the carrier. In Free Drive, the spare’s hub camera shows the reversing view and the guides account for the extra overhang.
+- The Prinsu-style rack carries an awning, a camp case, a bedroll, recovery boards and a Starlink Mini. **Accessories** > **Flood bar and ditch lights** switches all three lamps together.
+- Choose **Off-road** again to reverse the installation and restore any bikes, roof box or folded tent that used the same mounts. The kit stays with Pearl while driving and is set aside in Impact Lab and Exploded View.
+
 ### Roof accessories
 
 Select **Accessories** > **Roof box** to fit the Thule crossbars, tighten all four mounts and lower the gloss-black **Thule Motion 3 XL Low**. The shell uses [Thule’s published dimensions](https://www.thule.com/en-us/cargo-carrier/car-top-carrier/thule-motion-3-xl-low-_-639450) of 84.8 × 35 × 14 inches, with 12 inches above the bars. Tap the box from either side or press **Roof box** again to lift the lid. Inside are two packing cubes, two duffels, a hard-shell suitcase and a sleeping bag. Tap again to close. **Remove** closes the box and takes it off with the crossbars.

@@ -86,12 +86,12 @@
 }
 .orbit-dock .gear-picker {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 4px;
-  width: min(100%, 316px);
+  width: min(100%, 400px);
   left: max(0px, 50% - 310px);
 }
-.gear-picker button:not(.remove-tent) {
+.gear-picker button:not(.remove-tent, .trail-light-switch) {
   display: grid;
   justify-items: center;
   gap: 4px;
@@ -101,7 +101,7 @@
   background: #f5f6f7;
   border-radius: 17px;
 }
-.gear-picker button[aria-pressed='true']:not(.remove-tent) {
+.gear-picker button[aria-pressed='true']:not(.remove-tent, .trail-light-switch) {
   background: #e3efff;
   color: #224c87;
 }
@@ -113,10 +113,34 @@
 .gear-picker button:hover {
   box-shadow: inset 0 0 0 1px #969da5;
 }
-.gear-picker .remove-tent {
+.gear-picker .remove-tent,
+.gear-picker .trail-light-switch {
   justify-content: center;
-  grid-column: span 3;
+  grid-column: 1 / -1;
   min-height: 38px;
+}
+.gear-picker .trail-light-switch {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  border-radius: 16px;
+}
+.gear-picker .trail-light-switch b {
+  min-width: 36px;
+  border-radius: 12px;
+  padding: 4px 7px;
+  font-size: 11px;
+  background: #eaecef;
+}
+.gear-picker .trail-light-switch[aria-pressed='true'] b {
+  background: #224c87;
+  color: white;
+}
+@media (max-width: 370px) {
+  .orbit-dock .gear-picker {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 .orbit-dock .viewer-controls {
   width: min(100%, 684px);

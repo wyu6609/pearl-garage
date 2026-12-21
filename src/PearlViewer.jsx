@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react'
 import {
   Bike,
+  MountainSnow,
+  Lightbulb,
   Luggage,
   Layers3,
   Tent,
@@ -44,6 +46,7 @@ import { createTrip, presets } from './drive/trip'
 import { freeLookAt, nextFreeView, panFreeCamera } from './freeLook.js'
 import { createHybrid } from './hybrid'
 import { aboardAt, bikeOuting } from './ride.js'
+import { trailSequence } from './trailKit.js'
 import { roofSequence } from './roofKit.js'
 import { RoofBoxButton } from './RoofBoxButton'
 import { rackAngle, ease } from './rack.js'
@@ -115,6 +118,7 @@ function connectViewer(
   const camera = { azimuth: cameras.exterior[0], elevation: cameras.exterior[1], zoom: 1 }
   const carrier = bikeOuting(camera, scene.passengerExitAt)
   const roof = roofSequence(camera)
+  const trail = trailSequence(camera, carrier, roof)
   const passengerIdle = createPassengerIdle()
   const feedback = createLockFeedback(() => {
     if (effects) garage.chirp()
@@ -127,7 +131,7 @@ function connectViewer(
       if (!drive && effects && !covered && inView && !document.hidden && garage.unlock())
         garage.panel(key, open, duration, from)
     },
-    () => carrier.rackState,
+    () => trail.rackState ?? carrier.rackState,
   )
   let exteriorCamera, cabinCamera
   let exploded, savedView, spreadMotion
@@ -207,6 +211,8 @@ function connectViewer(
       ready,
       spinning,
       rackOn: carrier.active,
+      trailOn: trail.active,
+      trailLights: trail.lit,
       catFocused: cats.selected != null,
       roofOn: roof.active,
       boxOpen: roof.boxOpen,
@@ -227,7 +233,7 @@ function connectViewer(
         staged: free.staged,
       },
       rackCaption:
-        carrier.boarding && !roof.busy ? carrier.caption : roof.caption || carrier.caption,
+        trail.caption || (carrier.boarding && !roof.busy ? carrier.caption : roof.caption || carrier.caption),
       cinematic: !!cinema,
       driveView: drive?.preset,
       entering: !!drive?.intro,
@@ -328,6 +334,13 @@ function connectViewer(
     }
     const caption = carrier.caption
     const roofCaption = roof.caption
+    const trailCaption = trail.caption
+    const swap = trail.step(
+      dt,
+      !assembly.targets.hatch && (assembly.positions.hatch || assembly.rackTilt),
+      effects ? garage : null,
+    )
+    installReplacement(swap)
     const fittingRoof = roof.step(dt)
     const loadingBikes = carrier.step(
       dt,
@@ -340,7 +353,8 @@ function connectViewer(
       effects ? garage : null,
       scene.passengerInFrame,
     )
-    if (carrier.caption !== caption || roof.caption !== roofCaption) publish()
+    if (carrier.caption !== caption || roof.caption !== roofCaption || trail.caption !== trailCaption)
+      publish()
     if (drive) {
       const { localTime, weather } = drive.conditions
       const speed = Math.round(drive.mph)
@@ -419,6 +433,7 @@ function connectViewer(
         view,
         drive,
         rackTime: carrier.time,
+        trail: trail.pose,
         roofTime: roof.time,
         roofKind: roof.kind,
         boxLid: roof.lid,
@@ -521,6 +536,7 @@ function connectViewer(
       feedback.active ||
       loadingBikes ||
       fittingRoof ||
+      trail.busy ||
       (spinning && welcome.current !== 'waiting') ||
       animating ||
       idling
@@ -619,6 +635,7 @@ function connectViewer(
   function startDrive(make, line) {
     if (disposed || drive || free || exploded || cinema || covered) return
     feedback.cancel()
+    installReplacement(trail.finish())
     const createAudio = scene.prepareDrive(make)
     roof.finish()
     carrier.finish()
@@ -902,6 +919,7 @@ function connectViewer(
   }
   function startFreeDrive() {
     if (disposed || free || drive || cinema || exploded || covered) return
+    installReplacement(trail.finish())
     savedView = { view, spinning, camera: { ...camera }, frame: garageFrame() }
     spinning = false
     if (view !== 'cabin') view = 'exterior'
@@ -1120,6 +1138,7 @@ function connectViewer(
     feedback.cancel()
     meows.stop()
     garage.stop()
+    installReplacement(trail.finish())
     carrier.finish()
     roof.finish()
     fingers.clear()
@@ -1155,6 +1174,7 @@ function connectViewer(
     highlight(null)
     if (active) {
       if (carrier.boarding) garage.stop()
+      installReplacement(trail.finish())
       carrier.finish()
       roof.finish()
       cinema = { view, spinning, camera: { ...camera } }
@@ -1176,6 +1196,7 @@ function connectViewer(
   function spin(value) {
     if (spinning === value) return
     if (value) {
+      trail.cancelLook()
       carrier.cancelLook()
       roof.cancelLook()
     }
@@ -1194,6 +1215,7 @@ function connectViewer(
       return
     }
     if (drive?.intro || drive?.tabletView) return
+    trail.cancelLook()
     carrier.cancelLook()
     roof.cancelLook(true)
     if (!drive) spin(false)
@@ -1230,6 +1252,7 @@ function connectViewer(
     requestDraw()
   }
   function focus(name, { raised = false, restore } = {}) {
+    trail.cancelLook()
     carrier.cancelLook()
     roof.cancelLook()
     spin(false)
@@ -1261,12 +1284,46 @@ function connectViewer(
   }
   function reset() {
     if (carrier.boarding) garage.stop()
+    trail.clear()
     carrier.clear()
     roof.clear()
     group(allPanels, false, false)
   }
+  function toggleTrail(next = null) {
+    if (drive || free || exploded || cinema) return
+    feedback.cancel()
+    if (carrier.boarding) garage.stop()
+    if (effects) garage.unlock()
+    if (view !== 'exterior') leaveInspection()
+    spin(false)
+    for (const key of allPanels) assembly.set(key, false)
+    if (!reduced.matches && (carrier.active || roof.active || roof.tent)) {
+      scene.renderStill()
+      dissolveView(440)
+    }
+    trail.toggle(reduced.matches, next)
+    lastTime = null
+    publish()
+    requestDraw()
+  }
+  function toggleTrailLights() {
+    if (!trail.active) return
+    trail.toggleLights()
+    if (effects && garage.unlock()) garage.trail('power')
+    publish()
+    requestDraw()
+  }
+  function installReplacement(item) {
+    if (item === 'bike') toggleRack()
+    else if (item) toggleRoof(item)
+  }
+  function swapTrail(item) {
+    if (!trail.fitted) return false
+    toggleTrail(item)
+    return trail.busy
+  }
   function toggleRoof(item = 'box', side) {
-    if (drive || cinema) return
+    if (drive || cinema || swapTrail(item)) return
     if (view !== 'exterior') leaveInspection()
     spin(false)
     carrier.cancelLook()
@@ -1281,7 +1338,7 @@ function connectViewer(
   function toggleRack() {
     feedback.cancel()
     roof.cancelLook()
-    if (drive || cinema) return
+    if (drive || cinema || swapTrail('bike')) return
     if (carrier.boarding) garage.stop()
     if (effects) garage.unlock()
     assembly.set('hatch', false)
@@ -1634,6 +1691,8 @@ function connectViewer(
     toggleFreeSound,
     toggleRack,
     toggleRoof,
+    toggleTrail: () => toggleTrail(),
+    toggleTrailLights,
     prepareInspection: garage.unlock,
     beginInspection,
     endInspection,
@@ -1983,6 +2042,8 @@ export function PearlViewer({
       drivePaused,
       navigation,
       rackOn,
+      trailOn,
+      trailLights,
       catFocused,
       roofOn,
       boxOpen,
@@ -2339,8 +2400,8 @@ export function PearlViewer({
                 aria-label="Accessories"
                 aria-expanded={drawer === 'gear'}
                 aria-controls={drawer === 'gear' ? 'garage-gear' : undefined}
-                title="Bike rack, roof box and tent"
-                data-equipped={!!(roofOn || tentOn || rackOn)}
+                title="Bike rack, roof box, tent and off-road kit"
+                data-equipped={!!(roofOn || tentOn || rackOn || trailOn)}
                 onClick={() => toggleDrawer('gear')}
               >
                 <Luggage size={18} aria-hidden="true" />
@@ -2397,6 +2458,30 @@ export function PearlViewer({
                   Roof tent
                   <small>{tentOn ? (tentOpen ? 'Fold' : 'Deploy') : 'Install'}</small>
                 </button>
+                <button
+                  type="button"
+                  aria-label="Off-road"
+                  aria-pressed={!!trailOn}
+                  title={trailOn ? 'Remove off-road equipment' : '2-inch lift, BFGoodrich KO2s, hitch spare, Prinsu rack and lights'}
+                  onClick={() => controls.current.toggleTrail()}
+                >
+                  <MountainSnow size={20} aria-hidden="true" />
+                  Off-road
+                  <small>{trailOn ? 'Remove' : 'Install'}</small>
+                </button>
+                {trailOn && (
+                  <button
+                    type="button"
+                    className="trail-light-switch"
+                    aria-label="Off-road lights"
+                    aria-pressed={!!trailLights}
+                    onClick={() => controls.current.toggleTrailLights()}
+                  >
+                    <Lightbulb size={15} aria-hidden="true" />
+                    Flood bar and ditch lights
+                    <b>{trailLights ? 'On' : 'Off'}</b>
+                  </button>
+                )}
                 {(tentOn || roofOn) && (
                   <button
                     type="button"

@@ -484,6 +484,41 @@ export function createGarageAudio() {
       }
     })
   }
+  // The wheel-change timeline calls once per lug. The wrench speeds up
+  // as a nut releases and stalls against the hub as it tightens.
+  function trail(cue) {
+    if (ctx?.state !== 'running') return
+    effect('trail', 0, 0.59, (tone, band) => {
+      if (cue === 'loosen' || cue === 'tighten') {
+        const loosening = cue === 'loosen'
+        const pitch = 0.965 + Math.random() * 0.07
+        const start = (loosening ? 310 : 915) * pitch
+        const end = (loosening ? 970 : 295) * pitch
+        band(0, 0.196, start * 2.5, end * 2.5, 1.6, 0.19, 0.09, 0.76)
+        tone(0, 0.19, start, end, 0.016, 0.1, 0.71)
+        for (const t of loosening ? [0, 0.039, 0.068] : [0.093, 0.125, 0.167]) {
+          band(t, 0.046, 3100 * pitch, 940, 1.25, 0.52)
+          tone(t, 0.078, 448 * pitch, 348 * pitch, 0.078)
+        }
+      } else if (cue === 'lift') {
+        band(0, 0.59, 465, 940, 1.2, 0.175, 0.15, 0.76)
+        tone(0, 0.58, [84, 167, 164, 158, 162, 156, 91], null, 0.04, 0.12, 0.83)
+        band(0.56, 0.096, 1350, 410, 1.6, 0.36)
+      } else if (cue === 'fit') {
+        // Rubber contact, then the wheel face seats against the rotor.
+        band(0, 0.16, 390, 178, 1.1, 0.72)
+        tone(0.007, 0.235, 119, 68, 0.15)
+        band(0.03, 0.073, 1630, 710, 1.8, 0.29)
+      } else if (cue === 'lock') {
+        band(0, 0.087, 1940, 701, 1.5, 0.37)
+        band(0.056, 0.076, 2660, 1300, 1.6, 0.46)
+        tone(0.056, 0.128, 221, 144, 0.11)
+      } else if (cue === 'power') {
+        band(0, 0.044, 3090, 1250, 1.4, 0.23)
+        band(0.019, 0.06, 1350, 680, 2, 0.26)
+      }
+    })
+  }
   function panel(key, open, duration, from = open ? 0 : 1) {
     if (from === Number(open)) return cancel(key)
     const latched = open && from < 0.02
@@ -654,6 +689,7 @@ export function createGarageAudio() {
     impact,
     step,
     helmets,
+    trail,
     panel,
     remark,
     endRemark,

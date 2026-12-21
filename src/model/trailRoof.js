@@ -1,0 +1,467 @@
+import * as T from 'three'
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+
+const { smoothstep } = T.MathUtils
+const black = 0x101318,
+  rubber = 0x181b20,
+  powder = 0x282d33,
+  gunmetal = 0x454c54,
+  alloy = 0xb8c1cb,
+  white = 0xe7eced,
+  ember = 0xf47925
+const halfPi = Math.PI / 2
+const bars = [-115, 145, 345, 550, 778, 1005, 1240, 1552]
+
+// Rigid parts use millimetres. Bake every fastener and fitting into the
+// part it moves with, keeping the entire rack independent of the paint.
+function casting(name, build, metallic = 0.34) {
+  const parts = []
+  function add(tint, geometry, x = 0, y = 0, z = 0) {
+    const g = geometry.index ? geometry.toNonIndexed() : geometry
+    g.translate(x, y, z)
+    g.deleteAttribute('uv')
+    const rgb = new T.Color(tint).multiplyScalar(65535)
+    const colors = new Uint16Array(3 * g.attributes.position.count)
+    for (let i = 0; i < colors.length; i += 3) rgb.toArray(colors, i)
+    g.setAttribute('color', new T.BufferAttribute(colors, 3, true))
+    parts.push(g)
+  }
+  function box(tint, x, y, z, w, h, d, r = 0, pitch = 0) {
+    const g = r ? new RoundedBoxGeometry(w, h, d, 1, r) : new T.BoxGeometry(w, h, d)
+    if (pitch) g.rotateZ(pitch)
+    add(tint, g, x, y, z)
+  }
+  function pin(tint, x, y, z, radius, length, axis = 'z', n = 8) {
+    const g = new T.CylinderGeometry(radius, radius, length, n)
+    if (axis === 'z') g.rotateX(halfPi)
+    if (axis === 'x') g.rotateZ(halfPi)
+    add(tint, g, x, y, z)
+  }
+  build({ add, box, pin })
+  const geometry = mergeGeometries(parts).scale(0.001, 0.001, 0.001)
+  for (const p of parts) p.dispose()
+  const mesh = new T.Mesh(
+    geometry,
+    new T.MeshStandardMaterial({
+      vertexColors: true,
+      metalness: metallic,
+      roughness: 0.42,
+    }),
+  )
+  mesh.name = name
+  return mesh
+}
+
+// Cut the slots right through the side plates and traction boards.
+function plate(outline, slots, thickness) {
+  const shape = new T.Shape(outline.map(([x, y]) => new T.Vector2(x, y)))
+  for (const [x, y, length, r] of slots) {
+    const path = new T.Path()
+    const d = length * 0.5 - r
+    path.absarc(x + d, y, r, -halfPi, halfPi)
+    path.absarc(x - d, y, r, halfPi, 3 * halfPi)
+    shape.holes.push(path)
+  }
+  return new T.ExtrudeGeometry(shape, {
+    depth: thickness,
+    bevelEnabled: false,
+    curveSegments: 3,
+  }).translate(0, 0, -thickness / 2)
+}
+
+// Small screen-printed labels are physical strokes rather than billboards.
+// An orbit sees the same lettering, with no font or texture request.
+function print(word, width, stroke) {
+  const bowl = [0, 0, 0, 10, 7, 10, 8, 9, 8, 6, 7, 5, 0, 5]
+  // prettier-ignore
+  const glyph = {
+    P:[bowl], R:[bowl,[4,5,8,0]], I:[[4,10,4,0]], N:[[0,0,0,10,8,0,8,10]],
+    S:[[8,10,1,10,0,9,0,6,1,5,7,5,8,4,8,1,7,0,0,0]], U:[[0,10,0,1,1,0,7,0,8,1,8,10]],
+    T:[[0,10,8,10],[4,10,4,0]], A:[[0,0,4,10,8,0],[2,4,6,4]], L:[[0,10,0,0,8,0]],
+    K:[[0,0,0,10],[0,4,8,10],[3,6,8,0]]
+  }
+  const vertices = []
+  const scale = width / (word.length * 13 - 5)
+  for (let i = 0; i < word.length; i++)
+    for (const line of glyph[word[i]]) {
+      for (let n = 0; n < line.length - 2; n += 2) {
+        const dx = line[n + 2] - line[n],
+          dy = line[n + 3] - line[n + 1]
+        const r = stroke / Math.hypot(dx, dy)
+        for (const [u, v] of [
+          [0, -1],
+          [1, -1],
+          [1, 1],
+          [1, 1],
+          [0, 1],
+          [0, -1],
+        ]) {
+          const x = line[n] + i * 13 + dx * u + r * ((u - 0.5) * dx - v * dy)
+          const y = line[n + 1] - 5 + dy * u + r * ((u - 0.5) * dy + v * dx)
+          vertices.push(x * scale - width * 0.5, y * scale, 0)
+        }
+      }
+    }
+  const g = new T.BufferGeometry()
+  g.setAttribute('position', new T.Float32BufferAttribute(vertices, 3))
+  g.computeVertexNormals()
+  return g
+}
+
+function platform({ add, box, pin }) {
+  // The final pair straddle the shark fin. T-slots on each extrusion
+  // carry the cargo straps and adjustable dish shoe.
+  for (const x of bars) {
+    box(powder, x, 1746, 0, 46, 36, 1248, 3)
+    for (const offset of [-11, 11]) box(black, x + offset, 1764, 0, 6, 1, 1244)
+  }
+  for (const s of [-1, 1]) {
+    const slots = []
+    for (let i = 1; i < bars.length - 1; i++) {
+      const x = bars[i]
+      slots.push([(x + bars[i + 1]) / 2, 1744, bars[i + 1] - x - 98, 10])
+    }
+    add(
+      black,
+      plate(
+        [
+          [-327, 1620],
+          [-311, 1611],
+          [-197, 1665],
+          [-30, 1690],
+          [228, 1706],
+          [1432, 1706],
+          [1558, 1696],
+          [1577, 1704],
+          [1577, 1750],
+          [1556, 1773],
+          [-176, 1773],
+          [-202, 1767],
+        ],
+        slots,
+        7,
+      ),
+      0,
+      0,
+      s * 627,
+    )
+    add(white, print('PRINSU', 160, 1.16).rotateY(s > 0 ? 0 : Math.PI), 15, 1743, 631 * s)
+    for (const x of bars)
+      for (const delta of [-12, 12]) {
+        pin(gunmetal, x + delta, 1746, s * 632, 8, 4)
+        pin(black, x + delta, 1746, s * 635, 4, 3, 'z', 6)
+      }
+
+    // Stock flush rail centre lines from the XA50 roof.
+    for (const [x, y, z] of [
+      [145, 1689, 605],
+      [550, 1702, 599],
+      [1005, 1705, 597],
+      [1386, 1696, 600],
+    ]) {
+      box(rubber, x, y + 3, s * z, 96, 13, 57, 5)
+      box(powder, x, y + 15, s * z, 77, 15, 48, 3)
+      box(powder, x, 1721, s * 618, 77, 36, 11)
+      for (const d of [-24, 24]) pin(alloy, x + d, 1719, s * 632, 4, 4, 'z', 6)
+    }
+    // Fairing cheeks, clamps and the light-bar swivels.
+    box(powder, -258, 1698, s * 580, 197, 9, 89, 3, 0.85)
+    box(black, -214, 1726, s * 536, 84, 47, 9, 4)
+    pin(gunmetal, -226, 1729, s * 533, 11, 38, 'z', 6)
+    for (const x of [-270, -235]) pin(alloy, x, 1702 + (x + 255) * 1.13, s * 632, 5, 6, 'z', 6)
+    // Mount the awning and the locking posts to the side plates.
+    for (const x of [550, 1240]) {
+      if (s > 0) {
+        box(powder, x, 1797, 578, 35, 89, 31, 3)
+        box(black, x, 1838, 592, 40, 39, 51, 3)
+      } else box(powder, x, 1779, -650, 52, 75, 37, 3)
+    }
+  }
+  box(powder, -288, 1657, 0, 106, 8, 1075, 3, 0.85)
+  box(black, -239, 1693, 0, 38, 13, 1075, 2)
+  box(rubber, -320, 1620, 0, 13, 13, 1252, 4)
+}
+
+// Angle the pods away from the central beam. The cast brackets land on
+// the stationary shoulder of the bonnet, outboard of the opening seam.
+function housing(bar) {
+  return casting(bar ? '40-inch LED flood bar' : 'Ditch light', ({ box, pin }) => {
+    const width = bar ? 1034 : 94
+    const height = bar ? 67 : 85
+    box(black, 0, 0, 0, 66, height, width, 9)
+    box(gunmetal, -31, 0, 0, 8, height - 5, width - 6, 4)
+    box(black, -35, 0, 0, 4, height - 10, width - 11, 2)
+    for (let i = 0; i < 5; i++) box(powder, 36, (i - 2) * 10, 0, 14, 4, width - 16)
+    for (const s of [-1, 1]) {
+      for (const h of [-1, 1])
+        pin(alloy, -38, h * (height / 2 - 8), s * (width / 2 - 9), 2.5, 4, 'x', 6)
+      if (!bar) {
+        box(powder, 4, -26, s * 49, 37, 64, 6, 3)
+        pin(gunmetal, 4, 0, s * 54, 8, 8, 'z', 6)
+      }
+    }
+    if (!bar) {
+      box(black, 5, -57, 0, 45, 7, 104, 3)
+      pin(powder, 5, -64, 0, 14, 14, 'y')
+      box(black, 5, -73, 0, 62, 8, 46, 3)
+    }
+  })
+}
+
+function lamp(bar, side = 0) {
+  const shell = housing(bar)
+  const count = bar ? 36 : 2
+  const pitch = bar ? 28 : 32
+  // One machined reflector per fixture, repeated along both LED rows.
+  const cell = casting(
+    'LED reflector cells',
+    ({ pin }) => {
+      pin(alloy, -38, 0, 0, pitch * 0.44, 3, 'x', 12)
+      pin(0x657484, -40, 0, 0, pitch * 0.36, 2, 'x', 12)
+      pin(white, -42, 0, 0, pitch * 0.21, 3, 'x')
+    },
+    0.61,
+  )
+  const lens = new T.InstancedMesh(cell.geometry, cell.material, 2 * count)
+  lens.name = cell.name
+  const matrix = new T.Matrix4()
+  for (let i = 0; i < count; i++) {
+    const z = ((i - (count - 1) / 2) * pitch) / 1000
+    lens.setMatrixAt(2 * i, matrix.makeTranslation(0, -pitch / 2000, z))
+    lens.setMatrixAt(2 * i + 1, matrix.makeTranslation(0, pitch / 2000, z))
+  }
+  lens.material.emissive.setHex(0xd3ebff)
+  shell.add(lens)
+  if (bar) shell.position.set(-0.223, 1.731, 0)
+  else {
+    shell.name = side > 0 ? 'Left ditch light' : 'Right ditch light'
+    shell.position.set(-1.05, 1.234, side * 0.732)
+    shell.rotation.y = side * 0.41
+  }
+
+  // A camera-facing quad for each patch of spill. Project its actual
+  // diameter so orbit, zoom and screen resolution need no special cases.
+  const patches = []
+  const n = bar ? 18 : 1
+  for (let i = 0; i < n; i++) {
+    const quad = new T.PlaneGeometry(1, 1)
+    quad.attributes.position.array.fill(0)
+    quad.translate(-0.046, 0, (i - (n - 1) * 0.5) * 0.056)
+    patches.push(quad)
+  }
+  const glow = new T.Mesh(
+    mergeGeometries(patches),
+    new T.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: T.AdditiveBlending,
+      uniforms: { power: { value: 0 } },
+      vertexShader: `
+      varying vec2 offset;
+      varying float facing;
+      void main(){
+        offset=uv-.5;
+        vec4 p=modelViewMatrix*vec4(position,1.);
+        facing=smoothstep(.08,.86,dot(-normalMatrix[0],normalize(-p.xyz)));
+        p.xy+=offset*.39;
+        gl_Position=projectionMatrix*p;
+      }`,
+      fragmentShader: `
+      varying vec2 offset;
+      varying float facing;
+      uniform float power;
+      void main(){
+        float r=dot(offset,offset);
+        float halo=.97*exp(-r*160.)+.25*exp(-r*25.);
+        float streak=.23*exp(-offset.x*offset.x*20.-offset.y*offset.y*1080.);
+        gl_FragColor=vec4(.67,.84,1.,power*facing*(halo+streak));
+      }`,
+    }),
+  )
+  for (const p of patches) p.dispose()
+  glow.name = 'LED spill'
+  glow.frustumCulled = false
+  glow.renderOrder = 4
+  shell.add(glow)
+  return {
+    shell,
+    set(power) {
+      lens.material.emissiveIntensity = 2.7 * power
+      glow.visible = power > 0
+      glow.material.uniforms.power.value = power * (bar ? 0.55 : 1)
+    },
+  }
+}
+
+function boards({ add, box, pin }) {
+  const slots = []
+  for (const x of [-450, -160, 160, 450]) for (const s of [-1, 1]) slots.push([x, s * 99, 143, 11])
+  const outline = [
+    [-570, -68],
+    [-508, -131],
+    [508, -131],
+    [570, -68],
+    [570, 68],
+    [508, 131],
+    [-508, 131],
+    [-570, 68],
+  ]
+  for (const level of [0, -21]) {
+    add(level ? 0x9e241a : 0xe13a24, plate(outline, slots, 15).rotateX(-halfPi), 0, level, 0)
+    for (const s of [-1, 1]) box(0xb3231d, 0, level + 11, s * 122, 989, 10, 12)
+  }
+  // Raised diagonal bites stagger across the main channels.
+  for (let i = -12; i <= 12; i++) {
+    for (const s of [-1, 1]) {
+      add(0xf14a2b, new T.BoxGeometry(16, 15, 69).rotateY(-s * 0.42), i * 41, 14, s * 41)
+      pin(0xc82a16, i * 41, 25, s * 50, 8, 12, 'y', 6)
+    }
+  }
+  for (const x of [-345, 345]) {
+    pin(black, x, 9, 0, 30, 85, 'y')
+    box(gunmetal, x, 52, 0, 82, 13, 17, 4)
+    pin(alloy, x, 60, 0, 7, 5, 'y', 6)
+  }
+}
+
+function casework({ box, pin }) {
+  // Weatherproof clamshell, compression latches and two webbing straps.
+  box(powder, 0, 85, 0, 775, 166, 394, 26)
+  box(black, 0, 158, 0, 797, 28, 405, 11)
+  box(0x333a3d, 0, 186, 0, 794, 49, 401, 15)
+  for (const x of [-335, -280, -146, -87, 87, 146, 280, 335]) {
+    box(powder, x, 210, 0, 29, 18, 347, 8)
+    for (const s of [-1, 1]) box(black, x, 93, s * 195, 29, 97, 18, 7)
+  }
+  for (const s of [-1, 1]) {
+    box(black, 0, 110, s * 208, 137, 37, 19, 9)
+    box(gunmetal, 0, 109, s * 218, 108, 13, 8, 4)
+    for (const t of [-1, 1]) {
+      box(black, t * 302, 150, s * 207, 41, 53, 16, 5)
+      box(gunmetal, t * 302, 145, s * 215, 30, 34, 8, 3)
+      pin(alloy, t * 302, 147, s * 220, 4, 5)
+      box(black, t * 207, 107, s * 205, 32, 215, 8)
+      box(ember, t * 207, 127, s * 211, 24, 34, 6)
+    }
+    box(rubber, s * 207, 212, 0, 32, 7, 415)
+    box(black, 0, 15, s * 125, 738, 30, 42)
+  }
+}
+
+function roll({ box, pin }) {
+  box(black, 0, -102, 0, 480, 6, 154, 2)
+  pin(0x76694a, 0, 0, 0, 94, 416, 'x', 24)
+  for (const s of [-1, 1]) {
+    pin(0x5d5a41, s * 202, 0, 0, 96, 21, 'x', 24)
+    pin(0x857d61, s * 216, 0, 0, 74, 12, 'x', 24)
+    pin(0x554d3a, s * 222, 0, 0, 51, 3, 'x', 24)
+    pin(0x746d54, s * 225, 0, 0, 42, 5, 'x', 24)
+    pin(black, s * 132, 0, 0, 99, 30, 'x', 24)
+    box(powder, s * 132, 98, 0, 40, 12, 44, 4)
+    box(ember, s * 132, 105, 0, 23, 5, 34)
+    box(black, s * 132, -83, 0, 43, 41, 136, 5)
+  }
+}
+
+function awning({ box, pin }) {
+  box(powder, 0, 0, 0, 1770, 141, 122, 29)
+  box(black, 0, -31, -59, 1756, 13, 11, 4)
+  for (const s of [-1, 1]) {
+    box(rubber, s * 864, 0, 0, 58, 145, 126, 19)
+    for (const x of [374, 724]) box(rubber, s * x, 0, 0, 33, 145, 127, 16)
+    pin(gunmetal, s * 891, 0, 0, 30, 8, 'x', 14)
+  }
+  box(black, 0, 0, -61, 278, 78, 9, 4)
+  for (const s of [-1, 1]) {
+    box(0xc1bca9, s * 27, 2, -67, 85, 9, 4, 0, -s * 0.64)
+    box(0xc1bca9, s * 75, -12, -67, 63, 8, 4, 0, -s * 0.64)
+  }
+}
+
+function satellite({ add, box, pin }) {
+  // The Mini sits on a low tilt shoe. A continuous DC lead drops
+  // behind the elevation axle and turns into the crossbar channel.
+  box(black, 18, -66, 0, 216, 12, 186, 4)
+  box(gunmetal, 0, -45, 0, 62, 42, 106, 6)
+  pin(rubber, 0, -30, 0, 17, 172)
+  for (const s of [-1, 1]) pin(alloy, 0, -30, s * 91, 9, 14, 'z', 6)
+  box(0x879099, 0, -17, 0, 251, 23, 224, 11, 0.24)
+  box(0xccd4d9, 0, 0, 0, 298.5, 29, 259, 12, 0.24)
+  box(white, -4, 15, 0, 297, 9.5, 257, 4, 0.24)
+  const arc = new T.Shape()
+  arc.moveTo(-51, -27)
+  arc.quadraticCurveTo(-7, 27, 52, 28)
+  arc.quadraticCurveTo(-9, 13, -51, -27)
+  add(0x526071, new T.ShapeGeometry(arc).rotateX(-halfPi).translate(0, 21.2, 0).rotateZ(0.24))
+  for (const [x, z] of [
+    [-24, -14],
+    [11, 11],
+  ])
+    add(0x526071, new T.BoxGeometry(34, 0.8, 4.7).rotateY(0.62).translate(x, 20.9, z).rotateZ(0.24))
+  add(0x34414e, print('STARLINK', 167, 0.78).rotateX(-halfPi).translate(0, 21.3, 60).rotateZ(0.24))
+  const cable = new T.CatmullRomCurve3([
+    new T.Vector3(96, -4, 0),
+    new T.Vector3(162, -10, 0),
+    new T.Vector3(174, -49, 0),
+    new T.Vector3(79, -70, 0),
+  ])
+  add(black, new T.TubeGeometry(cable, 14, 4, 6))
+}
+
+export function makeTrailRoof() {
+  const root = new T.Group()
+  root.name = 'Trail roof and auxiliary lighting'
+  const frame = casting('Prinsu platform', platform)
+  // Keep the first movement above the vehicle even when scaled down.
+  frame.geometry.translate(-0.625, -1.725, 0)
+  frame.position.set(0.625, 1.725, 0)
+  const pair = casting('Recovery boards', boards, 0.1)
+  pair.rotation.x = 0.84
+  const camp = casting('Camping case', casework, 0.12)
+  const bed = casting('Bedroll', roll, 0.06)
+  const shade = casting('Awning', awning, 0.13)
+  const dish = casting('Starlink Mini', satellite)
+  const lamps = [lamp(true), lamp(false, 1), lamp(false, -1)]
+  // Sequential easing lets the rack seat before the clamps and gear.
+  const motions = [
+    [frame, 0, 0.36, 0, 0, 0],
+    [lamps[0].shell, 0.23, 0.57, 0, 0, 0, -0.29],
+    [lamps[1].shell, 0.15, 0.48, 0, 0, 0, -0.07, 0.14],
+    [lamps[2].shell, 0.2, 0.53, 0, 0, 0, -0.07, -0.14],
+    [shade, 0.33, 0.66, 0.639, 1.824, -0.693, 0, -0.31],
+    [camp, 0.42, 0.78, 0.857, 1.765, 0.115],
+    [bed, 0.52, 0.82, 0.127, 1.867, 0.314],
+    [dish, 0.58, 0.92, 0.075, 1.837, -0.054],
+    [pair, 0.61, 1, 0.895, 1.865, 0.622, 0, 0.32],
+  ].map(([part, start, end, x, y, z, dx = 0, dz = 0]) => {
+    root.add(part)
+    const home = part.position.clone().add(new T.Vector3(x, y, z))
+    return { part, start, end, home, travel: new T.Vector3(dx, dx || dz ? 0.23 : 0.46, dz) }
+  })
+  let previous, powered
+  function update(progress, lit) {
+    if (progress === previous && lit === powered) return
+    previous = progress
+    powered = lit
+    root.visible = progress > 0
+    for (const { part, start, end, home, travel } of motions) {
+      const p = smoothstep(progress, start, end)
+      part.visible = p > 0
+      part.position.copy(home).addScaledVector(travel, 1 - p)
+      part.scale.setScalar(smoothstep(p, 0, 0.17))
+    }
+    const power = lit ? smoothstep(progress, 0.9, 1) : 0
+    for (const light of lamps) light.set(power)
+  }
+  function dispose() {
+    root.removeFromParent()
+    root.traverse((m) => {
+      if (m.isInstancedMesh) m.dispose()
+      m.geometry?.dispose()
+      m.material?.dispose()
+    })
+  }
+  update(0, false)
+  return { root, update, dispose }
+}

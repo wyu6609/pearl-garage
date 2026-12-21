@@ -17,6 +17,7 @@ import { walkOffTime } from './model/passengerWalk.js'
 import { ridePanels, aboardAt } from './ride.js'
 import { makeRoofKit } from './model/roofBox.js'
 import { boxModel, roofDuration } from './roofKit.js'
+import { makeTrailPackage } from './model/trailPackage.js'
 import { makeBikeRack } from './model/bikeRack'
 import { rackAngle, rackDuration, ease } from './rack'
 import { makeExploded } from './model/exploded.js'
@@ -201,6 +202,7 @@ export function createScene(canvas) {
     rack,
     rackShadow,
     roofKit,
+    trailKit,
     inspection,
     carParts,
     cargo,
@@ -297,6 +299,7 @@ export function createScene(canvas) {
     if (hit?.object.userData.plate || nearbyPlate(x, y, touch)) return 'plate'
     if (hit && hit.object === cover) return hit.point.z > 0 ? 'lampLeft' : 'lampRight'
     for (let current = hit?.object; current; current = current.parent) {
+      if (current.userData.trailCarrier) return 'hatch'
       if (current.userData.panel) return current.userData.panel
     }
     // Phone-size lamps can be just 10px tall. Give misses a little vertical
@@ -313,6 +316,7 @@ export function createScene(canvas) {
   }
   const dispose = () => {
     stage?.dispose()
+    trailKit?.dispose()
     damage?.dispose()
     if (practice) {
       scene.remove(practice.root)
@@ -439,6 +443,7 @@ export function createScene(canvas) {
       rackTime = 0,
       rackTilt = 0,
       rackCloseUp = 0,
+      trail = null,
       exploded = null,
       roofTime = 0,
       roofKind = 'box',
@@ -492,6 +497,14 @@ export function createScene(canvas) {
       stage.dispose()
       stage = null
     }
+    // Inspection and instrumented tests always use the original chassis.
+    // Restore its meshes before either mode captures the wheels and panels.
+    if (test || exploded) trail = null
+    if (trail && !trailKit) trailKit = makeTrailPackage(body, wheels)
+    if (!trail && trailKit) {
+      trailKit.dispose()
+      trailKit = null
+    }
     cargo.setVisible(!test)
     const intro = drive?.intro
     const walking = intro && intro.time < seatedAt
@@ -521,8 +534,11 @@ export function createScene(canvas) {
     if (walking && intro.time >= 0) showWalker(intro, opened.frontLeft)
     else if (walker)
       walker.root.visible = walker.left.shadow.visible = walker.right.shadow.visible = false
-    if (rackTime && !rack) {
-      rack = makeBikeRack(body)
+    const rideHeight = trailKit?.update(trail, rackTilt) ?? 0
+    const spare = ease(trail?.carrier ?? 0, 0, 0.58)
+    const platform = ease(trail?.roof ?? 0, 0, 0.47)
+    if (rackTime && !rack) rack = makeBikeRack(body)
+    if ((rackTime || spare) && !rackShadow) {
       rackShadow = groundShadow(true)
       rackShadow.layers.set(1)
       shadow.add(rackShadow)
@@ -531,11 +547,12 @@ export function createScene(canvas) {
       rackShadow.position.set(2.75, 0, 0.002)
     }
     if (rackShadow) {
-      rackShadow.visible = rackTime > 0
-      rackShadow.position.x = 2.75 + 0.36 * rackTilt
-      rackShadow.scale.x = 1 + 0.62 * rackTilt
+      rackShadow.visible = rackTime > 0 || spare > 0
+      rackShadow.position.x = (spare ? 2.51 : 2.75) + 0.36 * rackTilt
+      rackShadow.position.y = spare * rackTilt * 0.71
+      rackShadow.scale.x = (spare ? 0.64 : 1) + 0.62 * rackTilt
       rackShadow.material.opacity =
-        ease(rackTime, 0, 0.7) * (0.42 + 0.58 * ease(rackTime, 1.42, rackDuration))
+        0.74 * spare + ease(rackTime, 0, 0.7) * (0.42 + 0.58 * ease(rackTime, 1.42, rackDuration))
     }
     rack?.(rackTime, rackTilt)
     if (roofTime && !roofKit) roofKit = makeRoofKit(body)
@@ -671,12 +688,13 @@ export function createScene(canvas) {
     if (free) {
       if (view === 'cabin') freeCockpit(camera, free, dt)
       else {
-        followPearl(camera, free, Number(rackTime > 0), Number(roofTime > 0), dt)
+        followPearl(camera, free, rackTime ? 1 : spare * 0.46, roofTime ? 1 : platform, dt)
         if (returning)
           parkingCamera(camera, free, returning, {
             frameCamera,
             opened,
             rackTime,
+            trail,
             rackTilt,
             rackCloseUp,
             roofTime,
@@ -689,7 +707,7 @@ export function createScene(canvas) {
       engine = shake = 0
       highBeams = false
     } else if (drive) {
-      highway.driveCamera(camera, view === 'cabin', a, e, zoom, drive, rackTime > 0, roofTime > 0)
+      highway.driveCamera(camera, view === 'cabin', a, e, zoom, drive, rackTime > 0 || !!spare, roofTime > 0 || !!platform)
       const powerAt = startAt - 0.32
       if (!intro || intro.time >= powerAt) {
         poweredSeconds = !intro || mode !== 'off' ? 1 : intro.time - powerAt
@@ -717,8 +735,12 @@ export function createScene(canvas) {
         tentDeploy,
         closeUp,
         Math.abs(boxLid),
+        trail,
       )
     }
+    // Keep close inspection views and the driver's eyes attached to the lift.
+    // Free Drive's cockpit already follows the entire body matrix below.
+    if (!free && view !== 'exterior') camera.position.y += rideHeight
     fill.position.copy(camera.position)
     fill.position.y += 0.75
     fill.intensity = view === 'exterior' || isHeadlamp(view) ? 0 : view === 'cabin' ? 1.18 : 0.64
@@ -746,6 +768,7 @@ export function createScene(canvas) {
       body.position.z = -0.46 * Math.sin(free.roll)
       body.position.y = free.suspension?.heave ?? 0
     }
+    body.position.y += rideHeight
     if (free && view === 'cabin') {
       // The seat and footwell are body-local. Follow turns, roll and pitch
       // in the same frame as the arms, dashboard and physical pedals.
@@ -795,10 +818,10 @@ export function createScene(canvas) {
         opened,
         view === 'cabin',
         !!pilot && !walking,
-        rackTime === rackDuration,
+        rackTime === rackDuration || spare === 1,
         free?.preset === 'cabin' || (drive?.preset === 'cabin' && !intro),
         passengerTime === aboardAt,
-        roofTime === roofDuration,
+        roofTime === roofDuration || platform === 1,
       )
     const cabinPractice = free?.preset === 'cabin'
     mirrors.setRoad(
@@ -807,7 +830,7 @@ export function createScene(canvas) {
     )
     if (free?.reverse) {
       rearCamera ??= makeRearCamera(renderer, scene, body, tablet, grid)
-      rearCamera.update(free)
+      rearCamera.update(free, trailKit?.carrierEye)
     }
     // Wheels start rolling before the highway appears and stop after it fades.
     drive?.audio?.update(drive, camera, road)
