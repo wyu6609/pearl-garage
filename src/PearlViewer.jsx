@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
 import {
   SkipForward,
   Luggage,
@@ -49,7 +49,7 @@ import { ORIGINAL_PAINT, normalizePaint } from './paint.js'
 import { applyBuild, captureBuild, isInstalling, skipInstall } from './buildMounts.js'
 import { createBuildSequence } from './buildSequence.js'
 import { trailerDoor } from './towing.js'
-import { BuildPanel } from './BuildPanel.jsx'
+import { BuildPanel, WorkshopPanel } from './BuildPanel.jsx'
 import { rackAngle, ease } from './rack.js'
 import { createPassengerIdle, noticeCamera } from './model/passengerLife.js'
 import {
@@ -112,7 +112,6 @@ function connectViewer(
   reportDriveError,
   editPlate,
   initialInspection,
-  dismissWorkshop,
 ) {
   let view = 'exterior'
   const garage = createGarageAudio()
@@ -141,6 +140,12 @@ function connectViewer(
     },
     () => trail.rackState ?? carrier.rackState,
   )
+  // The parking sequence restores the garage exactly as it was. Door
+  // changes during a trip use the same hinges with independent targets.
+  const roadDoors = createPanels((key, open, duration, from) => {
+    if ((drive?.audio || free?.audio) && !drive?.paused && !covered && inView && !document.hidden)
+      garage.panel(key, open, duration, from)
+  })
   let exteriorCamera, cabinCamera
   let exploded, savedView, spreadMotion
   let cinema = null,
@@ -316,6 +321,11 @@ function connectViewer(
       publish()
     }
     const moving = assembly.step(time)
+    const doorsMoving = (drive || free) && roadDoors.step(time)
+    if (drive?.mirror && !drive.intro && trackingMirror) {
+      Object.assign(camera, mirrorFraming(drive.mirror))
+      trackingMirror = doorsMoving
+    }
     if (carrier.boarding) feedback.cancel()
     const hazards = feedback.step(dt, assembly)
     if (free?.test) {
@@ -340,7 +350,7 @@ function connectViewer(
       if (enteringLab(free)) {
         // Use the same braking, shift to P and suspension settle as Park.
         // Limit the approach to the available space inside the garage.
-        const stop = beginFreePark(free)
+        const stop = parkFreeDoors()
         stop.lab = true
         stop.duration = Math.min(stop.duration, 10 / Math.max(1, free.speed))
         free.staged = false
@@ -483,7 +493,7 @@ function connectViewer(
         passengerIdle: waiting,
         cats: pets,
         consoleView: !drive && !free && view === 'cabin' && !!cabinCamera,
-        opened: restorePanels ? panelPose(restorePanels) : drive || free ? {} : assembly.positions,
+        opened: restorePanels ? panelPose(restorePanels) : drive || free ? roadDoors.positions : assembly.positions,
       })
       // Wait for the first WebGL draw, including the initial inspection build.
       if (spreadMotion?.cue && effects) {
@@ -558,7 +568,7 @@ function connectViewer(
       return
     }
     if (drive) {
-      if (!drive.paused) requestDraw()
+      if (!drive.paused || doorsMoving) requestDraw()
       return
     }
     if (exploded) {
@@ -600,11 +610,17 @@ function connectViewer(
     publish()
     requestDraw()
   }
+  let trackingMirror = false
+  function mirrorFraming(side) {
+    const door = side === 1 ? 'frontLeft' : 'frontRight'
+    return scene.mirrorFocus(side, canvas.clientWidth / canvas.clientHeight, side && roadDoors.positions[door])
+  }
   function lookInMirror(side) {
     if (side == null || drive.mirror === side) return setDriveView('cabin')
     drive.tabletView = null
     drive.mirror = side
-    Object.assign(camera, scene.mirrorFocus(side, canvas.clientWidth / canvas.clientHeight))
+    trackingMirror = true
+    Object.assign(camera, mirrorFraming(side))
     publish()
     requestDraw()
   }
@@ -642,6 +658,22 @@ function connectViewer(
       1 - (2 * (e.clientY - rect.top)) / rect.height,
     )
   }
+  function tapCabinDoor(event) {
+    const rect = canvas.getBoundingClientRect()
+    const key = scene.cabinDoorAt(
+      2 * (event.clientX - rect.left) / rect.width - 1,
+      1 - 2 * (event.clientY - rect.top) / rect.height,
+    )
+    if (!key) return
+    roadDoors.set(key, !roadDoors.targets[key])
+    requestDraw()
+  }
+  function parkFreeDoors() {
+    const park = beginFreePark(free)
+    if (doors.some((key) => roadDoors.positions[key])) park.hold = Math.max(park.hold, 0.62)
+    for (const key of doors) roadDoors.set(key, false)
+    return park
+  }
   // Crossfade out of an interior camera without flying through the glass.
   // Copy a single freshly rendered frame before WebGL clears its buffer.
   function dissolveView(duration = 520) {
@@ -671,6 +703,7 @@ function connectViewer(
   }
   function startDrive(make, line) {
     if (disposed || drive || free || exploded || cinema || covered) return
+    roadDoors.closeImmediately(doors)
     feedback.cancel()
     finishMounts()
     const createAudio = scene.prepareDrive(make)
@@ -784,6 +817,7 @@ function connectViewer(
     highlight(null)
     drive.paused = false
     garage.endRemark()
+    for (const key of doors) roadDoors.set(key, false)
     drive.remark = null
     drive.intro = createParking(
       drive,
@@ -818,6 +852,7 @@ function connectViewer(
     crashAudio = null
   }
   function startCrashTest(change) {
+    roadDoors.closeImmediately(doors)
     garage.stop()
     meows.stop()
     free.remark = null
@@ -898,6 +933,7 @@ function connectViewer(
   }
   function resetFreeDrive(location, staged = false) {
     if (free?.parking && !free.parking.lab) return
+    roadDoors.closeImmediately(doors)
     stopCrashSound()
     garage.stop()
     const audio = free?.audio
@@ -1032,29 +1068,26 @@ function connectViewer(
     )
     requestDraw()
   }
-  function toggleFreeMonitor(event) {
-    if (!free || free.test || free.parking) return
-    const cabin = free.preset === 'cabin'
-    if (!cabin && (event || free.reverse)) return
-    if (event && !tabletAt(event)) {
-      // The Free Drive gesture layer sits above the physical GPS/Home key.
-      if (free.reverse) return
-      const key = switchAt(
-        event.clientX,
-        event.clientY,
-        event.pointerType === 'touch',
-        scene.locateControls(true),
-      )
-      if (key !== 'navigation') return
+  function tapFreeCabin(event) {
+    if (!free || free.test || free.parking || free.preset !== 'cabin') return
+    if (tabletAt(event)) return toggleFreeMonitor()
+    // The gesture layer sits above the physical GPS/Home key.
+    if (!free.reverse && switchAt(event.clientX, event.clientY,
+      event.pointerType === 'touch', scene.locateControls(true)) === 'navigation') {
       free.navigation = !free.navigation
       free.monitor = false
       free.gpsTime = 0
-    } else {
-      free.monitor = !free.monitor
-      if (free.monitor && !free.reverse) {
-        free.navigation = true
-        free.gpsTime = 0
-      }
+      publish()
+      requestDraw()
+    } else if (!free.monitor) tapCabinDoor(event)
+  }
+  function toggleFreeMonitor() {
+    if (!free || free.test || free.parking) return
+    if (free.preset !== 'cabin' && free.reverse) return
+    free.monitor = !free.monitor
+    if (free.monitor && !free.reverse) {
+      free.navigation = true
+      free.gpsTime = 0
     }
     publish()
     requestDraw()
@@ -1063,7 +1096,7 @@ function connectViewer(
     if (!free) return
     if (free.test || free.parking?.lab) return leaveCrashTest()
     if (free.reduced || free.parking) return finishFreePark()
-    const park = beginFreePark(free)
+    const park = parkFreeDoors()
     park.camera =
       savedView.view === 'exterior'
         ? savedView.camera
@@ -1274,6 +1307,7 @@ function connectViewer(
       return
     }
     if (drive?.intro || drive?.tabletView) return
+    trackingMirror = false
     trail.cancelLook()
     carrier.cancelLook()
     roof.cancelLook(true)
@@ -1328,6 +1362,27 @@ function connectViewer(
     if (restore) Object.assign(camera, restore)
     publish()
     requestDraw()
+  }
+  function showDetails() {
+    const original = { view, spinning, camera: { ...camera }, cabinCamera }
+    view = 'exterior'
+    door.cancelLook()
+    trail.cancelLook()
+    carrier.cancelLook()
+    roof.cancelLook()
+    Object.assign(camera, { azimuth: 0.72, elevation: 0.14, zoom: 1 })
+    spinning = !reduced.matches
+    publish()
+    requestDraw()
+    return () => {
+      if (disposed || drive || free || exploded || cinema) return
+      view = original.view
+      spinning = original.spinning && !reduced.matches
+      Object.assign(camera, original.camera)
+      cabinCamera = original.cabinCamera
+      publish()
+      requestDraw()
+    }
   }
   function confirmDoors(open, group = false, key) {
     if (!open && key === 'hood') return
@@ -1720,7 +1775,9 @@ function connectViewer(
       Math.hypot(pointer.startX - e.clientX, pointer.startY - e.clientY) >= 6
     )
       return
-    if (dismissWorkshop()) return
+    // The workshop preview is for orbit and zoom. A click must not open
+    // the plate editor or change a door underneath the current build.
+    if (canvas.closest('[data-workshop="true"]')) return
     if (exploded || ((roof.tent || roof.active) && view === 'exterior' && !cinema && !drive)) {
       const rect = canvas.getBoundingClientRect()
       const x = (2 * (e.clientX - rect.left)) / rect.width - 1
@@ -1737,6 +1794,7 @@ function connectViewer(
       if (side) return toggleRoof(roof.tent ? 'tent' : 'lid', side)
     }
     if (drive?.preset === 'cabin') {
+      if (drive.intro) return
       if (e.currentTarget === markers.navigation) {
         keyTap = true
         return
@@ -1745,6 +1803,7 @@ function connectViewer(
       if (drive.tabletView || tabletAt(e)) return focusTablet()
       const side = mirrorAt(e)
       if (side != null) lookInMirror(side)
+      else tapCabinDoor(e)
     } else if (!cinema && !drive) {
       spin(false)
       tap(e.clientX, e.clientY, e.pointerType !== 'mouse')
@@ -1851,7 +1910,7 @@ function connectViewer(
     if (drive?.tabletView && canvas.clientWidth && canvas.clientHeight)
       Object.assign(camera, scene.tabletFocus(canvas.clientWidth / canvas.clientHeight))
     if (drive?.mirror != null && canvas.clientWidth && canvas.clientHeight)
-      camera.zoom = scene.mirrorFocus(drive.mirror, canvas.clientWidth / canvas.clientHeight).zoom
+      camera.zoom = mirrorFraming(drive.mirror).zoom
     requestDraw()
   })
   resize.observe(canvas)
@@ -1901,6 +1960,7 @@ function connectViewer(
     resetFreeLook,
     setFreeView,
     toggleFreeMonitor,
+    tapFreeCabin,
     startFreeDrive,
     resetFreeDrive,
     endFreeDrive,
@@ -1913,6 +1973,7 @@ function connectViewer(
     toggleTrailerDoor: () => useTrailer(),
     testBrakes: () => useTrailer(true),
     loadBuild,
+    showDetails,
     previewPaint,
     setPaint,
     savePaint,
@@ -2200,7 +2261,7 @@ function CameraButton({ controls, onCapture }) {
 export function PearlViewer({
   intro,
   covered,
-  onDetails,
+  renderDetails,
   inspecting,
   enterInspection,
   exitInspection,
@@ -2210,6 +2271,7 @@ export function PearlViewer({
   const dock = useRef(null)
   const viewButton = useRef(null)
   const gearButton = useRef(null)
+  const infoButton = useRef(null)
   const stage = useRef(null)
   const cinemaButton = useRef(null)
   const explodeButton = useRef(null)
@@ -2300,6 +2362,12 @@ export function PearlViewer({
     setState,
   ] = useState({})
   const allOpen = ready && allPanels.every((key) => opened[key])
+  const details = drawer === 'details'
+  const workshop = drawer === 'gear' || details
+  const detailsLibrary = details && (library ?? buildStore.open())
+  useEffect(() => {
+    if (ready && details) return controls.current?.showDetails()
+  }, [ready, details])
   const activeView = views[view] ?? (doors.includes(view) ? 'Doors' : 'Exterior')
   function toggleDrawer(name) {
     if (name === 'gear' && drawer !== 'gear') {
@@ -2308,35 +2376,25 @@ export function PearlViewer({
     }
     setDrawer((open) => (open === name ? null : name))
   }
-  function closeDrawer() {
+  const closeDrawer = useCallback(() => {
     setDrawer(null)
     const trigger =
-      { views: viewButton, gear: gearButton, drive: driveButton, controls: controlsButton }[
+      { views: viewButton, gear: gearButton, details: infoButton, drive: driveButton, controls: controlsButton }[
         drawer
       ] ?? controlsButton
-    if (drawer === 'gear') requestAnimationFrame(() => gearButton.current?.focus({ preventScroll: true }))
+    if (drawer === 'gear' || drawer === 'details')
+      requestAnimationFrame(() => trigger.current?.focus({ preventScroll: true }))
     else trigger.current?.focus({ preventScroll: true })
-  }
-  // The orbit controller calls this only for a tap. A pan or pinch can
-  // still inspect the build, and a dismissing tap never opens a door.
-  function dismissWorkshop() {
-    if (!canvas.current?.closest('[data-workshop="true"]')) return false
-    setDrawer(null)
-    return true
-  }
+  }, [drawer])
   useEffect(() => {
     if (!drawer) return
     if (suspended || cinematic || driveView || manual || inspecting) {
       setDrawer(null)
       return
     }
-    // The canvas handles its own taps after ruling out orbit and zoom.
+    // Both panels stay open while the preview has pointer or keyboard focus.
+    if (workshop) return
     const outside = (event) => {
-      if (drawer === 'gear') {
-        if (event.target === canvas.current || event.target.closest('.build-panel, .skip-fitting')) return
-        setDrawer(null)
-        return
-      }
       const container = drawer === 'drive' ? drivePicker : dock
       if (!container.current?.contains(event.target)) setDrawer(null)
     }
@@ -2346,7 +2404,7 @@ export function PearlViewer({
       document.removeEventListener('pointerdown', outside, true)
       document.removeEventListener('focusin', outside)
     }
-  }, [drawer, suspended, cinematic, driveView, !!manual, inspecting])
+  }, [drawer, workshop, suspended, cinematic, driveView, !!manual, inspecting])
   useEffect(() => {
     let closed = false
     function disconnect() {
@@ -2382,7 +2440,6 @@ export function PearlViewer({
           driveFailed,
           editPlate,
           inspectionRef.current,
-          dismissWorkshop,
         )
         controls.current.setCovered(coveredRef.current)
       })
@@ -2431,7 +2488,7 @@ export function PearlViewer({
       className="pearl-viewer"
       aria-label="Interactive 3D view"
       data-expanded={expanded}
-      data-workshop={drawer === 'gear'}
+      data-workshop={workshop}
       data-cinematic={!!cinematic}
       data-exploded={!!exploded}
       data-free={!!manual}
@@ -2458,9 +2515,11 @@ export function PearlViewer({
         <button
           type="button"
           className="vehicle-info icon-btn"
+          ref={infoButton}
           aria-label="Vehicle details"
-          aria-haspopup="dialog"
-          onClick={onDetails}
+          aria-expanded={details}
+          aria-controls={details ? 'vehicle-details' : undefined}
+          onClick={() => toggleDrawer('details')}
         >
           <Info size={19} />
         </button>
@@ -2510,7 +2569,7 @@ export function PearlViewer({
             role="application"
             aria-label="Pearl, a 2022 Toyota RAV4 Hybrid SE in 3D"
             aria-describedby={
-              drawer === 'gear'
+              workshop
                 ? 'workshop-help'
                 : manual
                   ? 'free-drive-help'
@@ -2600,6 +2659,12 @@ export function PearlViewer({
           </div>
         )}
       </div>
+      {details && (
+        <WorkshopPanel details close={closeDrawer} library={detailsLibrary}
+          spinning={spinning} controls={ready ? controls.current : null}>
+          {renderDetails(detailsLibrary)}
+        </WorkshopPanel>
+      )}
       {!ready ? (
         <p role="status" className="viewer-loading">
           {unavailable ? '3D view unavailable · Showing Pearl’s photo' : 'Loading 3D view…'}
@@ -2616,6 +2681,7 @@ export function PearlViewer({
               installing={installing}
               caption={rackCaption}
               controls={controls.current}
+              close={closeDrawer}
             />
           )}
           <div

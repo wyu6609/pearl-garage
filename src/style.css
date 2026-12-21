@@ -990,10 +990,6 @@ dialog::backdrop {
 .sheet .muted:last-child {
   margin-bottom: 0;
 }
-.vehicle-photo {
-  width: 100%;
-  border-radius: 14px;
-}
 .facts {
   margin-block: 18px;
 }
@@ -1604,22 +1600,59 @@ form input[type='date'] {
 }
 
 /* Vehicle details */
-.vehicle-specs .vehicle-photo {
-  height: clamp(105px, 20dvh, 171px);
-  object-fit: contain;
-  background: #fafafa;
+.vehicle-specs {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #c8cbd0 transparent;
+  text-align: left;
+  padding: 0 10px 4px 6px;
+  margin-right: -6px;
+  outline-offset: -2px;
 }
-.vehicle-specs h3 {
-  font-size: clamp(17px, 4vw, 20px);
-  letter-spacing: -0.55px;
-  margin: 16px 0 3px;
+.vehicle-specs h2 {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: white;
+  margin: 0;
+  padding: 4px 0 12px;
+  font-size: 21px;
+  letter-spacing: -0.7px;
 }
-.vehicle-specs .spec-finish {
-  font-size: 14px;
+.spec-build {
+  border-radius: 16px;
+  background: #f5f6f8;
+  overflow-wrap: anywhere;
+}
+.spec-build summary { padding: 12px 14px; min-height: 62px; gap: 12px; }
+.spec-build .disclosure-title { font-size: 14px; gap: 0; }
+.spec-build .facts { margin: 0; padding: 0 14px 4px; }
+.spec-build[open] summary { border-bottom: 1px solid var(--line); }
+.spec-build .paint-finish { flex: 0 0 33px; height: 33px; border-radius: 50%; }
+.spec-build .disclosure-title small, .vehicle-specs .muted {
+  display: block;
+  margin-top: 2px;
+  line-height: 1.45;
+  font-size: 13px;
   color: var(--muted);
 }
-.vehicle-specs > .facts {
-  margin: 10px 0 18px;
+.vehicle-specs .muted { margin: 14px 4px 6px; font-size: 12px; }
+.spec-readings {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  margin: 18px 0;
+}
+.spec-readings div { padding: 0 12px; }
+.spec-readings div + div { border-left: 1px solid var(--line); padding-left: 20px; }
+.spec-readings dt, .spec-readings span { font-size: 13px; color: var(--muted); font-weight: 500; }
+.spec-readings dd { font-size: 22px; font-weight: 680; letter-spacing: -.6px; }
+@media (max-width: 790px), (max-height: 520px) {
+  .vehicle-specs { padding-left: 2px; }
+  .vehicle-specs h2 { font-size: 19px; padding: 0 4px 9px; }
+  .spec-readings { margin: 13px 0; }
+  .spec-readings div, .spec-readings div + div { padding: 0 9px; }
+  .spec-readings dd { font-size: 20px; }
 }
 .vehicle-specs .facts > div:last-child {
   border: 0;
@@ -1685,12 +1718,4 @@ form input[type='date'] {
 .equipment-list svg {
   color: #16704b;
   stroke-width: 2.4;
-}
-dialog:has(.vehicle-specs) .sheet-heading {
-  background: white;
-  position: sticky;
-  top: 0;
-  z-index: 2;
-  padding-block: 12px;
-  margin: -12px 0 4px;
 }

@@ -14,7 +14,7 @@ export function addInterior(kit, roofEdge) {
   trim.color.setHex(0x737579)
   trim.metalness = 0.12
   // The cabin floor sits above the undertray and below the raised seat rails.
-  box(carpet, [-0.035, 0.399, 0], [1.96, 0.054, 1.478], 0.014)
+  box(carpet, [-0.0075, 0.399, 0], [1.905, 0.054, 1.478], 0.014)
   box(m.black, [-0.937, 0.705, 0], [0.061, 0.6, 1.475], 0.01)
   box(carpet, [-0.843, 0.473, 0], [0.224, 0.145, 1.46], 0.026).rotation.z = -0.56
   box(carpet, [0.43, 0.445, 0], [0.594, 0.086, 0.2], 0.035)

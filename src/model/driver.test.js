@@ -12,7 +12,7 @@ import {
   rearMirrorRotation,
   seatedEye,
 } from './sightlines.js'
-import { cameras, constrainCabin } from '../inspection.js'
+import { cameras, constrainCabin, panels } from '../inspection.js'
 import { hub, steeringAngle } from './steering.js'
 import { createTrip, advance, presets } from '../drive/trip.js'
 import { createFreeDrive, stepFreeDrive } from '../freeDrive.js'
@@ -179,6 +179,21 @@ test('Cabin stops at either shoulder in Park and Drive, including after repeated
       if (preset) assert.ok(input.elevation >= -0.72 && input.elevation <= 0.52)
       else assert.ok(input.elevation >= -1.06 && input.elevation <= 0.98)
     }
+  }
+})
+
+test('mirror focus follows each front door around its hinge', () => {
+  const camera = new PerspectiveCamera(60, 16 / 9)
+  for (const side of [1, -1]) for (const opening of [0.5, 1]) {
+    const { pivot, angle } = side > 0 ? panels.frontLeft : panels.frontRight
+    const center = new Vector3(...pivot)
+    const point = mirrorCenter(side).sub(center)
+      .applyAxisAngle(new Vector3(0, 1, 0), angle * opening).add(center)
+    const { azimuth, elevation, zoom } = mirrorFocus(side, camera.aspect, opening)
+    cabinCamera(camera, azimuth, elevation, zoom, true)
+    camera.updateMatrixWorld()
+    point.project(camera)
+    assert.ok(Math.hypot(point.x, point.y) < 1e-6)
   }
 })
 

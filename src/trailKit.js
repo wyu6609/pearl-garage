@@ -25,6 +25,7 @@ export function sportPose(time) {
 const wheelCues = [
   [0.87, 'lift', 'fit'],
   [3.39, 'fit'],
+  [wheelStart + 0.56 * wheelSeconds, 'lock'],
   [5.74, 'fit'],
   [7.44, 'fit', 'lift'],
 ]
@@ -56,10 +57,11 @@ const liftgate = [2.53, 0.29, 1.91, 1.69, 0, 2.18, 1.13, 1]
 const wheelShots = [
   [0.94, socket],
   [3.04, socket],
-  [3.85, exchange],
-  [4.1, exchange],
-]
-const settle = [
+  [3.75, exchange],
+  [3.9, exchange],
+  // Show the adapter sliding onto the exposed studs, not just its final pose.
+  [4.47, spacer],
+  [5.13, spacer],
   [5.73, socket],
   [7.35, socket],
   [8.12, exchange],
@@ -101,8 +103,8 @@ const tracks = {
     seconds: wheelSeconds,
     duration: 9.35,
     angle: 1.08,
-    shots: [...wheelShots, [4.74, spacer], [5.13, spacer], ...settle],
-    cues: [...wheelCues, [4.92, 'lock']],
+    shots: wheelShots,
+    cues: wheelCues,
   },
   sport: {
     start: wheelStart,
@@ -111,8 +113,6 @@ const tracks = {
     angle: 0.88,
     shots: [
       ...wheelShots,
-      [4.8, socket],
-      ...settle,
       [8.99, frontLip],
       [10.43, frontLip],
       [11.24, skirt],
@@ -244,11 +244,11 @@ function caption(id, t, p, installing, lit) {
         ? 'Removing the jacks'
         : 'Settling the 2-inch lift'
   if (p > 0.68) return installing ? 'Torquing the lug nuts' : 'Loosening the lug nuts'
-  if (sport && p > 0.44)
-    return installing ? 'Fitting Continental SportContact 7s' : 'Removing sport wheels'
+  if (sport && p > 0.56)
+    return installing ? 'Fitting 22-inch Sport wheels' : 'Removing 22-inch Sport wheels'
   if (p > 0.56) return installing ? 'Fitting BFGoodrich KO2s' : 'Removing the KO2s'
-  if (!sport && p > 0.435)
-    return installing ? 'Fitting 1-inch wheel spacers' : 'Removing wheel spacers'
+  if (p > 0.435)
+    return (installing ? 'Fitting ' : 'Removing ') + (sport ? '2' : '1') + '-inch wheel spacers'
   if (p > 0.32) return installing ? 'Removing the SE wheels' : 'Refitting the SE wheels'
   if (p > 0.12) return installing ? 'Loosening the lug nuts' : 'Torquing the lug nuts'
   return installing ? 'Raising Pearl' : 'Lowering Pearl'
@@ -463,7 +463,7 @@ export function trailSequence(camera, carrier, roof) {
         return caption(job.phase, job.time, progress(job.phase), installing, lit)
       }
       if (selected.has('sport'))
-        return 'Sport · 20″ gloss black wheels · Continental SportContact 7'
+        return 'Sport · 22″ gloss black wheels · 2-inch spacers'
       if (selected.has('wheels')) return '2-inch lift · BFGoodrich KO2 · 1-inch spacers'
       return ''
     },

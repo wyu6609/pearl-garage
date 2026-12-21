@@ -231,7 +231,7 @@ export function addDashboard(kit) {
   }
   // Leave room below the knee bolster for the two suspended pedal arms.
   box(rubber, [-0.893, 0.892, 0], [0.221, 0.489, 1.466], 0.042)
-  box(rubber, [-0.893, 0.571, -0.297], [0.221, 0.299, 0.872], 0.032)
+  box(rubber, [-0.874, 0.571, -0.297], [0.183, 0.299, 0.872], 0.032)
   shelf(
     pad,
     [

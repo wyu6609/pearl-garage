@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { CarFront, ClipboardList, HeartPulse, ShieldCheck, Plus, Check, AlertCircle } from 'lucide-react'
 import { BASE_ODO, BASE_DATE, ANNUAL_MILES, records, dealerVisits, dealerCounts } from './data'
 import { forecast, Modal, Facts } from './ui'
-import { Overview, ServicePlan, VehicleInfo } from './Overview'
+import { Overview, ServicePlan } from './Overview'
 import { ServiceLog } from './ServiceLog'
 import { Health, Coverage } from './Archive'
 import './style.css'
@@ -70,7 +70,6 @@ function Header({ section, add, navigate }) {
   )
 }
 const modalTitles = {
-  vehicle: 'Vehicle details',
   next: 'Next service',
   entry: 'Log service',
   mileage: 'Update mileage',
@@ -251,7 +250,6 @@ function App() {
       )}
       {modal && (
         <Modal key={modal} title={modalTitles[modal]} close={close}>
-          {modal === 'vehicle' && <VehicleInfo odo={odo} edit={edit} />}
           {modal === 'next' && <ServicePlan plan={plan} odo={odo} edit={edit} openRecord={openRecord} />}
           {modal === 'visits' && (
             <>

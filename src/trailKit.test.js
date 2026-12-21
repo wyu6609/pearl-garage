@@ -90,6 +90,26 @@ test('wait for closed panels, fit the 1-inch spacers, torque five nuts and settl
   assert.equal(kit.pose, null)
 })
 
+test('Sport highlights the 2-inch adapters before seating the 22-inch wheels, including on reversal', () => {
+  const { kit, step, sounds } = garage()
+  kit.toggle('sport', false)
+  step(4.5)
+  assert.equal(kit.caption, 'Fitting 2-inch wheel spacers')
+  const { x, width } = kit.pose.shot
+  assert.equal(x, -1.345)
+  assert.ok(width < 1)
+  assert.equal(sounds.includes('lock'), false)
+  step(0.5)
+  assert.equal(kit.caption, 'Fitting 22-inch Sport wheels')
+  assert.equal(sounds.filter((s) => s === 'lock').length, 1)
+  kit.toggle('sport', false)
+  step(0.5 / 1.42)
+  assert.equal(kit.caption, 'Removing 2-inch wheel spacers')
+  assert.equal(kit.pose.shot.width, width)
+  step(5)
+  assert.equal(kit.pose, null)
+})
+
 test('each install reverses in place, and manual orbit cancels the camera without stopping work', () => {
   for (const id of [...slots, 'sport']) {
     const { kit, camera, step } = garage()
@@ -303,14 +323,20 @@ test('direct wheel swaps never refit SE wheels or remove an unrelated part betwe
     kit.toggle(to, false)
     assert.equal(!!kit.pose.sport, from === 'sport')
     const types = new Set()
+    const captions = new Set()
     for (let i = 0; i < 500 && kit.busy; i++) {
       step(0.05)
       assert.equal(kit.pose.carrier, 1)
       assert.ok(kit.pose.wheels >= 0.45 - 1e-6)
       types.add(!!kit.pose.sport)
+      captions.add(kit.caption)
     }
     assert.equal(kit.busy, false)
     assert.equal(types.size, 2)
+    const fromSize = from === 'sport' ? 2 : 1
+    assert.ok(captions.has('Removing ' + fromSize + '-inch wheel spacers'))
+    assert.ok(captions.has('Fitting ' + (3 - fromSize) + '-inch wheel spacers'))
+    assert.ok(![...captions].some((caption) => caption.includes('SE wheels')))
     assert.equal(!!kit.pose.sport, to === 'sport')
     assert.equal(sounds.filter((cue) => cue === 'loosen').length, 5)
     assert.equal(sounds.filter((cue) => cue === 'tighten').length, 5)

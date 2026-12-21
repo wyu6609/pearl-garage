@@ -31,6 +31,16 @@ function trip(positions = {}) {
   return { ...createTrip(), intro: createEntrance(from, positions, jokes[0]) }
 }
 
+test('parking closes cabin doors before the driver exits, then restores the garage', () => {
+  const garage = { rearLeft: 1, hatch: 0.75 }
+  const intro = { initial: garage, parking: true, time: highwayAt }
+  assert.deepEqual(panelPose(intro, { frontRight: 0.65 }), { frontRight: 0.65 })
+  intro.time = 4.3
+  assert.deepEqual(panelPose(intro, {}), { frontLeft: 1 })
+  intro.time = -returnPan
+  assert.deepEqual(panelPose(intro, {}), garage)
+})
+
 test('One greeting per trip, even across pause, uneven frames and a partially open hatch', () => {
   const drive = trip({ hatch: 0.8 })
   const cues = []

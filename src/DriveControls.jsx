@@ -235,7 +235,7 @@ export function DriveControls({
             resets the chase camera. Select the speedometer to toggle the map. Escape closes the map
             or exits. In Cabin, tap the upper-left infotainment key or press G for GPS. Tap the map
             or press Enter for a closer look. Tap a mirror or press L, M or R to check traffic. Tap
-            again or repeat the key to face forward.
+            again or repeat the key to face forward. Tap a visible door panel to open or close it.
           </>
         )}
       </p>
@@ -364,7 +364,7 @@ export function DriveControls({
               aria-label={name + ' view'}
               title={
                 name === 'Cabin'
-                  ? 'Behind the wheel. Tap a mirror to zoom in.'
+                  ? 'Tap a mirror to zoom in or a visible door panel to open or close it.'
                   : name === 'Driver'
                     ? companion
                       ? 'See both riders'

@@ -25,7 +25,7 @@ function garage() {
 const finish = (m) => [m.color.getHex(), m.opacity, m.envMapIntensity]
 const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-6, a + ' versus ' + b)
 
-test('Sport lowers the body, rolls on four unspaced tires and restores the SE hardware and lenses', () => {
+test('Sport lowers the body onto four spaced wheels and restores the SE hardware and lenses', () => {
   const { body, parts, wheels, sport } = garage()
   const [aero] = sport.inspectionRoots
   const lamp = (name) => parts.find((m) => m.material.name === name).material
@@ -57,14 +57,14 @@ test('Sport lowers the body, rolls on four unspaced tires and restores the SE ha
     })
     assert.deepEqual(
       pieces.map((m) => m.userData.sportWheel),
-      ['tire', 'rim', 'lugs'],
+      ['tire', 'rim', 'lugs', 'spacer'],
     )
     assert.ok(!hub.getObjectByName('Black alloy').visible)
     assert.ok(hub.getObjectByName('Brake rotor').visible)
     near(hub.position.y, sportRadius)
     const tire = new Box3().setFromObject(pieces[0], true)
     assert.ok(Math.abs(tire.min.y) < 0.001)
-    near(tire.getCenter(new Vector3()).z, hub.position.z)
+    near(Math.abs(tire.getCenter(new Vector3()).z), Math.abs(hub.position.z) + 0.0508)
   }
 
   function checkStock() {
@@ -77,6 +77,7 @@ test('Sport lowers the body, rolls on four unspaced tires and restores the SE ha
     )
     assert.ok(wheels.children.every((h) => h.getObjectByName('Black alloy').visible))
     assert.equal(wheels.getObjectByName('Continental SportContact 7'), undefined)
+    assert.equal(wheels.getObjectByName('2-inch wheel spacer'), undefined)
   }
   near(sport.update(sportPose(0)), 0)
   assert.ok(!aero.visible)
@@ -147,7 +148,7 @@ test('Sport airs down after assembly and raises for service without unseating th
       if (part.visible) assert.ok(new Box3().setFromObject(part).min.y + y > 0.029, part.name)
     }
   }
-  near(heights.at(-1), -0.168)
+  near(heights.at(-1), -0.143)
   assert.ok(heights.some((y) => y < -0.05 && y > -0.12))
   const gap = (section) => Math.min(...kit.children
     .filter((part) => part.userData.sportPart.section === section)
@@ -156,8 +157,8 @@ test('Sport airs down after assembly and raises for service without unseating th
   near(gap('sportSides'), 0.037)
   assert.ok(gap('sportRear') > 0.034 && gap('sportRear') < 0.036)
   const done = sportPose(sportDuration)
-  near(sport.update(done, 1), -0.12)
-  near(sport.update(done, 0, sportTravel(10)), -0.152)
+  near(sport.update(done, 1), sportLift + 0.048)
+  near(sport.update(done, 0, sportTravel(10)), sportLift + 0.016)
   for (let i = heights.length - 1; i >= 0; i--) near(sport.update(sportPose(8.8 + i / 10)), heights[i])
 })
 
@@ -201,7 +202,7 @@ test('Sport inspection separates the installed aero, smoked optics and wheel sta
     assert.equal(view.pick(camera, aim.x, aim.y), range.name)
   }
   const whole = show('all', 1.02, 0.39, 0)
-  assert.equal(whole.filter((m) => m.name === 'sportWheels').length, 12)
+  assert.equal(whole.filter((m) => m.name === 'sportWheels').length, 16)
   assert.ok(!whole.some((m) => ['trailWheels', 'wheels'].includes(m.name)))
   const list = show('sport', 1.02, 0.39)
   const calipers = list.filter((m) => m.name === 'brakes')
@@ -232,9 +233,19 @@ test('Sport inspection separates the installed aero, smoked optics and wheel sta
   }
   for (const mode of ['frontWheel', 'rearWheel']) {
     const stack = show(mode, 0.26, 0.16).filter((m) => m.name === 'sportWheels')
-    assert.equal(stack.length, 3)
-    assert.ok(stack.some((m) => m.userData.ranges[0].name.includes('Continental')))
-    for (const m of stack) pick(m.userData.ranges[0])
+    assert.equal(stack.length, 4)
+    assert.ok(stack.some((m) => m.userData.ranges[0].name.includes('255/25 R22')))
+    assert.ok(stack.some((m) => m.userData.ranges[0].name.includes('2-inch wheel spacer')))
+    for (const m of stack) {
+      const range = m.userData.ranges[0]
+      if (!range.nuts) pick(range)
+      else {
+        // The five nuts surround an empty bore. Aim at an actual nut
+        // after the 36-degree clocking on the adapter, not the axle.
+        const tip = m.getVertexPosition(0, new Vector3()).applyMatrix4(m.matrixWorld).project(camera)
+        assert.equal(view.pick(camera, tip.x, tip.y), range.name)
+      }
+    }
   }
   for (const mode of ['frontBrake', 'rearBrake']) {
     const brakes = show(mode, Math.PI / 2, 0.16)

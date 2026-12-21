@@ -153,8 +153,8 @@ const hints = {
 }
 
 const sportHints = {
-  frontWheel: 'Front · Continental SportContact 7 · 20″ alloy',
-  rearWheel: 'Rear · Continental SportContact 7 · 20″ alloy',
+  frontWheel: 'Front · SportContact 7 · 22″ alloy · 2″ spacer',
+  rearWheel: 'Rear · SportContact 7 · 22″ alloy · 2″ spacer',
   lampLeft: 'Smoked lens · Bi-LED projector',
 }
 function equipmentHint(mode, { sport, spoiler, wheels, roof, carrier, trailer }) {

@@ -146,7 +146,7 @@ function shell(k) {
   cap(rear, 0.87, levels.filter((h) => h <= 0.705), 0.522)
   // Opaque fill used only for the assembled car. In inspection the actual
   // floor stampings, sill flanges and open wheel housings take its place.
-  const floor = box(m.black, [0, 0.313, 0], [4.14, 0.136, 1.234], 0.04)
+  const floor = box(m.black, [0, 0.313, 0], [4.14, 0.136, 1.074], 0.04)
   floor.userData.assembly = 'inspectionBacking'
   for (const s of [-1, 1]) {
     // Split side panels at the wheel openings. Continue above both arches.

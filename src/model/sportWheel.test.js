@@ -10,8 +10,8 @@ const front = (mesh, x, y) =>
   new Raycaster(new Vector3(x, y, 0.14), new Vector3(0, 0, -1)).intersectObject(mesh, false)[0]
     ?.point.z
 
-test('SportContact has a 76.5 mm sidewall on the 20-inch bead and four deep rain channels', () => {
-  near(sportRadius, 0.3305)
+test('SportContact has a 63.75 mm sidewall on the 22-inch bead and four deep rain channels', () => {
+  near(sportRadius, 0.34315)
   near(new Box3().setFromObject(tire).getSize(new Vector3()).z, 0.255)
   const { position } = tire.geometry.attributes
   let radius = 0,
@@ -21,9 +21,9 @@ test('SportContact has a 76.5 mm sidewall on the 20-inch bead and four deep rain
     radius = Math.max(radius, r)
     bead = Math.min(bead, r)
   }
-  near(bead, 0.254)
+  near(bead, 0.2794)
   near(radius, sportRadius)
-  near(radius - bead, 0.255 * 0.3)
+  near(radius - bead, 0.255 * 0.25)
   const crown = (z) =>
     new Raycaster(new Vector3(0.4, 0, z), new Vector3(-1, 0, 0)).intersectObject(tire, false)[0]
       .point.x
@@ -36,15 +36,15 @@ test('SportContact has a 76.5 mm sidewall on the 20-inch bead and four deep rain
   }
 })
 
-test('the raised brand, model and 255/30 R20 size fit on the shortened sidewall', () => {
-  assert.equal(tire.name, 'Continental SportContact 7 · 255/30 R20')
+test('the raised brand, model and 255/25 R22 size fit on the shortened sidewall', () => {
+  assert.equal(tire.name, 'Continental SportContact 7 · 255/25 R22')
   const { position } = tire.geometry.attributes
   const labels = new Set()
   for (let i = 0; i < position.count; i++) {
     if (Math.abs(position.getZ(i) - 0.1272) > 1e-6) continue
     const x = position.getX(i), y = position.getY(i)
     const r = Math.hypot(x, y)
-    assert.ok(r >= 0.272 && r <= 0.294)
+    assert.ok(r >= 0.294 && r <= 0.312)
     if (y > 0.25) labels.add('brand')
     if (y < -0.25) labels.add('model')
     if (x > 0.25) labels.add('size')
@@ -53,6 +53,8 @@ test('the raised brand, model and 255/30 R20 size fit on the shortened sidewall'
 })
 
 test('five dished spokes join the barrel, the Toyota cap and nuts sit below the hub face', () => {
+  assert.equal(rim.name, '22-inch gloss black five-spoke alloy')
+  near(new Box3().setFromObject(rim).max.y, 0.2894)
   assert.deepEqual(
     wheel.children.map((m) => m.userData.sportWheel),
     ['tire', 'rim', 'lugs'],
@@ -72,6 +74,9 @@ test('five dished spokes join the barrel, the Toyota cap and nuts sit below the 
     const spoke = a + Math.PI / 5
     assert.ok(profile(0.16, spoke) > profile(0.1, spoke))
     assert.ok(profile(0.215, spoke) > profile(0.16, spoke))
+    assert.equal(profile(0.246, a), undefined)
+    assert.ok(profile(0.246, spoke) > 0.094)
+    assert.ok(profile(0.262, a) > 0.094)
   }
   const mountingPad = new Raycaster(new Vector3(0.044, 0, -0.14), new Vector3(0, 0, 1))
   near(mountingPad.intersectObject(rim, false)[0].point.z, 0.03)

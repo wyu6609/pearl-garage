@@ -88,8 +88,11 @@ export function introRackTilt(intro) {
   )
 }
 
-export function panelPose(intro) {
+export function panelPose(intro, roadDoors) {
   const t = intro.time
+  // Let open doors finish swinging shut during braking. The driver exit
+  // then takes over, followed by restoration of the parked garage pose.
+  if (intro.parking && t >= startAt && roadDoors) return roadDoors
   const opened = {}
   if (intro.parking && t <= 0) {
     for (const [key, amount] of Object.entries(intro.initial))

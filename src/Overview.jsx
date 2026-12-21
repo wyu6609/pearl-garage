@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react'
 import { CalendarDays, Check, ChevronRight, Gauge, Pencil } from 'lucide-react'
-import { date, fmt, Photo, Facts, Disclosure } from './ui'
+import { date, fmt, Facts, Disclosure } from './ui'
+import { buildName } from './builds.js'
+import { paintName } from './paint.js'
 import { INTERVAL } from './data'
 import { PearlViewer } from './PearlViewer'
 
@@ -36,7 +38,7 @@ export function Overview({ plan, odo, edit, open, covered, showIntro, inspecting
           enterInspection={enterInspection}
           exitInspection={exitInspection}
           covered={covered}
-          onDetails={() => open('vehicle')}
+          renderDetails={(library) => <VehicleInfo odo={odo} library={library} />}
         />
       </div>
       <div className="garage-summary">
@@ -139,24 +141,58 @@ const standardEquipment = [
   'Keyless ignition',
 ]
 
-export function VehicleInfo({ odo, edit }) {
+function CurrentBuild({ library }) {
+  const { paint, sport, wheels, roof, hitch, spoiler, ditch } = library.current
+  const finish = paintName(paint, paint.toUpperCase())
+  const rims = sport ? '22″ Sport' : wheels ? '17″ bronze' : '18″ SE'
+  const roofGear = { rack: 'Prinsu rack', box: 'Roof box', tent: 'Roof tent' }
+  const hitchGear = { bikes: 'Yakima RidgeBack 2', spare: 'Swing-away spare', trailer: 'U-Haul 5×8 trailer' }
   return (
-    <section className="vehicle-specs">
-      <Photo name="pearl" className="vehicle-photo" alt="Pearl, a white RAV4 with black wheels" />
-      <h3>2022 Toyota RAV4 Hybrid SE AWD</h3>
-      <p className="spec-finish">
-        Blizzard Pearl white · Gloss-black mirrors, handles and trim · Smoked taillights
-      </p>
-      <Facts
-        items={[
-          ['Odometer', fmt(odo.miles) + ' mi · ' + date(odo.date)],
-          ['Recorded fuel range', '466 mi'],
-          ['Purchase date', 'Sep 20, 2022'],
-          ['Tires', 'Falken Wildpeak A/T Trail · 225/60R18'],
-        ]}
-      />
+    <details className="spec-build disclosure">
+      <summary>
+        <span className="paint-finish" style={{ '--paint': paint }} aria-hidden="true" />
+        <span className="disclosure-title">
+          <strong>Current build · {buildName(library)}</strong>
+          <small>{finish} · {rims} wheels</small>
+        </span>
+        <ChevronRight className="caret" size={18} aria-hidden="true" />
+      </summary>
+      <Facts items={[
+        ['Gloss paint', paint.toUpperCase()],
+        ['Tires', sport ? 'Continental SportContact 7 · 255/25 R22' : wheels ? 'BFGoodrich KO2' : 'Falken Wildpeak A/T Trail'],
+        ['Suspension', sport ? 'Lowered · Air suspension' : wheels ? '2″ lift' : 'Standard'],
+        (sport || wheels) && ['Wheel spacers', sport ? '2″' : '1″'],
+        sport && ['Sport trim', 'Blue calipers, smoked headlights and aero kit'],
+        ['Spoiler', spoiler ? 'Gloss-black extension' : 'Factory'],
+        ditch && ['Ditch lights', 'Hood mounted'],
+        roofGear[roof] && ['Roof', roofGear[roof]],
+        hitchGear[hitch] && ['Hitch', hitchGear[hitch]],
+      ].filter(Boolean)} />
+    </details>
+  )
+}
+
+function VehicleInfo({ odo, library }) {
+  return (
+    <section className="vehicle-specs" tabIndex={0} aria-label="Specifications">
+      <h2>Vehicle details</h2>
+      <CurrentBuild library={library} />
+      <dl className="spec-readings">
+        <div><dt>Odometer</dt><dd>{fmt(odo.miles)} <span>mi</span></dd></div>
+        <div><dt>Recorded range</dt><dd>466 <span>mi</span></dd></div>
+      </dl>
       <div className="spec-groups">
-        <Disclosure title="Body and build" subtitle="50 Series · 5 seats · Built in Japan">
+        <Disclosure title="Vehicle record" subtitle="Purchase, mileage, paint and tires">
+          <Facts items={[
+            ['Purchase date', 'Sep 20, 2022'],
+            ['Mileage recorded', date(odo.date)],
+            ['Paint', 'Blizzard Pearl white'],
+            ['Trim', 'Gloss-black mirrors, handles and trim'],
+            ['Taillights', 'Smoked'],
+            ['Tires', 'Falken Wildpeak A/T Trail · 225/60R18'],
+          ]} />
+        </Disclosure>
+        <Disclosure title="Body and assembly" subtitle="50 Series · 5 seats · Built in Japan">
           <Facts
             items={[
               ['Model year', '2022'],
@@ -184,7 +220,7 @@ export function VehicleInfo({ odo, edit }) {
             ]}
           />
         </Disclosure>
-        <Disclosure title="Hybrid powertrain" subtitle="2.50 L inline-four · e-CVT · AWD">
+        <Disclosure title="Hybrid powertrain" subtitle="2.5 L inline-four · e-CVT · AWD">
           <Facts
             items={[
               ['Engine model', 'A25A-FXS'],
@@ -227,12 +263,8 @@ export function VehicleInfo({ odo, edit }) {
         </Disclosure>
       </div>
       <p className="muted">
-        The owner provided the specifications and mileage. The range comes from a saved screenshot.
-        The dashboard has no live connection to Pearl.
+        Specifications and mileage come from the owner. Range is a saved dashboard reading.
       </p>
-      <button className="primary wide" onClick={edit}>
-        Update mileage
-      </button>
     </section>
   )
 }

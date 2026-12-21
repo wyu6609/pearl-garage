@@ -4,14 +4,15 @@ import { makeSportAero } from './sportAero.js'
 import { makeTrailWheels } from './trailWheels.js'
 
 // Total parked drop including the change in tire radius. This leaves
-// 30 mm under the front splitter and 6 mm at the inner wheel liners.
-export const sportLift = -0.168
+// 30 mm under the front splitter and 5.7 mm at the inner wheel liners.
+export const sportLift = -0.143
 const fitment = {
   radius: sportRadius,
   offset: 0,
   bodyLift: sportLift,
   lugs: sportLugs,
-  spacer: false,
+  // The adapter's replacement studs sit halfway between the factory five.
+  spacer: { inches: 2, key: 'sportWheel', clock: Math.PI / 5 },
 }
 
 // Leave room for suspension travel when rolling. At rest the arches sit

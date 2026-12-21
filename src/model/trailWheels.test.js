@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { Box3, Raycaster, Vector3 } from 'three'
+import { Box3, Group, Raycaster, Vector3 } from 'three'
 import { makeWheels } from '../pearlWheels.js'
 import { ko2Radius, ko2Offset, ko2Lugs, makeKo2Wheel } from './ko2.js'
 import { makeTrailWheels, trailLift } from './trailWheels.js'
+import { sportLugs } from './sportWheel.js'
+import { makeTrailPackage } from './trailPackage.js'
 
 const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-6, a + ' versus ' + b)
 function rig() {
@@ -135,7 +137,7 @@ test('one-inch spacers seat between each rotor and KO2 pad without moving the br
     wheels.updateMatrixWorld(true)
     for (const [i, { hub, rim, disc }] of corners.entries()) {
       const spacer = hub.getObjectByName(name)
-      assert.equal(spacer.visible, t > 0.435)
+      assert.equal(spacer.visible, t > 0.45)
       if (t === 0.5) assert.ok(spacer.position.z > 0.03)
       if (t < 0.56) continue
       assert.equal(spacer.parent, rim)
@@ -175,4 +177,84 @@ test('a direct wheel exchange keeps the SE tire and its floor shadow out of the 
     }
   }
   change.dispose()
+})
+
+test('each Sport adapter seats on the rotor before the rim and has a flush 50.8 mm pad', (t) => {
+  const wheels = makeWheels()
+  const kit = makeTrailPackage(new Group(), wheels)
+  t.after(kit.dispose)
+  const name = '2-inch wheel spacer'
+  function fit(progress, sport = true) {
+    kit.update({ sport, wheels: progress, exchange: true, tint: 0, aero: 0 }, 0)
+    wheels.updateMatrixWorld(true)
+  }
+  fit(1, false)
+  for (const p of [0.45, 0.5, 0.56, 1, 0.56, 0.5, 0.45]) {
+    fit(p)
+    for (const hub of wheels.children) {
+      assert.equal(hub.getObjectByName('1-inch wheel spacer'), undefined)
+      const adapter = hub.getObjectByName(name)
+      const axle = hub.getObjectByName('Brake rotor').parent
+      const wheel = hub.getObjectByName('Continental SportContact 7')
+      assert.equal(adapter.userData.sportWheel, 'spacer')
+      assert.equal(adapter.parent, axle)
+      assert.equal(adapter.visible, p > 0.45)
+      if (p === 0.5) assert.ok(adapter.position.z > 0.03 && !wheel.visible)
+      if (p < 0.56) continue
+      near(adapter.position.z, 0.03)
+      if (p === 0.56) {
+        assert.ok(wheel.position.z > 0.45)
+        continue
+      }
+      near(wheel.position.z, 0.0508)
+      const ray = new Raycaster(
+        axle.localToWorld(new Vector3(0.047, 0, 0.18)),
+        new Vector3(0, 0, -1).transformDirection(axle.matrixWorld),
+      )
+      near(0.18 - ray.intersectObject(adapter)[0].distance, 0.0808)
+      ray.ray.origin.copy(axle.localToWorld(new Vector3(0.047, 0, -0.18)))
+      ray.ray.direction.negate()
+      near(ray.intersectObject(wheel.children[1])[0].distance - 0.18, 0.0808)
+      // The stepped pilot projects into the bore without intersecting its bevel.
+      ray.ray.origin.copy(axle.localToWorld(new Vector3(0, 0, 0.085)))
+      ray.ray.direction.set(1, 0, 0).transformDirection(axle.matrixWorld)
+      const bore = ray.intersectObject(wheel.children[1])[0].distance
+      ray.ray.origin.copy(axle.localToWorld(new Vector3(0.04, 0, 0.085)))
+      ray.ray.direction.negate()
+      const pilot = 0.04 - ray.intersectObject(adapter)[0].distance
+      assert.ok(pilot < bore && bore - pilot < 0.0003)
+    }
+  }
+  fit(1, false)
+  assert.equal(wheels.getObjectByName(name), undefined)
+  assert.ok(wheels.getObjectByName('1-inch wheel spacer').visible)
+})
+
+test('the Sport wrench, replacement studs and alloy lug seats share the clocked bolt pattern', (t) => {
+  const wheels = makeWheels()
+  const kit = makeTrailPackage(new Group(), wheels)
+  t.after(kit.dispose)
+  for (const [index, id] of [0, 2, 4, 1, 3].entries()) {
+    const time = 0.135 + 0.04 * index
+    for (const fitting of [false, true]) {
+      kit.update({ sport: true, wheels: fitting ? 1 - time : time, tint: 0, aero: 0 }, 0)
+      wheels.updateMatrixWorld(true)
+      for (const hub of wheels.children) {
+        const tool = hub.getObjectByName('Cordless impact wrench')
+        const wheel = hub.getObjectByName('Continental SportContact 7')
+        const [x, y, z] = sportLugs[id]
+        const target = new Vector3(x, y, z)
+        if (fitting) target.applyMatrix4(wheel.matrix)
+        near(tool.position.x, target.x)
+        near(tool.position.y, target.y)
+        if (!fitting) continue
+        const spacer = hub.getObjectByName('2-inch wheel spacer')
+        const axis = new Vector3(0, 0, -1).transformDirection(spacer.parent.matrixWorld)
+        const ray = new Raycaster(spacer.parent.localToWorld(target), axis)
+        const tip = ray.intersectObject(spacer)[0].distance
+        assert.ok(tip > 0.002 && tip < 0.004)
+        assert.equal(ray.intersectObject(wheel.children[1]).length, 0)
+      }
+    }
+  }
 })

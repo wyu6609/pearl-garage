@@ -10,6 +10,7 @@ import { makeRearCamera } from './model/rearCamera.js'
 import { parkingCamera } from './model/parkingCamera.js'
 import { followPearl, freeCockpit, makeTracks } from './model/freeCamera.js'
 import { frameCamera, rig } from './model/articulation'
+import { cabinDoorAt } from './model/cabinDoors.js'
 import { addDriver } from './model/driver'
 import { addTripCargo } from './model/tripCargo.js'
 import { makePassenger } from './model/passenger.js'
@@ -537,7 +538,7 @@ export function createScene(canvas) {
     const walking = intro && intro.time < seatedAt
     const road = intro ? roadMix(intro.time, intro.parking) : Number(!!drive)
     if (drive) rackTilt = introRackTilt(intro)
-    if (intro) opened = panelPose(intro)
+    if (intro) opened = panelPose(intro, opened)
     const travel = trail?.sport ? sportTravel(free?.speed ?? drive?.speed ?? 0) : 0
     const rideHeight = trailKit?.update(trail, rackTilt, rackTime ? rackTilt : 0, travel) ?? 0
     const towing = !!trail?.trailer
@@ -957,6 +958,7 @@ export function createScene(canvas) {
     passengerExitAt,
     dispose,
     panelAt,
+    cabinDoorAt: (x, y) => cabinDoorAt(body, camera, x, y),
     setPlate,
     setPaint: paint.setPaint,
     mirrorAt,

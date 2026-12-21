@@ -1,4 +1,5 @@
 import { Euler, Vector3 } from 'three'
+import { panels } from '../inspection.js'
 import { hub } from './steering.js'
 
 export const seatedEye = new Vector3(-0.071, 1.36, hub.z)
@@ -13,8 +14,14 @@ export function mirrorCenter(side) {
 
 // Magnify from the seated eye, keeping the full glass in frame in portrait
 // as well as landscape. No camera translation through the door or dashboard.
-export function mirrorFocus(side, aspect) {
-  const direction = mirrorCenter(side).sub(seatedEye)
+export function mirrorFocus(side, aspect, opening = 0) {
+  const direction = mirrorCenter(side)
+  if (side && opening) {
+    const hinge = side === 1 ? panels.frontLeft : panels.frontRight
+    const pivot = new Vector3(...hinge.pivot)
+    direction.sub(pivot).applyEuler(new Euler(0, opening * hinge.angle, 0)).add(pivot)
+  }
+  direction.sub(seatedEye)
   const distance = direction.length()
   const scale = Math.min(0.43 / (side ? 0.15 : 0.079), (0.62 * aspect) / 0.24)
   return {

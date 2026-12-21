@@ -4,6 +4,9 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 const gloss = 0x121419
 const alloy = 0xc3c8cf
 const up = new T.Vector3(0, 1, 0)
+// The taller tire raises the body by 25 mm. Deepen the lower edges
+// while leaving the flanges bolted to the same bumper and sill points.
+const lipDrop = 25
 
 // Each station follows a different cross-section of the bumper. Join the
 // rings along their length, with distinct normals across each molded crease.
@@ -46,7 +49,8 @@ function loft(rows, flip, emit) {
 // Station dimensions in millimetres: outer edge, inboard landing, low point,
 // mounting lip height. A thin rolled nose rises to a stepped seating flange.
 function lip(stations, side, emit) {
-  const rows = stations.map(([x, z, u, w, y, h]) => {
+  const rows = stations.map(([x, z, u, w, low, h]) => {
+    const y = low - lipDrop
     const point = (r, v) => [x + (u - x) * r, v, side * (z + (w - z) * r)]
     return [
       point(0.04, y),
@@ -67,7 +71,8 @@ function lip(stations, side, emit) {
 
 // Upturned blades taper to the leading edge and curl back into the lip.
 function blade(stations, side, emit) {
-  const rows = stations.map(([x, z, y, h, r]) => {
+  const rows = stations.map(([x, z, low, h, r]) => {
+    const y = low - lipDrop
     const point = (a, b) => [x, b, side * (z - a)]
     return [
       point(r, y),
@@ -140,7 +145,7 @@ function wing(s, emit) {
 }
 
 function stay(s, emit) {
-  const lower = new T.Vector3(-2296, 231, s * 502)
+  const lower = new T.Vector3(-2296, 231 - lipDrop, s * 502)
   const upper = new T.Vector3(-2293, 430, s * 373)
   const axis = upper.clone().sub(lower).normalize()
   const length = upper.distanceTo(lower)
@@ -160,8 +165,8 @@ function stay(s, emit) {
     }
     emit(alloy, new T.SphereGeometry(10, 14, 8).translate(...origin).toNonIndexed())
   }
-  pin(emit, gloss, [-2296, 222, s * 502], 14, 10)
-  pin(emit, alloy, [-2296, 227, s * 502], 11, 3)
+  pin(emit, gloss, [-2296, 222 - lipDrop, s * 502], 14, 10)
+  pin(emit, alloy, [-2296, 227 - lipDrop, s * 502], 11, 3)
   pin(emit, gloss, [-2285, 430, s * 373], 14, 10, new T.Vector3(1, 0, 0))
 }
 
@@ -259,10 +264,10 @@ function strake(i, s, emit) {
     [
       [2168, 270],
       [2186, 265],
-      [2230, 227],
-      [2274, 206],
-      [2293, 205],
-      [2300, 223],
+      [2230, 227 - lipDrop],
+      [2274, 206 - lipDrop],
+      [2293, 205 - lipDrop],
+      [2300, 223 - lipDrop],
       [2292, 298],
       [2230, 288],
       [2185, 279],

@@ -2,10 +2,11 @@ import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { centerCap } from './wheelCap.js'
 
-// Dimensions below are millimetres in the stock axle frame.
-// The hub pad lands directly on the 30 mm rotor face, without a spacer.
-const size = '255/30 R20'
-const crown = 254 + 255 * 0.3
+// Dimensions below are millimetres in the wheel frame. The spacer moves
+// the complete wheel and its fasteners together at the hub.
+const size = '255/25 R22'
+const bead = 22 * 25.4 / 2
+const crown = bead + 255 * 0.25
 export const sportRadius = crown / 1000
 const turn = Math.PI * 2
 const polar = (r, a, z) => [r * Math.cos(a), r * Math.sin(a), z]
@@ -88,30 +89,30 @@ function tire(add) {
   // Section from the inner bead across the sidewall lettering land to
   // the shoulder. The inner liner stays visible when the tire slides off.
   const side = [
-    [309, 113],
-    [305, 118],
-    [302, 121],
-    [299, 123],
-    [298, 125],
-    [296, 125],
-    [295, 124],
+    [crown - 21.5, 113],
+    [319.5, 118],
+    [318, 121],
+    [316.5, 123],
+    [315.5, 125],
+    [314, 125],
+    [313, 124],
+    [312, 125.7],
     [294, 125.7],
-    [272, 125.7],
-    [271, 127.5],
-    [269, 127.5],
-    [267, 125],
-    [264, 121],
-    [261, 118],
-    [258, 114],
-    [254, 109],
-    [254, 97],
-    [258, 96],
-    [271, 109],
-    [282, 115],
-    [298, 112],
-    [307, 101],
-    [312, 80],
-    [314, 0],
+    [293, 127.5],
+    [291.5, 127.5],
+    [290, 125],
+    [288, 121],
+    [286, 118],
+    [283, 114],
+    [bead, 109],
+    [bead, 97],
+    [283, 96],
+    [293, 109],
+    [303, 115],
+    [315, 112],
+    [crown - 23.5, 101],
+    [crown - 18.5, 80],
+    [crown - 16.5, 0],
   ]
   const inward = side
     .slice(0, -1)
@@ -120,11 +121,11 @@ function tire(add) {
   add(lathe([...inward, ...side]), 0x27272a)
   add(
     lathe([
-      [309, -113],
-      [318, -94],
-      [322, 0],
-      [318, 94],
-      [309, 113],
+      [crown - 21.5, -113],
+      [crown - 12.5, -94],
+      [crown - 8.5, 0],
+      [crown - 12.5, 94],
+      [crown - 21.5, 113],
     ]),
     0x101113,
   )
@@ -217,13 +218,11 @@ function lettering(add) {
     7: ['006028'],
     2: ['01105061630868'],
     5: ['600003435465675808'],
-    3: ['01105061635434', '546567581807'],
     '/': ['0860'],
-    0: ['105061675818070110'],
   }
   const face = facets(),
     wall = facets()
-  const labelRadius = 283 // Centered on the flat 272–294 mm sidewall band.
+  const labelRadius = 303 // Centered on the flat 294-312 mm sidewall band.
   function word(text, angle, scale) {
     const width = (c) => (c === 'i' || c === 'l' ? 3.8 : c === 't' || c === 'r' ? 5.9 : 7.65)
     let cursor = -[...text].reduce((sum, c) => sum + width(c), 0) / 2
@@ -256,8 +255,8 @@ function lettering(add) {
       cursor += width(c)
     }
   }
-  word('Continental', Math.PI / 2, 2.15)
-  word('SportContact 7', -Math.PI / 2, 1.87)
+  word('Continental', Math.PI / 2, 1.72)
+  word('SportContact 7', -Math.PI / 2, 1.58)
   word(size, 0.14, 1.52)
   add(face.build(), 0x4d4d50)
   add(wall.build(), 0x141416)
@@ -266,36 +265,37 @@ function lettering(add) {
 function alloy(add) {
   const gloss = 0x202124,
     dark = 0x0f1012
-  // Turned 20-inch barrel with a raised rolled lip and recessed flange.
+  // Turned 22-inch barrel. The profile follows the bead seat so the
+  // rolled lip and recessed flange retain their original thickness.
   add(
     lathe([
-      [247, -113],
-      [261, -113],
-      [264, -110],
-      [264, -105],
-      [255, -98],
-      [254, -46],
-      [245, -24],
-      [245, 24],
-      [254, 52],
-      [254, 97],
-      [263, 105],
-      [264, 110],
-      [262, 113],
-      [250, 113],
-      [248, 111],
-      [248, 106],
-      [246, 99],
-      [241, 96],
-      [233, 96],
-      [228, 94],
-      [227, 91],
-      [227, 61],
-      [235, 46],
-      [232, -28],
-      [243, -53],
-      [245, -104],
-      [247, -113],
+      [bead - 7, -113],
+      [bead + 7, -113],
+      [bead + 10, -110],
+      [bead + 10, -105],
+      [bead + 1, -98],
+      [bead, -46],
+      [bead - 9, -24],
+      [bead - 9, 24],
+      [bead, 52],
+      [bead, 97],
+      [bead + 9, 105],
+      [bead + 10, 110],
+      [bead + 8, 113],
+      [bead - 4, 113],
+      [bead - 6, 111],
+      [bead - 6, 106],
+      [bead - 8, 99],
+      [bead - 13, 96],
+      [bead - 21, 96],
+      [bead - 26, 94],
+      [bead - 27, 91],
+      [bead - 27, 61],
+      [bead - 19, 46],
+      [bead - 22, -28],
+      [bead - 11, -53],
+      [bead - 9, -104],
+      [bead - 7, -113],
     ]),
     gloss,
   )
@@ -310,13 +310,13 @@ function alloy(add) {
       [69, 28, 70],
       [79, 36, 75],
       [89, 33, 79],
-      [110, 30, 84],
-      [155, 28, 91],
-      [192, 27, 96],
-      [211, 28, 97],
-      [221, 32, 96],
-      [230, 39, 94],
-      [239, 42, 91],
+      [114, 31, 84],
+      [166, 29, 91],
+      [210, 28, 96],
+      [bead - 43, 29, 97],
+      [bead - 33, 34, 96],
+      [bead - 24, 41, 94],
+      [bead - 15, 44, 91],
     ]) {
       const xyz = (d, h) => polar(r, a + d / r, z + h)
       const points = [
@@ -380,7 +380,7 @@ function alloy(add) {
         [0, 104],
       ],
       12,
-    ).translate(...polar(226, -1.51, 0)),
+    ).translate(...polar(bead - 28, -1.51, 0)),
     dark,
   )
 }
@@ -389,7 +389,7 @@ export function makeSportWheel() {
   const wheel = new T.Group()
   wheel.name = 'Continental SportContact 7'
   const casing = part('tire', wheel.name + ' · ' + size, 0.81, 0, 0.51)
-  const rim = part('rim', '20-inch gloss black five-spoke alloy', 0.19, 0.46, 1.32)
+  const rim = part('rim', '22-inch gloss black five-spoke alloy', 0.19, 0.46, 1.32)
   const nuts = part('lugs', 'Lug nuts', 0.24, 0.7, 1.2)
   tire(casing.add)
   alloy(rim.add)

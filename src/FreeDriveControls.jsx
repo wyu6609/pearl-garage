@@ -301,14 +301,14 @@ export function FreeDriveControls({
           return
         }
         releaseLook()
-        if (tap && !drag) viewer.toggleFreeMonitor(event)
+        if (tap && !drag) viewer.tapFreeCabin(event)
       } else if (event.pointerId === drag?.id) {
         const tap =
           event.type === 'pointerup' &&
           !drag.moved &&
           Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 7
         releaseDrive()
-        if (tap && !look) viewer.toggleFreeMonitor(event)
+        if (tap && !look) viewer.tapFreeCabin(event)
       }
     }
 
@@ -397,7 +397,8 @@ export function FreeDriveControls({
             reselect a view to center the camera. Press C for cabin or V to cycle views. Tap the
             speedometer or press G for GPS. Follow the checkers for the circuit. Slalom and bay
             parking are left, parallel parking is right. Reset repairs the car. Tap the cabin
-            display to zoom in. Escape closes GPS or parks. Drive into the yellow crash test garage
+            display to zoom in or a visible door panel to open or close it.
+            Escape closes GPS or parks. Drive into the yellow crash test garage
             left of the start, or use Crash test when stopped to line up.
           </>
         )}

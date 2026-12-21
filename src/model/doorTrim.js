@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { mix, samples } from './parts'
+import { mix, samples } from './parts.js'
 
 // A repeated perforated tile stays sharp during close inspections and is
 // mipmapped down to a fabric-like grey when viewed across the cabin.

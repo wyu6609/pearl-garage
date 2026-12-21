@@ -65,10 +65,10 @@ test('splitter, mirrored lips, blades and diffuser channels face outward', (t) =
     assert.ok(hit?.object.name.endsWith(name), name)
     assert.ok(hit.face.normal.dot(normal) > 0.85, hit.object.name)
   }
-  check('Front splitter', [-2.343, 0.21, 0], [-1, 0, 0])
+  check('Front splitter', [-2.343, 0.185, 0], [-1, 0, 0])
   for (const s of [-1, 1]) {
-    check('Splitter winglet', [-2.262, 0.215, 0.675 * s], [-1, 0, 0])
-    check('Side skirt', [0, 0.215, 0.927 * s], [0, 0, s])
+    check('Splitter winglet', [-2.262, 0.19, 0.675 * s], [-1, 0, 0])
+    check('Side skirt', [0, 0.19, 0.927 * s], [0, 0, s])
     check('Side skirt', [0.7, 0.25, 0.951 * s], [0, 0, s])
     check('Rear skirt', [2.015, 0.274, 0.878 * s], [0, 0, s])
     check('Twin-channel diffuser', [2.291, 0.307, 0.206 * s], [1, 0, 0])
@@ -77,8 +77,8 @@ test('splitter, mirrored lips, blades and diffuser channels face outward', (t) =
 
 test('the lowered kit clears the steering sweep, door bottoms, exhausts and tow receiver', (t) => {
   const { root, update } = kit(t)
-  // Front tyre at any steering angle. The two axles are 2.69 m apart.
-  const sweep = Math.hypot(sportRadius, 0.255 / 2)
+  // Include the 2-inch spacer in the outer shoulder's steering sweep.
+  const sweep = Math.hypot(sportRadius, 0.255 / 2 + 0.0508)
   const rearView = new Raycaster(new Vector3(), new Vector3(-1, 0, 0), 0, 1)
   for (let i = 1; i <= 40; i++) {
     update(i / 40)

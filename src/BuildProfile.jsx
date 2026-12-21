@@ -7,7 +7,7 @@ function Wheel({ x, sport, lifted }) {
     <g transform={`translate(${x} ${80 - radius})`}>
       <circle r={radius} fill="#171b21" />
       {lifted && <circle r="14" fill="none" stroke="#242932" strokeDasharray="3 2" />}
-      <g transform={`scale(${sport ? 1.34 : 1})`}>
+      <g transform={`scale(${sport ? 1.4 : 1})`}>
         <circle r="7.4" fill="#101318" stroke="#737b85" strokeWidth="1.25" />
         {sport && <path fill="#417ef4" d="M3-4h2v7H3z" />}
         {[0, 72, 144, 216, 288].map((a) => (
