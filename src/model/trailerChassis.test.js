@@ -57,6 +57,57 @@ test('both tires roll in the same direction, sit on the road and clear the side 
   }
 })
 
+test('inspection separates the running gear without orphan triangles or intersecting components', (t) => {
+  const { chassis, update } = fixture(t)
+  update({ fit: 1 })
+  chassis.updateMatrixWorld(true)
+  const boxes = new Map()
+  const vertex = new T.Vector3()
+  chassis.traverseVisible((mesh) => {
+    const ranges = mesh.geometry?.userData.pieces
+    if (!ranges) return
+    assert.equal(mesh.geometry.index, null)
+    const { position } = mesh.geometry.attributes
+    let first = 0
+    for (const { end, assembly } of ranges) {
+      const { section, name, offset } = assembly
+      assert.equal(section, 'towFrame')
+      assert.equal(end % 3, 0)
+      assert.ok(first < end && end <= position.count)
+      const box = new T.Box3()
+      for (let i = first; i < end; i++)
+        box.expandByPoint(vertex.fromBufferAttribute(position, i).applyMatrix4(mesh.matrixWorld))
+      box.translate(new T.Vector3(...offset))
+      assert.ok(!boxes.has(name), name)
+      for (const [other, bounds] of boxes) assert.ok(!bounds.intersectsBox(box), name + ' intersects ' + other)
+      boxes.set(name, box)
+      first = end
+    }
+    assert.equal(first, position.count)
+  })
+  assert.equal(boxes.size, 19)
+  assert.ok(boxes.has('Frame lighting lead'))
+  assert.ok(boxes.get('Welded A-frame and deck supports').min.y > boxes.get('Trailer axle and spindles').max.y)
+  for (const [name, left] of boxes) {
+    if (!name.startsWith('Left ')) continue
+    const right = boxes.get(name.replace(/^Left /, 'Right '))
+    assert.ok(left.min.z > 0)
+    near(left.min.z, -right.max.z)
+    near(left.max.z, -right.min.z)
+  }
+})
+
+test('wheel metadata is side-specific while both rims use the same Park vertex buffers', (t) => {
+  const { chassis } = fixture(t)
+  const [left, right] = ['Left', 'Right'].map((side) =>
+    chassis.getObjectByName(side + ' trailer wheel').getObjectByName('Vented steel rim, five lugs and bearing cap').geometry)
+  assert.equal(left.attributes.position, right.attributes.position)
+  assert.equal(left.attributes.normal, right.attributes.normal)
+  assert.equal(left.attributes.color, right.attributes.color)
+  assert.equal(left.userData.pieces[0].assembly.name, 'Left wheel hub')
+  assert.equal(right.userData.pieces[0].assembly.name, 'Right wheel hub')
+})
+
 test('the plug and hooks ride with the tongue before crossing to the receiver', (t) => {
   const { chassis, adapter, update } = fixture(t)
   const links = chassis.getObjectByName('Crossed safety chains')

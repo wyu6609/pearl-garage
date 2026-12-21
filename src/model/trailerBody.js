@@ -14,6 +14,17 @@ const sides = [-1, 1]
 // Unprinted faces sample the empty white corner of the shared wrap texture.
 function batch(parent, name, material, draw) {
   const parts = []
+  // Preserve the material batches in Park. Inspection can move each
+  // contiguous range and reunite the finishes of the same service part.
+  const pieces = []
+  let vertices = 0
+  function part(section, name, ...offset) {
+    pieces.push({ assembly: { section, name, offset }, end: vertices })
+  }
+  function deck(name, ...offset) {
+    part('towBox', name, ...offset)
+    pieces.at(-1).assembly.deck = true
+  }
   function add(geometry, color, xyz, print = false) {
     const g = geometry.index ? geometry.toNonIndexed() : geometry
     g.translate(...xyz)
@@ -26,6 +37,8 @@ function batch(parent, name, material, draw) {
     }
     g.setAttribute('color', tint)
     parts.push(g)
+    vertices += position.count
+    if (pieces.length) pieces.at(-1).end = vertices
   }
   function box(color, xyz, size, radius = 0) {
     add(radius ? new RoundedBoxGeometry(...size, 1, radius) : new T.BoxGeometry(...size), color, xyz)
@@ -39,8 +52,9 @@ function batch(parent, name, material, draw) {
   function decal(key, xyz, angle, ...dimensions) {
     add(printFace(key, ...dimensions).rotateY(angle), 0xffffff, xyz, true)
   }
-  draw({ add, box, rivet, decal })
+  draw({ add, box, rivet, decal, part, deck })
   const mesh = new T.Mesh(mergeGeometries(parts), material)
+  if (pieces.length) mesh.geometry.userData.pieces = pieces
   mesh.name = name
   mesh.userData.trailerBody = true
   parent.add(mesh)
@@ -72,29 +86,40 @@ function sheet(low, high, hollow = false) {
   }).rotateX(halfPi).translate(0, high, 0)
 }
 
-function shell({ add, box, decal, rivet }) {
+const hand = (s) => s > 0 ? 'Left' : 'Right'
+function shell({ add, box, decal, rivet, part, deck }) {
+  const walls = () => part('towBox', 'Wrapped front and side walls', 0, 0.3, 0)
+  const roof = () => part('towBox', 'Aluminum roof and seams', 0, 0.85, 0)
+  deck('Steel deck pan', 0, -0.09, 0)
   add(sheet(0.39, 0.47), steel, [0, 0, 0])
+  walls()
   add(sheet(0.47, 2.004, true), white, [0, 0, 0])
+  roof()
   add(sheet(2.004, 2.06), white, [0, 0, 0])
   // Roof seams, rolled upper rails, white side skins and front cap.
   for (let i = 0; i < 6; i++)
     box(0xdce0de, [1.38 + 0.403 * i, 2.06, 0], [0.03, 0.007, 1.405], 0.003)
+  walls()
   decal('front', [1.078, 1.24, 0], -halfPi, 1.29, 1.49)
   for (const s of sides) {
+    if (s > 0) walls()
     decal('side', [2.4, 1.24, s * 0.767], s > 0 ? 0 : Math.PI, 2.4, 1.49)
     // Painted stripe carried around the radiused nose between the prints.
     const curve = new T.CylinderGeometry(0.122, 0.122, 0.323, 12, 1, true,
       s > 0 ? -halfPi : Math.PI, halfPi)
     add(curve, 0xf34816, [1.2, 1.478, s * 0.645])
     for (const y of [0.508, 1.985, 2.032]) {
+      if (y > 2) roof()
       box(zinc, [2.4, y, s * 0.764], [2.417, 0.042, 0.016], 0.005)
       box(steel, [2.4, y - 0.016, s * 0.773], [2.4, 0.004, 0.002])
     }
+    walls()
     for (let i = 0; i <= 6; i++) {
       const x = 1.216 + 0.394 * i
       box(0xc1c5c0, [x, 1.24, s * 0.7675], [0.002, 1.448, 0.001])
       for (let j = 0; j <= 10; j++) rivet([x, 0.509 + j * 0.148, s * 0.77], 'z', 0.005)
     }
+    deck(hand(s) + ' reflective sill strips', 0, -0.09, s * 0.14)
     for (const [x, length] of [[1.61, 0.83], [3.37, 0.43]]) {
       box(steel, [x, 0.452, s * 0.765], [length, 0.077, 0.023], 0.005)
       for (let i = 0; i < 4; i++)
@@ -102,19 +127,23 @@ function shell({ add, box, decal, rivet }) {
           [length / 5 - 0.002, 0.028, 0.004])
     }
   }
+  walls()
   for (const y of [0.504, 1.997]) {
     box(zinc, [1.08, y, 0], [0.018, 0.048, 1.29], 0.006)
     for (let i = -5; i <= 5; i++) rivet([1.071, y, i * 0.12])
   }
 }
 
-function liner({ box, rivet }) {
+function liner({ box, rivet, part, deck }) {
   // Tongue-and-groove ply deck, anchor rails and galvanized scuff plates.
+  deck('Plywood cargo floor', 0, 0.06, 0)
   for (let i = -5; i <= 5; i++)
     box(i % 2 ? 0x977150 : 0x997656, [2.373, 0.475, i * 0.129], [2.45, 0.01, 0.127])
   for (const y of [0.72, 1.1, 1.56]) {
+    part('towBox', 'Front tie rails', 0.04, 0.3, 0)
     box(0x926c48, [1.146, y, 0], [0.027, 0.091, 1.337], 0.003)
     for (const s of sides) {
+      part('towBox', hand(s) + ' tie rails', 0.04, 0.3, -s * 0.18)
       box(0x9c734c, [2.366, y, s * 0.696], [2.38, 0.085, 0.029], 0.003)
       box(0xb68b5a, [2.366, y + 0.028, s * 0.681], [2.36, 0.005, 0.002])
       for (let i = 0; i < 8; i++) {
@@ -125,22 +154,28 @@ function liner({ box, rivet }) {
     }
   }
   for (const s of sides) {
+    part('towBox', hand(s) + ' scuff plate', 0, 0.15, -s * 0.07)
     box(steel, [2.366, 0.543, s * 0.709], [2.38, 0.126, 0.008])
     box(zinc, [2.366, 0.607, s * 0.704], [2.38, 0.009, 0.008])
+    part('towBox', hand(s) + ' overhead door track', 0, 0.24, -s * 0.12)
     box(steel, [2.74, 1.959, s * 0.629], [1.733, 0.04, 0.027])
   }
+  part('towBox', 'Roof bows', 0, 0.56, 0)
   for (let i = 0; i < 6; i++)
     box(0xa7adaa, [1.285 + i * 0.422, 1.996, 0], [0.032, 0.016, 1.422])
 }
 
-function rear({ box, rivet }) {
+function rear({ box, rivet, part }) {
+  part('towDoor', 'Door header and seal', 0, 0.17, 0)
   box(zinc, [3.63, 2.0065, 0], [0.06, 0.107, 1.531], 0.006)
   box(rubber, [3.65, 1.956, 0], [0.027, 0.02, 1.228], 0.003)
+  part('towDoor', 'Rear threshold', 0, -0.09, 0)
   box(steel, [3.636, 0.435, 0], [0.095, 0.09, 1.534], 0.006)
   box(zinc, [3.67, 0.47, 0], [0.052, 0.017, 1.236])
   for (let i = -4; i <= 4; i++) rivet([3.684, 0.445, i * 0.128], 'x', 0.008)
   for (const s of sides) {
     const z = s * 0.681
+    part('towDoor', hand(s) + ' door jamb and seal', 0, 0, s * 0.18)
     box(0xb1b8bb, [3.63, 1.219, z], [0.065, 1.484, 0.168], 0.006)
     box(rubber, [3.651, 1.218, s * 0.599], [0.019, 1.476, 0.012])
     box(steel, [3.632, 1.217, s * 0.748], [0.069, 1.459, 0.009])
@@ -150,14 +185,18 @@ function rear({ box, rivet }) {
     }
     // Rubber lamp grommet, angled bumper pads and narrow retroreflectors.
     box(rubber, [3.667, 0.906, z], [0.037, 0.225, 0.111], 0.018)
+    part('towDoor', hand(s) + ' bumper pad', 0.12, 0, s * 0.18)
     box(rubber, [3.69, 0.458, z], [0.088, 0.137, 0.129], 0.01)
+    part('towDoor', hand(s) + ' reflector', 0.12, 0, s * 0.18)
     box(0xc91e24, [3.666, 1.704, z], [0.009, 0.18, 0.041])
     for (let i = 0; i < 7; i++)
       box(0xff5239, [3.672, 1.633 + i * 0.022, z], [0.004, 0.006, 0.036])
+    part('towBox', hand(s) + ' side marker mounts', 0, 0.3, s * 0.065)
     for (const x of [1.247, 3.534])
       box(rubber, [x, 1.899, s * 0.774], [0.092, 0.059, 0.017], 0.008)
   }
   // The frame and its lamp stay on the fixed sill as the door rises.
+  part('towDoor', 'License plate bracket', 0.11, -0.09, 0)
   box(rubber, [3.689, 0.367, 0.399], [0.019, 0.167, 0.316], 0.009)
   box(zinc, [3.7, 0.45, 0.399], [0.054, 0.026, 0.123], 0.005)
   for (const s of sides) rivet([3.703, 0.431, 0.399 + s * 0.094], 'x', 0.006, 0.008, steel)
@@ -179,14 +218,20 @@ function lamps(parent) {
         for (let j = -1; j <= 1; j++)
           rivet([3.699, 0.906 + i * 0.023, z + j * 0.023], 'x', 0.009, 0.004, 0xf63830)
     }))
-  const back = lens('Rear clearance lamps', 0xff1d11, ({ box }) => {
+  const back = lens('Rear clearance lamps', 0xff1d11, ({ box, part }) => {
+    part('towDoor', 'Rear clearance lamps', 0.12, 0.17, 0)
     for (const z of [-0.688, -0.13, 0, 0.13, 0.688])
       box(red, [3.669, 2.014, z], [0.022, 0.032, 0.07], 0.007)
-    for (const s of sides) box(red, [3.534, 1.899, s * 0.788], [0.078, 0.043, 0.016], 0.007)
-  })
-  const front = lens('Amber clearance lamps', 0xff7205, ({ box }) => {
     for (const s of sides) {
+      part('towBox', hand(s) + ' rear side marker', 0, 0.3, s * 0.15)
+      box(red, [3.534, 1.899, s * 0.788], [0.078, 0.043, 0.016], 0.007)
+    }
+  })
+  const front = lens('Amber clearance lamps', 0xff7205, ({ box, part }) => {
+    for (const s of sides) {
+      part('towBox', hand(s) + ' amber side marker', 0, 0.3, s * 0.15)
       box(amber, [1.247, 1.899, s * 0.788], [0.078, 0.043, 0.016], 0.007)
+      part('towBox', hand(s) + ' front clearance lamp', -0.14, 0.3, 0)
       box(amber, [1.065, 1.996, s * 0.594], [0.022, 0.032, 0.071], 0.007)
     }
   })

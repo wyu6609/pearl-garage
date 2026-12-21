@@ -297,8 +297,14 @@ function connectViewer(
       track.elapsed += dt
       const p = ease(track.elapsed, 0, track.duration)
       if (track.entry) {
-        const { elevation, zoom } = track.entry
+        const { azimuth, elevation, zoom } = track.entry
         const pullBack = ease(track.elapsed, 0, track.duration * 0.56)
+        if (exploded.equipment.trailer) {
+          // Clear an end-on view of the trailer without crossing the car.
+          const side = Math.sin(azimuth) < 0 ? -1 : 1
+          const angle = side * (Math.cos(azimuth) < 0 ? Math.PI - 1.28 : 1.28) - azimuth
+          camera.azimuth = azimuth + Math.atan2(Math.sin(angle), Math.cos(angle)) * pullBack
+        }
         camera.zoom = zoom + (1 - zoom) * pullBack
         camera.elevation = elevation + (Math.max(elevation, 0.34) - elevation) * p
       }
@@ -1081,7 +1087,13 @@ function connectViewer(
   function inspectSystem(mode, group = exploded.group) {
     if (spreadMotion) spreadMotion.entry = null
     const angles = {
-      all: [1.01, 0.34],
+      all: exploded.equipment.trailer ? [1.28, 0.38] : [1.01, 0.34],
+      trailer: [2.02, 0.41],
+      towLink: [1.96, 0.42],
+      towFrame: [2.18, 0.58],
+      towBox: [2.31, 0.46],
+      towDoor: [2.65, 0.14],
+      towCargo: [2.60, 0.36],
       lampLeft: [1.23, 0.62],
       rearLampLeft: [2.51, 0.24],
       chassis: [-2.34, 0.49],

@@ -11,6 +11,14 @@ const tabs = {
     ['roofSkin', 'Roof'],
     ['frontWheel', 'Wheels & brakes'],
   ],
+  trailer: [
+    'U-Haul',
+    ['towLink', 'Hitch'],
+    ['towFrame', 'Running gear'],
+    ['towBox', 'Box'],
+    ['towDoor', 'Rear door'],
+    ['towCargo', 'Cargo'],
+  ],
   chassis: [
     'Chassis',
     ['frame', 'Frame'],
@@ -99,6 +107,12 @@ const routes = {
   engineWiring: [['#82c6f4', '82111 · Engine'], ['#e8ad30', '82114 · Front'], ['#d83836', '12 V']],
 }
 const hints = {
+  trailer: 'U-Haul 5×8 · Tap a part to trace its mount',
+  towLink: '2-inch ball · Safety chains · Four-flat harness',
+  towFrame: 'A-frame · Axle, leaf springs and wheels',
+  towBox: 'Cargo box · Roof, sidewalls, tie rails and floor',
+  towDoor: 'Roll-up door · Lamps, seals and plate',
+  towCargo: 'Moving load · Select an item to trace its packed position',
   sport: 'Sport kit · Select a part to trace its mount',
   sportFront: 'Front splitter · Winglets and supports',
   sportSides: 'Side skirts · Gloss black finish',
@@ -143,7 +157,9 @@ const sportHints = {
   rearWheel: 'Rear · Continental SportContact 7 · 20″ alloy',
   lampLeft: 'Smoked lens · Bi-LED projector',
 }
-function equipmentHint(mode, { sport, spoiler, wheels, roof, carrier }) {
+function equipmentHint(mode, { sport, spoiler, wheels, roof, carrier, trailer }) {
+  if (trailer && mode === 'all') return 'Pearl + U-Haul 5×8 · Choose U-Haul to inspect the trailer'
+  if (trailer && mode === 'hitch') return 'CURT receiver · Ball mount and U-Haul coupler'
   if (sport && sportHints[mode]) return sportHints[mode]
   if (spoiler && mode === 'liftgate') return 'Liftgate · Roof spoiler, cap and stop lamp'
   if (wheels && mode === 'frontWheel') return 'Front KO2 · 1-inch spacer and bronze wheel'
@@ -199,7 +215,7 @@ export function ExplodedControls({ state, controls, stage, trigger, onDone }) {
         </h2>
         <div role="group" className="assembly-tabs" aria-label="Vehicle systems">
           {Object.entries(tabs)
-            .filter(([id]) => !['bikes', 'trail', 'sport'].includes(id) || state[id])
+            .filter(([id]) => id === 'trailer' ? state.equipment.trailer : !['bikes', 'trail', 'sport'].includes(id) || state[id])
             .map(([id, [label]]) => (
               <button
                 type="button"

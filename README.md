@@ -119,9 +119,13 @@ The mechanical model illustrates the layout and relationships between components
 
 Choose **Accessories** (or **Build** on mobile), then **Parts** and **U-Haul 5×8 trailer**. It shares the receiver with the bike rack and hitch spare. Choosing one replaces the other. Save the trailer with any compatible roof, wheel and lighting setup.
 
-Tap the rear door or choose **Open door** to reveal a glass-sided gaming PC, curved ultrawide monitor, keyboard, headset, dresser and moving cartons. Tap the cargo to close it. The plate stays on the sill and shares Pearl's plate editor, design and number. Use **Brake check** to light both sets of brake lamps for three seconds. **Controls** > **Garage sounds** covers the drawbar, pin, retainer, rolling tires, coupler, safety chains, plug and overhead door.
+Tap the rear door or choose **Open door** to see the moving load. The PC sits in foam on the floor. An upright carton protects the curved monitor, and the keyboard and headset share a padded tray on the dresser. The packaging is cut away so you can see the electronics. Tap the cargo to close the door.
 
-The [U-Haul 5×8 cargo trailer](https://www.uhaul.com/Trailers/5x8-Cargo-Trailer-Rental/AV/) and [CURT 56434](https://www.curtmfg.com/56434) informed the proportions, 2-inch ball and powered four-flat lighting connection. The lighting simulation combines stop and turn signals on each side. Drive and Free Drive animate the pivot and wheel rotation. The trailer is a visual accessory with no separate collision or braking physics. Exploded View and Impact Lab omit it.
+With the trailer attached, **Exploded view** opens on Pearl and the complete trailer. Select **U-Haul** for a closer look at the **Hitch**, **Running gear**, **Box**, **Rear door** or **Cargo**. Select a part and drag the separation slider to trace it back to its mount or packing slot. The cargo is available even if you haven't opened the door.
+
+The plate stays on the sill and shares Pearl's plate editor, design and number. Use **Brake check** to light both sets of brake lamps for three seconds. **Controls** > **Garage sounds** covers the drawbar, pin, retainer, rolling tires, coupler, safety chains, plug and overhead door.
+
+The [U-Haul 5×8 cargo trailer](https://www.uhaul.com/Trailers/5x8-Cargo-Trailer-Rental/AV/) and [CURT 56434](https://www.curtmfg.com/56434) informed the proportions, 2-inch ball and powered four-flat lighting connection. The lighting simulation combines stop and turn signals on each side. Drive and Free Drive animate the pivot and wheel rotation. The trailer is a visual accessory with no separate collision or braking physics. Impact Lab uses the stock car.
 
 ### Bike rack
 

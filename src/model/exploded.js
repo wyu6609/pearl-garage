@@ -16,6 +16,7 @@ import { addLiftgateParts, liftgateMotion } from './liftgate.js'
 import { addFrontBumperParts, frontBumperMotion } from './frontBumper.js'
 import { addRearBumperParts, rearBumperMotion } from './rearBumper.js'
 import { hitchMotion } from './curtHitch.js'
+import { forEachTrailerPart, spreadTrailer, trailerPart, trailerSections } from './trailerInspection.js'
 import { addRoofFasteners } from './roofFasteners.js'
 import { addSpareBay, cargoPose, cargoSections } from './spareBay.js'
 import { addUnderpinnings } from './underpinnings.js'
@@ -33,6 +34,7 @@ const trailSections = [...trailRoof, 'trailDitch', 'trailPanel', 'trailGear', 't
 const engineElectrical = ['engineHardware', 'engineWiring']
 const cabinElectrical = ['wiring', 'distribution', 'roofWiring', 'forwardCamera']
 const bodySections = new Set([
+  ...trailerSections,
   ...sportSections, ...trailSections, ...cargoSections, ...cabinElectrical, ...roofAssembly, ...engineElectrical, 'underCover',
   'backupCamera', 'frontRadar', 'leftRadar', 'rightRadar',
   'chassis', 'leftTrim', 'rightTrim', 'frontLeft', 'frontRight', 'rearLeft', 'rearRight',
@@ -44,7 +46,9 @@ const systems = {
   trail: trailSections,
   trailRoof,
   trailCarrier: ['hitch', 'trailCarrier'],
-  hitch: ['hitch', 'trailCarrier'],
+  hitch: ['hitch', 'trailCarrier', 'towLink'],
+  trailer: ['hitch', ...trailerSections],
+  towLink: ['hitch', 'towLink'],
   roofSkin: [...roofAssembly, ...trailRoof, 'trailGear', 'trailPanel'],
   wiring: [...cabinElectrical, ...engineElectrical],
   engineWiring: engineElectrical,
@@ -52,7 +56,7 @@ const systems = {
   frontBumper: ['frontBumper', 'frontRadar', 'sportFront'],
   rearBumper: ['rearBumper', 'leftRadar', 'rightRadar', 'sportRear'],
   liftgate: ['liftgate', 'backupCamera'],
-  chassis: ['chassis', ...sportAero, ...cargoSections, 'leftTrim', 'rightTrim', 'frontBumper', 'rearBumper', 'hitch', 'trailCarrier',
+  chassis: ['chassis', ...sportAero, ...cargoSections, 'leftTrim', 'rightTrim', 'frontBumper', 'rearBumper', 'hitch', 'trailCarrier', 'towLink',
     'frontRadar', 'leftRadar', 'rightRadar'],
   frame: ['chassis', ...cargoSections],
   powerSplit: ['powerSplit'],
@@ -321,9 +325,9 @@ function bikeMotion(station, assembly, transform) {
 function copyAssembly(source, kind, output, fitment = null) {
   source.updateWorldMatrix(true, false)
   // Mechanical internals are built in body coordinates. Express the
-  // unsprung wheels in the same frame without moving the parked geometry.
+  // wheels and tow rig in that frame without moving the parked geometry.
   const transform = source.matrixWorld.clone()
-  if (kind === 'wheel' && fitment) transform.elements[13] -= fitment.lift
+  if (kind === 'wheel' || kind === 'trailer') transform.elements[13] -= fitment?.lift ?? 0
   const g = source.geometry,
     position = g.attributes.position
   if (!position || !source.material.visible) return
@@ -348,6 +352,9 @@ function copyAssembly(source, kind, output, fitment = null) {
       motion =
         brakeMotion(assembly ?? source.name, side(center.z), center.x < 0) ??
         wheelMotion(source, center.z)
+    } else if (kind === 'trailer') {
+      motion = assembly ?? trailerPart(source, center)
+      if (!motion) continue
     } else if (kind === 'accessory') {
       motion = source.userData.sportPart ?? source.userData.trailPart ?? assembly
       if (!motion) continue
@@ -370,7 +377,8 @@ function copyAssembly(source, kind, output, fitment = null) {
       motion.name = assembly === 'Caliper' ? 'Blue brake caliper' : 'Smoked wraparound lens'
       motion.sportFinish = true
     }
-    const key = folded ? assembly : motion.section + (motion.onGate ? 'Gate' : motion.sportFinish ? 'Sport' : '')
+    const suffix = motion.onGate ? 'Gate' : motion.sportFinish ? 'Sport' : motion.deck ? 'Deck' : ''
+    const key = folded ? assembly : motion.section + suffix
     if (!groups.has(key)) groups.set(key, { pose, pieces: [] })
     groups.get(key).pieces.push({ ...motion, bounds, first: start, end, until })
   }
@@ -408,7 +416,7 @@ function copyAssembly(source, kind, output, fitment = null) {
   }
 }
 
-export function makeExploded(parts, wheels, trail = null) {
+export function makeExploded(parts, wheels, trail = null, trailerRoots = null) {
   const root = new T.Group(),
     batches = [],
     extras = new Set()
@@ -476,6 +484,9 @@ export function makeExploded(parts, wheels, trail = null) {
     if (mesh.userData.sportPart || mesh.userData.trailPart || mesh.geometry.userData.pieces)
       copyAssembly(mesh, 'accessory', output)
   }
+  if (trailerRoots) {
+    forEachTrailerPart(trailerRoots, (mesh) => copyAssembly(mesh, 'trailer', output, trail))
+  }
   function accessories(children) {
     for (const obj of children) {
       const kind = {
@@ -512,6 +523,7 @@ export function makeExploded(parts, wheels, trail = null) {
   // Keep the CPU picking surface, projected bounds and the GPU morph
   // in the same space. Lift the bikes off the cradles before disassembly.
   function spread(mesh, amount, mode) {
+    if (trailerSections.includes(mesh.name)) return spreadTrailer(mesh, amount, mode)
     const base = stations[mesh.name]
     const delta = mesh.userData.travel
     const weight = base ? T.MathUtils.smoothstep(amount, 0.28, 1) : amount
@@ -695,6 +707,11 @@ export function makeExploded(parts, wheels, trail = null) {
               radius = Math.max(radius, point.dot(n))
             }
       }
+    if (trailerRoots && (mode === 'all' || mode === 'trailer')) {
+      // Preserve depth precision when framing a long rig in portrait.
+      camera.near = Math.max(0.02, (radius - 12) * 0.12)
+      camera.far = Math.max(140, radius + 24)
+    }
     if (selection) {
       // The fit camera recenters an isolated system as it leaves the car.
       // Trace local travel within that system, cancelling the camera pan.

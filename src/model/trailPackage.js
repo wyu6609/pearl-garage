@@ -31,6 +31,7 @@ export function makeTrailPackage(body, wheels) {
     if (
       fitment &&
       fitment.spoiler === spoiler &&
+      fitment.trailer === !!pose.trailer &&
       !!sport === !!pose.sport &&
       !!running === ko2 &&
       !!mount === !!pose.carrier &&
@@ -56,6 +57,7 @@ export function makeTrailPackage(body, wheels) {
     // A new snapshot invalidates the inspection batches only on a hardware change.
     fitment = {
       spoiler,
+      trailer: !!pose.trailer,
       lift: sport?.lift ?? (running ? trailLift : 0),
       sport: !!sport,
       carrierEye: mount ? carrierEye : undefined,

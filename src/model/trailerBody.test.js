@@ -8,6 +8,50 @@ const { group, door, aperture, plate, update } = makeTrailerBody(pearlPlate)
 const panels = door.children.filter((part) => part.name.startsWith('Shutter panel'))
 const intensity = (name) => group.getObjectByName(name).material.emissiveIntensity
 
+test('inspection maps every shell vertex to a rigid part and keeps the vinyl on its walls', () => {
+  const byName = new Map()
+  const vertex = new Vector3()
+  const batches = [
+    'AV box and roof', 'Deck and tie rails', 'Sill and registration',
+    'Rear clearance lamps', 'Amber clearance lamps',
+  ]
+  for (const name of batches) {
+    const { geometry } = group.getObjectByName(name)
+    const { position, uv } = geometry.attributes
+    let start = 0
+    for (const { end, assembly } of geometry.userData.pieces) {
+      assert.ok(end > start && end % 3 === 0)
+      assert.ok(['towBox', 'towDoor'].includes(assembly.section))
+      assert.equal(assembly.offset.length, 3)
+      assert.ok(assembly.offset.every(Number.isFinite))
+      const previous = byName.get(assembly.name)
+      if (previous) assert.deepEqual(assembly, previous.assembly)
+      const bounds = previous?.bounds ?? new Box3()
+      const offset = new Vector3().fromArray(assembly.offset)
+      for (let i = start; i < end; i++) {
+        bounds.expandByPoint(vertex.fromBufferAttribute(position, i).add(offset))
+        if (name === 'AV box and roof' && Math.abs(uv.getY(i) - 0.16) > 0.0001)
+          assert.equal(assembly.name, 'Wrapped front and side walls')
+      }
+      byName.set(assembly.name, { assembly, bounds })
+      start = end
+    }
+    assert.equal(start, position.count)
+  }
+  const layers = [
+    'Steel deck pan', 'Plywood cargo floor', 'Wrapped front and side walls',
+    'Roof bows', 'Aluminum roof and seams',
+  ]
+  for (let i = 1; i < layers.length; i++)
+    assert.ok(byName.get(layers[i - 1]).bounds.max.y < byName.get(layers[i]).bounds.min.y, layers[i])
+  assert.equal(byName.get('License plate bracket').assembly.section, 'towDoor')
+  assert.equal(byName.get('Right rear side marker').assembly.section, 'towBox')
+  assert.equal(byName.get('Rear clearance lamps').assembly.section, 'towDoor')
+  const left = byName.get('Left amber side marker').assembly.offset
+  assert.deepEqual(left, byName.get('Left rear side marker').assembly.offset)
+  assert.ok(left[2] > byName.get('Left side marker mounts').assembly.offset[2])
+})
+
 test('the editable Pearl plate stays on the sill and uses the same live map as the RAV4', () => {
   assert.equal(plate.userData.plate, true)
   assert.equal(plate.material, pearlPlate)

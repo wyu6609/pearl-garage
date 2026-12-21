@@ -536,6 +536,10 @@ export function createScene(canvas) {
     const travel = trail?.sport ? sportTravel(free?.speed ?? drive?.speed ?? 0) : 0
     const rideHeight = trailKit?.update(trail, rackTilt, rackTime ? rackTilt : 0, travel) ?? 0
     const towing = !!trail?.trailer
+    if (towing && !trailer) {
+      trailer = makeTrailer(vehicle, groundShadow(false, false, true), plates[0].material)
+      plates.push(trailer.plate)
+    }
     if (!towing) trailer?.hide()
     if (passengerTime && !passenger) {
       passenger = makePassenger(body)
@@ -726,7 +730,7 @@ export function createScene(canvas) {
       body.position.set(0, 0, 0)
       if (!inspection) {
         body.getObjectByName('engine-bay').visible = true
-        inspection = makeExploded(carParts, wheels, fitment)
+        inspection = makeExploded(carParts, wheels, fitment, towing ? trailer.inspectionRoots(rideHeight) : null)
         scene.add(inspection.root)
       }
       inspection.accessories(body.children)
@@ -839,10 +843,6 @@ export function createScene(canvas) {
     const night = road * Math.max(drive?.conditions.night ?? 0, drive?.cover ?? 0)
     const signals = !pilot && door?.testing ? { braking: true } : pilot
     if (towing) {
-      if (!trailer) {
-        trailer = makeTrailer(vehicle, groundShadow(false, false, true), plates[0].material)
-        plates.push(trailer.plate)
-      }
       trailer.update(trail.trailer, door?.position ?? 0,
         body.position.y + 2.173 * Math.sin(body.rotation.z), free ?? drive,
         mode !== 'off' || !!door?.testing, signals, hazards)

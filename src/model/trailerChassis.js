@@ -25,6 +25,13 @@ function lathe(profile, n = 48) {
 // One draw per moving assembly. Each wheel shares the same finished buffers.
 function batch(name, build, metalness = 0.38, roughness = 0.43) {
   const pieces = []
+  // Every add emits complete, unindexed triangles. Record service boundaries
+  // before merging so inspection can spread a batch without splitting Park.
+  const ranges = []
+  let count = 0
+  function part(name, ...offset) {
+    ranges.push({ end: count, assembly: { section: 'towFrame', name, offset } })
+  }
   function add(color, geometry, x = 0, y = 0, z = 0) {
     const g = geometry.index ? geometry.toNonIndexed() : geometry
     g.deleteAttribute('uv')
@@ -34,6 +41,8 @@ function batch(name, build, metalness = 0.38, roughness = 0.43) {
     for (let i = 0; i < rgb.length; i += 3) tint.toArray(rgb, i)
     g.setAttribute('color', new T.BufferAttribute(rgb, 3, true))
     pieces.push(g)
+    count += g.attributes.position.count
+    if (ranges.length) ranges.at(-1).end = count
   }
   function box(color, x, y, z, w, h, d, r = 0) {
     add(color, r ? new RoundedBoxGeometry(w, h, d, 1, r) : new T.BoxGeometry(w, h, d), x, y, z)
@@ -54,13 +63,16 @@ function batch(name, build, metalness = 0.38, roughness = 0.43) {
     const path = new T.CatmullRomCurve3(points.map((v) => vector(...v)))
     add(color, new T.TubeGeometry(path, points.length * 2, radius, 6))
   }
-  build({ add, box, bolt, beam, tube })
+  build({ add, box, bolt, beam, tube, part })
   const geometry = mergeGeometries(pieces).scale(0.001, 0.001, 0.001)
+  if (ranges.length) geometry.userData.pieces = ranges
   for (const part of pieces) part.dispose()
   const mesh = new T.Mesh(geometry, new T.MeshStandardMaterial({ vertexColors: true, metalness, roughness }))
   mesh.name = name
   return mesh
 }
+
+const rimName = 'Vented steel rim, five lugs and bearing cap'
 
 function roadWheel() {
   const wheel = new T.Group()
@@ -79,11 +91,14 @@ function roadWheel() {
     }
   }, 0.02, 0.86))
 
-  wheel.add(batch('Vented steel rim, five lugs and bearing cap', ({ add, bolt }) => {
+  wheel.add(batch(rimName, ({ add, bolt, part }) => {
+    part('Left wheel hub', 0, -0.4, 0.14)
+    bolt(charcoal, 0, 0, -8, 160, 54, 'z', 40)
+    part('Left steel rim and valve stem', 0, -0.4, 0.42)
     add(ivory, lathe([[182, -78], [191, -80], [195, -75], [191, -69], [186, -68],
       [185, 68], [192, 70], [195, 75], [189, 80], [182, 78], [176, 71], [171, 56],
       [158, 40], [148, 37], [144, 43], [141, 48], [155, 25], [168, 31], [177, -71], [182, -78]]))
-    bolt(charcoal, 0, 0, -8, 160, 54, 'z', 40)
+    bolt(black, 151, 0, 62, 5, 35)
     const disc = new T.Shape()
     disc.absarc(0, 0, 143, 0, 2 * Math.PI, false)
     for (let i = 0; i < 8; i++) {
@@ -94,6 +109,7 @@ function roadWheel() {
     }
     add(ivory, plate(disc, 8), 0, 0, 44)
     add(ivory, lathe([[82, 47], [76, 54], [72, 60], [66, 62], [39, 62], [32, 59], [32, 47]]))
+    part('Left lug nuts', 0, -0.4, 1.16)
     for (let i = 0; i < 5; i++) {
       const a = i * Math.PI * 0.4
       const x = 57 * Math.cos(a), y = 57 * Math.sin(a)
@@ -101,15 +117,32 @@ function roadWheel() {
       bolt(zinc, x, y, 71, 10.5, 16, 'z', 6)
       bolt(charcoal, x, y, 80, 6, 4)
     }
+    part('Left bearing cap', 0, -0.4, 1.37)
     bolt(steel, 0, 0, 64, 36, 33, 'z', 28)
     bolt(zinc, 0, 0, 84, 30, 15, 'z', 28)
     bolt(bright, 0, 0, 92, 25, 3, 'z', 28)
-    bolt(black, 151, 0, 62, 5, 35)
   }))
   return wheel
 }
 
-function guards({ add, box, bolt, beam, tube }, s) {
+function oppositeWheel(left) {
+  const right = left.clone()
+  // Share the attribute buffers like the tires, but mirror the service
+  // names and world-space offsets independently of wheel rotation.
+  const rim = right.getObjectByName(rimName)
+  const geometry = new T.BufferGeometry()
+  for (const [key, attr] of Object.entries(rim.geometry.attributes)) geometry.setAttribute(key, attr)
+  geometry.userData.pieces = rim.geometry.userData.pieces.map(({ end, assembly }) => {
+    const [x, y, z] = assembly.offset
+    return { end, assembly: { ...assembly, name: assembly.name.replace(/^Left /, 'Right '), offset: [x, y, -z] } }
+  })
+  rim.geometry = geometry
+  right.rotation.y = Math.PI
+  return right
+}
+
+function guards({ add, box, bolt, beam, tube, part }, s, side) {
+  part(side + ' fender', 0, 0.25, s * 0.66)
   // A rolled steel crown with a flanged outer lip and raised step ribs.
   const top = [[-472, 310], [-463, 416], [-294, 668], [-242, 709], [-199, 718],
     [199, 718], [242, 709], [294, 668], [463, 416], [472, 310]]
@@ -131,15 +164,16 @@ function guards({ add, box, bolt, beam, tube }, s) {
     box(d > 0 ? 0xae161c : amber, x, 389, s * 1013, 71, 32, 5, 2)
     for (const dx of [-32, 32]) bolt(steel, x + dx, 334, s * 1010, 7, 5, 'z', 6)
   }
+  part(side + ' mud flap', 0.29, 0.25, s * 0.66)
   box(black, 2986, 228, s * 882, 10, 204, 216)
   box(steel, 2994, 314, s * 882, 6, 30, 216)
   for (const z of [808, 882, 956]) bolt(zinc, 2998, 314, z * s, 7, 5, 'x', 6)
 }
 
 function runningGear(tools) {
-  const { box, beam, bolt } = tools
+  const { box, beam, bolt, part, tube } = tools
+  part('Welded A-frame and deck supports', 0, 0, 0)
   for (const x of [1150, 1680, 2180, 2860, 3310, 3605]) box(steel, x, 354, 0, 50, 68, 1420)
-  bolt(charcoal, 2540, 281, 0, 32, 1570, 'z', 20)
   for (const s of [-1, 1]) {
     const z = s * 658
     box(steel, 2370, 341, z, 2510, 96, 65)
@@ -148,25 +182,38 @@ function runningGear(tools) {
       box(steel, x, 276, z, 87, 117, 68)
       bolt(zinc, x, 242, z, 14, 94, 'z', 6)
     }
-    // Laminated leaf pack and square U-bolt saddles below the axle tube.
-    for (let i = 0; i < 4; i++) {
-      const r = 480 - 64 * i
-      const p = (x) => [2540 + x, 227 + 22 * (x / 480) ** 2 - 9 * i, z]
-      for (let n = -3; n < 3; n++) beam(charcoal, p(r * n / 3), p(r * (n + 1) / 3), 52, 8)
-    }
-    box(steel, 2540, 240, z, 86, 18, 67)
-    box(zinc, 2540, 191, z, 116, 10, 81)
-    for (const x of [2499, 2581]) {
-      for (const dz of [-32, 32]) bolt(zinc, x, 243, z + dz, 5, 136, 'y')
-    }
-    bolt(steel, 2540, 301, 753 * s, 33, 74)
-    bolt(charcoal, 2540, 320, 795 * s, 49, 45)
-    guards(tools, s)
   }
   box(steel, 815, 366, 0, 60, 67, 735)
   box(zinc, 280, 449, 0, 253, 6, 135, 3)
   box(amber, 262, 453, 0, 109, 2, 70)
   for (let i = 0; i < 4; i++) box(charcoal, 234 + i * 16, 455, 0, 7, 2, 55)
+  // The fixed feed stays with the frame when the coupler comes off.
+  part('Frame lighting lead', 0, -0.36, 0.34)
+  tube(black, [[193, 427, 62], [302, 418, 114], [730, 393, 332], [1135, 378, 540]], 7)
+  part('Trailer axle and spindles', 0, -0.4, 0)
+  bolt(charcoal, 2540, 281, 0, 32, 1570, 'z', 20)
+  for (const s of [-1, 1]) {
+    bolt(steel, 2540, 301, 753 * s, 33, 74)
+    bolt(charcoal, 2540, 320, 795 * s, 49, 45)
+  }
+  for (const s of [-1, 1]) {
+    const side = s > 0 ? 'Left' : 'Right'
+    const z = s * 658
+    // Laminated leaf pack and square U-bolt saddles below the axle tube.
+    part(side + ' leaf spring pack', 0, -0.59, s * 0.08)
+    for (let i = 0; i < 4; i++) {
+      const r = 480 - 64 * i
+      const p = (x) => [2540 + x, 227 + 22 * (x / 480) ** 2 - 9 * i, z]
+      for (let n = -3; n < 3; n++) beam(charcoal, p(r * n / 3), p(r * (n + 1) / 3), 52, 8)
+    }
+    part(side + ' U-bolts and saddle', 0, -0.755, s * 0.08)
+    box(steel, 2540, 240, z, 86, 18, 67)
+    box(zinc, 2540, 191, z, 116, 10, 81)
+    for (const x of [2499, 2581]) {
+      for (const dz of [-32, 32]) bolt(zinc, x, 243, z + dz, 5, 136, 'y')
+    }
+    guards(tools, s, side)
+  }
 }
 
 
@@ -185,8 +232,6 @@ function tongue({ add, box, bolt, tube }) {
   }
   tube(bright, [[101, 483, 0], [112, 532, 0], [129, 545, 0], [223, 545, 0], [236, 519, 0], [236, 445, 0]], 7)
   bolt(black, 173, 545, 0, 11, 82, 'x')
-  // Split the towing feed across the inside of the frame rails.
-  tube(black, [[193, 427, 62], [302, 418, 114], [730, 393, 332], [1135, 378, 540]], 7)
 }
 
 function handwheel({ add, bolt }) {
@@ -368,12 +413,11 @@ export function makeTrailerChassis() {
   const wire = flexibleConnections(adapter, chassis)
   const wheel = batch('Coupler handwheel', handwheel)
   const left = roadWheel()
-  const right = left.clone()
+  const right = oppositeWheel(left)
   left.name = 'Left trailer wheel'
   right.name = 'Right trailer wheel'
   left.position.set(2.54, trailerTyreRadius, 0.884)
   right.position.set(2.54, trailerTyreRadius, -0.884)
-  right.rotation.y = Math.PI
   const frame = batch('A-frame, axle and fenders', runningGear)
   const coupler = batch('AV socket and lifting handle', tongue)
   chassis.add(frame, coupler, left, right, wheel)
