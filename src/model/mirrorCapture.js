@@ -6,8 +6,8 @@ import { LinearFilter, LinearMipmapLinearFilter, Vector4, WebGLRenderTarget } fr
 const full = new Vector4(0, 0, 1, 1)
 const cabin = {
   0: new Vector4(0.38, 0.42, 0.26, 0.2),
-  1: new Vector4(0.405, 0.19, 0.46, 0.5),
-  '-1': new Vector4(0.12, 0.25, 0.47, 0.39),
+  1: new Vector4(0.41, 0.225, 0.54, 0.47),
+  '-1': new Vector4(0.035, 0.265, 0.54, 0.375),
 }
 
 export function mirrorWindow(side, seated) {
@@ -37,7 +37,7 @@ const normal = [
 ]
 const compact = [
   [768, 320],
-  [640, 448],
+  [704, 448],
 ]
 const detailed = [
   [1280, 512],

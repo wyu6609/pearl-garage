@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { shape } from './surface'
+import { shape } from './surface.js'
 
 const { smoothstep, lerp } = THREE.MathUtils
 
@@ -33,6 +33,8 @@ function makeFlare(pupils, tint = [0.8, 0.91, 1]) {
   const geometry = new THREE.BufferGeometry().setFromPoints(
     pupils.map((p) => new THREE.Vector3(...shape(...p))),
   )
+  const axes = pupils.flatMap(([x]) => [Math.sign(x), 0, 0])
+  geometry.setAttribute('normal', new THREE.Float32BufferAttribute(axes, 3))
   const material = new THREE.ShaderMaterial({
     uniforms: { size: { value: 0 }, intensity: { value: 0 }, tint: { value: tint } },
     transparent: true,
@@ -44,7 +46,7 @@ function makeFlare(pupils, tint = [0.8, 0.91, 1]) {
         vec4 p = modelViewMatrix * vec4(position,1.);
         // Stop the halo from leaking around a mirror or fender when
         // the camera sees the back of the lamp.
-        facing = smoothstep(-.65, -.1, sign(position.x) * modelViewMatrix[0][2]);
+        facing = smoothstep(-.65, -.1, (mat3(modelViewMatrix) * normal).z);
         gl_Position = projectionMatrix * p;
         gl_PointSize = clamp(size * projectionMatrix[1][1] / -p.z, 4., 230.);
       }`,
@@ -63,6 +65,30 @@ function makeFlare(pupils, tint = [0.8, 0.91, 1]) {
   const flare = new THREE.Points(geometry, material)
   flare.renderOrder = 4
   return flare
+}
+
+// The last two amber sources share the front door's hinge. Rotate just
+// these positions and their emission axes, retaining one draw per side.
+function mirrorMotion(geometry, door, first) {
+  const { position, normal } = geometry.attributes
+  const offsets = []
+  for (let i = first; i < position.count; i++)
+    offsets.push(new THREE.Vector3().fromBufferAttribute(position, i).sub(door.position))
+  const point = new THREE.Vector3()
+  const axis = new THREE.Vector3()
+  let previous = 0
+  return () => {
+    if (door.rotation.y === previous) return
+    previous = door.rotation.y
+    axis.set(-1, 0, 0).applyQuaternion(door.quaternion)
+    for (let i = 0; i < offsets.length; i++) {
+      point.copy(offsets[i]).applyQuaternion(door.quaternion).add(door.position)
+      position.setXYZ(first + i, point.x, point.y, point.z)
+      normal.setXYZ(first + i, axis.x, axis.y, axis.z)
+    }
+    position.needsUpdate = normal.needsUpdate = true
+    geometry.computeBoundingSphere()
+  }
 }
 
 // A depth-tested veil of scattered light follows the LED light guides all
@@ -85,18 +111,19 @@ export function runningLights(body) {
   sweepMaterial(lens, edge)
   if (prisms) sweepMaterial(prisms, edge)
   const flare = makeFlare(projector.userData.pupils)
-  // In Drive all panels are closed, so one points batch per active lamp
-  // group can follow the body as it pitches under braking.
   const backup = reverse?.userData.emitters && makeFlare(reverse.userData.emitters)
   if (backup) body.add(backup)
   const spill = new Map()
   for (const mat of [...signals, ...rear]) {
-    const { emitters, turnSide } = mat.userData
+    const { emitters, turnSide, mirrorEmitters } = mat.userData
     if (!emitters) continue
-    const points = makeFlare(emitters, turnSide ? [1, 0.53, 0.025] : [1, 0.045, 0.065])
+    const sources = mirrorEmitters ? emitters.concat(mirrorEmitters) : emitters
+    const points = makeFlare(sources, turnSide ? [1, 0.53, 0.025] : [1, 0.045, 0.065])
+    const door = mirrorEmitters && body.getObjectByName(turnSide > 0 ? 'frontLeft' : 'frontRight')
+    const follow = door && mirrorMotion(points.geometry, door, emitters.length)
     points.material.uniforms.intensity.value = turnSide ? 0.91 : 0.21
     body.add(points)
-    spill.set(mat, points)
+    spill.set(mat, { points, follow })
   }
   // Sample the same paths that generated the two guides, including the
   // step at the grille. Even spacing prevents a bright dot at each corner.
@@ -159,10 +186,11 @@ export function runningLights(body) {
     }
     for (const mat of signals)
       mat.visible = hazards || (on && drive?.blink === mat.userData.turnSide)
-    for (const [mat, points] of spill) {
+    for (const [mat, { points, follow }] of spill) {
       const amber = mat.userData.turnSide
       points.visible =
         view === 'exterior' && (amber ? mat.visible : on && (drive?.braking || night > 0))
+      if (points.visible) follow?.()
       if (!amber) points.material.uniforms.intensity.value = drive?.braking ? 0.21 : 0.063 * night
       points.material.uniforms.size.value = height * (amber ? 0.135 : 0.093 + 0.038 * night)
     }
