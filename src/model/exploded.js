@@ -12,6 +12,7 @@ import { addLiftgateParts, liftgateMotion } from './liftgate.js'
 import { addFrontBumperParts, frontBumperMotion } from './frontBumper.js'
 import { addRearBumperParts, rearBumperMotion } from './rearBumper.js'
 import { hitchMotion } from './curtHitch.js'
+import { addSpareBay, cargoPose, cargoSections } from './spareBay.js'
 import { addUnderpinnings } from './underpinnings.js'
 
 // The garage batches by finish. Inspection keeps those batches, with one
@@ -19,13 +20,15 @@ import { addUnderpinnings } from './underpinnings.js'
 const transmission = ['transaxle', 'powerSplit', 'MG1', 'MG2']
 // Component IDs are also the render-batch keys used by the part picker.
 const bodySections = new Set([
+  ...cargoSections,
   'chassis', 'leftTrim', 'rightTrim', 'frontLeft', 'frontRight', 'rearLeft', 'rearRight',
   'frontBumper', 'rearBumper', 'hitch', 'liftgate', 'rearLampLeft', 'rearLampRight',
 ])
 const systems = {
   ...Object.fromEntries([...bodySections].map((id) => [id, [id]])),
-  chassis: ['chassis', 'leftTrim', 'rightTrim', 'frontBumper', 'rearBumper', 'hitch'],
-  frame: ['chassis'],
+  spare: cargoSections,
+  chassis: ['chassis', ...cargoSections, 'leftTrim', 'rightTrim', 'frontBumper', 'rearBumper', 'hitch'],
+  frame: ['chassis', 'sparePan'],
   powerSplit: ['powerSplit'],
   MG1: ['MG1'],
   MG2: ['MG2'],
@@ -45,7 +48,7 @@ const systems = {
   floor: ['floor'],
   engine: ['engine', ...transmission, 'bay', 'inverter'],
   hybrid: ['inverter', ...transmission, 'battery', 'cables', 'rear'],
-  underside: ['chassis', 'hitch', 'suspension', 'exhaust', 'floor', 'rear', 'brakes', 'strut'],
+  underside: ['chassis', 'sparePan', 'hitch', 'suspension', 'exhaust', 'floor', 'rear', 'brakes', 'strut'],
 }
 const side = (z) => (z < 0 ? -1 : 1)
 const layer = (section, name, ...offset) => ({ section, name, offset })
@@ -110,6 +113,8 @@ function bodyMotion(panel, assembly, center, extent, source) {
     case 'trim':
       return layer('shell', 'Interior trim', 0.07 * x, 0.67 + 0.29 * y, 0.18 * z)
     case 'tail':
+      if (Math.abs(z) > 0.48 && x > 1)
+        return layer('shell', 'Cargo side trim', 0.47, 0.89, 0.73 * s)
       return layer('shell', name || (y > 0.83 ? 'Rear quarter trim' : 'Cargo area trim'), 0.76,
         0.55 + 0.18 * y, 0.22 * z)
     case 'roof':
@@ -165,6 +170,7 @@ function mechanicalBatches(output) {
   addHybrid(add)
   addUnderpinnings(add)
   addChassisParts(add)
+  addSpareBay(add)
   addSideDoorParts(add)
   addLiftgateParts(add)
   addFrontBumperParts(add)
@@ -346,6 +352,10 @@ export function makeExploded(parts, wheels) {
     mesh.userData.travel = vec()
     mesh.frustumCulled = false
     mesh.userData.ranges = pieces
+    mesh.userData.cargo = cargoSections.includes(section)
+    if (section === 'cargoDeck') {
+      for (const p of pieces) p.closed = p.bounds.clone()
+    }
     batches.push(mesh)
     root.add(mesh)
   }
@@ -389,6 +399,7 @@ export function makeExploded(parts, wheels) {
       depthWrite: false,
     }),
   )
+  const board = new T.Matrix4()
   selected.visible = false
   selected.frustumCulled = false
   root.add(selected)
@@ -398,7 +409,15 @@ export function makeExploded(parts, wheels) {
     const base = stations[mesh.name]
     const delta = mesh.userData.travel
     const weight = base ? T.MathUtils.smoothstep(amount, 0.28, 1) : amount
-    if (base) {
+    if (mesh.userData.cargo) {
+      cargoPose(mesh.name, amount, delta, board)
+      if (mesh.name === 'cargoDeck') {
+        board.decompose(mesh.position, mesh.quaternion, mesh.scale)
+        for (const p of mesh.userData.ranges) p.bounds.copy(p.closed).applyMatrix4(board)
+      } else {
+        mesh.position.copy(mesh.userData.origin).add(delta)
+      }
+    } else if (base) {
       const release = T.MathUtils.smoothstep(amount, 0, 0.76)
       delta.copy(base).multiplyScalar(release - weight)
       delta.x += 1.77 * (amount - release)
@@ -430,8 +449,15 @@ export function makeExploded(parts, wheels) {
     if (!part) return null
     selection = { object, part, picked: hit.point.clone() }
     focus.copy(hit.point)
-    home.copy(hit.point).sub(shift(object, part))
+    // The deck rotates about a moving edge. Retain the picked point and
+    // highlight in its closed coordinate frame for reversible scrubbing.
+    home.copy(hit.point)
+    if (part.closed) {
+      selection.inverse = board.clone().invert()
+      home.applyMatrix4(selection.inverse)
+    } else home.sub(shift(object, part))
     selected.position.set(0, 0, 0)
+    selected.quaternion.identity()
     // A service part may span several finishes. Follow the entire rigid
     // part but keep any identically named pieces on other layers separate.
     const groupByName = bodySections.has(object.name) ||
@@ -506,7 +532,7 @@ export function makeExploded(parts, wheels) {
       if (!mesh.visible) continue
       spread(mesh, amount)
       for (const p of mesh.userData.ranges) {
-        if (selection) assembled.union(p.bounds)
+        if (selection) assembled.union(p.closed ?? p.bounds)
         shift(mesh, p)
         extents.expandByPoint(point.copy(p.bounds.min).add(direction))
         extents.expandByPoint(point.copy(p.bounds.max).add(direction))
@@ -543,8 +569,14 @@ export function makeExploded(parts, wheels) {
       // The fit camera recenters an isolated system as it leaves the car.
       // Trace local travel within that system, cancelling the camera pan.
       guideStart.copy(home).add(center).sub(assembled.getCenter(point))
-      focus.copy(home).add(shift(selection.object, selection.part))
-      selected.position.copy(focus).sub(selection.picked)
+      if (selection.inverse) {
+        focus.copy(home).applyMatrix4(board)
+        selected.matrix.multiplyMatrices(board, selection.inverse)
+        selected.matrix.decompose(selected.position, selected.quaternion, selected.scale)
+      } else {
+        focus.copy(home).add(shift(selection.object, selection.part))
+        selected.position.copy(focus).sub(selection.picked)
+      }
       center.lerp(focus, T.MathUtils.smoothstep(zoom, 1, 2.5))
     }
     camera.position.copy(center).addScaledVector(out, radius)

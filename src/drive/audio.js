@@ -1,3 +1,4 @@
+import { garageBase } from '../routes.js'
 import { ease } from '../rack.js'
 import { engineMix } from './trip.js'
 import { highwayLimitMph } from './route.js'
@@ -78,7 +79,7 @@ export function createDriveAudio(lanes, onError, ctx) {
   const engine = gain(0, master)
   const intake = filter('lowpass', 710, 0, engine)
   async function recording(file) {
-    const response = await fetch((import.meta.env?.BASE_URL ?? './') + 'audio/' + file, {
+    const response = await fetch(garageBase + 'audio/' + file, {
       signal: controller.signal,
     })
     if (!response.ok) throw Error('Missing recording ' + file)

@@ -14,25 +14,33 @@ const pinX = 2.173
 const railZ = 0.536
 const plate = 0.008
 
-// The cross tube, ears and socket are a weldment. The inspection exposes
-// its fabrication layers as well as the removable bolt and washer sets.
-const motions = {
-  curtBeam: ['CURT · Square cross tube', 0.8, -0.52, 0],
-  curtShield: ['CURT · Class 3 identification', 0.8, -0.52, 0],
-  curtBracket: ['Side plate', 0.77, -0.39, 0.15],
-  curtWasher: ['Conical toothed washer · ½ in', 0.77, -0.39, 0.206],
-  curtBolt: ['Frame bolt · M12 × 1.25 × 35 mm', 0.77, -0.39, 0.277],
-  curtSocket: ['Open-back receiver · 2 in', 1.012, -0.63, 0],
-  curtCollar: ['Reinforced receiver collar', 1.115, -0.63, 0],
-  curtBrace: ['Receiver gusset', 0.884, -0.557, 0.117],
-  curtChain: ['Safety-chain loops', 1.012, -0.74, 0],
+// Keep the complete welded hitch rigid, including the badge. Only the
+// removable fastening sets move relative to it, along the frame bolt axes.
+const weldment = new Set([
+  'curtBeam',
+  'curtShield',
+  'curtBracket',
+  'curtSocket',
+  'curtCollar',
+  'curtBrace',
+  'curtChain',
+])
+const hitch = {
+  section: 'hitch',
+  name: 'CURT Class 3 hitch · 2 in receiver',
+  offset: [0.8, -0.52, 0],
 }
 
 export function hitchMotion(assembly, s) {
-  if (!Object.hasOwn(motions, assembly)) return null
-  const [label, x, y, z] = motions[assembly]
-  const name = z ? (s > 0 ? 'Left · ' : 'Right · ') + label : label
-  return { section: 'hitch', name, offset: [x, y, z * s] }
+  if (weldment.has(assembly)) return hitch
+  if (assembly !== 'curtBolt' && assembly !== 'curtWasher') return null
+  const bolt = assembly === 'curtBolt'
+  const label = bolt ? 'Frame bolt · M12 × 1.25 × 35 mm' : 'Conical toothed washer · ½ in'
+  return {
+    section: 'hitch',
+    name: (s > 0 ? 'Left · ' : 'Right · ') + label,
+    offset: [hitch.offset[0], hitch.offset[1], s * (bolt ? 0.132 : 0.059)],
+  }
 }
 
 function rounded(path, x, y, w, h, r) {

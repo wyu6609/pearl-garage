@@ -4,7 +4,7 @@ import { date, fmt, Photo, Facts, Disclosure } from './ui'
 import { INTERVAL } from './data'
 import { PearlViewer } from './PearlViewer'
 
-export function Overview({ plan, odo, edit, open, covered, showIntro }) {
+export function Overview({ plan, odo, edit, open, covered, showIntro, inspecting, enterInspection, exitInspection }) {
   const { target, remaining, estimated, progress } = plan
   const [intro, setIntro] = useState(
     () => showIntro && !window.matchMedia('(prefers-reduced-motion: reduce)').matches,
@@ -30,7 +30,14 @@ export function Overview({ plan, odo, edit, open, covered, showIntro }) {
       onFocusCapture={skip}
     >
       <div className="showroom">
-        <PearlViewer intro={intro} covered={covered} onDetails={() => open('vehicle')} />
+        <PearlViewer
+          intro={intro && !inspecting}
+          inspecting={inspecting}
+          enterInspection={enterInspection}
+          exitInspection={exitInspection}
+          covered={covered}
+          onDetails={() => open('vehicle')}
+        />
       </div>
       <div className="garage-summary">
         <button

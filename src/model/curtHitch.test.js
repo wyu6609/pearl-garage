@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Raycaster, Vector3 } from 'three'
+import { Group, PerspectiveCamera, Raycaster, Vector3 } from 'three'
+import { makeExploded } from './exploded.js'
 import { makeKit, batchParts } from './parts.js'
 import { addCurtHitch, hitchMotion } from './curtHitch.js'
 
@@ -46,4 +47,51 @@ test('the four mounting bores align with the rails and release their washers and
     }
   }
   assert.equal(hitchMotion('outlet', -1), null)
+})
+
+test('a single rigid, selectable CURT weldment stays installed independently of the bikes', () => {
+  const kit = makeKit()
+  addCurtHitch(kit)
+  const weld = hitchMotion('curtBeam', 1)
+  const hardware = new Set(['curtBolt', 'curtWasher'])
+  let vertices = 0
+  for (const mesh of kit.body.children) {
+    const id = mesh.userData.assembly
+    if (hardware.has(id)) continue
+    for (const side of [-1, 1]) assert.deepEqual(hitchMotion(id, side), weld)
+    vertices += mesh.geometry.index?.count ?? mesh.geometry.attributes.position.count
+  }
+  const view = makeExploded(batchParts(kit.body).children, new Group())
+  const camera = new PerspectiveCamera(18, 1.6)
+  const v = new Vector3()
+  for (const bikes of [true, false]) {
+    for (const amount of [0, 0.24, 0.55, 1, 0]) {
+      view.frame(camera, -2.5, 0.25, 1, { mode: 'hitch', amount }, bikes, false)
+      view.root.updateMatrixWorld(true)
+      camera.updateMatrixWorld()
+      let count = 0
+      for (const mesh of view.root.children) {
+        if (!mesh.visible || !mesh.userData.ranges) continue
+        assert.equal(mesh.name, 'hitch')
+        for (const p of mesh.userData.ranges) {
+          // The bolts and washers remain coaxial with their mounting holes.
+          assert.deepEqual(p.offset.slice(0, 2), weld.offset.slice(0, 2))
+          if (p.name !== weld.name) {
+            assert.match(p.name, /Frame bolt|Conical toothed washer/)
+            continue
+          }
+          assert.deepEqual(p.offset, weld.offset)
+          count += p.end - p.first
+        }
+      }
+      assert.equal(count, vertices)
+      // Pick the back face of the beam and verify that even the loops,
+      // side plates and orange lettering belong to the same highlight.
+      v.fromArray(weld.offset).multiplyScalar(amount).add(new Vector3(2.11075, 0.2955, 0.175))
+      v.project(camera)
+      assert.equal(view.pick(camera, v.x, v.y), weld.name)
+      const highlight = view.root.children.find((mesh) => !mesh.userData.ranges)
+      assert.equal(highlight.geometry.attributes.position.count, vertices)
+    }
+  }
 })

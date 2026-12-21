@@ -4,11 +4,11 @@
 
 An interactive tribute to Pearl, a 2022 Toyota RAV4 Hybrid SE AWD, with a 3D viewer and a personal maintenance log. Built with React and Vite.
 
-The [service log](https://wyu6609.github.io/pearl-garage/#maintenance) supports search, filtering by service, shop and year, and sorting by any visible column. Select a row for the work performed, available charges and record notes. On phones, expand the row to see amounts.
+The [service log](https://wyu6609.github.io/pearl-garage/service-log/) supports search, filtering by service, shop and year, and sorting by any visible column. Select a row for the work performed, available charges and record notes. On phones, expand the row to see amounts.
 
 ## Develop and publish
 
-Run `npm ci` and `npm run dev` to develop locally. Use `npm run build` to regenerate the static site in `docs/`. Commit the updated source and the generated `docs/` files together. GitHub Pages serves the `/docs` folder on `main`.
+Run `npm ci` and `npm run dev` to develop locally. Use `npm run build` to regenerate the static site in `docs/`. Commit the updated source and the generated `docs/` files together. GitHub Pages serves the `/docs` folder on `main`. The build creates static entries for `explodedview/`, `service-log/`, `health/` and `recall/` so these pages support direct links and refreshes. Old hash links resolve to their matching pages.
 
 ## Records and privacy
 
@@ -50,12 +50,13 @@ Tap **Roof tent** to install the folded hard shell. Tap the tent, a crossbar or 
 
 ### Exploded view
 
-Select **Explode** to separate the vehicle. Drag the separation slider or press **Assemble** to reverse the animation. Rotate and zoom as in the garage. Tap a part to highlight and identify it, then zoom toward it. A dashed line traces its travel as you adjust the slider. Both rear seatbacks are upright for inspection. Leaving inspection restores the loaded trip configuration. **Fit to view** restores the system framing. **Done** or Escape returns to the garage.
+Select **Explode** or open [Exploded view](https://wyu6609.github.io/pearl-garage/explodedview/) to separate the vehicle. Drag the separation slider or press **Assemble** to reverse the animation. Rotate and zoom as in the garage. Tap a part to highlight and identify it, then zoom toward it. A dashed line traces its travel as you adjust the slider. Both rear seatbacks are upright for inspection. Leaving inspection restores the loaded trip configuration. **Fit to view** restores the system framing. **Done** or Escape returns to the garage.
 
 - **Whole car** shows both sides. **Headlight** and **Tail light** each open one representative left assembly directly. The tail light separates into the outer quarter-panel lamp and the inner liftgate lamp. **Wheels & brakes** isolates a front or rear wheel and its brake hardware.
 - **Whole car** → **Doors** opens the four side doors and the liftgate for individual inspection. Follow the glass, seals, inner structure, hardware and trim as they separate.
 - **Chassis** → **Frame**, **Trim** and **Bumpers** isolate the unibody, wheel arches and sills, and the front and rear impact structures with their covers, retainers and fasteners.
-- **Chassis** → **Hitch** shows the permanent 2-inch receiver with or without the bike rack. The model follows the [CURT Class 3 #13416](https://www.curtmfg.com/part/13416) and its [four-bolt mounting layout](https://assets.curtmfg.com/masterlibrary/13416/installsheet/13416_INS.PDF). Welded members spread apart to illustrate fabrication. Dimensions and travel are approximate.
+- **Chassis** → **Hitch** shows the permanent 2-inch receiver with or without the bike rack. The model follows the [CURT Class 3 #13416](https://www.curtmfg.com/part/13416) and its [four-bolt mounting layout](https://assets.curtmfg.com/masterlibrary/13416/installsheet/13416_INS.PDF). The welded hitch stays together. Only the four bolts and their conical washers separate. Dimensions and travel are approximate.
+- **Chassis** → **Spare tire** opens the underfloor compartment. At 40%, the board stands upright in the groove. Continue to 100% to lift out the scissor jack, bag, holder, center fastener and temporary spare. **Assemble** puts them back and lowers the deck. The layout follows [Toyota’s 2022 guide](https://assets.sia.toyota.com/publications/en/om-s/OM22V1QRG/pdf/OM22V1QRG.pdf#page=62).
 - **Engine** shows the inline four, intake, power electronics and transaxle.
 - Choose **eCVT** from Engine or Hybrid for the P710, then choose **MG1**, **MG2** or **Power split** to inspect the generator, traction motor or planetary gearset. **Back** returns to the parent system.
 - With the rack installed, choose **Bikes** to inspect the carrier and either Trek Madone separately. Both bikes lift away from the cradles before the wheel, brake, frame and drivetrain parts separate.

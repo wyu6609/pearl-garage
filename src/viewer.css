@@ -32,13 +32,17 @@
   -webkit-user-select: none;
   -webkit-touch-callout: none;
   border-radius: inherit;
+  -webkit-tap-highlight-color: transparent;
+  /* The focus indicator belongs to the camera instructions, outside the image. */
+  outline: none;
 }
 .orbit-stage canvas:active {
   cursor: grabbing;
 }
-.orbit-stage canvas:focus-visible {
-  outline: 2px solid var(--red);
-  outline-offset: -2px;
+.orbit-stage:has(canvas:focus-visible) ~ .orbit-dock .orbit-status {
+  color: #25364c;
+  text-decoration: underline;
+  text-underline-offset: 4px;
 }
 .orbit-photo {
   position: absolute;

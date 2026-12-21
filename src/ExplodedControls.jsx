@@ -16,6 +16,7 @@ const tabs = {
     ['leftTrim', 'Trim'],
     ['frontBumper', 'Bumpers'],
     ['hitch', 'Hitch'],
+    ['spare', 'Spare tire'],
   ],
   engine: ['Engine', ['engineCore', 'Inline four'], ['transaxle', 'eCVT']],
   hybrid: [
@@ -70,7 +71,8 @@ const hints = {
   rightTrim: 'Right · Wheel arches and rocker trim',
   frontBumper: 'Front · Grille, absorber and impact beam',
   rearBumper: 'Rear · Cover, reinforcement and reflectors',
-  hitch: 'CURT Class 3 · 2″ receiver · Welded construction',
+  hitch: 'CURT Class 3 · 2″ receiver · One welded unit',
+  spare: '40% opens the deck · 100% lifts the spare',
   frontLeft: 'Front left · Driver door',
   frontRight: 'Front right · Passenger door',
   rearLeft: 'Rear left · Door and quarter window',
@@ -86,13 +88,13 @@ const hints = {
   rearBrake: 'Rear · Disc and parking brake actuator',
 }
 
-export function ExplodedControls({ state, controls, stage, trigger }) {
+export function ExplodedControls({ state, controls, stage, trigger, onDone }) {
   useEffect(() => {
     const canvas = stage.current.querySelector('canvas')
     const button = trigger.current
     canvas.focus({ preventScroll: true })
     function key(event) {
-      if (event.key === 'Escape') controls.current?.endInspection()
+      if (event.key === 'Escape' && !event.repeat) onDone()
       if (event.key !== 'Tab') return
       const items = stage.current.querySelectorAll(
         'canvas, .exploded-tools button:not([disabled]), .exploded-tools input',
@@ -143,11 +145,7 @@ export function ExplodedControls({ state, controls, stage, trigger }) {
               </button>
             ))}
         </div>
-        <button
-          className="assembly-done"
-          type="button"
-          onClick={() => controls.current.endInspection()}
-        >
+        <button className="assembly-done" type="button" onClick={onDone}>
           <X size={17} /> Done
         </button>
       </div>

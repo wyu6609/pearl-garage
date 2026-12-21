@@ -1,3 +1,4 @@
+import { garageBase } from './routes.js'
 // Created only from a direct tap or key press. All recordings are local,
 // with their provenance and edits recorded in public/audio/CREDITS.txt.
 const clips = ['ready', 'start', 'idle', 'stop', 'off']
@@ -19,7 +20,7 @@ export function hybridAudio() {
   const loaded = Promise.all([
     ctx.resume(),
     ...clips.map(async (name) => {
-      const file = await fetch(import.meta.env.BASE_URL + 'audio/' + name + '.mp3?mix=2', {
+      const file = await fetch(garageBase + 'audio/' + name + '.mp3?mix=2', {
         signal: controller.signal,
       })
       if (!file.ok) throw Error('Audio file unavailable')

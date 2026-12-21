@@ -293,11 +293,13 @@ function rearDrive({ box, disc, ring, tube }) {
   // Q610 rear drive. All three shafts are transverse. The two pinions
   // stay on their own axes as the housings slide off the gear train.
   const shift = (z) => [45, -583, z]
-  const x = 1510,
-    y = 439
-  const motor = [x, y],
-    diff = [1345, 364],
-    counter = [1446, 410]
+  // Clock the two reduction stages together about the axle. The housing
+  // clears the spare pan without moving the half-shafts or changing pitch.
+  const diff = [1345, 364]
+  const axis = (r) => [diff[0] + r, diff[1]]
+  const motor = axis(Math.hypot(165, 75))
+  const counter = axis(Math.hypot(101, 46))
+  const [x, y] = motor
   for (const [center, count, radius, bore, z, depth, out] of [
     [motor, 15, 18.8, 10, 107, 28, 466],
     [counter, 41, 51.25, 16, 107, 26, 466],
@@ -499,8 +501,8 @@ function rearDrive({ box, disc, ring, tube }) {
   }
   for (const [cx, cy, r, span, start] of [
     [1345, 364, 105, 7, 1.21],
-    [1446, 410, 75, 4, -1.15],
-    [1510, 439, 47, 4, -0.56],
+    [...counter, 75, 4, -1.15],
+    [...motor, 47, 4, -0.56],
   ])
     for (let i = 0; i < span; i++) {
       const a = start + i * 0.603
@@ -516,20 +518,20 @@ function rearDrive({ box, disc, ring, tube }) {
       disc('Case lug', steel, [cx + r * cos(a), cy + r * sin(a), 127], 12, 31, boxEnd, 'Z', 12)
       disc('Case bolt', alloy, [cx + r * cos(a), cy + r * sin(a), 150], 7, 14, shift(724), 'Z', 6)
     }
-  box('Motor socket', graphite, [1504, 548, -72], [99, 35, 89], [45, -496, -230], 7)
+  box('Motor socket', graphite, [x - 6, y + 109, -72], [99, 35, 89], [45, -496, -230], 7)
   for (let i = -1; i <= 1; i++) {
     tube(
       'Phase lead',
       hv,
       7,
       [
-        [1504 + i * 28, 574, -75],
-        [1475 + i * 25, 592, -9],
-        [1422 + i * 25, 574, 33],
+        [x - 6 + i * 28, y + 135, -75],
+        [x - 35 + i * 25, y + 153, -9],
+        [1422 + i * 25, 499, 33],
       ],
       [45, -487, -230],
     )
-    disc('Pin', brass, [1504 + 28 * i, 567, -75], 7, 16, [45, -487, -230])
+    disc('Pin', brass, [x - 6 + 28 * i, y + 128, -75], 7, 16, [45, -487, -230])
   }
 }
 
@@ -559,9 +561,9 @@ function cableRoutes({ box, disc, tube }) {
             [805, 338, 407],
             [1043, 330, 352],
             [1110, 361, 293],
-            [1212, 508, 208],
-            [1362, 566, 104],
-            [1422, 574, 33],
+            [1212, 453, 208],
+            [1362, 491, 104],
+            [1422, 499, 33],
           ]
         : [
             [405, 315, 336 + d],
@@ -581,8 +583,8 @@ function cableRoutes({ box, disc, tube }) {
   }
   box('Inverter plug', hv, [-1319, 774, 249], [66, 47, 122], drop, 7)
   box('Battery coupling', hv, [561, 491, 523], [47, 44, 76], drop, 6)
-  box('Rear sealed coupler', hv, [1411, 572, 47], [91, 53, 65], drop, 8)
-  box('Connector shield', graphite, [1410, 542, 47], [99, 13, 72], drop, 4)
+  box('Rear sealed coupler', hv, [1411, 497, 47], [91, 53, 65], drop, 8)
+  box('Connector shield', graphite, [1410, 467, 47], [99, 13, 72], drop, 4)
 }
 
 export function addHybrid(add) {

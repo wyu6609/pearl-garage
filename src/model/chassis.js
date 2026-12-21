@@ -435,33 +435,35 @@ function floorStampings(add) {
     [341, 567],
     [-462, 567],
   ]
-  part(
+  // Keep the spare pan and its threaded boss with the rear stamping.
+  const bay = tools(add, 'sparePan')
+  bay.part(
     'Rear luggage floor',
     pearl,
     blank(pan, [[0, 0, 376]], 3)
       .rotateX(-Math.PI / 2)
       .translate(1638, 563, 0),
-    cargo,
+    [0, 0, 0],
   )
   const bowl = [
-    [0, 0],
-    [65, 0],
-    [83, -15],
-    [321, -15],
-    [354, 0],
-    [376, 104],
-    [393, 104],
+    [0, 552],
+    [59, 552],
+    [79, 541.5],
+    [324, 541.5],
+    [346, 547],
+    [376, 565],
+    [393, 565],
   ]
-  part(
+  bay.part(
     'Spare wheel well',
     zinc,
     new T.LatheGeometry(
       bowl.map(([r, y]) => new T.Vector2(r, y)),
-      48,
-    ).translate(1638, 460, 0),
-    [100, 380, 0],
+      64,
+    ).translate(1638, 0, 0),
+    [0, 0, 0],
   )
-  stud('Spare wheel retaining boss', steel, [1638, 468, 0], 26, 20, [100, 478, 0])
+  bay.stud('Spare wheel retaining boss', steel, [1638, 565, 0], 23, 26, [0, 0, 0])
 }
 
 function sideStampings(add, s) {

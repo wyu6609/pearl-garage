@@ -1,3 +1,4 @@
+import { garageBase } from './routes.js'
 // Short sounds are driven by the same gestures as the visible parts. A
 // single noise buffer supplies independent samples of tread, latches and air.
 export function createGarageAudio() {
@@ -75,7 +76,7 @@ export function createGarageAudio() {
     const clip = { key, request, loading: true }
     prepared = clip
     const mix = passenger ? 3 : 2
-    fetch(import.meta.env.BASE_URL + 'audio/' + key + '.mp3?mix=' + mix, { signal: request.signal })
+    fetch(garageBase + 'audio/' + key + '.mp3?mix=' + mix, { signal: request.signal })
       .then((response) => {
         if (!response.ok) throw Error('Greeting unavailable')
         return response.arrayBuffer()
@@ -442,7 +443,7 @@ export function createGarageAudio() {
   // only retain one decoded track at a time, even on high-rate devices.
   function loadTrack(id) {
     if (tracks.has(id)) return tracks.get(id)
-    const url = import.meta.env.BASE_URL + 'audio/remarks-' + id + '.mp3'
+    const url = garageBase + 'audio/remarks-' + id + '.mp3'
     const pending = fetch(url, { signal: requests.signal })
       .then((response) => {
         if (!response.ok) throw Error('Missing remark track')

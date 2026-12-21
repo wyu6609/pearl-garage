@@ -1,3 +1,4 @@
+import { garageBase } from './routes.js'
 // Two field recordings per carrier, in the same order as the cats. Times
 // are seconds in meows.mp3. The 0-9 samples trace each call's loudness,
 // smoothed for the jaw. Both animation and sound use the same timing.
@@ -49,7 +50,7 @@ export function createCatAudio() {
   function prepare(context) {
     if (requests.signal.aborted || !context || context.state === 'closed') return
     if (!loading) {
-      loading = fetch((import.meta.env?.BASE_URL ?? './') + 'audio/meows.mp3', {
+      loading = fetch(garageBase + 'audio/meows.mp3', {
         signal: requests.signal,
       })
         .then((response) => {

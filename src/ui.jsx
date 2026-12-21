@@ -1,3 +1,4 @@
+import { garageBase } from './routes.js'
 import React, { useRef, useEffect } from 'react'
 import { ChevronRight, X } from 'lucide-react'
 import { INTERVAL, LAST_ODO, LAST_SERVICE, records } from './data'
@@ -46,7 +47,7 @@ export function forecast(odo, custom) {
 }
 export function Photo({ name, alt = '', className = '' }) {
   return (
-    <img className={className} src={import.meta.env.BASE_URL + 'images/' + name + '.webp'} alt={alt} />
+    <img className={className} src={garageBase + 'images/' + name + '.webp'} alt={alt} />
   )
 }
 export function Facts({ items }) {

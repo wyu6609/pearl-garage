@@ -40,9 +40,13 @@ export function addCargo(kit, skin) {
       const x = mix(x1, x2, u)
       return p(x, (v * 2 - 1) * w(x), h)
     })
-  box(m.black, [1.57, 0.632, 0], [1.153, 0.162, 1.385], 0.012)
-  deck(boundary, 0.97, 2.144, (x) => widthAt(x) + 0.064, 0.741, 40)
-  deck(carpet, 1.013, 2.066, (x) => widthAt(x) - 0.002, 0.75, 49)
+  // The loaded garage uses a cheap closed deck. Inspection replaces the
+  // entire solid backing, including the tab and seams, with the open bay.
+  kit.assembly('inspectionBacking', () => {
+    box(m.black, [1.57, 0.632, 0], [1.153, 0.162, 1.385], 0.012)
+    deck(boundary, 0.97, 2.144, (x) => widthAt(x) + 0.064, 0.741, 40)
+    deck(carpet, 1.013, 2.066, (x) => widthAt(x) - 0.002, 0.75, 49)
+  })
   deck(plastic, 2.064, 2.136, () => 0.604, 0.754)
   deck(m.black, 2.136, 2.215, () => 0.623, 0.747)
   deck(m.paint, 2.206, 2.258, () => 0.635, 0.7475)
@@ -60,12 +64,15 @@ export function addCargo(kit, skin) {
     [2.144, 0, 0.594],
   ]) {
     const h = x < 2.06 ? 0.7505 : x < 2.14 ? 0.754 : 0.747
-    line(boundary, [p(x, z - w, h), p(x, z + w, h)], 0.0025)
+    const seam = line(boundary, [p(x, z - w, h), p(x, z + w, h)], 0.0025)
+    if (x < 2.06) seam.userData.assembly = 'inspectionBacking'
   }
   // Fold-flat pull tab and threshold striker.
-  box(plastic, p(1.976, 0, 0.748), [0.073, 0.015, 0.156], 0.007)
-  box(m.black, p(1.979, 0, 0.755), [0.042, 0.004, 0.121], 0.002)
-  box(liner, p(1.963, 0, 0.76), [0.019, 0.008, 0.126], 0.003)
+  kit.assembly('inspectionBacking', () => {
+    box(plastic, p(1.976, 0, 0.748), [0.073, 0.015, 0.156], 0.007)
+    box(m.black, p(1.979, 0, 0.755), [0.042, 0.004, 0.121], 0.002)
+    box(liner, p(1.963, 0, 0.76), [0.019, 0.008, 0.126], 0.003)
+  })
   for (const s of sides) {
     box(liner, p(2.1, s * 0.323, 0.754), [0.066, 0.01, 0.519], 0.005)
     for (let j = 0; j < 30; j++) {

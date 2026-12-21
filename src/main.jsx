@@ -8,6 +8,7 @@ import { ServiceLog } from './ServiceLog'
 import { Health, Coverage } from './Archive'
 import './style.css'
 import { read, persist } from './storage'
+import { garageBase, parseRoute, routePath } from './routes.js'
 
 const sections = [
   ['overview', 'Overview', 'Pearl', CarFront],
@@ -15,25 +16,44 @@ const sections = [
   ['health', 'Vehicle health', 'Health', HeartPulse],
   ['recall', 'Recall & coverage', 'Recall', ShieldCheck],
 ]
-const readRoute = () => sections.find((s) => s[0] === location.hash.slice(1))?.[0] || 'overview'
+function readRoute() {
+  const { route } = parseRoute(location)
+  const path = routePath(route)
+  // Retire old #maintenance etc. in place without adding a second Back stop.
+  if (location.hash || location.pathname !== path) {
+    history.replaceState(history.state, '', path + location.search)
+  }
+  return route
+}
+
 function today() {
   const d = new Date()
   return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10)
 }
 
-function Header({ section, add }) {
+function Header({ section, add, navigate }) {
+  function link(id) {
+    return {
+      href: routePath(id),
+      onClick(event) {
+        if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+        event.preventDefault()
+        navigate(id)
+      },
+    }
+  }
   return (
     <header>
       <div className="header-inner">
-        <a className="brand" href="#overview">
+        <a className="brand" {...link('overview')}>
           <span>
-            <img alt="" src={import.meta.env.BASE_URL + 'icons/pearl-180.png?v=white'} />
+            <img alt="" src={garageBase + 'icons/pearl-180.png?v=white'} />
           </span>
           My Garage
         </a>
         <nav aria-label="Garage">
           {sections.map(([id, full, short, Icon]) => (
-            <a key={id} href={'#' + id} aria-current={section === id ? 'page' : undefined}>
+            <a key={id} {...link(id)} aria-current={section === id ? 'page' : undefined}>
               <Icon size={22} />
               <span className="full">{full}</span>
               <span className="short">{short}</span>
@@ -57,9 +77,11 @@ const modalTitles = {
   remove: 'Remove entry?',
 }
 function App() {
-  const [section, setSection] = useState(readRoute)
+  const [route, setRoute] = useState(readRoute)
+  const inspecting = route === 'exploded'
+  const section = inspecting ? 'overview' : route
   // Only a full page load on Overview should start the intro.
-  const [showIntro, setShowIntro] = useState(section === 'overview')
+  const [showIntro, setShowIntro] = useState(route === 'overview')
   const [odo, setOdo] = useState(() =>
     read('odo', { miles: BASE_ODO, date: BASE_DATE, annual: ANNUAL_MILES }),
   )
@@ -72,17 +94,37 @@ function App() {
   const all = [...custom, ...records].sort((a, b) => b.date.localeCompare(a.date))
   const plan = forecast(odo, custom)
   const close = () => open(null)
-  useEffect(() => {
-    const onHash = () => {
-      const next = readRoute()
-      if (next !== 'overview') setShowIntro(false)
-      setSection(next)
-      close()
-      window.scrollTo(0, 0)
+  function syncRoute() {
+    const next = readRoute()
+    setShowIntro(false)
+    setRoute(next)
+    close()
+    if (next !== 'exploded') window.scrollTo(0, 0)
+  }
+  function navigate(next) {
+    if (next !== route) {
+      history.pushState({ inspectionFromGarage: next === 'exploded' }, '', routePath(next))
     }
-    window.addEventListener('hashchange', onHash)
-    return () => window.removeEventListener('hashchange', onHash)
+    syncRoute()
+  }
+  function exitInspection() {
+    if (history.state?.inspectionFromGarage) return history.back()
+    // Direct links have no in-app page behind them.
+    history.replaceState(null, '', routePath('overview'))
+    syncRoute()
+  }
+  useEffect(() => {
+    window.addEventListener('popstate', syncRoute)
+    window.addEventListener('hashchange', syncRoute)
+    return () => {
+      window.removeEventListener('popstate', syncRoute)
+      window.removeEventListener('hashchange', syncRoute)
+    }
   }, [])
+  useEffect(() => {
+    const title = inspecting ? 'Exploded view' : sections.find(([id]) => id === section)[1]
+    document.title = route === 'overview' ? 'Pearl Garage | RAV4 Hybrid' : title + ' | Pearl Garage'
+  }, [route])
   useEffect(() => {
     if (section !== 'maintenance') focusRow(null)
   }, [section])
@@ -96,7 +138,7 @@ function App() {
     close()
     focusRow(id)
     refresh((v) => v + 1)
-    if (location.hash !== '#maintenance') location.hash = 'maintenance'
+    if (section !== 'maintenance') navigate('maintenance')
   }
   function saveMileage(e) {
     e.preventDefault()
@@ -169,10 +211,20 @@ function App() {
   const edit = () => open('mileage')
   return (
     <>
-      <Header section={section} add={() => open('entry')} />
+      <Header navigate={navigate} section={section} add={() => open('entry')} />
       <main key={section}>
         {section === 'overview' && (
-          <Overview showIntro={showIntro} covered={!!modal} plan={plan} odo={odo} open={open} edit={edit} />
+          <Overview
+            showIntro={showIntro}
+            inspecting={inspecting}
+            enterInspection={() => navigate('exploded')}
+            exitInspection={exitInspection}
+            covered={!!modal}
+            plan={plan}
+            odo={odo}
+            open={open}
+            edit={edit}
+          />
         )}
         {section === 'maintenance' && (
           <ServiceLog

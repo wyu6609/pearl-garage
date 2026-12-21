@@ -836,6 +836,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
       frontBumper: [0.86, 0.57],
       rearBumper: [2.33, 0.46],
       hitch: [-2.5, 0.25],
+      spare: [2.49, 0.51],
       frontLeft: [-0.66, 0.32],
       frontRight: [0.66, 0.32],
       rearLeft: [-0.66, 0.32],
@@ -884,7 +885,11 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     requestDraw()
   }
   function beginInspection() {
-    if (drive || free || cinema || exploded) return
+    if (exploded) return
+    // Forward navigation can reopen the inspection during another mode.
+    if (drive) finishPark()
+    if (free) finishFreePark()
+    if (cinema) setCinematic(false)
     feedback.cancel()
     meows.stop()
     if (carrier.boarding) garage.stop()
@@ -1653,7 +1658,7 @@ function CameraButton({ controls }) {
   )
 }
 
-export function PearlViewer({ intro, covered, onDetails }) {
+export function PearlViewer({ intro, covered, onDetails, inspecting, enterInspection, exitInspection }) {
   const [expanded, setExpanded] = useState(false)
   const stage = useRef(null)
   const cinemaButton = useRef(null)
@@ -1783,6 +1788,20 @@ export function PearlViewer({ intro, covered, onDetails }) {
       .catch(fail)
     return disconnect
   }, [])
+
+  // Both the URL and native browser navigation drive this same transition.
+  // Keep the original viewer mounted so the camera and accessories survive.
+  useEffect(() => {
+    if (!ready) return
+    if (inspecting) {
+      welcome.current = null
+      setEditingPlate(false)
+      setExpanded(false)
+      controls.current?.beginInspection()
+    } else {
+      controls.current?.endInspection()
+    }
+  }, [ready, inspecting])
 
   async function startDrive() {
     if (driveLoad === 'loading' || !controls.current) return
@@ -1938,6 +1957,7 @@ export function PearlViewer({ intro, covered, onDetails }) {
             stage={stage}
             controls={controls}
             trigger={explodeButton}
+            onDone={exitInspection}
           />
         )}
         {cinematic && (
@@ -2097,7 +2117,7 @@ export function PearlViewer({ intro, covered, onDetails }) {
                 className="explode-button"
                 aria-label="Exploded view"
                 title="Exploded view"
-                onClick={() => controls.current.beginInspection()}
+                onClick={enterInspection}
               >
                 <Layers3 size={18} aria-hidden="true" /> <span>Explode</span>
               </button>
