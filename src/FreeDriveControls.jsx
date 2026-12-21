@@ -41,6 +41,7 @@ export function FreeDriveControls({
   const hud = useRef(null)
   const stick = useRef(null)
   const gps = useRef(null)
+  const cancelInputs = useRef(null)
 
   useLayoutEffect(() => {
     const overlay = hud.current
@@ -52,6 +53,7 @@ export function FreeDriveControls({
     const events = new AbortController()
     const { signal } = events
     let drag = null
+    let look = null
 
     for (let node = overlay; node && node !== document.body; node = node.parentElement) {
       for (const sibling of node.parentElement.children) {
@@ -69,17 +71,24 @@ export function FreeDriveControls({
       const right = keys.has('d') || keys.has('arrowright')
       viewer.freeInput(clamp(up - down + (drag?.gas ?? 0)), clamp(right - left + (drag?.turn ?? 0)))
     }
-    function release() {
+    function releaseDrive() {
       const id = drag?.id
       drag = null
       pad.hidden = true
       if (id !== undefined && overlay.hasPointerCapture(id)) overlay.releasePointerCapture(id)
       send()
     }
+    function releaseLook() {
+      const id = look?.id
+      look = null
+      if (id !== undefined && overlay.hasPointerCapture(id)) overlay.releasePointerCapture(id)
+    }
     function stop() {
       keys.clear()
-      release()
+      releaseDrive()
+      releaseLook()
     }
+    cancelInputs.current = stop
     function keyboard(event) {
       const key = event.key.toLowerCase()
       const down = event.type === 'keydown'
@@ -99,6 +108,9 @@ export function FreeDriveControls({
       } else if (down && (key === 'v' || key === 'c')) {
         event.preventDefault()
         if (!event.repeat) viewer.setFreeView(key === 'c' ? 'cabin' : undefined)
+      } else if (down && key === 'home') {
+        event.preventDefault()
+        if (!event.repeat) viewer.resetFreeLook()
       } else if (down && key === 'tab') {
         event.preventDefault()
         const buttons = [...overlay.querySelectorAll('button:enabled')]
@@ -118,17 +130,43 @@ export function FreeDriveControls({
       }
     }
     function start(event) {
-      if (event.button !== 0 || drag || event.target.closest('button')) return
-      event.preventDefault()
+      if (
+        event.button !== 0 ||
+        overlay.dataset.parking === 'true' ||
+        event.target.closest('button')
+      ) return
       const { left, top, width, height } = stage.current.getBoundingClientRect()
+      // Assign a role at pointer-down, so crossing the middle of the screen
+      // cannot interrupt the other finger. Mouse always looks; keys drive.
+      const cameraGesture = event.pointerType === 'mouse' || event.clientY < top + height / 2
+      event.preventDefault()
+      if (cameraGesture) {
+        if (look) return
+        look = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false }
+        overlay.setPointerCapture(look.id)
+        return
+      }
+      if (drag) return
       const radius = Math.max(46, Math.min(76, Math.min(width, height) * 0.14))
       drag = { id: event.pointerId, x: event.clientX, y: event.clientY, radius }
       overlay.setPointerCapture(drag.id)
       pad.style.left = drag.x - left + 'px'
       pad.style.top = drag.y - top + 'px'
       pad.style.width = radius * 2 + 'px'
+      pad.firstElementChild.style.transform = 'translate(0px,0px)'
+      pad.hidden = false
     }
     function move(event) {
+      if (event.pointerId === look?.id) {
+        const dx = event.clientX - look.x
+        const dy = event.clientY - look.y
+        if (!look.moved && Math.hypot(dx, dy) < 4) return
+        look.moved = true
+        look.x = event.clientX
+        look.y = event.clientY
+        viewer.freeLook(dx, dy)
+        return
+      }
       if (event.pointerId !== drag?.id) return
       const x = event.clientX - drag.x
       const y = event.clientY - drag.y
@@ -137,22 +175,23 @@ export function FreeDriveControls({
       const axis = (v) => Math.sign(v) * Math.min(1, Math.max(0, Math.abs(v) - 7) / (radius - 7))
       drag.gas = axis(-y)
       drag.turn = axis(x)
-      if (pad.hidden && !drag.gas && !drag.turn) return
+      if (Math.hypot(x, y) >= 7) drag.moved = true
       const scale = Math.min(1, radius / Math.hypot(x, y))
-      pad.hidden = false
       pad.firstElementChild.style.transform = 'translate(' + x * scale + 'px,' + y * scale + 'px)'
       send()
     }
     function end(event) {
-      if (event.pointerId !== drag?.id) return
-      if (event.type === 'pointercancel') return stop()
-      if (
-        event.type === 'pointerup' &&
-        pad.hidden &&
-        Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 7
-      )
-        viewer.toggleFreeMonitor(event)
-      release()
+      if (event.pointerId === look?.id) {
+        const tap = event.type === 'pointerup' && !look.moved &&
+          Math.hypot(event.clientX - look.x, event.clientY - look.y) < 4
+        releaseLook()
+        if (tap) viewer.toggleFreeMonitor(event)
+      } else if (event.pointerId === drag?.id) {
+        const tap = event.type === 'pointerup' && !drag.moved &&
+          Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 7
+        releaseDrive()
+        if (tap) viewer.toggleFreeMonitor(event)
+      }
     }
 
     window.addEventListener('keydown', keyboard, { capture: true, signal })
@@ -168,6 +207,7 @@ export function FreeDriveControls({
     overlay.addEventListener('contextmenu', (event) => event.preventDefault(), { signal })
     return () => {
       events.abort()
+      cancelInputs.current = null
       stop()
       for (const sibling of background) sibling.inert = false
       queueMicrotask(() => {
@@ -175,6 +215,10 @@ export function FreeDriveControls({
       })
     }
   }, [controls, stage, trigger])
+
+  useLayoutEffect(() => {
+    if (parking) cancelInputs.current?.()
+  }, [parking])
 
   const soundLabel = sound ? 'Mute sound' : 'Unmute sound'
   const canMap = !parking && gear !== 'R'
@@ -185,7 +229,7 @@ export function FreeDriveControls({
       ref={hud}
       className="free-drive-hud"
       data-view={preset}
-      data-wide={preset === 'cabin' && !monitor && gear !== 'R'}
+      data-cabin={preset === 'cabin' && !monitor && gear !== 'R'}
       data-parking={parking}
       role="dialog"
       aria-modal="true"
@@ -194,8 +238,10 @@ export function FreeDriveControls({
       tabIndex={-1}
     >
       <p className="orbit-keyboard" id="free-drive-help">
-        Drag anywhere, or use WASD or the arrow keys. Up accelerates, down brakes then reverses.
-        Move left or right to steer. Release to coast. Press C for cabin or V to cycle views. Tap
+        Hold and drag the mouse to look; drive with WASD or the arrow keys. On touchscreens,
+        drag the upper half to look and the lower half for the analog stick. Both work together.
+        Up accelerates, down brakes then reverses, and left or right steers. Release to coast.
+        Press Home or reselect a view to center the camera. Press C for cabin or V to cycle views. Tap
         the speedometer or press G for GPS. The slalom is to the left. Practice parallel parking on
         the right. Tap the cabin display to zoom in. Escape closes GPS or parks.
       </p>
@@ -299,8 +345,8 @@ export function FreeDriveControls({
             </div>
           ) : (
             <div className="free-drive-help" aria-hidden="true">
-              <span>WASD, arrows or drag</span>
-              <span>Drag ↑ to go</span> · ↓ Brake / reverse · ← → Steer
+              <span>Arrows / WASD to drive · Mouse drag to look · Home to center</span>
+              <span>Top: drag to look · Bottom: drag to drive</span>
             </div>
           ))}
       </div>

@@ -1,6 +1,5 @@
 import * as T from 'three'
 import { frameMirror, mirrorTarget, mirrorWindow } from './mirrorCapture.js'
-import { shape } from './surface.js'
 import { allPanels } from '../inspection.js'
 import { mirrorCenter, mirrorNormal, mirrorSpan as halfHeight } from './sightlines.js'
 
@@ -16,8 +15,6 @@ export function mirrorGlass(side) {
     side: T.DoubleSide,
     uniforms: {
       center: { value: center },
-      inset: { value: new T.Vector4() },
-      glassCenter: { value: new T.Vector3(...shape(center.x, center.y, center.z)) },
       wing: { value: side },
       aim: { value: mirrorNormal(side) },
       span: { value: new T.Vector2(halfHeight * aspect, halfHeight) },
@@ -29,10 +26,7 @@ export function mirrorGlass(side) {
     vertexShader: `
       #include <morphtarget_pars_vertex>
       uniform vec3 center;
-      uniform vec3 glassCenter;
       uniform float wing;
-      uniform vec4 inset;
-      varying vec2 border;
       varying vec3 toEye;
       varying vec3 offset;
       void main() {
@@ -42,16 +36,7 @@ export function mirrorGlass(side) {
         toEye = -eye.xyz * mat3(modelViewMatrix);
         offset = position - center;
         gl_Position = projectionMatrix * eye;
-        // Match the rounded rim in mirrors.js while preserving the real
-        // eye ray for the reflection. Only the on-screen placement changes.
-        if (inset.z > 0.) {
-          vec3 face = position - glassCenter;
-          float v = face.y / .074;
-          float u = (face.z * wing - .006 * v) / (.119 - .006 * v);
-          v = (face.y - .004 * u) / (.074 - .009 * u);
-          border = vec2(u,v) / .86;
-          gl_Position = vec4(inset.xy + vec2(-face.z,face.y) * inset.zw, -.999, 1.);
-        }
+
       }
     `,
     fragmentShader: `
@@ -62,8 +47,6 @@ export function mirrorGlass(side) {
       uniform sampler2D reflection;
       uniform sampler2D rearRoad;
       uniform bool onRoad;
-      uniform vec4 inset;
-      varying vec2 border;
       varying vec3 toEye;
       varying vec3 offset;
 
@@ -100,12 +83,6 @@ export function mirrorGlass(side) {
         vec3 color = mix(sky, view.rgb + sky * (1. - view.a), inside);
         float glint = pow(1. - abs(dot(normalize(toEye),normalize(normal))), 4.);
         color = color * vec3(.80,.89,.98) + vec3(.014,.020,.028) + .14 * glint;
-        if (inset.z > 0.) {
-          vec2 q = abs(border);
-          float r = dot(q*q,q);
-          color = mix(color, vec3(.008,.01,.016), smoothstep(.73,.82,r));
-          color += .085 * smoothstep(.9,.99,r);
-        }
         gl_FragColor = vec4(color, 1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -189,30 +166,6 @@ export function createMirrors(body, scene, renderer) {
       mesh.material.uniforms.onRoad.value = !!texture
     }
   }
-  // Draw only the two glass meshes over the headliner. Reuse the captured
-  // textures and the seated eye, without rendering either environment again.
-  function drawInsets(eye, width, height, header = 106) {
-    const size = Math.min(0.265 * width, 0.196 * height, 155)
-    const top = Math.max(height * 0.198, header + 9 + size * 0.32)
-    for (const { mesh, wing } of mirrors) {
-      if (!wing) continue
-      const inset = mesh.material.uniforms.inset.value
-      const cull = mesh.frustumCulled
-      try {
-        mesh.frustumCulled = false
-        inset.set(
-          -wing * (0.92 - size / width),
-          1 - (2 * top) / height,
-          size / (0.103 * width),
-          size / (0.103 * height),
-        )
-        renderer.render(mesh, eye)
-      } finally {
-        inset.set(0, 0, 0, 0)
-        mesh.frustumCulled = cull
-      }
-    }
-  }
   // Layer 1 contains the grid, course and tire tracks. Use the same crop
   // as the cached body reflections, but refresh the surroundings as Pearl
   // moves. The fixed captures stay in vehicle coordinates.
@@ -264,7 +217,6 @@ export function createMirrors(body, scene, renderer) {
   return {
     update,
     setRoad,
-    drawInsets,
     practiceView,
     sideAt,
     dispose() {

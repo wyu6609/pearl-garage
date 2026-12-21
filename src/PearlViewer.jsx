@@ -39,6 +39,7 @@ import { createCatTrip } from './catTrip.js'
 import { createGarageAudio } from './garageAudio'
 import { newConversation, syncRemarks, updateRemarks } from './drive/remarks.js'
 import { createTrip, presets } from './drive/trip'
+import { freeLookAt, panFreeCamera } from './freeLook.js'
 import { createHybrid } from './hybrid'
 import { aboardAt, bikeOuting } from './ride.js'
 import { roofSequence } from './roofKit.js'
@@ -389,6 +390,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
         if (view === 'cabin' && free.parking.stopped && free.parking.rest >= free.parking.hold) {
           dissolveView()
           free.preset = 'chase'
+          free.look = freeLookAt('chase')
           view = 'exterior'
           publish()
         }
@@ -689,6 +691,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
       right: 0,
       load: 0,
     }
+    free.look = freeLookAt(free.preset)
     publish()
     resume()
   }
@@ -742,9 +745,24 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     const views = ['chase', 'cabin', 'pedals']
     free.preset = preset ?? views[(views.indexOf(free.preset) + 1) % views.length]
     view = free.preset === 'chase' ? 'exterior' : 'cabin'
+    resetFreeLook()
+  }
+  function resetFreeLook() {
+    if (!free || free.parking) return
+    free.look = freeLookAt(free.preset)
     free.monitor = false
-    free.focus = undefined
+    free.focus = 0
     publish()
+    requestDraw()
+  }
+  function freeLook(dx, dy) {
+    if (!free || free.parking) return
+    if (free.monitor) {
+      free.monitor = false
+      free.focus = 0
+      publish()
+    }
+    panFreeCamera(free.look, free.preset, dx, dy, canvas.clientWidth, canvas.clientHeight)
     requestDraw()
   }
   function toggleFreeMonitor(event) {
@@ -1336,6 +1354,8 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     pauseDrive,
     toggleDriveSound,
     freeInput,
+    freeLook,
+    resetFreeLook,
     setFreeView,
     toggleFreeMonitor,
     startFreeDrive,

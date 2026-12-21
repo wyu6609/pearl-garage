@@ -43,7 +43,7 @@ test('mirrored monitor shows left as left, with fixed stop and width markers in 
   assert.ok(project(0, 1).y > project(0, 3).y)
 })
 
-test('the whole backup display stays in frame before and after a manual tap to zoom', () => {
+test('reverse preserves the Drive POV and manual zoom frames the whole backup display', () => {
   for (const aspect of [320 / 740, 390 / 844, 1, 16 / 9, 844 / 390]) {
     const camera = new PerspectiveCamera(36, aspect)
     const car = { preset: 'cabin', reverse: false, monitor: false }
@@ -53,20 +53,28 @@ test('the whole backup display stays in frame before and after a manual tap to z
       assert.ok(camera.position.equals(seatedEye))
     }
     frame()
-    const start = camera.fov
+    const start = camera.projectionMatrix.clone()
+    const rotation = camera.quaternion.clone()
+    const startFov = camera.getEffectiveFOV()
     car.reverse = true
     for (const focus of [false, true]) {
       car.monitor = focus
-      for (let i = 0; i < 60; i++) frame()
+      for (let i = 0; i < 120; i++) frame()
+      if (!focus) {
+        assert.ok(camera.quaternion.equals(rotation))
+        assert.ok(camera.projectionMatrix.equals(start))
+        continue
+      }
       for (const x of [-0.0855, 0.0855])
         for (const y of [-0.0515, 0.0515]) {
           const corner = new Vector3(...tabletCenter).add(new Vector3(0, y, x)).project(camera)
           assert.ok(Math.abs(corner.x) < 1 && Math.abs(corner.y) < 1 && Math.abs(corner.z) < 1)
         }
     }
-    assert.ok(camera.fov < start * 0.5)
+    assert.ok(camera.getEffectiveFOV() < startFov * 0.5)
     car.reverse = false
-    for (let i = 0; i < 100; i++) frame()
-    assert.ok(Math.abs(camera.fov - start) < 0.001)
+    for (let i = 0; i < 120; i++) frame()
+    assert.ok(camera.quaternion.equals(rotation))
+    assert.ok(camera.projectionMatrix.equals(start))
   }
 })

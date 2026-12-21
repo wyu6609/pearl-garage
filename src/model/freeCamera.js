@@ -1,50 +1,31 @@
 import * as T from 'three'
-import { pedalCamera } from './driverCamera.js'
-import { seatedEye, tabletFocus, drivingSpan } from './sightlines.js'
+import { cabinCamera, pedalCamera } from './driverCamera.js'
+import { tabletFocus } from './sightlines.js'
+import { freeLookAt } from '../freeLook.js'
 
-// Portrait phones cannot fit both wings through a single perspective lens
-// without stretching the lap and sleeves. Draw the glass separately there.
-export const useMirrorInsets = (aspect) => aspect < 1.18
-
-// The dashboard can switch feeds without moving the driver's eye.
-// Only an explicit monitor request should zoom in on the display.
+// Use exactly the same seated perspective as Drive Mode. Only an explicit
+// monitor request should zoom in on the display; shifting never changes aim.
 export function freeCockpit(camera, car, pedalAngles, dt) {
   camera.near = 0.024
   camera.far = 145
+  const { azimuth, elevation } = car.look ?? freeLookAt(car.preset)
   if (car.preset === 'pedals') {
-    pedalCamera(camera, ...pedalAngles, 1)
+    pedalCamera(camera, car.look ? azimuth : pedalAngles[0], car.look ? elevation : pedalAngles[1], 1)
     return
   }
-  const { aspect } = camera
-  const { lerp, smoothstep, radToDeg } = T.MathUtils
-  const narrow = 1 - smoothstep(aspect, 0.7, 1.65)
+  const { lerp } = T.MathUtils
   const focus = Number(!!car.monitor && (car.reverse || !!car.navigation))
   const mix = car.reduced ? 1 : 1 - Math.exp(-dt * 9)
   car.focus = lerp(car.focus ?? focus, focus, mix)
-  const display = tabletFocus(aspect)
-  // Limit vertical coverage to 118 degrees on tall screens. Keep the wheel
-  // and console in front of the same seated eye as the landscape camera.
-  const compact = useMirrorInsets(aspect)
-  // Frame the instrument binnacle and the shift path together. Leave
-  // enough headroom for the road and both mirrors throughout a shift.
-  const pitch = compact ? -0.305 : -0.255
-  const yaw = compact ? -0.16 - 0.103 * smoothstep(aspect, 0.38, 0.465) : -0.16
-  const forwardSpan = compact
-    ? T.MathUtils.clamp(0.772 / aspect, 1.03, 1.66)
-    : Math.max(0.95, 2.06 / aspect)
-  const a = lerp(yaw, display.azimuth, car.focus)
-  const e = lerp(pitch, display.elevation, car.focus)
-  const span = lerp(
-    forwardSpan,
-    drivingSpan(aspect) / (display.zoom * (1.1 + 0.12 * narrow)),
-    car.focus,
+  if (Math.abs(car.focus - focus) < 1e-5) car.focus = focus
+  const display = tabletFocus(camera.aspect)
+  cabinCamera(
+    camera,
+    lerp(azimuth, display.azimuth, car.focus),
+    lerp(elevation, display.elevation, car.focus),
+    lerp(1, display.zoom, car.focus),
+    true,
   )
-  const { x, y, z } = seatedEye
-  camera.position.copy(seatedEye)
-  camera.lookAt(x - Math.cos(a) * Math.cos(e), y + Math.sin(e), z + Math.sin(a) * Math.cos(e))
-  camera.fov = radToDeg(2 * Math.atan(span))
-  camera.zoom = 1
-  camera.updateProjectionMatrix()
 }
 
 // Keep the body close to the world origin. The repeating studio floor moves
@@ -55,7 +36,8 @@ export function followPearl(camera, car, bikes, roof, dt) {
   const delta = target - car.chase
   const damping = car.reduced ? 1 : 1 - Math.exp(-dt * 3.2)
   car.chase += Math.atan2(Math.sin(delta), Math.cos(delta)) * damping
-  const h = 0.35 + 0.038 * rolling
+  const angle = car.chase + (car.look?.azimuth ?? 0)
+  const h = 0.35 + 0.038 * rolling + (car.look?.elevation ?? 0)
   const forward = -0.49 + 0.27 * rolling - 0.49 * bikes
   const x = -forward * Math.cos(car.yaw)
   const z = forward * Math.sin(car.yaw)
@@ -71,9 +53,9 @@ export function followPearl(camera, car, bikes, roof, dt) {
   const radius = (1.28 * span) / (2 * Math.tan((Math.PI * camera.fov) / 360))
   const y = 0.64 + 0.12 * roof
   camera.position.set(
-    x + radius * Math.cos(car.chase) * Math.cos(h),
+    x + radius * Math.cos(angle) * Math.cos(h),
     y + radius * Math.sin(h),
-    z - radius * Math.sin(car.chase) * Math.cos(h),
+    z - radius * Math.sin(angle) * Math.cos(h),
   )
   camera.lookAt(x, y, z)
   camera.updateProjectionMatrix()

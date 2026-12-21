@@ -5,7 +5,7 @@ import { isHeadlamp } from './inspection'
 import { makePracticeCourse } from './model/practiceCourse.js'
 import { makeRearCamera } from './model/rearCamera.js'
 import { parkingCamera } from './model/parkingCamera.js'
-import { followPearl, freeCockpit, makeTracks, useMirrorInsets } from './model/freeCamera.js'
+import { followPearl, freeCockpit, makeTracks } from './model/freeCamera.js'
 import { frameCamera, rig } from './model/articulation'
 import { addDriver } from './model/driver'
 import { addTripCargo } from './model/tripCargo.js'
@@ -419,7 +419,7 @@ export function createScene(canvas) {
     projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
     return frustum.setFromProjectionMatrix(projection).intersectsSphere(bounds)
   }
-  let tracks, insetTop
+  let tracks
   let width, height
   function draw(
     a,
@@ -470,7 +470,6 @@ export function createScene(canvas) {
         : studioRatio
     if (renderer.getPixelRatio() !== ratio) renderer.setPixelRatio(ratio)
     if (width !== canvas.clientWidth || height !== canvas.clientHeight) {
-      insetTop = undefined
       width = canvas.clientWidth
       height = canvas.clientHeight
       renderer.setSize(width, height, false)
@@ -745,13 +744,6 @@ export function createScene(canvas) {
     renderer.autoClear = !road
     try {
       renderer.render(scene, camera)
-      if (cabinPractice && !free.monitor && useMirrorInsets(camera.aspect)) {
-        // The control rows include the phone safe area. Measure once on entry
-        // or rotation so the glass never tucks underneath the buttons.
-        insetTop ??= canvas.parentElement?.querySelector('.free-drive-top')?.getBoundingClientRect().bottom
-        renderer.autoClear = false
-        mirrors.drawInsets(camera, width, height, insetTop)
-      } else insetTop = undefined
     } finally {
       renderer.autoClear = true
     }

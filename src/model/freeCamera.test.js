@@ -3,8 +3,11 @@ import assert from 'node:assert/strict'
 import { Group, PerspectiveCamera, Vector3 } from 'three'
 import { createFreeDrive } from '../freeDrive.js'
 import { addDriver } from './driver.js'
-import { followPearl, freeCockpit, useMirrorInsets } from './freeCamera.js'
-import { mirrorCenter, seatedEye, tabletCenter } from './sightlines.js'
+import { followPearl, freeCockpit } from './freeCamera.js'
+import { freeLookAt, panFreeCamera } from '../freeLook.js'
+import { cabinCamera, pedalCamera } from './driverCamera.js'
+import { presets } from '../drive/trip.js'
+import { seatedEye, tabletFocus } from './sightlines.js'
 import { hub } from './steering.js'
 
 test('Free Drive chase leaves space around Pearl and cargo at rest, at speed and in reverse', () => {
@@ -44,51 +47,78 @@ test('Free Drive chase leaves space around Pearl and cargo at rest, at speed and
   }
 })
 
-test('Landscape Free Drive frames both wing mirrors, the rearview and the road from one eye', () => {
-  const car = { ...createFreeDrive(), preset: 'cabin' }
-  for (const aspect of [1.2, 1090 / 710, 16 / 9, 844 / 390, 3]) {
-    const camera = new PerspectiveCamera(36, aspect)
-    freeCockpit(camera, car, [], 1 / 60)
-    camera.updateMatrixWorld()
-    assert.ok(camera.position.equals(seatedEye))
-    const ahead = seatedEye
-      .clone()
-      .add(new Vector3(-10, 0, 0))
-      .project(camera)
-    assert.ok(Math.abs(ahead.x) < 0.12 && Math.abs(ahead.y) < 0.3)
-    for (const side of [-1, 0, 1]) {
-      // Enclose each glass face, including the different toe-in of the two wings.
-      const depth = side < 0 ? 0.05 : side ? 0.026 : 0
-      for (const u of [-1, 1])
-        for (const v of [-1, 1]) {
-          const offset = new Vector3(depth * u, 0.066 * v, (side ? 0.103 * side : 0.12) * u)
-          const p = mirrorCenter(side).add(offset).project(camera)
-          assert.ok(Math.abs(p.x) < 0.98 && Math.abs(p.y) < 0.8 && Math.abs(p.z) < 1)
-        }
+test('Free Drive exactly matches Drive Mode cabin POV at rest and while looking around', () => {
+  for (const [width, height] of [[320, 740], [390, 844], [744, 1010], [844, 390], [1920, 1080], [1090, 710]]) {
+    const camera = new PerspectiveCamera(36, width / height)
+    const drive = new PerspectiveCamera(36, width / height, 0.024, 145)
+    camera.userData.viewportHeight = drive.userData.viewportHeight = height
+    const car = { ...createFreeDrive(), preset: 'cabin', look: freeLookAt('cabin') }
+    assert.deepEqual(Object.values(car.look), presets.cabin)
+    for (const [dx, dy] of [[0, 0], [width * 0.25, 0], [-width * 0.5, height * 0.1], [0, -height * 0.3]]) {
+      panFreeCamera(car.look, 'cabin', dx, dy, width, height)
+      freeCockpit(camera, car, presets.pedals, 1 / 60)
+      cabinCamera(drive, car.look.azimuth, car.look.elevation, 1, true)
+      assert.ok(camera.position.equals(seatedEye))
+      assert.ok(camera.position.equals(drive.position))
+      assert.ok(camera.quaternion.equals(drive.quaternion))
+      assert.ok(camera.projectionMatrix.equals(drive.projectionMatrix))
     }
   }
 })
 
-test('portrait cabin keeps hands, wheel and screen in view without a stretched vertical lens', () => {
-  for (const aspect of [320 / 740, 390 / 844, 375 / 667, 744 / 1010, 1]) {
-    const camera = new PerspectiveCamera(36, aspect)
-    const car = { ...createFreeDrive(), preset: 'cabin' }
-    freeCockpit(camera, car, [], 1 / 60)
-    camera.updateMatrixWorld()
-    assert.ok(useMirrorInsets(aspect))
-    assert.ok(camera.fov < 118)
-    assert.ok(camera.position.equals(seatedEye))
-    for (const p of [
-      seatedEye.clone().add(new Vector3(-10, 0, 0)),
-      hub.clone(),
-      new Vector3(...tabletCenter),
-      hub.clone().add(new Vector3(0, 0.09, 0.18)),
-      hub.clone().add(new Vector3(0, 0.09, -0.18)),
-    ]) {
-      p.project(camera)
-      assert.ok(Math.abs(p.x) < 0.9 && Math.abs(p.y) < 0.6 && Math.abs(p.z) < 1)
-    }
+test('camera drags respect the shared cabin and pedal limits and can be centered', () => {
+  for (const [preset, limits] of [['cabin', [-1.43116998663535, 1.43116998663535, -0.72, 0.52]], ['pedals', [-1.255, -0.355, -0.65, 0.18]]]) {
+    const look = freeLookAt(preset)
+    panFreeCamera(look, preset, 10000, 10000, 400, 800)
+    assert.ok(Math.abs(look.azimuth - limits[1]) < 0.002)
+    assert.equal(look.elevation, limits[3])
+    panFreeCamera(look, preset, -10000, -10000, 400, 800)
+    assert.ok(Math.abs(look.azimuth - limits[0]) < 0.002)
+    assert.equal(look.elevation, limits[2])
+    assert.deepEqual(Object.values(freeLookAt(preset)), presets[preset])
   }
+})
+
+test('pedal camera pans from the same Drive Mode preset', () => {
+  const car = { ...createFreeDrive(), preset: 'pedals', look: freeLookAt('pedals') }
+  const camera = new PerspectiveCamera(36, 1)
+  const expected = new PerspectiveCamera(36, 1, 0.012, 145)
+  panFreeCamera(car.look, 'pedals', 40, -30, 400, 800)
+  freeCockpit(camera, car, presets.pedals, 1 / 60)
+  pedalCamera(expected, car.look.azimuth, car.look.elevation, 1)
+  assert.ok(camera.position.equals(expected.position))
+  assert.ok(camera.quaternion.equals(expected.quaternion))
+  assert.ok(camera.projectionMatrix.equals(expected.projectionMatrix))
+})
+
+test('explicit monitor uses the shared display sightline and returns to the last panned view', () => {
+  const camera = new PerspectiveCamera(36, 390 / 844)
+  const expected = new PerspectiveCamera(36, 390 / 844, 0.024, 145)
+  const car = { ...createFreeDrive(), preset: 'cabin', look: freeLookAt('cabin'), reverse: true }
+  panFreeCamera(car.look, 'cabin', 50, 100, 390, 844)
+  freeCockpit(camera, car, presets.pedals, 1 / 60)
+  const initial = camera.quaternion.clone()
+  car.monitor = true
+  const { azimuth, elevation, zoom } = tabletFocus(camera.aspect)
+  for (let i = 0; i < 120; i++) freeCockpit(camera, car, presets.pedals, 1 / 60)
+  cabinCamera(expected, azimuth, elevation, zoom, true)
+  assert.ok(camera.quaternion.equals(expected.quaternion))
+  assert.ok(camera.projectionMatrix.equals(expected.projectionMatrix))
+  car.monitor = false
+  for (let i = 0; i < 120; i++) freeCockpit(camera, car, presets.pedals, 1 / 60)
+  assert.ok(camera.quaternion.equals(initial))
+})
+
+test('manual exterior orbit does not change the car heading or tracking', () => {
+  const camera = new PerspectiveCamera(36, 16 / 9)
+  const car = { yaw: 1.2, chase: 1.2, speed: 12, look: freeLookAt('chase') }
+  followPearl(camera, car, 0, 0, 1 / 60)
+  const initial = camera.position.clone()
+  panFreeCamera(car.look, 'chase', 240, 100, 1200, 800)
+  followPearl(camera, car, 0, 0, 1 / 60)
+  assert.notDeepEqual(camera.position, initial)
+  assert.equal(car.yaw, 1.2)
+  assert.equal(car.chase, 1.2)
 })
 
 test('automatic P, R and D shifts never pan or zoom the seated view', () => {
@@ -111,7 +141,7 @@ test('automatic P, R and D shifts never pan or zoom the seated view', () => {
   }
 })
 
-test('Only the wide Free Drive cabin hides the chest while keeping hands and lap', () => {
+test('Free Drive and Drive cabin share the same visible driver body and hands', () => {
   const body = new Group()
   const wheel = new Group()
   wheel.name = 'steering-wheel'
@@ -121,7 +151,7 @@ test('Only the wide Free Drive cabin hides the chest while keeping hands and lap
   const car = { ...createFreeDrive(), preset: 'cabin', elapsed: 0 }
   const jacket = body.getObjectByName('Driver full-zip fleece')
   update(car, true, false)
-  assert.equal(jacket.visible, false)
+  assert.equal(jacket.visible, true)
   const visible = new Set()
   body.traverseVisible((part) => visible.add(part.name))
   for (const name of ['driver-body', 'left-grip', 'right-grip', 'left-shoe', 'right-shoe'])
@@ -132,4 +162,7 @@ test('Only the wide Free Drive cabin hides the chest while keeping hands and lap
   assert.equal(jacket.visible, true)
   update({ ...car, free: false }, true, false)
   assert.equal(jacket.visible, true)
+  const driveVisible = new Set()
+  body.traverseVisible((part) => driveVisible.add(part.name))
+  assert.deepEqual(driveVisible, visible)
 })

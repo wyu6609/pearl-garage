@@ -48,8 +48,7 @@ body:has(.pearl-viewer[data-free='true']) {
 .free-drive-hud:active {
   cursor: grabbing;
 }
-/* Let portrait controls sit over the headliner and seat, keeping the
-   full horizon, mirrors and steering wheel clear in the middle. */
+/* Preserve contrast behind the controls on tall screens. */
 @media (max-aspect-ratio: 4/5) {
   .free-drive-hud::before {
     content: '';
@@ -61,7 +60,7 @@ body:has(.pearl-viewer[data-free='true']) {
     opacity: 0;
     transition: opacity 0.24s;
   }
-  .free-drive-hud[data-wide='true']::before {
+  .free-drive-hud[data-cabin='true']::before {
     opacity: 1;
   }
 }
