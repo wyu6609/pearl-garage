@@ -1,6 +1,6 @@
 # Pearl Garage
 
-[Open the dashboard](https://wyu6609.github.io/pearl-garage/)
+[GitHub Pages](https://wyu6609.github.io/pearl-garage/) · [Netlify](https://pearlgarage.netlify.app/)
 
 An interactive tribute to Pearl, a 2022 Toyota RAV4 Hybrid SE AWD, with a 3D viewer and a personal maintenance log. Built with React and Vite.
 
@@ -8,7 +8,11 @@ The [service log](https://wyu6609.github.io/pearl-garage/service-log/) supports 
 
 ## Develop and publish
 
-Run `npm ci` and `npm run dev` to develop locally. Use `npm run build` to regenerate the static site in `docs/`. Commit the updated source and the generated `docs/` files together. GitHub Pages serves the `/docs` folder on `main`. The build creates static entries for `explodedview/`, `service-log/`, `health/` and `recall/` so these pages support direct links and refreshes. Old hash links resolve to their matching pages.
+Use Node.js 24, run `npm ci`, then start the local server with `npm run dev`. Run `npm run build` to preview the production build in `docs/` with `npm run preview`.
+
+Push source changes to `main` to publish. GitHub Actions and Netlify each rebuild from that commit and publish the generated `docs/` folder. You can leave generated files out of your commits. The build creates static entries for `explodedview/`, `service-log/`, `health/` and `recall/` so these pages support direct links and refreshes. Old hash links resolve to their matching pages.
+
+Compare the commit IDs on [GitHub Pages](https://wyu6609.github.io/pearl-garage/revision.txt) and [Netlify](https://pearlgarage.netlify.app/revision.txt) to confirm both hosts published the same revision.
 
 ## Records and privacy
 

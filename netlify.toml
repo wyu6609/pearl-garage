@@ -1,8 +1,10 @@
-# Serve the same checked-in Vite build as GitHub Pages, including direct links.
+# Build from the repository root so source-only pushes deploy on both hosts.
 [build]
-  base = "docs"
-  publish = "."
-  command = ""
+  publish = "docs"
+  command = 'npm run build && echo "$COMMIT_REF" > docs/revision.txt'
+
+[build.environment]
+  NODE_VERSION = "24"
 
 [[headers]]
   for = "/assets/*"
