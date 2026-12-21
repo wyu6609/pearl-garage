@@ -69,7 +69,7 @@ export function editSaved({ saved, current }, { action, target, name }) {
   }
 }
 
-export function readLibrary(raw, reducedMotion = false) {
+export function readLibrary(raw) {
   const saved = []
   for (const entry of Array.isArray(raw?.saved) ? raw.saved : []) {
     const name = cleanName(entry?.name)
@@ -77,9 +77,8 @@ export function readLibrary(raw, reducedMotion = false) {
     if (!entry.build || typeof entry.build !== 'object' || Array.isArray(entry.build)) continue
     saved.push({ name, build: normalizeBuild(entry.build) })
   }
-  // Start with the system preference. An explicit choice on the switch
-  // then applies to the same equipment whether loaded or fitted by hand.
-  const instant = typeof raw?.instant === 'boolean' ? raw.instant : reducedMotion
+  // Show the installation sequence unless the saved switch is on.
+  const instant = raw?.instant === true
   return { current: normalizeBuild(raw?.current), saved, instant }
 }
 
@@ -88,8 +87,7 @@ export function readLibrary(raw, reducedMotion = false) {
 export function createBuildStore(load = read, write = persist) {
   let temporary
   function open() {
-    const reduced = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-    return temporary ?? readLibrary(load('builds', null), reduced)
+    return temporary ?? readLibrary(load('builds', null))
   }
   function save(changes) {
     const { current, instant, saved } = { ...open(), ...changes }

@@ -1654,9 +1654,8 @@ function connectViewer(
     if (isHeadlamp(view)) return inspect('exterior')
     if (view === 'cabin') {
       const target = switchAt(x, y, touch)
-      if (target === 'ignition') hybrid.togglePower()
-      else if (target === 'console' || cabinCamera) inspectConsole()
-      return
+      if (target === 'ignition') return hybrid.togglePower()
+      if (target === 'console' || cabinCamera) return inspectConsole()
     }
     const rect = canvas.getBoundingClientRect()
     const u = (2 * (x - rect.left)) / rect.width - 1
@@ -1671,7 +1670,11 @@ function connectViewer(
         return
       }
     }
-    const key = scene.panelAt(u, v, touch && view === 'exterior')
+    // Use the seated sightline, but move the same hinges as an exterior tap.
+    // Keeping the current camera lets the user follow the door and close it.
+    const key = view === 'cabin'
+      ? scene.cabinDoorAt(u, v)
+      : scene.panelAt(u, v, touch && view === 'exterior')
     if (!key) return
     if (key === 'trailerDoor') return useTrailer()
     if (key === 'plate') return editPlate()
@@ -2153,8 +2156,8 @@ function Guidance({ view, consoleView, catFocused }) {
   if (view === 'cabin')
     return (
       <>
-        <span className="orbit-mouse">Click the ignition or shifter · Drag to look around</span>
-        <span className="orbit-touch">Tap ignition or shifter · Swipe to look around</span>
+        <span className="orbit-mouse">Click a door, ignition or shifter · Drag to look around</span>
+        <span className="orbit-touch">Tap a door, ignition or shifter · Swipe to look around</span>
       </>
     )
   return (
@@ -2707,7 +2710,7 @@ export function PearlViewer({
               <span className="orbit-keyboard">
                 {view === 'exterior' && 'L inspects a headlight. '}
                 {isHeadlamp(view) && 'L returns to the exterior. '}
-                {view === 'cabin' && 'C toggles the center console close-up. '}
+                {view === 'cabin' && 'Tap a visible door panel to open or close it. C toggles the center console close-up. '}
                 Arrow keys rotate and tilt. Plus and minus zoom. Home resets the view.
               </span>
             </p>

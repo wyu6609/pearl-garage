@@ -91,10 +91,17 @@ test('rename and duplicate retain hardware, replace updates only its target, del
   assert.deepEqual(library.current, normalizeBuild())
 })
 
-test('instant installs defaults to reduced motion until the user explicitly chooses', () => {
-  assert.equal(readLibrary(null, true).instant, true)
-  assert.equal(readLibrary({ instant: false }, true).instant, false)
-  assert.equal(readLibrary({ instant: true }, false).instant, true)
+test('instant installs starts off even with reduced motion and honors only a saved boolean', (t) => {
+  const original = globalThis.matchMedia
+  globalThis.matchMedia = () => ({ matches: true })
+  t.after(() => {
+    if (original) globalThis.matchMedia = original
+    else delete globalThis.matchMedia
+  })
+  for (const raw of [null, {}, { current: { sport: true } }, { instant: 'true' }, { instant: false }]) {
+    assert.equal(createBuildStore(() => raw).open().instant, false)
+  }
+  assert.equal(createBuildStore(() => ({ instant: true })).open().instant, true)
 })
 
 test('storage failure preserves the live session and displays a temporary-save warning', () => {

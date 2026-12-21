@@ -39,18 +39,33 @@ function cabin() {
   return { body, camera, target, box, m }
 }
 
-test('seated view hits the interior trim throughout the swing on desktop and phone', () => {
-  const { camera, target } = cabin()
-  for (const aspect of [1280 / 720, 390 / 844]) {
-    camera.aspect = aspect
-    for (const side of [1, -1]) {
-      cabinCamera(camera, side * 1.1, -.5, 1, true)
-      const key = side > 0 ? 'frontLeft' : 'frontRight'
-      for (const open of [0, .5, 1]) {
-        assert.equal(target(key, new Vector3(-.24, .952, .733 * side), open), key)
-        assert.equal(target(key, new Vector3(-.24, 1.33, .785 * side), open), null)
-        assert.equal(target(key, new Vector3(-.55, 1.21, .98 * side), open), null)
+for (const driving of [false, true]) {
+  const mode = driving ? 'Drive' : 'Park'
+  test(mode + ' cabin can open and close visible doors throughout the swing on desktop and phone', () => {
+    const { camera, target } = cabin()
+    for (const aspect of [1280 / 720, 390 / 844]) {
+      camera.aspect = aspect
+      for (const side of [1, -1]) {
+        cabinCamera(camera, side * 1.1, -.5, 1, driving)
+        const key = side > 0 ? 'frontLeft' : 'frontRight'
+        for (const open of [0, .5, 1]) {
+          assert.equal(target(key, new Vector3(-.24, .952, .733 * side), open), key)
+          assert.equal(target(key, new Vector3(-.24, 1.33, .785 * side), open), null)
+          assert.equal(target(key, new Vector3(-.55, 1.21, .98 * side), open), null)
+        }
       }
+    }
+  })
+}
+
+test('the parked cabin can still pick the passenger door after lifting or lowering the vehicle', () => {
+  const { body, camera, target } = cabin()
+  for (const height of [-.143, .0508]) {
+    body.position.y = height
+    cabinCamera(camera, -1.1, -.5, 1.2, false)
+    camera.position.y += height
+    for (const open of [0, 1]) {
+      assert.equal(target('frontRight', new Vector3(-.24, .952, -.733), open), 'frontRight')
     }
   }
 })
