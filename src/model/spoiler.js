@@ -1,3 +1,4 @@
+import { MathUtils } from 'three'
 import { mix, samples } from './parts.js'
 
 // Each station is a closed side profile. Mirror the stations so the two
@@ -48,8 +49,16 @@ const blade = [
   [757, 1784, 1584, 2028, 1665, 1901, 1538, 1539],
 ]
 
+// Shorten the overhang from the forward edge of the black side rib.
+// Keep the mounting feet fitted to the hatch and retain the edge radii.
+const root = Math.min(...blade.map(([, front]) => front)) / 1000
+const reach = (x) => mix(x, root, 0.15 * MathUtils.smoothstep(x, 1.895, 1.965))
+
 function bladeSection(row) {
-  const [z, front, low, tip, high, heel, bottom, base] = row.map((mm) => mm / 1000)
+  const [z, nose, low, end, high, foot, bottom, base] = row.map((mm) => mm / 1000)
+  const front = reach(nose)
+  const tip = reach(end)
+  const heel = reach(foot)
   // The side rib starts nearly level with the belt of black D-pillar
   // trim. It kicks up in a long diagonal, ending in a rolled back edge.
   const ramp = Math.max(0, (z - 0.56) / 0.19)
@@ -84,7 +93,7 @@ export function addSpoiler(kit, optics) {
   lacquer.name = 'Gloss black roof spoiler'
   lacquer.color.set(0x131519)
   lacquer.envMapIntensity = 0.86
-  const lip = (w) => 2.012 - 0.027 * (w / 0.73) ** 2 - 0.022 * (w / 0.73) ** 10
+  const lip = (w) => reach(2.012 - 0.027 * (w / 0.73) ** 2 - 0.022 * (w / 0.73) ** 10)
   const deck = (w) => 1.611 - 0.016 * (w / 0.73) ** 2
 
   // Carry the deck down the rake of the glass and tuck the outer edges
