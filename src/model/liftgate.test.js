@@ -6,6 +6,8 @@ import { shape } from './surface.js'
 import { makeKit, batchParts } from './parts.js'
 import { smokedOptics } from './rearLamps.js'
 import { addSpoiler } from './spoiler.js'
+import { makeTrailPackage } from './trailPackage.js'
+import { makeExploded } from './exploded.js'
 
 function inspect() {
   const parts = []
@@ -53,6 +55,44 @@ test('Spoiler and center stop lamp retain separate identities on one moving gate
   gate.traverse((obj) => {
     for (const piece of obj.geometry?.userData.pieces ?? []) names.add(piece.assembly)
   })
-  assert.deepEqual(names, new Set(['gateSpoiler', 'gateStopLamp']))
+  assert.deepEqual(names, new Set(['gateSpoiler', 'gateRoofCap', 'gateStopLamp']))
+  assert.ok(liftgateMotion('gateSpoiler').offset[1] > liftgateMotion('gateRoofCap').offset[1])
   assert.ok(liftgateMotion('gateStopLamp').offset[0] > liftgateMotion('gateSpoiler').offset[0])
+})
+
+test('removing the spoiler leaves the roof cap and stop lamp visible in Park and inspection', () => {
+  const kit = { ...makeKit(), rear }
+  addSpoiler(kit, smokedOptics(kit.m))
+  const body = batchParts(kit.body)
+  const gate = body.getObjectByName('hatch')
+  const wheels = new T.Group()
+  const trail = makeTrailPackage(body, wheels)
+  const wing = gate
+    .getObjectsByProperty('isMesh', true)
+    .find((mesh) => mesh.geometry.userData.pieces[0].assembly === 'gateSpoiler')
+  assert.ok(wing.visible && wing.position.length() === 0)
+  const set = (spoiler) => trail.update({ spoiler, wheels: 0 }, 0)
+  const inspectGate = (installed) => {
+    const view = makeExploded(body.children, wheels, trail.fitment)
+    const names = view.root.children
+      .filter((m) => m.name === 'liftgate')
+      .flatMap((m) => m.userData.ranges.map((p) => p.name))
+    assert.equal(names.some((name) => /spoiler/i.test(name)), installed)
+    assert.ok(names.includes('Liftgate roof cap'))
+    assert.ok(names.includes('High-mounted stop lamp'))
+    view.dispose()
+  }
+  set(0.5)
+  assert.ok(wing.visible && wing.position.y > 0)
+  set(0)
+  const bare = trail.fitment
+  assert.equal(wing.visible, false)
+  inspectGate(false)
+  set(1)
+  assert.notEqual(trail.fitment, bare)
+  assert.ok(wing.visible && wing.position.length() === 0 && wing.material.opacity === 1)
+  inspectGate(true)
+  set(0)
+  trail.dispose()
+  assert.ok(wing.visible && wing.position.length() === 0)
 })

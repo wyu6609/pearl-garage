@@ -16,13 +16,45 @@ function garage() {
 
 const slots = ['ditch', 'wheels', 'carrier', 'roof']
 
+test('the default spoiler reverses in place and stays independent of wheel packages', () => {
+  const { kit, step } = garage()
+  assert.deepEqual(kit.config, { spoiler: true })
+  assert.equal(kit.pose, null)
+  kit.toggle('spoiler', false)
+  step(1.2)
+  const halfway = kit.pose
+  assert.ok(halfway.spoiler > 0 && halfway.spoiler < 1)
+  assert.equal(halfway.shot.weight, 1)
+  kit.toggle('spoiler', false)
+  assert.deepEqual(kit.pose, halfway)
+  step(0.2)
+  assert.ok(kit.pose.spoiler > halfway.spoiler)
+  step(5)
+  assert.equal(kit.pose, null)
+  kit.toggle('spoiler', true)
+  for (const id of ['sport', 'wheels', 'sport']) {
+    kit.toggle(id, true)
+    assert.deepEqual(kit.config, { [id]: true })
+    assert.equal(kit.pose.spoiler, 0)
+  }
+  kit.toggle('spoiler', true)
+  assert.ok(kit.pose.sport && kit.pose.spoiler === 1)
+  kit.toggle('sport', true)
+  assert.equal(kit.pose, null)
+  kit.toggle('spoiler', false)
+  step(1)
+  kit.clear()
+  assert.deepEqual(kit.config, { spoiler: true })
+  assert.equal(kit.pose, null)
+})
+
 test('each off-road part can be added or removed with every other combination installed', () => {
   for (let mask = 0; mask < 16; mask++) {
     const { kit } = garage()
     const selected = slots.filter((_, i) => (mask >> i) & 1)
     for (const id of selected) kit.toggle(id, true)
     const before = kit.pose
-    assert.deepEqual(Object.keys(kit.config), selected)
+    assert.deepEqual(Object.keys(kit.config), ['spoiler', ...selected])
     for (const id of slots) {
       kit.toggle(id, true)
       for (const key of slots) {
@@ -98,7 +130,23 @@ test('the hitch locks before loading and torquing the spare, independent of the 
   assert.equal(sounds.filter((s) => s === 'tighten').length, 5)
   step(3)
   assert.equal(kit.rackState, 'loaded')
-  assert.deepEqual(kit.config, { carrier: true })
+  assert.deepEqual(kit.config, { spoiler: true, carrier: true })
+})
+
+test('hood opens for the hinge fasteners and closes before the pods seat in either direction', () => {
+  const { kit, step } = garage()
+  kit.toggle('ditch', false)
+  step(2.2)
+  assert.equal(kit.pose.hood, 1)
+  assert.match(kit.caption, /under the hood/)
+  step(2)
+  assert.equal(kit.pose.hood, 0)
+  assert.equal(kit.pose.lit, true)
+  kit.toggle('ditch', false)
+  step(2 / 1.42)
+  assert.equal(kit.pose.hood, 1)
+  step(1.4)
+  assert.equal(kit.pose.hood, 0)
 })
 
 test('one light power setting follows only fitted lights and persists when swapping other equipment', () => {
@@ -136,7 +184,7 @@ test('Sport replaces only the KO2 road wheels and lift, with reversible aero and
   assert.deepEqual(kit.pose, partial)
   kit.toggle('sport', false)
   kit.finish()
-  assert.deepEqual(kit.config, { sport: true, ditch: true, carrier: true, roof: true })
+  assert.deepEqual(kit.config, { spoiler: true, sport: true, ditch: true, carrier: true, roof: true })
   assert.equal(kit.pose.tint, 1)
   kit.toggle('wheels', true)
   assert.equal(kit.pose.sport, undefined)
@@ -165,7 +213,7 @@ test('stow and restore only the conflicting mount, retaining the other accessori
   kit.toggle('roof', true)
   assert.equal(roof.tent, true)
   assert.equal(roof.deployed, false)
-  assert.deepEqual(kit.config, { sport: true, ditch: true })
+  assert.deepEqual(kit.config, { spoiler: true, sport: true, ditch: true })
   kit.toggle('carrier', true)
   kit.toggle('roof', true)
   kit.clear()

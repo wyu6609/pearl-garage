@@ -532,6 +532,7 @@ export function createScene(canvas) {
       else passenger.left.shadow.visible = passenger.right.shadow.visible = false
     }
     const closeUp = cargo.update(cats)
+    if (trail?.hood) opened = { ...opened, hood: Math.max(opened.hood || 0, trail.hood) }
     pose(exploded ? {} : opened)
     if (walking && intro.time >= 0) showWalker(intro, opened.frontLeft)
     else if (walker)

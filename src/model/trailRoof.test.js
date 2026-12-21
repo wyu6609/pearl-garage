@@ -53,13 +53,15 @@ test('ditch beams and the roof flood bar install and power independently', (t) =
   assert.equal(ditch.root.getObjectByName(bar.name), undefined)
   const left = ditch.root.getObjectByName('Left ditch light')
   const right = ditch.root.getObjectByName('Right ditch light')
-  assert.ok(bounds(left).min.z > 0.655 && bounds(right).max.z < -0.655)
+  assert.ok(bounds(left).min.z > 0.53 && bounds(right).max.z < -0.53)
   for (const [lamp, side] of [
     [left, 1],
     [right, -1],
   ]) {
     assert.equal(roof.root.getObjectByName(lamp.name), undefined)
-    const seat = new Vector3(-1.05, 1.234, side * 0.732)
+    const seat = new Vector3(-1.126, 1.253, side * 0.602)
+    seat.x -= 0.005 * Math.cos(0.41)
+    seat.z += side * 0.005 * Math.sin(0.41)
     assert.ok(lamp.getWorldPosition(new Vector3()).distanceTo(seat) < 1e-8)
     const axis = new Vector3(-1, 0, 0).transformDirection(lamp.matrixWorld)
     assert.ok(Math.abs(axis.z - Math.sin(side * 0.41)) < 1e-8)
@@ -99,20 +101,56 @@ test('brackets and base bolts seat before each pod pivots and aims', (t) => {
     const pod = part('')
     const bolt = part(' base bolt')
     const pivot = part(' · Outer pivot')
-    lights.update(0.23 + delay, true)
-    assert.equal(part(' bracket').position.y, -0.057)
+    lights.update(0.22 + delay, true)
+    assert.equal(part(' hood mount').position.x, 0)
+    assert.equal(part(' · Front hinge bolt').rotation.y, 0)
+    assert.ok(part(' · Rear hinge bolt').rotation.y < 0)
+    assert.ok(!part(' bracket').visible && !pod.visible)
+    lights.update(0.5 + delay, true)
+    assert.equal(part(' bracket').position.y, -0.047)
     assert.ok(bolt.visible && bolt.rotation.y > 0)
     assert.ok(!pod.visible && !pivot.visible)
-    lights.update(0.42 + delay, true)
+    lights.update(0.59 + delay, true)
     assert.equal(bolt.rotation.y, 0)
     assert.ok(pod.visible && pod.position.y > 0 && pod.rotation.z < 0)
-    lights.update(0.68 + delay, true)
+    lights.update(0.72 + delay, true)
     assert.equal(pod.position.y, 0)
     assert.ok(pivot.visible && Math.abs(pivot.position.z) > 0.054)
     assert.equal(Math.abs(pod.parent.rotation.y), 0)
     lights.update(0.8 + delay, true)
     assert.equal(pivot.position.z, sign * 0.054)
     assert.ok(Math.abs(pod.parent.rotation.y) > 0 && Math.abs(pod.parent.rotation.y) < 0.41)
+  }
+})
+
+test('the two slotted feet wrap the rear hem and support both swivels above the hood', (t) => {
+  const lights = installed(t, makeDitchLights)
+  for (const [name, s] of [['Left ditch light', 1], ['Right ditch light', -1]]) {
+    const mount = lights.root.getObjectByName(name + ' hood mount')
+    const bracket = lights.root.getObjectByName(name + ' bracket')
+    const swivel = lights.root.getObjectByName(name + ' swivel')
+    const ray = (x, z) => new Raycaster(new Vector3(x, 1.13, s * z), new Vector3(0, 1, 0))
+    for (const x of [-1.154, -1.099]) {
+      const slot = ray(x, 0.58)
+      assert.equal(slot.intersectObject(mount).length, 0)
+      assert.match(slot.intersectObject(lights.root)[0].object.name, /hinge bolt/)
+      assert.ok(ray(x, 0.57).intersectObject(mount)[0].point.y < 1.16)
+    }
+    assert.ok(Math.abs(bounds(bracket).min.y - bounds(mount).max.y) < 1e-6)
+    assert.equal(ray(swivel.position.x, 0.602).intersectObject(mount).length, 0)
+    // Only the return in the cowl gap may cross the thickness of the hood.
+    const vertices = mount.geometry.attributes.position
+    let crossings = 0
+    for (let i = 0; i < vertices.count; i++) {
+      const a = new Vector3().fromBufferAttribute(vertices, i)
+      const b = new Vector3().fromBufferAttribute(vertices, i % 3 === 2 ? i - 2 : i + 1)
+      if ((a.y - 1.17) * (b.y - 1.17) >= 0) continue
+      const { x, z } = a.lerp(b, (1.17 - a.y) / (b.y - a.y))
+      const glass = -1.12 + 0.16 * (z / 0.825) ** 2
+      assert.ok(x > glass - 0.032 && x < glass)
+      crossings++
+    }
+    assert.ok(crossings > 0)
   }
 })
 

@@ -1,5 +1,6 @@
 import { CatmullRomCurve3, Vector3 } from 'three'
 import { batchParts, makeKit, mix, samples } from './parts'
+import { panels } from '../inspection.js'
 
 // The bonnet skin and its rolled edge share the same coordinates. The acoustic
 // blanket follows the stamping and has its own rounded perimeter and fasteners.
@@ -11,6 +12,8 @@ function bonnet(kit, hood) {
   }
   const across = (v, d) => samples(52, (t) => point(2 * t - 1, v, d))
   const along = (s, d) => samples(24, (t) => point(s, t, d))
+  const [pivotX, pivotY] = panels.hood.pivot
+  const hinge = (side) => [pivotX, pivotY, side * 0.55]
   kit.section('hood', () => {
     grid(m.paint, 52, 24, (u, t) => point(2 * u - 1, t, 0.013))
     for (const v of [0, 1]) strip(m.paint, across(v, 0), across(v, 0.013))
@@ -45,11 +48,14 @@ function bonnet(kit, hood) {
         const [x, y, z] = point(s * u, 0.083, 0.013)
         kit.box(m.dark, [x, y, z], [0.014, 0.005, 0.014], 0)
       }
-      line(
-        m.gunmetal,
-        [point(0.87 * s, 0.87, 0.012), point(0.87 * s, 0.95, 0.052), point(0.87 * s, 0.99, 0.055)],
-        0.012,
-      )
+      // Bring both hinge arms to the actual rotation axis beneath the
+      // cowl so they stay joined when the hood rises for the lamp install.
+      line(m.gunmetal, [
+        point(0.87 * s, 0.87, 0.012),
+        point(0.87 * s, 0.95, 0.039),
+        [-1.065, 1.112, s * 0.55],
+        hinge(s),
+      ], 0.008)
     }
     line(m.black, across(0.027, 0.016), 0.006)
     line(
@@ -72,16 +78,21 @@ function bonnet(kit, hood) {
     strip(m.paint, rail(0.032, 0.986), rail(0.036, 0.9))
     strip(m.dark, rail(0.036, 0.9), rail(0.22, 0.885))
     line(m.black, rail(0.027, 0.975), 0.007)
-    line(
-      m.gunmetal,
-      [point(0.87 * s, 0.91, 0.097), point(0.87 * s, 0.953, 0.05), point(0.87 * s, 0.976, 0.04)],
-      0.012,
-    )
+    line(m.gunmetal, [point(0.87 * s, 0.91, 0.097), [-1.06, 1.097, s * 0.537], hinge(s)], 0.009)
   }
   strip(m.dark, across(0, 0.002), across(0.078, 0.043))
   strip(m.black, across(0.078, 0.043), across(0.078, 0.19))
   line(m.black, across(0.018, 0.024), 0.009)
-  strip(m.black, across(1, 0.001), across(0.873, 0.045))
+  // The fixed cowl drops below the hinge bolts. Its back wall runs up
+  // to the glass, leaving room for a bracket to hook over the hood hem.
+  const channel = (back, depth) => samples(68, (t) => {
+    const u = 2 * t - 1
+    const [x, y, z] = back ? kit.cowl(u) : hood(u, 1)
+    return [x, y - depth, z]
+  })
+  strip(m.black, channel(true, 0), channel(true, 0.036))
+  strip(m.dark, channel(true, 0.036), channel(false, 0.036))
+  strip(m.black, across(1, 0.036), across(0.873, 0.045))
   strip(m.black, across(0.873, 0.045), across(0.873, 0.36))
   line(m.dark, across(0.875, 0.045), 0.011)
 }

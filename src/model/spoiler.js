@@ -139,21 +139,48 @@ function bladeSection(row) {
   ].map(([x, y]) => [x, y, z])
 }
 
+const spoilerFinish = 'Gloss black roof spoiler'
+
 export function addSpoiler(kit, optics) {
   const { m } = kit
   const lacquer = m.gloss.clone()
-  lacquer.name = 'Gloss black roof spoiler'
+  lacquer.name = spoilerFinish
   lacquer.color.set(0x131519)
   lacquer.envMapIntensity = 0.86
+  // Batch the lower deck separately. It carries the stop lamp even when
+  // the accessory blade and both of its side returns have been removed.
+  const cap = lacquer.clone()
+  cap.name = 'Liftgate roof cap'
   kit.section('hatch', () => {
     kit.assembly('gateSpoiler', () => {
       addBladeSides(kit, lacquer)
-      addWing(kit, optics, lacquer)
+      sweep(kit, lacquer, blade.map(bladeSection))
     })
+    kit.assembly('gateRoofCap', () => addDeck(kit, optics, cap))
   })
 }
 
-function addWing(kit, optics, lacquer) {
+// Move in hatch-local coordinates so the fitted blade follows the hinge.
+export function spoilerMotion(body) {
+  let wing,
+    previous = 1
+  body.getObjectByName('hatch')?.traverse((part) => {
+    if (part.material?.name === spoilerFinish) wing = part
+  })
+  return (progress = 1) => {
+    if (!wing || previous === progress) return
+    previous = progress
+    const lift = 1 - MathUtils.smoothstep(progress, 0.16, 1)
+    const fade = MathUtils.smoothstep(progress, 0, 0.22)
+    wing.visible = progress > 0
+    wing.position.set(0.11 * lift ** 2, 0.29 * lift, 0)
+    wing.material.transparent = fade < 1
+    wing.material.depthWrite = fade === 1
+    wing.material.opacity = fade
+  }
+}
+
+function addDeck(kit, optics, lacquer) {
   const { m, rear, strip } = kit
   const lip = (w) => reach(2.012 - 0.027 * (w / 0.73) ** 2 - 0.022 * (w / 0.73) ** 10)
   const deck = (w) => 1.611 - 0.016 * (w / 0.73) ** 2
@@ -195,7 +222,6 @@ function addWing(kit, optics, lacquer) {
     ].map(([x, y]) => [x, y, w])
   })
   sweep(kit, lacquer, deckSections)
-  sweep(kit, lacquer, blade.map(bladeSection))
 
   // The center lamp shares the taillights' powered lens and brighter LED
   // guides, so it stays lit across Hybrid's EV and gas phases.

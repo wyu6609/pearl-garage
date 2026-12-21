@@ -251,7 +251,10 @@ function shell(k) {
   const hood = (u, t) => {
     const w = Math.abs(u),
       c = cowl(u)
-    const x = mix(front(1.047, 0.82 * u), c[0], t)
+    // Leave a recessed wiper channel between the rolled hood edge and
+    // the glass. Taper the channel to zero at the base of each A-pillar.
+    const channel = 0.032 * clamp((1 - w) / 0.235)
+    const x = mix(front(1.047, 0.82 * u), c[0] - channel, t)
     const along = mix(nose, -0.96, t)
     const z = sill(along) * u
     // A shallow central dish opens into two broad shoulders. Both folds run

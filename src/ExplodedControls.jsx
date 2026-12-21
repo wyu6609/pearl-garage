@@ -104,7 +104,7 @@ const hints = {
   sportSides: 'Side skirts · Gloss black finish',
   sportRear: 'Rear skirts · Twin-channel diffuser',
   trail: 'Off-road kit · Select a part to trace its mount',
-  trailDitch: 'Ditch lights · Cowl brackets and LED pods',
+  trailDitch: 'Ditch lights · Hood brackets, hinge bolts and LED pods',
   trailRoof: 'Prinsu rack · Mounts and flood bar',
   trailGear: 'Camp gear · Starlink Mini · Recovery boards',
   trailPanel: 'Slotted side panel · Fuel can and lock',
@@ -143,8 +143,9 @@ const sportHints = {
   rearWheel: 'Rear · Continental SportContact 7 · 20″ alloy',
   lampLeft: 'Smoked lens · Bi-LED projector',
 }
-function equipmentHint(mode, { sport, wheels, roof, carrier }) {
+function equipmentHint(mode, { sport, spoiler, wheels, roof, carrier }) {
   if (sport && sportHints[mode]) return sportHints[mode]
+  if (spoiler && mode === 'liftgate') return 'Liftgate · Roof spoiler, cap and stop lamp'
   if (wheels && mode === 'frontWheel') return 'Front KO2 · 1-inch spacer and bronze wheel'
   if (wheels && mode === 'rearWheel') return 'Rear KO2 · 1-inch spacer and bronze wheel'
   if (roof && mode === 'roofSkin') return 'Roof · Prinsu rack and side panel'

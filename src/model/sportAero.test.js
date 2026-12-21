@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { Box3, Group, Raycaster, Vector3 } from 'three'
+import { Box3, Color, Group, Raycaster, Vector3 } from 'three'
 import { makeSportAero } from './sportAero.js'
 import { sportLift } from './sportPackage.js'
 import { sportRadius } from './sportWheel.js'
@@ -34,6 +34,45 @@ test('installation stages front, sides, then rear and reverses from any partial 
   update(0)
   assert.deepEqual(sections(), [])
   assert.ok(!root.visible)
+})
+
+test('all molded aero surfaces share the right skirt gloss black, including the bevels', (t) => {
+  const { root } = kit(t)
+  const color = new Color()
+  for (const { name, geometry, material } of root.children) {
+    const finishes = new Set()
+    const tint = geometry.attributes.color
+    for (let i = 0; i < tint.count; i++) {
+      finishes.add(color.fromBufferAttribute(tint, i).multiply(material.color).getHex())
+    }
+    const expected = new Set([0x121419])
+    if (name.endsWith('splitter stay')) expected.add(0xc3c8cf)
+    assert.deepEqual(finishes, expected, name)
+    assert.ok(material.vertexColors && material.roughness < 0.18, name)
+  }
+})
+
+test('splitter, mirrored lips, blades and diffuser channels face outward', (t) => {
+  const { root, update } = kit(t)
+  update(1)
+  root.updateMatrixWorld(true)
+  // Probe at the exterior skin. An inverted strip exposes the opposite
+  // wall through the part, or returns a back face on a double-sided mesh.
+  function check(name, surface, outward) {
+    const normal = new Vector3(...outward)
+    const origin = new Vector3(...surface).addScaledVector(normal, 0.01)
+    const [hit] = new Raycaster(origin, normal.clone().negate(), 0, 0.013).intersectObject(root)
+    assert.ok(hit?.object.name.endsWith(name), name)
+    assert.ok(hit.face.normal.dot(normal) > 0.85, hit.object.name)
+  }
+  check('Front splitter', [-2.343, 0.21, 0], [-1, 0, 0])
+  for (const s of [-1, 1]) {
+    check('Splitter winglet', [-2.262, 0.215, 0.675 * s], [-1, 0, 0])
+    check('Side skirt', [0, 0.215, 0.927 * s], [0, 0, s])
+    check('Side skirt', [0.7, 0.25, 0.951 * s], [0, 0, s])
+    check('Rear skirt', [2.015, 0.274, 0.878 * s], [0, 0, s])
+    check('Twin-channel diffuser', [2.291, 0.307, 0.206 * s], [1, 0, 0])
+  }
 })
 
 test('the lowered kit clears the steering sweep, door bottoms, exhausts and tow receiver', (t) => {

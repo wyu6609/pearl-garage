@@ -55,11 +55,15 @@ Pearl’s custom Three.js model approximates the RAV4 Hybrid SE using photos and
 
 Tap either plate in the garage or choose **Edit plate** under **Controls**. Pick New Jersey, New York, Delaware or California. **Randomize** generates a number in the selected state’s passenger format. You can also type one to seven letters or digits. **Save plate** updates both ends of Pearl and remembers the design in this browser. **Restore sample** selects the original New Jersey design. The editor does not check registration or availability.
 
+### Rear spoiler
+
+Pearl starts with the gloss-black spoiler fitted. In Park, select **Accessories** > **Spoiler** to remove it or put it back. The roof cap and center brake light stay on the liftgate. The spoiler works independently of Sport, and **Exploded view** shows your selection.
+
 ### Off-road accessories
 
 In Park, open **Accessories** and choose any combination of the four off-road upgrades. Tap a fitted item again to remove it. Drag to take over the camera during installation, or enable reduced motion to skip the sequence.
 
-- **Ditch lights** installs two cowl brackets, tightens their bolts and aims the LED pods before they switch on.
+- **Ditch lights** opens the hood to fit two slotted brackets. Each bracket bolts to the underside and wraps over the rear edge. The hood closes, the LED pods settle onto their swivels, and both lights aim outward. Open **Engine** to see the mounts move with the hood.
 - **Wheels + lift** adds a **2-inch suspension lift**, four BFGoodrich All-Terrain T/A KO2 tires on 17-inch bronze wheels, and **four 1-inch spacers**. The modeled wheels move 43.4 mm outward, including the 18 mm wheel offset. Each spacer slides onto the bare hub before the impact wrench tightens the lug nuts in a star pattern.
 - **Hitch spare** seats the swing-away carrier in the 2-inch receiver, locks the pin, mounts the KO2 spare and fits its hub camera. Choose **Trunk** or tap the spare to swing the carrier away from the hatch. The plate travels with the arm. Free Drive uses the hub camera when reversing.
 - **Prinsu rack** installs the platform, flood bar, awning, camp case, bedroll, recovery boards and Starlink Mini. A slotted side panel carries a red fuel pack over the driver's side rear quarter window.
@@ -68,7 +72,7 @@ The light switch controls whichever lamps are fitted. The spare shares the recei
 
 ### Sport kit
 
-In Park, choose **Accessories** > **Sport** to lower Pearl by 52 mm (about 2 inches), fit gloss-black five-spoke 20-inch wheels with Continental SportContact 7 tires, and smoke the headlight lenses. The projector beams and running lights still work. The kit includes a braced front splitter, winglets, side and rear skirts and a finned rear diffuser. Remove Sport to restore the original stance, wheels and clear lenses.
+In Park, choose **Accessories** > **Sport** to lower Pearl by 52 mm (about 2 inches), fit gloss-black five-spoke 20-inch wheels with Continental SportContact 7 tires, and smoke the headlight lenses. The projector beams and running lights still work. The braced front splitter, winglets, side and rear skirts and finned rear diffuser share a gloss-black finish. Remove Sport to restore the original stance, wheels and clear lenses.
 
 **Sport** and **Wheels + lift** replace each other at the hubs. Both work with the other roof, lighting and hitch accessories. These are visual models with illustrative dimensions. **Exploded view** shows the fitted build, with **Sport** and **Off-road** tabs for the installed hardware. Select a part and move the separation slider to trace it back to its mount. Drive and Free Drive retain your setup. Impact Lab uses the stock test car.
 
@@ -76,7 +80,7 @@ In Park, choose **Accessories** > **Sport** to lower Pearl by 52 mm (about 2 inc
 
 Select **Accessories** > **Roof box** to fit the Thule crossbars, tighten all four mounts and lower the gloss-black **Thule Motion 3 XL Low**. The shell uses [Thule’s published dimensions](https://www.thule.com/en-us/cargo-carrier/car-top-carrier/thule-motion-3-xl-low-_-639450) of 84.8 × 35 × 14 inches, with 12 inches above the bars. Tap the box from either side or press **Roof box** again to lift the lid. Inside are two packing cubes, two duffels, a hard-shell suitcase and a sleeping bag. Tap again to close. **Remove** closes the box and takes it off with the crossbars.
 
-Tap **Roof tent** to install the folded hard shell. Tap the tent, a crossbar or its button again to deploy the wedge and ladder. Repeat to pack up. **Remove** takes the tent and bars off. Switching between accessories keeps the bars in place. Drag to take over the camera. Drive, Cinema and Exploded view fold the tent for travel. Either accessory can accompany the bikes. Reset removes everything. These are visual simulations of fit and movement.
+Tap **Roof tent** to install the folded hard shell. Tap the tent, a crossbar or its button again to deploy the wedge and ladder. Repeat to pack up. **Remove** takes the tent and bars off. Switching between accessories keeps the bars in place. Drag to take over the camera. Drive, Cinema and Exploded view fold the tent for travel. Either accessory can accompany the bikes. **Reset** restores the default setup with the spoiler fitted. These are visual simulations of fit and movement.
 
 ### Exploded view
 

@@ -234,12 +234,20 @@ function housing(bar, label, offset) {
     ({ box, pin, part }) => {
       part(label, ...offset)
       const width = bar ? 1034 : 94
-      const height = bar ? 67 : 85
+      const height = bar ? 67 : 72
       box(black, 0, 0, 0, 66, height, width, 9)
       box(gunmetal, -31, 0, 0, 8, height - 5, width - 6, 4)
       box(black, -35, 0, 0, 4, height - 10, width - 11, 2)
       for (let i = 0; i < 5; i++) box(powder, 36, (i - 2) * 10, 0, 14, 4, width - 16)
       for (const s of [-1, 1]) {
+        if (!bar) {
+          // Shallow top and bottom visors, with a window to the side optics
+          // ahead of the pivot and horizontal cooling fins behind it.
+          box(black, -6, s * 34, 0, 83, 5, 97, 2)
+          box(powder, -24, 0, s * 46, 20, 61, 5, 2)
+          for (const y of [-23, -12, 0, 12, 23])
+            box(powder, 23, y, s * 47, 30, 3, 6, 1)
+        }
         for (const h of [-1, 1])
           pin(alloy, -38, h * (height / 2 - 8), s * (width / 2 - 9), 2.5, 4, 'x', 6)
       }
@@ -249,17 +257,38 @@ function housing(bar, label, offset) {
   )
 }
 
+// Recess each emitter inside a faceted reflector with a rolled outer lip.
+// The two side banks wrap around the front corners of the pod.
+function podOptics({ add, box }) {
+  const profile = [[9.5, 0], [9.5, 5], [8.9, 5.7], [8.1, 5.7], [6.4, 3], [3, 0]]
+    .map(([r, d]) => new T.Vector2(r, d))
+  const cup = () => {
+    const g = new T.LatheGeometry(profile, 12).toNonIndexed()
+    g.computeVertexNormals()
+    return g
+  }
+  for (const y of [-20, 0, 20]) {
+    for (const z of [-20, 0, 20]) {
+      add(alloy, cup().rotateZ(halfPi), -37, y, z)
+      box(0xffedb2, -37.6, y, z, 1.2, 4.6, 4.6)
+    }
+    for (const s of [-1, 1]) {
+      add(alloy, cup().scale(0.92, 0.55, 0.92).rotateX(s * halfPi), -24, y, s * 48.5)
+      box(0xffedb2, -24, y, s * 49, 4.6, 4.6, 1.2)
+    }
+  }
+}
+
 function lamp(bar, side = 0) {
   const label = bar ? '40-inch LED flood bar' : side > 0 ? 'Left ditch light' : 'Right ditch light'
   const offset = bar ? [-0.29, 2.99, 0] : [-0.12, 3.1, side * 0.19]
   const shell = housing(bar, label, offset)
-  const count = bar ? 36 : 2
-  const pitch = bar ? 28 : 32
   // A single bank per fixture lets the full array withdraw along the
   // optical axis in inspection, without a separate draw for every cell.
   const lens = casting(
     'LED reflector cells',
-    ({ pin, part }) => {
+    (tools) => {
+      const { pin, part } = tools
       const angle = side * 0.41
       const pull = bar ? 0.14 : 0.085
       part(
@@ -268,6 +297,8 @@ function lamp(bar, side = 0) {
         offset[1],
         offset[2] + pull * Math.sin(angle),
       )
+      if (!bar) return podOptics(tools)
+      const count = 36, pitch = 28
       for (let i = 0; i < count; i++) {
         const z = (i - (count - 1) / 2) * pitch
         for (const y of [-pitch / 2, pitch / 2]) {
@@ -281,6 +312,7 @@ function lamp(bar, side = 0) {
     bar ? 'trailLights' : 'trailDitch',
   )
   lens.material.emissive.setHex(0xd3ebff)
+  if (!bar) lens.material.roughness = 0.19
   shell.add(lens)
 
   // A camera-facing quad for each patch of spill. Project its actual
@@ -511,23 +543,93 @@ function installation(root, pose) {
   return { root, update, dispose }
 }
 
+// Measured in the hood frame, in mm. The slotted flange rests against
+// the underside, steps outboard, then folds back above the rolled seam.
+// Only the small U-shaped cradle on its top face turns with the lamp.
+function hoodMount(root, label, side) {
+  const holes = [-1154, -1099]
+  const foot = casting(
+    label + ' hood mount',
+    ({ add, part }) => {
+      part(label + ' · Hood mount', -0.12, 2.89, side * 0.19)
+      const flange = plate(
+        [
+          [-1174, 573], [-1167, 566], [-1092, 566], [-1061, 588],
+          [-1061, 616], [-1097, 592], [-1167, 592], [-1174, 585],
+        ],
+        holes.map((x) => [x, 580, 20, 5]),
+        4,
+      )
+      // The underside rises towards the nose. Follow that slope without
+      // letting the toe of the plate emerge through the painted skin.
+      flange.rotateX(side * halfPi).translate(1061, 0, 0).rotateZ(-0.051)
+      add(black, flange, -1061, 1153, 0)
+      const bend = plate(
+        [
+          [-1062, 1151], [-1059, 1152], [-1057, 1156], [-1057, 1191],
+          [-1059, 1195], [-1062, 1196], [-1062, 1192], [-1061, 1190],
+          [-1061, 1157], [-1062, 1155],
+        ],
+        [],
+        28,
+      )
+      add(black, bend, 0, 0, side * 602)
+      const tab = plate(
+        [
+          [-1145, 592], [-1139, 586], [-1086, 586], [-1062, 588],
+          [-1062, 616], [-1086, 618], [-1139, 618], [-1145, 612],
+        ],
+        [[-1126, 602, 12, 5], [-1081, 602, 6, 2.8]],
+        4,
+      )
+      add(black, tab.rotateX(side * halfPi), 0, 1194, 0)
+    },
+    0.42,
+    'trailDitch',
+  )
+  root.add(foot)
+  const bolts = holes.map((x, i) => {
+    const name = label + (i ? ' · Rear hinge bolt' : ' · Front hinge bolt')
+    const bolt = casting(
+      name,
+      ({ part, pin }) => {
+        part(name, -0.12, 2.87, side * 0.125)
+        pin(gunmetal, 0, 3, 0, 4, 6, 'y')
+        pin(alloy, 0, -1, 0, 10, 2, 'y', 16)
+        pin(alloy, 0, -5, 0, 7.5, 6, 'y', 6)
+      },
+      0.66,
+      'trailDitch',
+    )
+    bolt.rotation.z = -0.051
+    const y = 1151 + (-1061 - x) * 0.051
+    return stage(root, bolt, 0.14 + i * 0.04, 0.21 + i * 0.04,
+      [x / 1000, y / 1000, side * 0.58], [0, -0.045, 0], [0, -Math.PI * 4, 0])
+  })
+  return (t) => {
+    // Slip the hook onto the exposed edge, never drop it through the hood.
+    foot.visible = t > 0.09
+    foot.position.x = 0.009 * (1 - smoothstep(t, 0.09, 0.15))
+    for (const move of bolts) move(t)
+  }
+}
+
 function ditchPod(root, side) {
   const pod = lamp(false, side)
   const label = pod.shell.name
   const swivel = new T.Group()
   swivel.name = label + ' swivel'
-  // The hinge on the hood shoulder is 5 mm aft of the lens housing centre.
+  const mount = hoodMount(root, label, side)
   const yaw = side * 0.41
-  swivel.position.set(-1.05 + 0.005 * Math.cos(yaw), 1.234, side * 0.732 - 0.005 * Math.sin(yaw))
+  swivel.position.set(-1.126, 1.253, side * 0.602)
   root.add(swivel)
   const bracket = casting(
     label + ' bracket',
     ({ box, pin, part }) => {
       part(label + ' · Bracket', -0.12, 2.94, side * 0.19)
-      for (const s of [-1, 1]) box(powder, -1, 31, s * 49, 37, 64, 6, 3)
-      box(black, 0, 0, 0, 45, 7, 104, 3)
-      pin(powder, 0, -7, 0, 14, 14, 'y')
-      box(black, 0, -16, 0, 62, 8, 46, 3)
+      for (const s of [-1, 1]) box(black, -1, 28, s * 51, 18, 58, 4, 2)
+      box(black, 0, 0, 0, 28, 6, 106, 2)
+      pin(powder, 0, -6, 0, 12, 8, 'y', 16)
     },
     0.34,
     'trailDitch',
@@ -536,7 +638,8 @@ function ditchPod(root, side) {
     label + ' base bolt',
     ({ part, pin }) => {
       part(label + ' · Base bolt', -0.12, 3.035, side * 0.19)
-      pin(gunmetal, 0, -8, 0, 4, 16, 'y')
+      pin(gunmetal, 0, -10, 0, 4, 20, 'y')
+      pin(gunmetal, 0, -20, 0, 7, 5, 'y', 6)
       pin(alloy, 0, 0, 0, 10, 2, 'y', 16)
       pin(gunmetal, 0, 4, 0, 7, 6, 'y', 6)
     },
@@ -544,9 +647,9 @@ function ditchPod(root, side) {
     'trailDitch',
   )
   const motions = [
-    stage(swivel, bracket, 0, 0.22, [0, -0.057, 0], [-0.06, 0.16, side * 0.09]),
-    stage(swivel, bolt, 0.2, 0.39, [0, -0.0525, 0], [0, 0.11, 0], [0, Math.PI * 4, 0]),
-    stage(swivel, pod.shell, 0.37, 0.67, [-0.005, 0, 0], [-0.06, 0.2, 0], [0, 0, -0.33]),
+    stage(swivel, bracket, 0.36, 0.46, [0, -0.047, 0], [-0.06, 0.16, side * 0.09]),
+    stage(swivel, bolt, 0.45, 0.55, [0, -0.044, 0], [0, 0.11, 0], [0, Math.PI * 4, 0]),
+    stage(swivel, pod.shell, 0.54, 0.7, [-0.005, 0, 0], [-0.035, 0.15, 0], [0, 0, -0.15]),
   ]
   for (const s of [-1, 1]) {
     const name = label + (s === side ? ' · Outer pivot' : ' · Inner pivot')
@@ -564,7 +667,7 @@ function ditchPod(root, side) {
       stage(
         swivel,
         pin,
-        0.62,
+        0.68,
         0.79,
         [-0.001, 0, s * 0.054],
         [0, 0, s * 0.1],
@@ -574,6 +677,7 @@ function ditchPod(root, side) {
   }
   return (progress, power) => {
     const t = progress - (side > 0 ? 0 : 0.05)
+    mount(t)
     for (const move of motions) move(t)
     swivel.rotation.y = yaw * smoothstep(t, 0.74, 0.87)
     pod.set(power)

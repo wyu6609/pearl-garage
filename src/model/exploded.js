@@ -452,21 +452,27 @@ export function makeExploded(parts, wheels, trail = null) {
     ownedMaterials.add(material)
     output(section, geometry, material, pieces)
   })
+  // Some accessories travel with a hinged body panel. Collect them once
+  // and keep their hardware and light effects out of the painted shell.
+  const equipment = new Set()
+  for (const assembly of trail?.inspectionRoots ?? []) {
+    assembly.traverseVisible((mesh) => {
+      if (mesh.isMesh) equipment.add(mesh)
+    })
+  }
   for (const unit of parts) {
     const kind =
       unit.name === 'engine-bay' ? 'bay' : (unit.userData.panel ?? unit.userData.assembly)
     unit.traverseVisible((mesh) => {
-      if (mesh.isMesh) copyAssembly(mesh, kind, output, trail)
+      if (mesh.isMesh && !equipment.has(mesh)) copyAssembly(mesh, kind, output, trail)
     })
   }
   wheels.traverseVisible((mesh) => {
     if (mesh.isMesh) copyAssembly(mesh, 'wheel', output, trail)
   })
-  for (const assembly of trail?.inspectionRoots ?? []) {
-    assembly.traverseVisible((mesh) => {
-      if (mesh.isMesh && (mesh.userData.sportPart || mesh.userData.trailPart || mesh.geometry.userData.pieces))
-        copyAssembly(mesh, 'accessory', output)
-    })
+  for (const mesh of equipment) {
+    if (mesh.userData.sportPart || mesh.userData.trailPart || mesh.geometry.userData.pieces)
+      copyAssembly(mesh, 'accessory', output)
   }
   function accessories(children) {
     for (const obj of children) {

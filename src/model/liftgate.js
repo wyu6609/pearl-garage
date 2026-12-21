@@ -19,7 +19,7 @@ export const rear = (y, z) =>
 
 // Disassemble along the local mounting direction. The glass, frit and
 // defogger traces must travel together. The handle and badge lift off after
-// the applique, and the spoiler's high-mounted stop lamp pulls rearward.
+// the applique, and the roof cap's high-mounted stop lamp pulls rearward.
 const skin = [1.2, 1.55, 0]
 const frame = [0.96, 1.55, 0]
 const glass = [1.39, 1.81, 0]
@@ -30,7 +30,8 @@ const items = {
   gateGlass: ['Liftgate glass and defogger', glass],
   gateGlassSeal: ['Lower glass moulding', [1.34, 1.67, 0]],
   gateWiper: ['Rear wiper arm and blade', [1.69, 1.85, 0]],
-  gateSpoiler: ['Roof spoiler', [1.27, 2.06, 0]],
+  gateRoofCap: ['Liftgate roof cap', [1.27, 2.06, 0]],
+  gateSpoiler: ['Roof spoiler', [1.38, 2.35, 0]],
   gateStopLamp: ['High-mounted stop lamp', [1.62, 2.07, 0]],
   gateBrow: ['Liftgate outside garnish', [1.6, 1.55, 0]],
   gateEmblem: ['Rear emblem', [1.86, 1.55, 0]],
@@ -417,8 +418,8 @@ export function addLiftgateParts(add) {
       const shift = [1.22, 1.93, 0]
       const p = pt(s * w, 1.56, -0.002)
       const up = (dy) => [p[0], p[1] + dy, p[2]]
-      rod('Spoiler retaining stud', steel, up(-0.012), up(0.031), 0.004, shift)
-      rod('Spoiler flange nut', alloy, up(-0.009), up(-0.003), 0.009, shift, 6)
+      rod('Roof cap retaining stud', steel, up(-0.012), up(0.031), 0.004, shift)
+      rod('Roof cap flange nut', alloy, up(-0.009), up(-0.003), 0.009, shift, 6)
     }
   }
 }

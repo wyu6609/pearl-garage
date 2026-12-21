@@ -1,5 +1,6 @@
 import { makeKo2Wheel } from './ko2.js'
 import { makeSportPackage } from './sportPackage.js'
+import { spoilerMotion } from './spoiler.js'
 import { makeTrailCarrier, carrierEye } from './trailCarrier.js'
 import { makeDitchLights, makeTrailRoof } from './trailRoof.js'
 import { makeTrailWheels, trailLift } from './trailWheels.js'
@@ -7,9 +8,10 @@ import { makeTrailWheels, trailLift } from './trailWheels.js'
 // The road wheels and hitch spare can use the same KO2 buffers. Keep all
 // other mounts independent, including when the car changes ride height.
 export function makeTrailPackage(body, wheels) {
+  const moveSpoiler = spoilerMotion(body)
   let tire, running, sport, mount, platform, ditch, fitment
-  function attach(item) {
-    body.add(item.root)
+  function attach(item, parent = body) {
+    parent.add(item.root)
     return item
   }
   function release(item) {
@@ -25,8 +27,10 @@ export function makeTrailPackage(body, wheels) {
   }
   function configure(pose) {
     const ko2 = !pose.sport && pose.wheels > 0
+    const spoiler = pose.spoiler !== 0
     if (
       fitment &&
+      fitment.spoiler === spoiler &&
       !!sport === !!pose.sport &&
       !!running === ko2 &&
       !!mount === !!pose.carrier &&
@@ -46,9 +50,12 @@ export function makeTrailPackage(body, wheels) {
     if (pose.sport) sport ??= makeSportPackage(body, wheels)
     if (pose.carrier) mount ??= attach(makeTrailCarrier(tire.clone()))
     if (pose.roof) platform ??= attach(makeTrailRoof())
-    if (pose.ditch) ditch ??= attach(makeDitchLights())
+    // The panel carrier is offset back into body coordinates by rig().
+    // Mount the entire kit there, including the optics and spill shaders.
+    if (pose.ditch) ditch ??= attach(makeDitchLights(), body.getObjectByName('hood')?.children[0])
     // A new snapshot invalidates the inspection batches only on a hardware change.
     fitment = {
+      spoiler,
       lift: sport?.lift ?? (running ? trailLift : 0),
       sport: !!sport,
       carrierEye: mount ? carrierEye : undefined,
@@ -64,6 +71,7 @@ export function makeTrailPackage(body, wheels) {
     },
     update(pose, swing) {
       configure(pose)
+      moveSpoiler(pose.spoiler)
       const lift = sport?.update(pose) ?? running?.update(pose.wheels, pose.exchange) ?? 0
       mount?.update(pose.carrier, swing, lift)
       platform?.update(pose.roof, pose.lit)
@@ -71,6 +79,7 @@ export function makeTrailPackage(body, wheels) {
       return lift
     },
     dispose() {
+      moveSpoiler(1)
       sport?.dispose()
       running?.dispose()
       mount?.dispose()

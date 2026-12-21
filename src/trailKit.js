@@ -39,13 +39,15 @@ const spacer = [0.97, 0.17, -1.345, 0.49, 0.95, 0.89, 0.7, 1]
 const hitch = [2.49, 0.105, 2.42, 0.42, 0.04, 2.36, 1.28, 1]
 const roll = [2.88, 0.18, 2.62, 0.73, 0.38, 2.94, 1.85, 1]
 const flange = [2.69, 0.14, 2.565, 0.92, 0.125, 1.24, 0.95, 1]
-const cowl = [0.78, 0.37, -1.05, 1.26, 0.73, 0.74, 0.53, 1]
-const pods = [0.19, 0.19, -1.05, 1.26, 0, 2.48, 1.48, 1]
+const hinge = [1.07, 0.07, -1.095, 1.269, 0.58, 0.53, 0.38, 1]
+const cowl = [0.97, 0.26, -1.12, 1.255, 0.6, 0.6, 0.42, 1]
+const pods = [0.19, 0.19, -1.13, 1.26, 0, 2.3, 1.36, 1]
 const platform = [0.96, 0.49, 0.31, 1.87, 0, 3.72, 2.04, 1]
 const sidePack = [1.83, 0.22, 1.12, 1.61, 0.73, 2.17, 1.38, 1]
 const frontLip = [0.53, 0.14, -2.04, 0.54, 0.04, 2.85, 1.55, 1]
 const skirt = [1.44, 0.075, 0, 0.32, 0.85, 3.68, 1.34, 1]
 const diffuser = [2.82, 0.056, 2.08, 0.33, 0, 2.72, 1.38, 1]
+const liftgate = [2.53, 0.29, 1.91, 1.69, 0, 2.18, 1.13, 1]
 const wheelShots = [
   [0.94, socket],
   [3.04, socket],
@@ -61,6 +63,14 @@ const settle = [
 // The short lead-in and tail on each track move the camera before handling
 // the part, and allow time to see the finished installation.
 const tracks = {
+  spoiler: {
+    start: 0.86,
+    seconds: 1.35,
+    duration: 3.24,
+    angle: 2.42,
+    shots: [[0.78, liftgate], [2.37, liftgate]],
+    cues: [[2.18, 'fit', 'loosen']],
+  },
   wheels: {
     start: wheelStart,
     seconds: wheelSeconds,
@@ -113,23 +123,28 @@ const tracks = {
   },
   ditch: {
     start: 0.72,
-    seconds: 4.8,
-    duration: 6.38,
+    seconds: 6.8,
+    duration: 8.38,
     angle: 0.58,
     shots: [
-      [0.91, cowl],
-      [4.36, cowl],
-      [5.14, pods],
-      [5.6, pods],
+      [1.32, hinge],
+      [2.76, hinge],
+      [3.54, cowl],
+      [6.15, cowl],
+      [6.98, pods],
+      [7.6, pods],
     ],
     cues: [
-      [1.78, 'lock'],
-      [2.59, 'tighten', 'loosen'],
-      [2.83, 'tighten', 'loosen'],
-      [3.94, 'fit'],
-      [4.51, 'lock'],
-      [4.75, 'lock'],
-      [5.24, 'power'],
+      [1.74, 'fit'],
+      [2.15, 'tighten', 'loosen'],
+      [2.42, 'tighten', 'loosen'],
+      [3.51, 'lock'],
+      [4.46, 'tighten', 'loosen'],
+      [4.8, 'tighten', 'loosen'],
+      [5.48, 'fit'],
+      [6.09, 'lock'],
+      [6.43, 'lock'],
+      [7.05, 'power'],
     ],
   },
   roof: {
@@ -157,11 +172,14 @@ const tracks = {
 }
 
 function caption(id, t, p, installing, lit) {
+  if (id === 'spoiler') return installing ? 'Fitting the roof spoiler' : 'Removing the roof spoiler'
   if (id === 'ditch') {
     if (lit && p > 0.92) return installing ? 'Ditch lights on' : 'Disconnecting ditch lights'
     if (p > 0.76) return installing ? 'Aiming the ditch lights' : 'Releasing pivot bolts'
-    if (p > 0.44) return installing ? 'Seating both LED pods' : 'Removing the LED pods'
-    return installing ? 'Bolting down cowl brackets' : 'Removing cowl brackets'
+    if (p > 0.54) return installing ? 'Seating both LED pods' : 'Removing the LED pods'
+    if (p > 0.41) return installing ? 'Securing the swivels' : 'Removing the swivels'
+    if (p > 0.3) return installing ? 'Closing the hood' : 'Opening the hood'
+    return installing ? 'Bolting brackets under the hood' : 'Removing hood brackets'
   }
   if (id === 'roof') {
     if (p > 0.8) return installing ? 'Locking the side fuel pack' : 'Releasing the side fuel pack'
@@ -202,7 +220,7 @@ function caption(id, t, p, installing, lit) {
 }
 
 export function trailSequence(camera, carrier, roof) {
-  const selected = new Set()
+  const selected = new Set(['spoiler'])
   let job, savedRoof, savedBikes, shot
   let lit = true
   const progress = (id) => {
@@ -361,6 +379,7 @@ export function trailSequence(camera, carrier, roof) {
     cancelLook,
     clear() {
       selected.clear()
+      selected.add('spoiler')
       savedRoof = savedBikes = job = shot = null
       lit = true
     },
@@ -380,17 +399,22 @@ export function trailSequence(camera, carrier, roof) {
       return !!job
     },
     get pose() {
-      if (!selected.size && !job) return null
+      // Only Pearl's default build needs no accessory adjustments.
+      if (!job && selected.size === 1 && selected.has('spoiler')) return null
       const wheelJob = job?.phase === 'sport' || job?.phase === 'wheels'
       const sport = wheelJob ? job.phase === 'sport' : selected.has('sport')
+      const ditch = progress('ditch')
       return {
         ...(sport
           ? sportPose(wheelJob ? job.time : sportDuration)
           : { wheels: progress('wheels') }),
         exchange: !!job?.outgoing,
+        spoiler: progress('spoiler'),
         carrier: progress('carrier'),
         roof: progress('roof'),
-        ditch: progress('ditch'),
+        ditch,
+        // Expose the hinge bolts first. This uses the same clock on removal.
+        hood: ease(ditch, 0, 0.09) * (1 - ease(ditch, 0.3, 0.41)),
         lit,
         shot,
       }

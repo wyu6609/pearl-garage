@@ -6,6 +6,7 @@ import {
   SunMedium,
   Grid3X3,
   Gauge,
+  Wind,
   Lightbulb,
   Luggage,
   Layers3,
@@ -2020,6 +2021,7 @@ function CameraButton({ controls, onCapture }) {
 
 const packages = [
   ['sport', 'Sport', Gauge, 'Lowered suspension, Continental tires, gloss black wheels, aero and smoked headlights'],
+  ['spoiler', 'Spoiler', Wind, 'Fit the gloss-black roof spoiler above the liftgate'],
   ['ditch', 'Ditch lights', SunMedium, 'Two adjustable LED pods on hood brackets'],
   ['wheels', 'Wheels + lift', MountainSnow, 'BFGoodrich KO2 tires, 2-inch lift and four 1-inch spacers'],
   ['carrier', 'Hitch spare', Disc3, 'Swing-away 2-inch hitch mount with KO2 spare and hub camera'],
@@ -2456,7 +2458,7 @@ export function PearlViewer({
                 aria-label="Accessories"
                 aria-expanded={drawer === 'gear'}
                 aria-controls={drawer === 'gear' ? 'garage-gear' : undefined}
-                title="Bikes, roof gear, wheels, lighting and Sport"
+                title="Bikes, roof gear, spoiler, wheels, lighting and Sport"
                 data-equipped={!!(roofOn || tentOn || rackOn || Object.keys(equipment).length)}
                 onClick={() => toggleDrawer('gear')}
               >

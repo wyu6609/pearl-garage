@@ -6,8 +6,43 @@ import { makeTrailPackage } from './trailPackage.js'
 import { makeExploded } from './exploded.js'
 import { addCurtHitch } from './curtHitch.js'
 import { makeKit, batchParts } from './parts.js'
+import { panels } from '../inspection.js'
 
 const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-6, a + ' versus ' + b)
+
+test('ditch hardware follows the hood and appears only once in inspection', () => {
+  const kit = makeKit()
+  kit.section('hood', () => kit.box(kit.m.paint, [-1.56, 1.16, 0], [1, 0.013, 1.26]))
+  const body = batchParts(kit.body)
+  const hood = body.getObjectByName('hood')
+  hood.position.set(...panels.hood.pivot)
+  hood.children[0].position.copy(hood.position).negate()
+  const wheels = makeWheels()
+  const trail = makeTrailPackage(body, wheels)
+  trail.update({ ditch: 1, lit: true }, 0)
+  const [lights] = trail.fitment.inspectionRoots
+  const lamps = ['Left', 'Right'].map((side) => lights.getObjectByName(side + ' ditch light'))
+  const centers = lamps.map((lamp) => lamp.getWorldPosition(new Vector3()))
+  for (const t of [0.25, 0.5, 0.75, 1, 0]) {
+    hood.rotation.z = t * panels.hood.angle
+    for (const [i, lamp] of lamps.entries()) {
+      const expected = centers[i].clone().sub(hood.position).applyQuaternion(hood.quaternion).add(hood.position)
+      near(lamp.getWorldPosition(new Vector3()).distanceTo(expected), 0)
+    }
+  }
+  const view = makeExploded(body.children, wheels, trail.fitment)
+  const ranges = (section) => view.root.children
+    .filter((m) => m.name === section)
+    .flatMap((m) => m.userData.ranges)
+  assert.equal(ranges('shell').filter((p) => p.name === 'Hood and insulation').length, 1)
+  const parts = ranges('trailDitch')
+  assert.equal(parts.filter((p) => p.name.endsWith('Hood mount')).length, 2)
+  assert.equal(parts.filter((p) => p.name.endsWith('hinge bolt')).length, 4)
+  view.dispose()
+  trail.update({ ditch: 0 }, 0)
+  assert.equal(lights.parent, null)
+  trail.dispose()
+})
 
 test('the fitted build separates reversibly, including the receiver, wheel spacers and roof equipment', () => {
   const kit = makeKit()

@@ -2,14 +2,12 @@ import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
 const gloss = 0x121419
-const bevel = 0x26292e
-const inset = 0x090b10
 const alloy = 0xc3c8cf
 const up = new T.Vector3(0, 1, 0)
 
 // Each station follows a different cross-section of the bumper. Join the
 // rings along their length, with distinct normals across each molded crease.
-function loft(rows, finishes, emit) {
+function loft(rows, flip, emit) {
   const n = rows[0].length
   for (let i = 0; i < n; i++) {
     const points = []
@@ -20,15 +18,21 @@ function loft(rows, finishes, emit) {
       points.push(...row[i], ...row[next])
       if (v) faces.push(v - 2, v - 1, v, v, v - 1, v + 1)
     }
+    // Mirroring a strip reverses its winding. Keep the same diagonals and
+    // let the creases catch the light instead of painting gray edge bands.
+    if (flip) faces.reverse()
     const g = new T.BufferGeometry()
     g.setAttribute('position', new T.Float32BufferAttribute(points, 3))
     g.setIndex(faces)
     g.computeVertexNormals()
-    emit(finishes[i] ?? gloss, g.toNonIndexed())
+    emit(gloss, g.toNonIndexed())
   }
-  for (const end of [rows[0], rows.at(-1)]) {
+  for (const [end, neighbor] of [[rows[0], rows[1]], [rows.at(-1), rows.at(-2)]]) {
+    // Signed width keeps the rolled nose intact. Project from outside so
+    // the two caps face away from their respective neighboring stations.
     const [x, , z] = end[0]
-    const contour = end.map(([u, y, w]) => new T.Vector2(Math.hypot(u - x, w - z), y))
+    const [nx, , nz] = neighbor[0]
+    const contour = end.map(([u, y, w]) => new T.Vector2((u - x) * (z - nz) - (w - z) * (x - nx), y))
     const points = T.ShapeUtils.triangulateShape(contour, []).flatMap((face) =>
       face.flatMap((i) => end[i]),
     )
@@ -58,7 +62,7 @@ function lip(stations, side, emit) {
       point(0.35, y + 6),
     ]
   })
-  loft(rows, [bevel, gloss, bevel, gloss, gloss, bevel, gloss, inset, inset, inset, inset], emit)
+  loft(rows, side > 0, emit)
 }
 
 // Upturned blades taper to the leading edge and curl back into the lip.
@@ -76,7 +80,7 @@ function blade(stations, side, emit) {
       point(r, y + 3),
     ]
   })
-  loft(rows, [inset, bevel, gloss, bevel, gloss, bevel, gloss, gloss], emit)
+  loft(rows, side > 0, emit)
 }
 
 function pin(emit, color, center, radius, length, direction = up, segments = 16) {
@@ -100,7 +104,7 @@ function splitter(emit) {
     .map(([x, z, u, w, y, h]) => [x, -z, u, -w, y, h])
   lip([...opposite, ...center], 1, emit)
   for (const sign of [-1, 1]) {
-    for (const w of [228, 414]) pin(emit, bevel, [-2192, 255, sign * w], 9, 7, up, 8)
+    for (const w of [228, 414]) pin(emit, gloss, [-2192, 255, sign * w], 9, 7, up, 8)
   }
 }
 
@@ -156,9 +160,9 @@ function stay(s, emit) {
     }
     emit(alloy, new T.SphereGeometry(10, 14, 8).translate(...origin).toNonIndexed())
   }
-  pin(emit, bevel, [-2296, 222, s * 502], 14, 10)
+  pin(emit, gloss, [-2296, 222, s * 502], 14, 10)
   pin(emit, alloy, [-2296, 227, s * 502], 11, 3)
-  pin(emit, bevel, [-2285, 430, s * 373], 14, 10, new T.Vector3(1, 0, 0))
+  pin(emit, gloss, [-2285, 430, s * 373], 14, 10, new T.Vector3(1, 0, 0))
 }
 
 function skirt(s, emit) {
@@ -191,7 +195,7 @@ function skirt(s, emit) {
     s,
     emit,
   )
-  for (const x of [-744, -335, 65, 476, 753]) pin(emit, bevel, [x, 241, s * 825], 9, 12, up, 8)
+  for (const x of [-744, -335, 65, 476, 753]) pin(emit, gloss, [x, 241, s * 825], 9, 12, up, 8)
 }
 
 function rearLip(s, emit) {
@@ -242,8 +246,8 @@ function diffuser(emit) {
         p(2164, 300),
       ]
     })
-    loft(rows, [inset, bevel, gloss, bevel, gloss, gloss, inset], emit)
-    for (const z of [130, 346, 471]) pin(emit, bevel, [2215, 278, s * z], 8, 18, up, 8)
+    loft(rows, s < 0, emit)
+    for (const z of [130, 346, 471]) pin(emit, gloss, [2215, 278, s * z], 8, 18, up, 8)
   }
   // Stiffening bridge above the receiver collar.
   emit(gloss, new T.BoxGeometry(82, 12, 178).translate(2226, 303, 0).toNonIndexed())
@@ -305,8 +309,7 @@ export function makeSportAero() {
       vertexColors: true,
       roughness: 0.145,
       metalness: 0.34,
-      side: T.DoubleSide,
-      envMapIntensity: 1.26,
+      envMapIntensity: 0.86,
     })
     const mesh = new T.Mesh(geometry, material)
     mesh.name = name
