@@ -144,6 +144,13 @@ function separate(piece, mesh, indices, morph, tilt, stages) {
     }
     geometry.setAttribute(name, output)
   }
+  // Release bakes in crush and recentres the fragment. Keep the original
+  // surface coordinates only where the lab's optical targets can detach.
+  if (mesh.material.name === 'pearl-paint' && (assembly === 'hood' || assembly === 'fender')) {
+    const rest = new T.BufferAttribute(new Float32Array(indices.length * 3), 3)
+    for (let i = 0; i < indices.length; i++) rest.copyAt(i, attrs.position, indices[i])
+    geometry.setAttribute('labRest', rest)
+  }
   // Detached mirror glass no longer samples a live render target.
   const material = mesh.material.isShaderMaterial
     ? new T.MeshStandardMaterial({

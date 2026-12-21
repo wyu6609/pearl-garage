@@ -557,8 +557,10 @@ export function createScene(canvas) {
     if (free) free.selectorTravel = shift?.travel
     for (const glass of glazing) {
       const cabin = view === 'cabin'
-      glass.userData.studio.value = cabin || test ? 0 : 1 - road
-      glass.opacity = glass.userData.exteriorTint * (glass.transparent ? (test ? 0.08 : cabin ? 0.26 : 1) : 1)
+      const labSide = test && test.shot !== 'dummy' && glass.name === 'side-glass'
+      glass.userData.studio.value = labSide ? 0.48 : cabin || test ? 0 : 1 - road
+      const tint = labSide ? 0.54 : test ? 0.08 : cabin ? 0.26 : 1
+      glass.opacity = glass.userData.exteriorTint * (glass.transparent ? tint : 1)
     }
     grid.visible = road < 1
     // Keep the half-metre grid near the car after a long trip, with the
@@ -630,10 +632,18 @@ export function createScene(canvas) {
       } else lights(false, false, 0, canvas.height, view, null, null, 0, false)
       updateDashboard('off', 0, false, null)
       mirrors.setRoad(null)
-      if (test.shot === 'dummy') splitCabin(renderer, scene, camera, test, width, height)
-      else {
-        renderer.render(scene, camera)
-        stage.monitor(renderer, free.balcony, width, height)
+      const mask = camera.layers.mask
+      try {
+        // Each cabin camera can exclude its own housing from its feed.
+        camera.layers.enable(2)
+        camera.layers.enable(3)
+        if (test.shot === 'dummy') splitCabin(renderer, scene, camera, test, width, height)
+        else {
+          renderer.render(scene, camera)
+          stage.monitor(renderer, free.balcony, width, height)
+        }
+      } finally {
+        camera.layers.mask = mask
       }
       return false
     }

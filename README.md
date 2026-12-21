@@ -110,12 +110,18 @@ Follow the checkered line and white arrows for a 386 m circuit. Turn left off th
 
 Drive into the yellow **Crash test** garage left of the starting straight. When stopped, the **Crash test** shortcut lines you up outside. Drive forward and Pearl brakes, shifts into Park and enters the lab. Both rear backrests are upright for the test. Four belted dummies occupy the front and outer rear seats. The road-trip cargo and normal seat position return when you leave.
 
+Inside **Impact Lab**, black-and-yellow targets track the body panels and wheel centers. High-speed cameras face each row of dummies. Colored sensor leads run to the data recorder strapped to the cargo floor. Rotate the view toward the rear hatch to see the recorder through the glass.
+
+The lab prepares the windows automatically. During a frontal countdown, both front windows roll down while the fixed triangles and rear glass stay in place. In a side test, both doors on the struck side keep their glass. The opposite door glass is removed for filming. Other full-vehicle tests start with closed windows. The head restraint test uses a separate sled.
+
 **Impact** starts at 50 mph. Drag **Impact speed** from 5 to 150 mph or use the arrow keys on the focused slider. The readout follows the thumb. The launcher moves its starting position to reach the selected speed at contact. **Replay** keeps the test and speed. **Tests** returns to the chooser. Select **Balcony** to see the driver watching from the gallery, joined by the cycling companion if bikes are installed. Select it again to hide the feed. It starts closed and is available indoors in the trackside view.
 
 - **Frontal** launches Pearl into a fixed barrier. At 50 mph the bumper crushes first, then the hood folds. The left lamp and sections of the grille and bumper separate to expose the cooling pack. Both front airbags and roof curtains deploy.
 - **Driver side** or **Passenger side** launches a 1,900 kg unmanned SUV into the selected side of stationary Pearl. At 50 mph it hits the front door and center pillar. Its nose folds around the door and pillar. The door dents, glass and trim break away, and the curtain and seat bag on the struck side inflate. The simulation calculates both vehicles’ motion from the same contact pulse. The offset strike rotates Pearl as it slides.
 
-Light impacts leave the glazing and larger body panels in place. Above 50 mph, deeper loads deform the cabin. Above 130 mph, the center structure starts to tear after the initial crush. From 145 mph, two sections separate along the center pillars and floor. The wheel mounts, rows of seats and cabin feeds move with their sections. At 150 mph a scripted rear restraint failure releases one mechanical test dummy through the opening. These are extreme game scenarios. Speed alone cannot establish whether a particular vehicle would separate or an occupant would be ejected.
+At 60 mph and above, simulated dyed fluid sprays and pools under the damaged area after contact. The threshold is a visual effect for the game. Pausing or scrubbing the timeline also controls the windows and fluid.
+
+Light impacts leave the installed glazing and larger body panels in place. Above 50 mph, deeper loads deform the cabin. Above 130 mph, the center structure starts to tear after the initial crush. From 145 mph, two sections separate along the center pillars and floor. The wheel mounts, rows of seats and cabin feeds move with their sections. At 150 mph a scripted rear restraint failure releases one mechanical test dummy through the opening. These are extreme game scenarios. Speed alone cannot establish whether a particular vehicle would separate or an occupant would be ejected.
 
 The other two tabs use their own test conditions and report measurements instead of awarding stars. Choose a card, adjust the available settings and select **Start test**.
 

@@ -128,6 +128,9 @@ test('The two viewports share a frame and restore the full canvas after drawing'
   ]) {
     const run = runAt(contactTime + 0.9, 1, 'dummy')
     const camera = new PerspectiveCamera(36, w / h)
+    camera.layers.enable(2)
+    camera.layers.enable(3)
+    const mask = camera.layers.mask
     const rects = [],
       shots = []
     const renderer = {
@@ -139,11 +142,14 @@ test('The two viewports share a frame and restore the full canvas after drawing'
         this.split = value
       },
       render(_, cam) {
+        assert.equal(cam.layers.isEnabled(2), shots.length === 1)
+        assert.equal(cam.layers.isEnabled(3), shots.length === 0)
         shots.push(cam.position.clone())
       },
     }
     splitCabin(renderer, null, camera, run, w, h)
     assert.equal(shots.length, 2)
+    assert.equal(camera.layers.mask, mask)
     assert.ok(shots[0].distanceTo(shots[1]) > 0.83)
     assert.deepEqual(rects[2], [0, 0, w, h])
     assert.equal(rects[0][2] * rects[0][3] + rects[1][2] * rects[1][3], w * h)
@@ -265,6 +271,8 @@ test('The crushed windshield is masked only during the interior replay, even on 
   pane.add(cracks)
   scene.add(pane)
   const camera = new PerspectiveCamera(36, 16 / 9)
+  camera.layers.enable(2)
+  const mask = camera.layers.mask
   const run = runAt(16, 0, 'dummy', 150)
   const renderer = {
     setScissorTest() {},
@@ -277,6 +285,7 @@ test('The crushed windshield is masked only during the interior replay, even on 
     },
   }
   assert.throws(() => splitCabin(renderer, scene, camera, run, 800, 464), /interrupted/)
+  assert.equal(camera.layers.mask, mask)
   assert.equal(pane.visible, true)
   assert.equal(cracks.visible, true)
   assert.equal(camera.aspect, 16 / 9)

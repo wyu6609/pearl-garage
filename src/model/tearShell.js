@@ -127,6 +127,7 @@ export function tearShell({ body, wheels, occupants, dummy, shadow }, side, rele
         hideInCrushedCabin = false
       for (let node = obj; node !== body; node = node.parent) {
         if (node === released || node.userData.dummyRelease) return
+        if (node.userData.labSection !== undefined) row = node.userData.labSection
         if (node.parent === occupants.root) row = node.name.startsWith('Rear') ? 1 : 0
         if (node === dummy.root && !obj.name.endsWith(' curtain')) row = 0
         if (

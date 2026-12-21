@@ -13,6 +13,11 @@ import { makeImpactCar } from './impactCar.js'
 import { frameCrashCamera } from './labCamera.js'
 import { frontalBody } from '../crashTest.js'
 import { labPaint } from './labPaint.js'
+import { makeLabInstruments } from './labInstruments.js'
+import { makeLabLoom } from './labLoom.js'
+import { prepareLabWindows } from './labWindows.js'
+import { applyLabTargets } from './labTargets.js'
+import { makeLabFluid, leakMph } from './labFluid.js'
 import { labGlass } from './labGlass.js'
 import { labWheels } from './labWheels.js'
 import { makeDummyRelease } from './dummyRelease.js'
@@ -79,18 +84,25 @@ export function makeCrashStage(scene, body, wheels, parts, shadow, companion = f
   const restoreBench = raiseLabBench(parts)
   const dummy = makeCrashDummy()
   const occupants = makeTestOccupants()
+  const instruments = makeLabInstruments()
+  const loom = makeLabLoom()
   scene.add(hall.root)
-  body.add(dummy.root, occupants.root)
+  body.add(dummy.root, occupants.root, instruments.root, loom.root)
   const axles = labWheels(wheels, shadow)
   const steering = body.getObjectByName('steering-wheel')
   const context = { scene, body, wheels, shadow, parts, hall, dummy, occupants }
   const seated = { impactTime: -1, mph: 0, side: 0, crush: 0, steering: 0 }
+  let removeTargets, windows, fluid
   let restorePaint, station, shell, release
   let mode, speed, glass, deformation, structure, striker, tracks, fadeStriker
 
   function clear() {
     shell?.dispose()
     shell = null
+    removeTargets?.()
+    windows?.dispose()
+    fluid?.dispose()
+    removeTargets = windows = fluid = null
     release?.dispose()
     release = null
     if (station) {
@@ -122,12 +134,22 @@ export function makeCrashStage(scene, body, wheels, parts, shadow, companion = f
     speed = mph
     clear()
     mode = next
-    if (mode === 'ready') return
+    const impact = typeof mode === 'number'
     if (mode?.program) {
       station = stations[mode.program](context, mode)
       scene.add(station.root)
-      return
-    }
+      if (mode.program === 'restraint') return
+    } else if (impact) prepareImpact(test)
+
+    // Apply the test finish to the active rig, including any released panels.
+    // The shell split then inherits the prepared glass, paint and equipment.
+    windows = prepareLabWindows(parts, test)
+    removeTargets = applyLabTargets({ ...context, debris: deformation?.root })
+    if (impact && mph > 130) shell = tearShell(context, mode, release?.mount)
+  }
+
+  function prepareImpact(test) {
+    const { mph } = test
     if (mode) {
       striker = makeImpactCar()
       fadeStriker = opacityControl(striker.root)
@@ -143,12 +165,18 @@ export function makeCrashStage(scene, body, wheels, parts, shadow, companion = f
     glass = labGlass(parts, mode, mph)
     if (mph >= 28) restorePaint = labPaint(parts)
     if (mph === 150) release = makeDummyRelease(context, test)
-    if (mph > 130) shell = tearShell(context, mode, release?.mount)
+    if (mph >= leakMph) {
+      fluid = makeLabFluid(test)
+      scene.add(fluid.root)
+    }
   }
 
   function update(camera, test, reduced) {
     const side = test.side || 0
     prepare(test.program ? test : test.phase === 'ready' ? 'ready' : side, test)
+    windows?.update(test, reduced)
+    instruments.update(test, reduced)
+    loom.update(test, reduced)
     const rail = (-side * Math.PI) / 2
     hall.root.rotation.y = rail
     hall.update(test)
@@ -205,6 +233,7 @@ export function makeCrashStage(scene, body, wheels, parts, shadow, companion = f
     glass?.update(test)
     shell?.update(test)
     release?.update(test)
+    fluid?.update(test, reduced)
     setBarrier(frameCrashCamera(camera, test, reduced))
     setInstruments(
       smooth(side ? side * (test.hitX - camera.position.x) : camera.position.z, -2.5, 2.5),
@@ -235,6 +264,8 @@ export function makeCrashStage(scene, body, wheels, parts, shadow, companion = f
   }
   function dispose() {
     clear()
+    instruments.dispose()
+    loom.dispose()
     observers.dispose()
     restoreBench()
     dummy.root.removeFromParent()

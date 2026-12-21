@@ -420,12 +420,15 @@ export function splitCabin(renderer, scene, camera, test, width, height) {
   const h = horizontal ? height : Math.floor(height / 2)
   const aspect = camera.aspect
   const zoom = camera.zoom
+  const layers = camera.layers.mask
   const masked = cabinCutaway(scene, test)
   renderer.setScissorTest(true)
   function render(rear, x, y, wide, high) {
     renderer.setScissor(x, y, wide, high)
     renderer.setViewport(x, y, wide, high)
     camera.aspect = wide / high
+    camera.layers.mask = layers
+    camera.layers.disable(rear ? 3 : 2)
     inside(camera, test, rear)
     renderer.render(scene, camera)
   }
@@ -435,6 +438,7 @@ export function splitCabin(renderer, scene, camera, test, width, height) {
     if (horizontal) render(true, w, 0, width - w, h)
     else render(true, 0, 0, w, height - h)
   } finally {
+    camera.layers.mask = layers
     for (const part of masked) part.visible = true
     renderer.setScissorTest(false)
     renderer.setViewport(0, 0, width, height)

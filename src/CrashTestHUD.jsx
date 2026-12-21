@@ -504,6 +504,11 @@ function SafetyReport({ test, kind }) {
   )
 }
 
+function glassSetup(side) {
+  if (!side) return 'Front windows down · Rear up'
+  return side > 0 ? 'Left glass up · Right removed' : 'Right glass up · Left removed'
+}
+
 function phaseLabel(test) {
   if (test.phase === 'result') return 'Test complete'
   if (test.paused) return 'Paused'
@@ -579,8 +584,14 @@ export function CrashTestHUD({ test, controls, sound, soundLabel }) {
         !done &&
         (ready || phase === 'countdown' || test.paused) && (
           <div className="lab-inspect-hint" aria-hidden="true">
-            Drag to rotate <span>· Scroll to zoom</span>
-            <span>· Pinch to zoom</span>
+            {phase === 'countdown' && !program && !test.paused ? (
+              glassSetup(test.side)
+            ) : (
+              <>
+                Drag to rotate <span>· Scroll to zoom</span>
+                <span>· Pinch to zoom</span>
+              </>
+            )}
           </div>
         )
       )}
