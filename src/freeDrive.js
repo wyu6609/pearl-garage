@@ -1,12 +1,18 @@
 export const wheelbase = 2.69
 const maxForward = 43 * 0.44704
 const maxReverse = 12 * 0.44704
+const searchRate = 8
+export const gpsErrorFrame = 12
 const clamp = (v) => Math.max(-1, Math.min(1, v))
 const approach = (from, to, dt, rate) => from + (to - from) * (1 - Math.exp(-rate * dt))
 const move = (from, to, step) => from + Math.max(-step, Math.min(step, to - from))
 
 export function createFreeDrive() {
   return {
+    free: true,
+    navigation: true,
+    monitor: false,
+    gpsTime: 0,
     x: 0,
     z: 0,
     yaw: 0,
@@ -25,8 +31,17 @@ export function createFreeDrive() {
   }
 }
 
+// The studio grid has no map coordinates. Only run the simulated search
+// while the screen is visible, then leave the last frame on the display.
+export function freeMapFrame(car) {
+  if (car.parking || car.reverse || !car.navigation || (car.preset !== 'cabin' && !car.monitor))
+    return null
+  return car.reduced ? gpsErrorFrame : Math.min(gpsErrorFrame, Math.floor(car.gpsTime * searchRate))
+}
+
 export function beginFreePark(car) {
   if (car.parking) return car.parking
+  car.monitor = false
   car.forward = car.right = car.shiftDelay = 0
   const speed = Math.abs(car.speed)
   car.parking = {
@@ -132,7 +147,11 @@ function integrate(car, dt, forward, right) {
 
 export function stepFreeDrive(car, dt, forward = 0, right = 0) {
   if (!(dt > 0 && Number.isFinite(dt))) return car
+  const reverse = car.reverse
   const steps = Math.ceil(dt * 120)
   for (let i = 0; i < steps; i++) integrate(car, dt / steps, clamp(forward), clamp(right))
+  if (reverse !== car.reverse) car.monitor = false
+  if (freeMapFrame(car) !== null)
+    car.gpsTime = Math.min(gpsErrorFrame / searchRate, car.gpsTime + dt)
   return car
 }

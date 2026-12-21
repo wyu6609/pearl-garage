@@ -12,7 +12,7 @@ import { makePassenger } from './model/passenger.js'
 import { walkOffTime } from './model/passengerWalk.js'
 import { ridePanels, aboardAt } from './ride.js'
 import { makeRoofKit } from './model/roofBox.js'
-import { roofDuration } from './roofKit.js'
+import { boxModel, roofDuration } from './roofKit.js'
 import { makeBikeRack } from './model/bikeRack'
 import { rackAngle, rackDuration, ease } from './rack'
 import { makeExploded } from './model/exploded.js'
@@ -429,6 +429,7 @@ export function createScene(canvas) {
       exploded = null,
       roofTime = 0,
       roofKind = 'box',
+      boxLid = 0,
       tentDeploy = 0,
       roofCloseUp = 0,
       passengerTime = 0,
@@ -516,7 +517,7 @@ export function createScene(canvas) {
     }
     rack?.(rackTime, rackTilt)
     if (roofTime && !roofKit) roofKit = makeRoofKit(body)
-    roofKit?.(roofTime, roofKind, tentDeploy)
+    roofKit?.(roofTime, roofKind, tentDeploy, boxLid)
     // The driver looks into the corner. World heading can make many full turns.
     const pilot = free
       ? {
@@ -637,6 +638,7 @@ export function createScene(canvas) {
         roofCloseUp,
         tentDeploy,
         closeUp,
+        Math.abs(boxLid),
       )
     }
     fill.position.copy(camera.position)
@@ -694,7 +696,9 @@ export function createScene(canvas) {
       highBeams,
       pilot?.mph ?? null,
       drive?.blink,
-      drive?.navigation && drive.preset === 'cabin' && !intro ? drive : null,
+      pilot?.navigation && pilot.preset === 'cabin' && !intro && !pilot.reverse && !pilot.parking
+        ? pilot
+        : null,
       free?.gear,
     )
     const dissipating = vapor.update(dt, view === 'cabin' ? 0 : engine)
@@ -726,11 +730,11 @@ export function createScene(canvas) {
     }
     return dissipating || waking
   }
-  function tentAt(x, y) {
-    const tent = body.getObjectByName('Wedge roof tent')
-    if (!tent?.visible) return false
+  function roofAt(x, y, tent) {
+    const payload = body.getObjectByName(tent ? 'Wedge roof tent' : boxModel)
+    if (!payload?.visible) return false
     const targets = []
-    for (const root of [tent, body.getObjectByName('WingBar Edge')]) {
+    for (const root of [payload, body.getObjectByName('WingBar Edge')]) {
       root?.traverseVisible((item) => {
         if (item.isMesh) targets.push(item)
       })
@@ -739,7 +743,11 @@ export function createScene(canvas) {
     const hit = pick.intersectObjects(targets, false)[0]
     if (!hit) return false
     const panel = pick.intersectObjects(hitSurfaces, false)[0]
-    return !panel || panel.distance > hit.distance
+    if (panel && panel.distance <= hit.distance) return false
+    // End-on, use the tapped half. Broadside, open toward the viewer.
+    return (
+      Math.sign(Math.abs(pick.ray.direction.z) < 0.18 ? hit.point.z : -pick.ray.direction.z) || 1
+    )
   }
   function prepareDrive(make) {
     highway ??= make(scene.environment)
@@ -747,7 +755,7 @@ export function createScene(canvas) {
   }
   return {
     draw,
-    tentAt,
+    roofAt,
     kennelAt(x, y) {
       pick.setFromCamera({ x, y }, camera)
       return cargo.pick(pick.ray)

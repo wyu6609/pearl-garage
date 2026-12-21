@@ -4,6 +4,41 @@ import { guidance, navigationFrame } from './navigation.js'
 import { approachLength, exitAt, mergeAt, routeLength, turnAt } from './route.js'
 import { turns } from './tour.js'
 import { createTrip, advance } from './trip.js'
+import { beginFreePark, createFreeDrive, stepFreeDrive } from '../freeDrive.js'
+
+test('the grid searches only on screen and holds the GPS error while driving', () => {
+  const free = createFreeDrive()
+  stepFreeDrive(free, 8)
+  assert.equal(navigationFrame(free), null)
+  free.preset = 'cabin'
+  assert.equal(navigationFrame(free), 0)
+  for (let i = 1; i <= 12; i++) {
+    stepFreeDrive(free, 1 / 8, 1)
+    assert.equal(navigationFrame(free), i)
+  }
+  stepFreeDrive(free, 8, 1, 1)
+  assert.equal(navigationFrame(free), 12)
+  assert.ok(free.distance > 0)
+  assert.notEqual(navigationFrame(createTrip()), 12)
+  beginFreePark(free)
+  assert.equal(navigationFrame(free), null)
+})
+
+test('reverse takes priority over GPS and cancels close-ups on both shifts', () => {
+  const free = { ...createFreeDrive(), reduced: true, monitor: true, preset: 'chase' }
+  assert.equal(navigationFrame(free), 12)
+  stepFreeDrive(free, 0.2, -1)
+  assert.equal(free.monitor, false)
+  assert.equal(navigationFrame(free), null)
+  free.preset = 'cabin'
+  free.monitor = true
+  assert.equal(navigationFrame(free), null)
+  stepFreeDrive(free, 1, 1)
+  assert.equal(free.monitor, false)
+  assert.equal(navigationFrame(free), 12)
+  free.navigation = false
+  assert.equal(navigationFrame(free), null)
+})
 
 test('GPS follows the selected city exit, merge and expressway bypass', () => {
   const trip = createTrip({ tour: true })

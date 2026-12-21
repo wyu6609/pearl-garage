@@ -13,6 +13,7 @@ export function addDriver(body) {
   const arms = makeArms(wheel)
   const feet = addFootwell(body)
   const torso = makeDriverBody()
+  const jacket = torso.getObjectByName('Driver full-zip fleece')
   const face = makeDriverHead()
   const neck = new T.Group()
   neck.name = 'driver-head'
@@ -26,6 +27,9 @@ export function addDriver(body) {
   return (drive, pov, consoleView) => {
     const steering = steeringAngle(drive)
     torso.userData.firstPerson(pov)
+    // The wide cabin lens looks down past the collar in portrait. Keep
+    // the sleeves and lap visible without the chest filling the frame.
+    jacket.visible = !(pov && drive?.free && drive.preset === 'cabin')
     const seatOffset = torso.position.x
     // The same clock runs backwards when parking. First press the inside
     // release, then slide onto the upright pull before the door swings out.
@@ -68,8 +72,7 @@ export function addDriver(body) {
       0.024 + 0.009 * Math.sin(time * 1.4) + (drive?.pitch || 0) * 1.6 + 0.16 * reach
     const phase = (time + 0.52 * Math.sin(0.83 * time)) % 4.1
     face.userData.blink(1 - T.MathUtils.smoothstep(Math.abs(phase - 2.2), 0.012, 0.114))
-    // Park is an empty car, including in mirror captures. In the driver's
-    // own view the jacket joins the sleeves below the eye, clear of the mirrors.
+    // Park is an empty car, including in mirror captures.
     const seated = !!drive && !consoleView
     neck.visible = seated && !pov
     torso.visible = arms.pair.visible = arms.hands.visible = seated

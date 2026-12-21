@@ -26,6 +26,8 @@ import {
 } from './route.js'
 import { tourZ, turns } from './tour.js'
 import { ease } from '../rack.js'
+import { freeMapFrame } from '../freeDrive.js'
+import { drawFreeNavigation } from './freeNavigation.js'
 
 // The trip odometer is the map's position source. The head unit stays
 // usable offline, including in the tunnel and on a second lap.
@@ -135,6 +137,7 @@ export function guidance(drive) {
 
 const nightMode = (d) => d.conditions.night > 0.45 || d.cover > 0.55
 export function navigationFrame(d) {
+  if (d.free) return freeMapFrame(d)
   // Stay below ten texture uploads a second. At a standstill only the
   // signal, lighting or clock can invalidate the screen.
   const tick = d.speed ? Math.floor(d.elapsed * (d.reduced ? 3 : 8)) : 'stop' + d.distance
@@ -351,6 +354,7 @@ function arrow(ctx, action) {
 }
 
 export function drawNavigation(ctx, drive) {
+  if (drive.free) return drawFreeNavigation(ctx, freeMapFrame(drive))
   const g = guidance(drive)
   const { s, local } = g
   const colors = nightMode(drive) ? night : day

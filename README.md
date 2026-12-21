@@ -43,7 +43,7 @@ Tap either plate in the garage or choose **Edit plate** under **Controls**. Pick
 
 ### Roof accessories
 
-Tap **Roof box** beside the bicycle to fit the Thule crossbars, tighten all four mounts and lower the gloss-black **Thule Motion 3 XL Low**. The shell uses [Thule’s published dimensions](https://www.thule.com/en-us/cargo-carrier/car-top-carrier/thule-motion-3-xl-low-_-639450) of 84.8 × 35 × 14 inches, with 12 inches above the bars. Tap again to remove it.
+Tap **Roof box** beside the bicycle to fit the Thule crossbars, tighten all four mounts and lower the gloss-black **Thule Motion 3 XL Low**. The shell uses [Thule’s published dimensions](https://www.thule.com/en-us/cargo-carrier/car-top-carrier/thule-motion-3-xl-low-_-639450) of 84.8 × 35 × 14 inches, with 12 inches above the bars. Tap the box from either side or press **Roof box** again to lift the lid. Inside are two packing cubes, two duffels, a hard-shell suitcase and a sleeping bag. Tap again to close. **Remove** closes the box and takes it off with the crossbars.
 
 Tap **Roof tent** to install the folded hard shell. Tap the tent, a crossbar or its button again to deploy the wedge and ladder. Repeat to pack up. **Remove** takes the tent and bars off. Switching between accessories keeps the bars in place. Drag to take over the camera. Drive, Cinema and Exploded view fold the tent for travel. Either accessory can accompany the bikes. Reset removes everything. These are visual simulations of fit and movement.
 
@@ -79,9 +79,11 @@ With the hatch open, one cat may call and another may answer. In **Drive** and *
 
 Choose **Free drive** beside **Drive** to explore the endless studio grid. On a keyboard, hold ↑ to accelerate and steer with ← and →. Hold ↓ to brake, stop and reverse. W, A, S and D work too. On a phone or tablet, press anywhere and drag away from that point. Drag up to accelerate, left or right to steer and down to brake or reverse. Drag farther for stronger input and release to coast.
 
-Select **Cabin** or press **C** for the driver’s view. Watch the hands steer or switch to **Pedals** for a view of the driver’s feet. **V** cycles through Exterior, Cabin and Pedals. In reverse, the white reversing lamps light up and the center display shows the view behind Pearl. The cyan guides mark the straight path, the yellow guides respond to steering and the red line marks the near limit. Tap the display or choose **Rear camera** to enlarge the feed. Tap again to return.
+Select **Cabin** or press **C** for a wide driver’s view that includes both side mirrors. Watch the hands steer or switch to **Pedals** for a view of the driver’s feet. **V** cycles through Exterior, Cabin and Pedals. In reverse, the white reversing lamps light up and the center display shows the view behind Pearl. The cyan guides mark the straight path, the yellow guides respond to steering and the red line marks the near limit. Tap the display or choose **Rear camera** to enlarge the feed. Tap again to return.
 
-The exterior camera follows Pearl through turns. The steering angle decreases at higher speeds. This simulation caps speed at 43 mph forward and 12 mph in reverse. **Reset to start** returns to the origin. **Park** or Escape slows Pearl to a stop and returns to the saved garage view. Select **Skip** or press Escape again to finish immediately. Practice runs leave the saved odometer unchanged.
+Tap the speedometer or press **G** to try GPS. The endless grid has no coordinates, so the map searches briefly and shows **GPS not found**. In Cabin, tap the display to look closer or the upper-left bezel key to switch between GPS and Home. Reverse takes priority. The simulated search never requests your location. Regular Drive keeps its route map.
+
+The exterior camera follows Pearl through turns. The steering angle decreases at higher speeds. This simulation caps speed at 43 mph forward and 12 mph in reverse. **Reset to start** returns to the origin. **Park** slows Pearl to a stop and returns to the saved garage view. Escape closes the expanded GPS first, then parks. Select **Skip** or press Escape again to finish immediately. Practice runs leave the saved odometer unchanged.
 
 ### Drive
 

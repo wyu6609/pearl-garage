@@ -1,6 +1,8 @@
 import React, { useLayoutEffect, useRef } from 'react'
 import {
   CircleParking,
+  Map,
+  X,
   Navigation2,
   Scan,
   Minimize2,
@@ -8,10 +10,20 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react'
+import { drawFreeNavigation } from './drive/freeNavigation.js'
+import { gpsErrorFrame } from './freeDrive.js'
 import './freeDrive.css'
 
 const driveKeys = new Set(['w', 'a', 's', 'd', 'arrowup', 'arrowleft', 'arrowdown', 'arrowright'])
 const clamp = (n) => Math.max(-1, Math.min(1, n))
+
+function FreeMap({ frame }) {
+  const map = useRef(null)
+  useLayoutEffect(() => {
+    drawFreeNavigation(map.current.getContext('2d'), frame)
+  }, [frame])
+  return <canvas className="free-drive-map" ref={map} width="640" height="386" aria-hidden="true" />
+}
 
 export function FreeDriveControls({
   controls,
@@ -22,10 +34,12 @@ export function FreeDriveControls({
   sound,
   preset,
   monitor,
+  gpsFrame,
   parking,
 }) {
   const hud = useRef(null)
   const stick = useRef(null)
+  const gps = useRef(null)
 
   useLayoutEffect(() => {
     const overlay = hud.current
@@ -71,13 +85,22 @@ export function FreeDriveControls({
       if (down && (event.metaKey || event.altKey || event.ctrlKey)) return
       if (down && key === 'escape') {
         event.preventDefault()
-        if (!event.repeat) viewer.endFreeDrive()
+        if (event.repeat) return
+        if (gps.current?.getAttribute('aria-expanded') === 'true') viewer.toggleFreeMonitor()
+        else viewer.endFreeDrive()
+      } else if (
+        down &&
+        (key === 'g' ||
+          (key === 'enter' && !event.target.closest('button') && overlay.dataset.view === 'cabin'))
+      ) {
+        event.preventDefault()
+        if (!event.repeat && (key !== 'g' || !gps.current.disabled)) viewer.toggleFreeMonitor()
       } else if (down && (key === 'v' || key === 'c')) {
         event.preventDefault()
         if (!event.repeat) viewer.setFreeView(key === 'c' ? 'cabin' : undefined)
       } else if (down && key === 'tab') {
         event.preventDefault()
-        const buttons = [...overlay.querySelectorAll('button')]
+        const buttons = [...overlay.querySelectorAll('button:enabled')]
         const index = buttons.indexOf(document.activeElement)
         const next = event.shiftKey
           ? index <= 0
@@ -153,11 +176,15 @@ export function FreeDriveControls({
   }, [controls, stage, trigger])
 
   const soundLabel = sound ? 'Mute sound' : 'Unmute sound'
+  const canMap = !parking && gear !== 'R'
+  const mapOpen = canMap && monitor
+  const gpsLabel = mapOpen ? 'Close GPS' : 'Show GPS'
   return (
     <div
       ref={hud}
       className="free-drive-hud"
       data-view={preset}
+      data-wide={preset === 'cabin' && !monitor && gear !== 'R'}
       data-parking={parking}
       role="dialog"
       aria-modal="true"
@@ -168,8 +195,14 @@ export function FreeDriveControls({
       <p className="orbit-keyboard" id="free-drive-help">
         Drag anywhere, or use WASD or the arrow keys. Up accelerates, down brakes then reverses.
         Move left or right to steer. Release to coast. Press C for cabin or V to cycle views. Tap
-        the display in reverse to zoom in. Escape parks.
+        the speedometer or press G for GPS. Tap the cabin display to zoom in. Escape closes GPS or
+        parks.
       </p>
+      <div className="orbit-keyboard" role="status">
+        {gpsFrame != null &&
+          (gpsFrame < gpsErrorFrame ? 'Searching for GPS' : 'GPS not found. Map loading error.')}
+      </div>
+      {mapOpen && preset !== 'cabin' && <FreeMap frame={gpsFrame} />}
       <div className="free-drive-top">
         <div className="free-drive-title">
           <Navigation2 size={17} aria-hidden="true" />
@@ -227,9 +260,23 @@ export function FreeDriveControls({
         </div>
       </div>
       <div className="free-drive-bottom">
-        <div className="free-drive-speed">
+        <button
+          ref={gps}
+          type="button"
+          className="free-drive-speed"
+          disabled={!canMap}
+          aria-expanded={canMap ? mapOpen : undefined}
+          title={canMap ? gpsLabel + ' (G)' : undefined}
+          onClick={() => controls.current.toggleFreeMonitor()}
+        >
           <b>{Math.round(mph)}</b> mph <span>{gear}</span>
-        </div>
+          {canMap &&
+            (mapOpen ? (
+              <X size={18} aria-label={gpsLabel} />
+            ) : (
+              <Map size={17} aria-label={gpsLabel} />
+            ))}
+        </button>
         {!parking &&
           (preset === 'cabin' && gear === 'R' ? (
             <div className="free-drive-actions">

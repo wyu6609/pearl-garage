@@ -4,6 +4,7 @@ import { barTop, barX, boxCenter, boxSize, boxModel, roofPose } from '../roofKit
 import { ease } from '../rack.js'
 import { makeRoofTent } from './roofTent.js'
 import { makeRoofBars } from './roofBars.js'
+import { makeBoxLid } from './boxLid.js'
 
 // Longitudinal sections in mm from the nose. Half beam, crown, shoulder,
 // bottom edge of lid and floor. The ends drop below the bar tops.
@@ -217,6 +218,7 @@ function fittings() {
     0,
     W - 12,
   )
+  const handles = parts.splice(0)
   add(
     emboss(
       [
@@ -251,10 +253,10 @@ function fittings() {
     0,
     402,
   )
-  add(new T.BoxGeometry(65, 26, 5), 0x40434a, 7, 11, 409)
-  add(new T.BoxGeometry(10, 22, 3), 0xa7afb7, 46, 11, 409)
   add(new T.CylinderGeometry(8, 8, 4, 16).rotateX(Math.PI / 2), 0xbcc2cb, -75, 11, 410)
-  add(new T.BoxGeometry(2, 10, 1), dark, -75, 11, 412)
+  const lower = mergeGeometries(parts)
+  parts.length = 0
+  parts.push(...handles)
   // Strokes on the grip, in units of a millimetre.
   const strokes = [
     [0, 12, 13, 3],
@@ -308,7 +310,10 @@ function fittings() {
     .rotateX(0.49)
     .rotateY(Math.PI / 2)
     .translate(L / 2 - 24, 118, 0)
-  return mergeGeometries([half, half.clone().rotateY(Math.PI), rear])
+  return {
+    moving: mergeGeometries([half, half.clone().rotateY(Math.PI)]),
+    fixed: mergeGeometries([lower, lower.clone().rotateY(Math.PI), rear]),
+  }
 }
 
 export function makeMotionBox() {
@@ -330,7 +335,7 @@ export function makeMotionBox() {
     clearcoat: 0.5,
     clearcoatRoughness: 0.08,
     envMapIntensity: 0.84,
-    side: T.DoubleSide,
+    side: T.FrontSide,
   })
   const base = new T.MeshStandardMaterial({
     color: 0x141517,
@@ -339,11 +344,14 @@ export function makeMotionBox() {
     side: T.DoubleSide,
   })
   const grip = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.315, metalness: 0.32 })
-  root.add(
-    new T.Mesh(shell(rows, 'lid'), gloss),
-    new T.Mesh(shell(rows, 'tub'), base),
-    new T.Mesh(fittings(), grip),
-  )
+  const trim = fittings()
+  root.add(new T.Mesh(shell(rows, 'tub'), base), new T.Mesh(trim.fixed, grip))
+  const lid = new T.Group()
+  lid.name = 'Motion 3 lid'
+  const skin = shell(rows, 'lid')
+  lid.add(new T.Mesh(skin, gloss), new T.Mesh(trim.moving, grip))
+  root.add(lid)
+  const openLid = makeBoxLid(root, lid, skin, rows, base)
   const feet = [],
     jaws = []
   const jawDepth = (boxSize.height - boxSize.rise) * 1000
@@ -387,11 +395,12 @@ export function makeMotionBox() {
       }
     }
   root.add(new T.Mesh(mergeGeometries(feet), base))
-  function pose(drop, lock) {
+  function pose(drop, lock, opening = 0) {
     root.visible = drop > 0
     root.position.y = barTop + 0.5 * (1 - drop)
     root.rotation.z = 0.034 * (1 - drop)
     for (const claw of jaws) claw.rotation.z = 0.81 * (1 - lock)
+    openLid(drop === 1 && lock === 1 ? opening : 0, drop)
     const alpha = ease(drop, 0, 0.135)
     for (const m of [gloss, grip, base]) {
       m.transparent = alpha < 1
@@ -407,19 +416,20 @@ export function makeRoofKit(body) {
   const rack = makeRoofBars()
   const box = makeMotionBox()
   body.add(rack.root, box.root)
-  let prior, priorKind, priorDeploy, tent
-  return (time, kind = 'box', deploy = 0) => {
-    if (time === prior && kind === priorKind && deploy === priorDeploy) return
+  let prior, priorKind, priorDeploy, priorLid, tent
+  return (time, kind = 'box', deploy = 0, lid = 0) => {
+    if (time === prior && kind === priorKind && deploy === priorDeploy && lid === priorLid) return
     prior = time
     priorKind = kind
     priorDeploy = deploy
+    priorLid = lid
     const p = roofPose(time)
     rack.pose(p.front, p.rear, p.fasten)
     if (kind === 'tent' && !tent) {
       tent = makeRoofTent()
       body.add(tent.root)
     }
-    box.pose(kind === 'box' ? p.box : 0, p.lock)
+    box.pose(kind === 'box' ? p.box : 0, p.lock, lid)
     tent?.pose(kind === 'tent' ? p.box : 0, p.lock, deploy)
   }
 }

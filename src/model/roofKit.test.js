@@ -77,3 +77,43 @@ test('second tap reverses in place, manual camera control leaves the roof clock 
   assert.equal(roof.time, 0)
   assert.equal(roof.active, false)
 })
+
+test('the Motion 3 pivots on the far rail and the luggage never moves with the lid', () => {
+  const car = new Group()
+  const pose = makeRoofKit(car)
+  const lid = car.getObjectByName('Motion 3 lid')
+  const position = (z) => new Vector3(0, 52, z).applyMatrix4(lid.matrixWorld)
+  let luggage
+  for (const side of [-1, 1]) {
+    pose(4.3, 'box', 0, side)
+    assert.equal(Math.abs(lid.rotation.x), 0)
+    pose(roofDuration)
+    car.updateMatrixWorld(true)
+    const hinge = position(-425 * side)
+    const edge = position(425 * side)
+    let lift = 0
+    for (const amount of [0.1, 0.2, 0.5, 0.85, 1]) {
+      pose(roofDuration, 'box', 0, amount * side)
+      car.updateMatrixWorld(true)
+      assert.ok(hinge.distanceTo(position(-425 * side)) < 1e-8)
+      const height = position(425 * side).y - edge.y
+      assert.ok(height >= lift)
+      if (amount === 0.1) assert.equal(height, 0)
+      else {
+        const bag = car.getObjectByName('Champagne suitcase')
+        luggage ??= bag.matrixWorld.clone()
+        assert.ok(luggage.equals(bag.matrixWorld))
+      }
+      lift = height
+    }
+    assert.ok(lift > 0.5 && lift < 0.6)
+    pose(roofDuration)
+    car.updateMatrixWorld(true)
+    assert.ok(position(425 * side).distanceTo(edge) < 1e-8)
+    const visible = []
+    car.traverseVisible((o) => visible.push(o.name))
+    assert.ok(!visible.includes('Roof box luggage'))
+    const bounds = new Box3().setFromObject(lid.parent, true)
+    assert.ok(Math.abs(bounds.max.y - barTop - 0.3048) < 1e-5)
+  }
+})

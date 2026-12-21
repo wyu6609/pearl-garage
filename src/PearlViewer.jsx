@@ -58,7 +58,7 @@ import {
 import './viewer.css'
 import { ExplodedControls } from './ExplodedControls'
 import { FreeDriveControls } from './FreeDriveControls'
-import { beginFreePark, createFreeDrive, stepFreeDrive } from './freeDrive.js'
+import { beginFreePark, createFreeDrive, freeMapFrame, stepFreeDrive } from './freeDrive.js'
 import { createLockFeedback } from './lockFeedback.js'
 import { createDriveAudio } from './drive/audio.js'
 
@@ -144,10 +144,10 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
           'translate3d(' + target.x + 'px,' + target.y + 'px,0) translate(-50%,-50%)'
     }
   }
-  function switchAt(x, y, touch) {
+  function switchAt(x, y, touch, targets = switches) {
     const rect = canvas.getBoundingClientRect()
-    const radius = touch ? 22 : Math.max(13, 12 * camera.zoom)
-    for (const target of switches) {
+    const radius = touch ? 22 : free ? 13 : Math.max(13, 12 * camera.zoom)
+    for (const target of targets) {
       if (!target.visible) continue
       const distance = Math.hypot(x - rect.left - target.x, y - rect.top - target.y)
       if (distance <= radius) return target.name
@@ -180,6 +180,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
       rackOn: carrier.active,
       catFocused: cats.selected != null,
       roofOn: roof.active,
+      boxOpen: roof.boxOpen,
       tentOn: roof.tent,
       tentOpen: roof.deployed,
       exploded: exploded && { ...exploded },
@@ -189,6 +190,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
         sound: !!free.audio,
         preset: free.preset,
         monitor: free.monitor,
+        gpsFrame: freeMapFrame(free),
         parking: !!free.parking,
       },
       rackCaption:
@@ -253,17 +255,18 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     if (free) {
       const before = Math.round(free.mph)
       const gear = free.gear
+      const gps = freeMapFrame(free)
       stepFreeDrive(free, dt, free.forward, free.right)
       free.elapsed += dt
       free.mph = Math.abs(free.speed) / 0.44704
       free.gear = free.reverse ? 'R' : free.speed || free.forward > 0 || free.shiftDelay ? 'D' : 'P'
-      if (!free.reverse) free.monitor = false
       if (free.parking) {
         free.parking.pan = clamp((free.parking.rest - 0.18) / 1.5, 0, 1)
         free.parking.blend = ease(free.parking.pan)
       }
       free.load = free.brake ? -1 : free.throttle * 3
-      if (before !== Math.round(free.mph) || gear !== free.gear) publish()
+      if (before !== Math.round(free.mph) || gear !== free.gear || gps !== freeMapFrame(free))
+        publish()
     }
     const caption = carrier.caption
     const roofCaption = roof.caption
@@ -353,6 +356,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
         rackTime: carrier.time,
         roofTime: roof.time,
         roofKind: roof.kind,
+        boxLid: roof.lid,
         tentDeploy: roof.deploy,
         exploded,
         roofCloseUp: roof.closeUp,
@@ -475,7 +479,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     requestDraw()
   }
   function tabletAt(e) {
-    if (!drive?.navigation && !free?.reverse) return false
+    if (!drive?.navigation && !free?.reverse && !free?.navigation) return false
     const rect = canvas.getBoundingClientRect()
     return scene.tabletAt(
       (2 * (e.clientX - rect.left)) / rect.width - 1,
@@ -660,8 +664,6 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     free = {
       ...createFreeDrive(),
       preset: free?.preset ?? (view === 'cabin' ? 'cabin' : 'chase'),
-      monitor: false,
-      free: true,
       reduced: reduced.matches,
       audio,
       conditions: { rain: 0 },
@@ -731,9 +733,29 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     requestDraw()
   }
   function toggleFreeMonitor(event) {
-    if (!free?.reverse || free.parking || free.preset !== 'cabin') return
-    if (event && !tabletAt(event)) return
-    free.monitor = !free.monitor
+    if (!free || free.parking) return
+    const cabin = free.preset === 'cabin'
+    if (!cabin && (event || free.reverse)) return
+    if (event && !tabletAt(event)) {
+      // The Free Drive gesture layer sits above the physical GPS/Home key.
+      if (free.reverse) return
+      const key = switchAt(
+        event.clientX,
+        event.clientY,
+        event.pointerType === 'touch',
+        scene.locateControls(true),
+      )
+      if (key !== 'navigation') return
+      free.navigation = !free.navigation
+      free.monitor = false
+      free.gpsTime = 0
+    } else {
+      free.monitor = !free.monitor
+      if (free.monitor && !free.reverse) {
+        free.navigation = true
+        free.gpsTime = 0
+      }
+    }
     publish()
     requestDraw()
   }
@@ -873,7 +895,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     }
     if (drive?.intro || drive?.tabletView) return
     carrier.cancelLook()
-    roof.cancelLook()
+    roof.cancelLook(true)
     if (!drive) spin(false)
     const magnification = drive?.preset === 'cabin' ? Math.max(1, camera.zoom) : 1
     const previous = camera.azimuth
@@ -943,12 +965,13 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     roof.clear()
     group(allPanels, false, false)
   }
-  function toggleRoof(item = 'box') {
+  function toggleRoof(item = 'box', side) {
     if (drive || cinema) return
     if (view !== 'exterior') leaveInspection()
     spin(false)
     carrier.cancelLook()
     if (item === 'remove') roof.removeTent(reduced.matches)
+    else if (item === 'lid') roof.toggleLid(reduced.matches, side)
     else if (item === 'tent') roof.toggleTent(reduced.matches)
     else roof.toggle(reduced.matches)
     lastTime = null
@@ -1126,7 +1149,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
       Math.hypot(pointer.startX - e.clientX, pointer.startY - e.clientY) >= 6
     )
       return
-    if (exploded || (roof.tent && view === 'exterior' && !cinema && !drive)) {
+    if (exploded || ((roof.tent || roof.active) && view === 'exterior' && !cinema && !drive)) {
       const rect = canvas.getBoundingClientRect()
       const x = (2 * (e.clientX - rect.left)) / rect.width - 1
       const y = 1 - (2 * (e.clientY - rect.top)) / rect.height
@@ -1137,7 +1160,8 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
         requestDraw()
         return
       }
-      if (scene.tentAt(x, y)) return toggleRoof('tent')
+      const side = scene.roofAt(x, y, roof.tent)
+      if (side) return toggleRoof(roof.tent ? 'tent' : 'lid', side)
     }
     if (drive?.preset === 'cabin') {
       if (e.currentTarget === markers.navigation) {
@@ -1566,6 +1590,7 @@ export function PearlViewer({ intro, covered, onDetails }) {
       rackOn,
       catFocused,
       roofOn,
+      boxOpen,
       tentOn,
       tentOpen,
       exploded,
@@ -1896,12 +1921,12 @@ export function PearlViewer({ intro, covered, onDetails }) {
                 {view === 'exterior' && rackCaption ? (
                   <>
                     {rackCaption}
-                    {tentOn && (
+                    {(tentOn || roofOn) && (
                       <button
                         type="button"
                         className="remove-tent"
-                        onClick={() => controls.current.toggleRoof('remove')}
-                        aria-label="Remove roof tent"
+                        onClick={() => controls.current.toggleRoof(tentOn ? 'remove' : 'box')}
+                        aria-label={tentOn ? 'Remove roof tent' : 'Remove roof box'}
                       >
                         <X size={13} /> Remove
                       </button>
@@ -1944,7 +1969,11 @@ export function PearlViewer({ intro, covered, onDetails }) {
               >
                 <Bike size={19} aria-hidden="true" />
               </button>
-              <RoofBoxButton active={roofOn} onClick={() => controls.current?.toggleRoof()} />
+              <RoofBoxButton
+                active={roofOn}
+                open={boxOpen}
+                onClick={() => controls.current?.toggleRoof(roofOn ? 'lid' : 'box')}
+              />
               <button
                 type="button"
                 className="tent-button"

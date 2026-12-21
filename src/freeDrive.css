@@ -48,6 +48,23 @@ body:has(.pearl-viewer[data-free='true']) {
 .free-drive-hud:active {
   cursor: grabbing;
 }
+/* Let portrait controls sit over the headliner and seat, keeping the
+   full horizon, mirrors and steering wheel clear in the middle. */
+@media (max-aspect-ratio: 4/5) {
+  .free-drive-hud::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background: linear-gradient(#0e1119eb, transparent 36%, transparent 64%, #0e1119f7);
+    opacity: 0;
+    transition: opacity 0.24s;
+  }
+  .free-drive-hud[data-wide='true']::before {
+    opacity: 1;
+  }
+}
 .free-drive-top,
 .free-drive-bottom {
   display: flex;
@@ -101,7 +118,8 @@ body:has(.pearl-viewer[data-free='true']) {
   gap: 7px;
   padding: 0 16px;
 }
-.free-drive-actions button:focus-visible {
+.free-drive-actions button:focus-visible,
+.free-drive-speed:focus-visible {
   outline: 2px solid var(--red);
   outline-offset: 1px;
 }
@@ -109,7 +127,8 @@ body:has(.pearl-viewer[data-free='true']) {
   .free-drive-actions button:hover {
     background: #191a1d10;
   }
-  .free-drive-actions .free-drive-park:hover {
+  .free-drive-actions .free-drive-park:hover,
+  .free-drive-speed:enabled:hover {
     background: #373940;
   }
 }
@@ -124,6 +143,30 @@ body:has(.pearl-viewer[data-free='true']) {
   padding: 0 11px 0 18px;
   gap: 6px;
   font-variant-numeric: tabular-nums;
+}
+.free-drive-speed:enabled {
+  pointer-events: auto;
+  padding-right: 17px;
+}
+.free-drive-speed svg {
+  margin-left: 5px;
+}
+.free-drive-hud .free-drive-map {
+  position: absolute;
+  left: calc(var(--edge) + env(safe-area-inset-left));
+  top: calc(var(--edge) + env(safe-area-inset-top) + 62px);
+  width: min(326px, 54vw, 48vh);
+  height: auto;
+  border-radius: 14px;
+  box-shadow: 0 4px 18px #151a2333;
+}
+@media (max-width: 559px) and (min-height: 481px), (max-width: 469px) {
+  .free-drive-hud .free-drive-map {
+    top: calc(var(--edge) + env(safe-area-inset-top) + 117px);
+    width: min(300px, 76vw, 40vh);
+    left: 50%;
+    transform: translateX(-50%);
+  }
 }
 .free-drive-speed b {
   font-size: 29px;

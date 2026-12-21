@@ -30,11 +30,13 @@ export function roofPose(t) {
 // just the clamps and lift, change the hidden mesh and reuse the tightened bars.
 const barsReady = 2.61
 const deploymentSeconds = 4
+const lidSeconds = 1.62
 
 export function roofSequence(camera) {
   let requested = null,
     kind = 'box',
     opened = false,
+    side = 1,
     time = 0,
     deploy = 0
   let shot = null,
@@ -47,17 +49,20 @@ export function roofSequence(camera) {
     return requested === kind ? roofDuration : barsReady
   }
   function nextShot() {
-    // Fold and retract the ladder before releasing any tent mounts.
-    if (deploy && !opened) return 'camp'
+    // Close the current payload before loosening its mounts, even when
+    // the next payload has already been asked to open.
+    const motion = kind === 'tent' ? 'camp' : 'lid'
+    if (deploy && (!opened || requested !== kind)) return motion
     if (time !== targetTime()) return 'mount'
-    return opened && deploy < 1 ? 'camp' : null
+    return opened && deploy < 1 ? motion : null
   }
 
-  function cancelLook() {
+  function cancelLook(orbit = false) {
     // A manual orbit takes precedence even across a swap or queued opening.
     shot = 'manual'
     pan = null
-    closeUp = hold = 0
+    if (!orbit || kind !== 'box' || !opened) closeUp = 0
+    hold = 0
   }
   function settle(open) {
     kind = requested ?? 'box'
@@ -67,7 +72,7 @@ export function roofSequence(camera) {
     cancelLook()
   }
   function finish() {
-    // Drive and the other full-car views need the tent in its travel position.
+    // Drive and the other full-car views need both payloads in travel position.
     settle(false)
   }
 
@@ -77,8 +82,14 @@ export function roofSequence(camera) {
     if (item && time <= barsReady) kind = item
     if (reduced) {
       const camp = item === 'tent' && (open || nextShot() === 'camp')
+      const lid = item === 'box' && open
       settle(open)
-      Object.assign(camera, { azimuth: camp ? 2.08 : 1.12, elevation: camp ? 0.2 : 0.22, zoom: 1 })
+      closeUp = Number(lid)
+      Object.assign(camera, {
+        azimuth: lid ? side * 1.39 : camp ? 2.08 : 1.12,
+        elevation: lid ? 0.38 : camp ? 0.2 : 0.22,
+        zoom: 1,
+      })
       return
     }
     if (!nextShot()) {
@@ -93,11 +104,10 @@ export function roofSequence(camera) {
   function frame(next) {
     if (shot === 'manual' || shot === next) return
     shot = next
-    const mount = shot === 'mount'
-    const delta = (mount ? 1.12 : 2.08) - camera.azimuth
+    const delta = (shot === 'lid' ? side * 1.39 : shot === 'mount' ? 1.12 : 2.08) - camera.azimuth
     const travel = Math.atan2(Math.sin(delta), Math.cos(delta))
-    const elevation = mount ? 0.29 : 0.2
-    const focus = Number(mount)
+    const elevation = shot === 'lid' ? 0.38 : shot === 'mount' ? 0.29 : 0.2
+    const focus = Number(shot !== 'camp')
     const move =
       Math.abs(travel) +
       Math.abs(elevation - camera.elevation) +
@@ -127,23 +137,25 @@ export function roofSequence(camera) {
         dt = pan.elapsed - pan.duration
         pan = null
       }
-      const camp = next === 'camp'
-      const target = camp ? Number(opened) : targetTime()
-      const current = camp ? deploy : time
-      const rate = camp ? deploymentSeconds : 1
+      const movingLid = next !== 'mount'
+      const target = movingLid ? Number(opened && requested === kind) : targetTime()
+      const current = movingLid ? deploy : time
+      const rate = next === 'camp' ? deploymentSeconds : next === 'lid' ? lidSeconds : 1
       const seconds = Math.abs(target - current) * rate
       const at = dt >= seconds ? target : current + (Math.sign(target - current) * dt) / rate
-      if (camp) deploy = at
+      if (movingLid) deploy = at
       else time = at
       dt = Math.max(0, dt - seconds)
       if (requested && time <= barsReady) kind = requested
       next = nextShot()
       if (!next) {
         if (shot === 'mount') hold = 1.18
+        if (shot === 'lid' && !opened) hold = 1.05
         shot = null
       }
     }
     if (next) return true
+    if (kind === 'box' && opened) return false
     hold = Math.max(0, hold - dt)
     closeUp = ease(hold, 0, 0.9)
     return hold > 0
@@ -155,6 +167,12 @@ export function roofSequence(camera) {
     cancelLook,
     toggle(reduced) {
       request(requested === 'box' ? null : 'box', false, reduced)
+    },
+    toggleLid(reduced, from = Math.sin(camera.azimuth)) {
+      if (requested !== 'box') return
+      // Keep the hinge on the same side through a mid-stroke reversal.
+      if (!opened && !deploy) side = from < 0 ? -1 : 1
+      request('box', !opened, reduced)
     },
     toggleTent(reduced) {
       request('tent', requested === 'tent' && !opened, reduced)
@@ -179,10 +197,16 @@ export function roofSequence(camera) {
       return requested === 'tent'
     },
     get deployed() {
-      return opened
+      return requested === 'tent' && opened
+    },
+    get boxOpen() {
+      return requested === 'box' && opened
+    },
+    get lid() {
+      return kind === 'box' ? deploy * side : 0
     },
     get deploy() {
-      return deploy
+      return kind === 'tent' ? deploy : 0
     },
     get busy() {
       return !!nextShot() || hold > 0
@@ -192,10 +216,14 @@ export function roofSequence(camera) {
     },
     get caption() {
       const next = nextShot()
-      if (next === 'camp') return opened ? 'Opening roof tent' : 'Folding roof tent'
+      if (next === 'lid')
+        return opened && requested === kind ? 'Opening roof box' : 'Closing roof box'
+      if (next === 'camp')
+        return opened && requested === kind ? 'Opening roof tent' : 'Folding roof tent'
       if (!next) {
         if (requested === 'tent') return opened ? 'Tap tent to fold' : 'Tap tent to deploy'
-        return hold && requested ? `${boxModel} fitted` : ''
+        if (requested === 'box') return opened ? 'Tap box to close' : 'Tap box to open'
+        return ''
       }
       const fitting = targetTime() > time
       if (time < 1.16) return fitting ? 'Fitting crossbars' : 'Removing crossbars'

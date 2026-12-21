@@ -1,16 +1,17 @@
 import React from 'react'
 import { boxModel } from './roofKit.js'
 
-export function RoofBoxButton({ active, onClick }) {
+export function RoofBoxButton({ active, open, onClick }) {
   return (
     <button
       type="button"
       className="roof-button"
       aria-label="Roof box"
       aria-pressed={!!active}
+      aria-expanded={active ? open : undefined}
       title={
         active
-          ? `Remove ${boxModel} roof box and crossbars`
+          ? `${open ? 'Close' : 'Open'} ${boxModel} roof box`
           : `Install crossbars and ${boxModel} roof box`
       }
       onClick={onClick}

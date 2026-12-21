@@ -38,6 +38,7 @@ export function frameCamera(
   roofCloseUp = 0,
   tentDeploy = 0,
   kennel = null,
+  boxLid = 0,
 ) {
   const aspect = camera.aspect
   const verticalAngle = (span, distance) => (Math.atan(span / (2 * distance)) * 360) / Math.PI
@@ -84,11 +85,14 @@ export function frameCamera(
     x += 0.14 * camp
     z += 0.16 * camp
     x += (0.51 - x) * roofCloseUp
-    y += (1.96 - y) * roofCloseUp
+    const lift = ease(boxLid, 0.12, 1)
+    y += 0.28 * lift * (1 - closeUp)
+    y += (1.96 + 0.245 * lift - y) * roofCloseUp
     const span = Math.max(
       (4.28 + 1.21 * (1 - (1 - broadside) ** 2) + extraWidth + rack * 1.05 * broadside) / aspect,
       2.63 +
         0.22 * loadedRoof +
+        0.56 * lift +
         1.38 * camp +
         0.56 * tall * (1 - camp) +
         Math.max(0, Math.sin(e) - 0.105) * (3.94 + sides * 0.7 + rack),
