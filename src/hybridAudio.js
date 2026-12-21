@@ -10,7 +10,8 @@ export function hybridAudio() {
   const output = ctx.createGain()
   // A quiet cabin mix. Keep the recorded and synthesized layers together
   // so the starter, idle and automatic restarts share the same headroom.
-  output.gain.value = 0.14
+  const volume = 0.14
+  output.gain.value = volume
   output.connect(ctx.destination)
   const controller = new AbortController()
   const sources = new Set()
@@ -98,10 +99,11 @@ export function hybridAudio() {
     close,
     setActive(active) {
       if (disposed || ctx.state === 'closed') return
-      // Suspend the parked mix during either drive. Retain its playback
-      // position and let a later gesture retry a browser-blocked resume.
+      // Silence the bus immediately, even with an unlock pending, and
+      // freeze the audio clock until the parked garage is active again.
+      output.gain.value = active ? volume : 0
       if (active && ctx.state !== 'running') ctx.resume().catch(() => {})
-      if (!active && ctx.state !== 'suspended') ctx.suspend().catch(() => {})
+      if (!active) ctx.suspend().catch(() => {})
     },
     powerDown() {
       cue('off')

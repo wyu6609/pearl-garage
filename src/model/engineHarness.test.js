@@ -6,6 +6,7 @@ import { addEngineInternals } from './engineInternals.js'
 
 const components = new Map()
 const materials = new Set()
+const endpoints = new Map()
 addEngineHarness((section, name, geometry, color, move, metal, roughness) => {
   assert.equal(section, 'engineWiring')
   assert.ok(geometry.attributes.position.array.every(Number.isFinite))
@@ -18,6 +19,11 @@ addEngineHarness((section, name, geometry, color, move, metal, roughness) => {
     const old = components.get(name)
     assert.deepEqual(old.move, move)
     old.bounds.union(bounds)
+  }
+  if (geometry.isTubeGeometry || geometry.type === 'TubeGeometry') {
+    if (!endpoints.has(color)) endpoints.set(color, [])
+    for (const t of [0, 1])
+      endpoints.get(color).push(geometry.parameters.path.getPoint(t).multiplyScalar(0.001))
   }
   geometry.dispose()
 })
@@ -68,5 +74,43 @@ test('both engine bay looms meet the cabin pass-throughs', () => {
     const point = new Vector3(-1.21, y, z)
     assert.ok(components.get(name).bounds.containsPoint(point))
     assert.ok(components.get('Firewall grommet').bounds.containsPoint(point))
+  }
+})
+
+test('82111 and 82114 meet at both apron couplings and reach their connector pins', () => {
+  function terminates(color, name) {
+    const plug = components.get(name)
+    assert.ok(
+      endpoints.get(color).some((p) => plug.bounds.containsPoint(p)),
+      name,
+    )
+    assert.deepEqual(plug.move, components.get('Engine room main harness').move)
+  }
+  for (const side of ['Left', 'Right']) {
+    const joint = side + ' front harness coupling'
+    terminates(0x82c6f4, joint)
+    terminates(0xe8ad30, joint)
+    terminates(0xe8ad30, side + ' headlamp connector')
+    terminates(0xe8ad30, side + ' headlamp connector outer branch')
+    for (let i = 1; i <= 4; i++) terminates(0x82c6f4, side + ' apron connector ' + i)
+  }
+})
+test('apron ground studs, clamps and ECM mounting screws separate from their seats', () => {
+  function disjoint(a, b) {
+    const moved = (name) => {
+      const { bounds, move } = components.get(name)
+      return bounds.clone().translate(new Vector3(...move))
+    }
+    assert.ok(components.get(a).bounds.intersectsBox(components.get(b).bounds), a)
+    assert.ok(!moved(a).intersectsBox(moved(b)), b)
+  }
+  for (const side of ['Left', 'Right']) {
+    disjoint(side + ' apron ground', side + ' apron ground bolt')
+    disjoint(side + ' loom support', side + ' loom support bolt')
+  }
+  for (const bracket of ['ECM bracket 1', 'ECM bracket 2']) {
+    disjoint(bracket, bracket + ' screws')
+    disjoint(bracket, bracket + ' foot bolt')
+    disjoint(bracket, 'Engine control module')
   }
 })

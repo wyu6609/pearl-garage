@@ -8,6 +8,7 @@ const tabs = {
     ['lampLeft', 'Headlight'],
     ['rearLampLeft', 'Tail light'],
     ['frontLeft', 'Doors'],
+    ['roofSkin', 'Roof'],
     ['frontWheel', 'Wheels & brakes'],
   ],
   chassis: [
@@ -31,6 +32,7 @@ const tabs = {
     ['suspension', 'Suspension'],
     ['exhaust', 'Exhaust'],
     ['floor', 'Tank & shields'],
+    ['underCover', 'Under cover'],
   ],
   bikes: ['Bikes', ['rack', 'Rack'], ['inner', 'Inner Trek'], ['outer', 'Outer Trek']],
 }
@@ -63,7 +65,25 @@ const wheels = [
   ['rearBrake', 'Rear brake'],
 ]
 
+const wiring = [
+  ['wiring', 'Wiring'],
+  ['engineWiring', 'Engine bay'],
+  ['cabinWiring', 'Body'],
+  ['forwardCamera', 'Sensors'],
+]
+const sensors = [
+  ['forwardCamera', 'Front cam'],
+  ['backupCamera', 'Rear cam'],
+  ['frontRadar', 'Radar'],
+  ['leftRadar', 'Blind spot'],
+]
+const routes = {
+  wiring: [['#82c6f4', 'Engine'], ['#e8ad30', 'Lights'], ['#1a897b', 'Body'], ['#d83836', '12 V']],
+  cabinWiring: [['#287baa', 'Dash'], ['#586d83', 'Roof'], ['#1a897b', 'Doors'], ['#d83836', '12 V']],
+  engineWiring: [['#82c6f4', '82111 · Engine'], ['#e8ad30', '82114 · Front'], ['#d83836', '12 V']],
+}
 const hints = {
+  roofSkin: 'Roof panel · Moonroof · Flush rails',
   rearLampLeft: 'Left · Quarter panel and liftgate',
   chassis: 'Body rails · Side trim · Bumpers · Hitch',
   frame: '40% opens the deck · 100% lifts the spare',
@@ -72,7 +92,11 @@ const hints = {
   frontBumper: 'Front · Grille, absorber and impact beam',
   rearBumper: 'Rear · Cover, reinforcement and reflectors',
   hitch: 'CURT Class 3 · 2″ receiver · One welded unit',
-  wiring: '12 V · Harnesses, sensors and fuse blocks',
+  forwardCamera: 'Windshield · Forward recognition camera',
+  backupCamera: 'Liftgate · Rear camera and optics',
+  frontRadar: 'Grille · Millimeter-wave radar',
+  leftRadar: 'Rear bumper · Left blind spot radar',
+  underCover: 'Engine shields · Oil service access door',
   frontLeft: 'Front left · Driver door',
   frontRight: 'Front right · Passenger door',
   rearLeft: 'Rear left · Door and quarter window',
@@ -118,11 +142,11 @@ export function ExplodedControls({ state, controls, stage, trigger, onDone }) {
   const { mode, amount, target, part } = state
   const level = Math.round(amount * 100)
   const group = state.group
-  const detail = [transmission, doors, bumpers, trim, wheels].find((items) =>
+  const detail = [sensors, wiring, transmission, doors, bumpers, trim, wheels].find((items) =>
     items.some(([id]) => id === mode),
   )
   const options = detail
-    ? [[group, 'Back'], ...detail]
+    ? [[detail === sensors ? 'wiring' : group, 'Back'], ...detail]
     : [[group, 'Overview'], ...tabs[group].slice(1)]
   const change = (id, tab = group) => controls.current.inspectSystem(id, tab)
   return (
@@ -174,7 +198,16 @@ export function ExplodedControls({ state, controls, stage, trigger, onDone }) {
               {part}
             </>
           ) : (
-            (hints[mode] ?? 'Drag to rotate · Tap a part to trace it')
+            routes[mode] ? (
+              <span className="assembly-routes">
+                {routes[mode].map(([color, label]) => (
+                  <span key={label}>
+                    <i style={{ backgroundColor: color }} />
+                    {label}
+                  </span>
+                ))}
+              </span>
+            ) : (hints[mode] ?? 'Drag to rotate · Tap a part to trace it')
           )}
         </div>
         <div className="assembly-strip">

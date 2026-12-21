@@ -507,3 +507,19 @@ body:has([data-exploded='true']) {
     width: 37px;
   }
 }
+.assembly-routes, .assembly-routes > span {
+  display: inline-flex;
+  align-items: center;
+  gap: clamp(8px, 2.5vw, 18px);
+}
+.assembly-routes > span {
+  gap: 5px;
+  font-size: clamp(11px, 3vw, 13px);
+  font-weight: 580;
+}
+.assembly-routes i {
+  width: 12px;
+  height: 5px;
+  border-radius: 3px;
+  box-shadow: inset 0 0 0 1px #1d27331a;
+}

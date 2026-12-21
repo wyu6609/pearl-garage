@@ -24,7 +24,7 @@ function duration(phase) {
   return (lo + Math.random() * (hi - lo)) * 1000
 }
 
-export function createHybrid(refresh, createAudio = hybridAudio) {
+export function createHybrid(refresh, { createAudio = hybridAudio, inspecting = false } = {}) {
   const restored = unsavedPower ?? read('hybrid', false) === true
   const saved = restored ? pausedCycle : null
   pausedCycle = null
@@ -32,6 +32,7 @@ export function createHybrid(refresh, createAudio = hybridAudio) {
     remainingMs = saved?.remainingMs ?? duration(phase),
     highBeams = false,
     audio = null,
+    shutdownAudio = null,
     audioReady = false,
     audioError = false
   let timer = null,
@@ -53,7 +54,7 @@ export function createHybrid(refresh, createAudio = hybridAudio) {
     timer = null
   }
   function resume() {
-    if (driving || !phase.next || timer !== null || document.hidden || shuttingDown) return
+    if (driving || inspecting || !phase.next || timer !== null || document.hidden || shuttingDown) return
     dueAt = performance.now() + remainingMs
     timer = setTimeout(() => {
       timer = null
@@ -79,8 +80,11 @@ export function createHybrid(refresh, createAudio = hybridAudio) {
   function powerOff() {
     savePower(false)
     highBeams = false
-    if (audioReady) audio.powerDown()
-    else audio?.close()
+    if (audioReady) {
+      shutdownAudio?.close()
+      shutdownAudio = audio
+      audio.powerDown()
+    } else audio?.close()
     audio = null
     audioReady = audioError = false
     change(phases.off)
@@ -96,7 +100,7 @@ export function createHybrid(refresh, createAudio = hybridAudio) {
     refresh()
   }
   function unlockSound() {
-    if (!soundEnabled || audioError || shuttingDown || driving || document.hidden || !phase.next)
+    if (!soundEnabled || audioError || shuttingDown || driving || inspecting || document.hidden || !phase.next)
       return
     if (audio) {
       audio.setActive(true)
@@ -146,7 +150,7 @@ export function createHybrid(refresh, createAudio = hybridAudio) {
     }
   }
   function syncActivity() {
-    const active = !document.hidden && !driving
+    const active = !document.hidden && !driving && !inspecting
     if (active) resume()
     else pause()
     audio?.setActive(active)
@@ -164,6 +168,18 @@ export function createHybrid(refresh, createAudio = hybridAudio) {
     state,
     frame,
     toggleSound,
+    // Inspection owns a separate effects bus. Preserve parked ignition, fuel
+    // cycle time and the driver's mute preference across both URL and UI entry.
+    setInspecting(active) {
+      if (active === inspecting) return
+      inspecting = active
+      if (active) {
+        shutdownAudio?.close()
+        shutdownAudio = null
+      }
+      syncActivity()
+      if (!active && !audio) unlockSound()
+    },
     setDriving(active) {
       driving = active
       syncActivity()
@@ -178,6 +194,7 @@ export function createHybrid(refresh, createAudio = hybridAudio) {
       shuttingDown = true
       pause()
       pausedCycle = phase.next ? { phase, remainingMs, changed } : null
+      shutdownAudio?.close()
       gestures.abort()
       document.removeEventListener('visibilitychange', syncActivity)
       releaseSound()

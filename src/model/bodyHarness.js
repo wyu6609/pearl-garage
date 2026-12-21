@@ -1,5 +1,7 @@
 import * as T from 'three'
 import { hub, axis } from './steering.js'
+import { rear } from './liftgate.js'
+import { shape } from './surface.js'
 
 // Inspection model in mm, +X aft and +Z driver side. Connector populations,
 // insulation colours and fuse positions are illustrative, not a service pinout.
@@ -19,9 +21,13 @@ const v = (p) => new T.Vector3(...p)
 const body = [0, 0.55, 0],
   battery = [0.53, 0.65, -0.44]
 const signs = [-1, 1]
+// Unplug at the kick panels. The dashboard follows its carrier while each
+// sill loom peels outward, clear of the seat rails and rear belt anchors.
+const dash = (z) => [-0.22, 1.07, 0.08 * z]
+const sill = (s) => [0, 0.55, s * 0.245]
 
-function tools(add, sheath) {
-  function put(name, g, color, move = body) {
+function tools(add, sheath, base = body) {
+  function put(name, g, color, move = base) {
     const metal = color === steel || color === brass
     add(
       'wiring',
@@ -43,10 +49,10 @@ function tools(add, sheath) {
 
   // A local +X axis keeps locking tabs, insulation fan-out and the terminal
   // face on the last tangent of each loom, including vertical connections.
-  function plug(name, end, dir, shell) {
+  function plug(name, end, dir, shell, move) {
     const rotation = new T.Quaternion().setFromUnitVectors(forward, dir)
     function part(g, color) {
-      put(name, g.applyQuaternion(rotation).translate(...end), color)
+      put(name, g.applyQuaternion(rotation).translate(...end), color, move)
     }
     const block = (color, x, y, z, w, h, d) =>
       part(new T.BoxGeometry(w, h, d).translate(x, y, z), color)
@@ -72,12 +78,12 @@ function tools(add, sheath) {
 
   // The last station is the mating face. End the tape before it so the
   // free conductors enter the back of the housing without doubling back.
-  function run(name, r, stations, shell, clips = [], move = body, color = sheath) {
+  function run(name, r, stations, shell, clips = [], move = base, color = sheath) {
     const points = stations.map(v)
     if (shell) {
       const end = points.at(-1),
         dir = end.clone().sub(points.at(-2)).normalize()
-      plug(name, end.toArray(), dir, shell)
+      plug(name, end.toArray(), dir, shell, move)
       end.addScaledVector(dir, -53)
     }
     const path = new T.CatmullRomCurve3(points)
@@ -93,16 +99,40 @@ function tools(add, sheath) {
       disc(name, steel, p.addScaledVector(normal, -r - 4).toArray(), 5, 8, move, normal, 6)
     }
   }
-  return { box, disc, run, put }
+  // The short pigtails inside doors use smaller sealed plugs. The keyed
+  // mating face and locking tab follow the last length of wire.
+  function lead(name, stations, move, terminal = nylon, radius = 4.7) {
+    const points = stations.map(v)
+    const path = new T.CatmullRomCurve3(points)
+    put(name, new T.TubeGeometry(path, points.length * 3, radius, 6), sheath, move)
+    if (!terminal) return
+    const end = points.at(-1)
+    const q = new T.Quaternion().setFromUnitVectors(forward, end.clone().sub(points.at(-2)).normalize())
+    function block(color, x, y, w, h, d) {
+      put(
+        name,
+        new T.BoxGeometry(w, h, d)
+          .translate(x, y, 0)
+          .applyQuaternion(q)
+          .translate(...end.toArray()),
+        color,
+        move,
+      )
+    }
+    block(terminal, -10, 0, 18, 14, 20)
+    block(tape, -1, 0, 3, 11, 16)
+    block(steel, -11, 8, 10, 3, 7)
+  }
+  return { box, disc, run, put, lead }
 }
 
-function dashboard({ box, disc, run, put }) {
+function junctionBlock({ box, disc }) {
   const junction = 'Instrument panel junction block · Body ECU'
   box(junction, nylon, [-761, 830, 622], [151, 154, 101])
   box(junction, charcoal, [-761, 830, 566], [139, 137, 15])
   for (const x of [-837, -685]) {
     box(junction, steel, [x, 848, 625], [26, 56, 8])
-    for (const y of [830, 865]) disc(junction, steel, [x, y, 632], 7, 8, body, v([0, 0, 1]), 6)
+    for (const y of [830, 865]) disc(junction, steel, [x, y, 632], 7, 8, undefined, v([0, 0, 1]), 6)
   }
   for (const z of [595, 627, 659])
     for (const y of [797, 852]) {
@@ -118,12 +148,11 @@ function dashboard({ box, disc, run, put }) {
   ]) {
     box(junction, tape, [x, y, 675], [33, 28, 8])
     box(junction, blue, [x, y, 680], [28, 23, 10])
-    disc(junction, black, [x, y, 688], 11, 13, body, v([0, 0, 1]))
+    disc(junction, black, [x, y, 688], 11, 13, undefined, v([0, 0, 1]))
   }
   for (let i = 0; i < 5; i++) box(junction, nylon, [-731 + i * 9, 846, 674], [4, 102, 7])
   box(junction, tape, [-785, 785, 674], [77, 26, 3])
-  for (let i = 0; i < 12; i++)
-    box(junction, nylon, [-816 + i * 5, 785, 676], [i % 3 ? 1.5 : 3, 15, 2])
+  for (let i = 0; i < 12; i++) box(junction, nylon, [-816 + i * 5, 785, 676], [i % 3 ? 1.5 : 3, 15, 2])
 
   const fuse = 'Cabin fuse panel · Mini blade fuses'
   box(fuse, tape, [-761, 749, 622], [148, 14, 100])
@@ -134,16 +163,15 @@ function dashboard({ box, disc, run, put }) {
         z = 595 + j * 27
       box(fuse, black, [x, 741, z], [11, 4, 20])
       if (i === 7 && j === 2) continue
-      const move = [0, 0.523, 0]
-      for (const s of signs) box(fuse, brass, [x, 737, z + s * 5], [2, 11, 3.5], move)
-      box(fuse, caps[(i * 5 + j * 2) % caps.length], [x, 728, z], [8, 10, 16], move)
+      for (const s of signs) box(fuse, brass, [x, 737, z + s * 5], [2, 11, 3.5])
+      box(fuse, caps[(i * 5 + j * 2) % caps.length], [x, 728, z], [8, 10, 16])
     }
-  const lid = [0, 0.451, 0]
-  box('Cabin fuse cover', black, [-761, 717, 622], [155, 7, 105], lid)
-  for (const s of signs) box('Cabin fuse cover', tape, [-761, 730, 622 + s * 51], [155, 25, 4], lid)
-  for (let i = -3; i <= 3; i++)
-    box('Cabin fuse cover', tape, [-761 + 19 * i, 713, 622], [4, 3, 72], lid)
+  box('Cabin fuse cover', black, [-761, 717, 622], [155, 7, 105])
+  for (const s of signs) box('Cabin fuse cover', tape, [-761, 730, 622 + s * 51], [155, 25, 4])
+  for (let i = -3; i <= 3; i++) box('Cabin fuse cover', tape, [-761 + 19 * i, 713, 622], [4, 3, 72])
+}
 
+function dashboard({ box, run, put }) {
   run(
     'Firewall · Instrument panel harness',
     14,
@@ -298,7 +326,7 @@ function dashboard({ box, disc, run, put }) {
   )
 }
 
-function sides({ box, disc, run }, s) {
+function sides({ disc, run }, s, { box }, dashRun) {
   const side = s > 0 ? 'Left ' : 'Right '
   const yoke = s > 0 ? [-761, 830, 667] : [-829, 877, -665]
   const route = (name, r, points, shell, clips) =>
@@ -310,15 +338,10 @@ function sides({ box, disc, run }, s) {
       clips,
     )
   const foot = [-818, 754, 721 * s]
-  run(side + 'kick panel junction', 11, [yoke, [-803, 820, 712 * s], foot])
+  dashRun(side + 'kick panel junction', 11, [yoke, [-803, 820, 712 * s], foot])
   box(side + 'kick panel junction', nylon, foot, [62, 85, 40])
   for (let i = -1; i <= 1; i++)
-    box(
-      side + 'kick panel junction',
-      i ? charcoal : blue,
-      [-783, 754 + i * 25, 721 * s],
-      [16, 20, 31],
-    )
+    box(side + 'kick panel junction', i ? charcoal : blue, [-783, 754 + i * 25, 721 * s], [16, 20, 31])
   route(
     'front door connector',
     9,
@@ -339,10 +362,12 @@ function sides({ box, disc, run }, s) {
       [-635, 434, 707],
       [-314, 430, 705],
       [161, 430, 705],
-      [473, 442, 697],
-      [782, 501, 692],
-      [974, 703, 622],
-      [1250, 822, 587],
+      [473, 442, 728],
+      [782, 501, 733],
+      [970, 651, 739],
+      [1188, 773, 745],
+      [1268, 807, 673],
+      [1343, 822, 587],
       [1540, 834, 582],
       [1771, 757, 635],
       [1920, 803, 709],
@@ -367,22 +392,25 @@ function sides({ box, disc, run }, s) {
     7,
     [
       [-314, 430, 705],
-      [-310, 421, 588],
-      [-229, 423, 451],
-      [-220, 512, 444],
+      [-310, 404, 588],
+      [-284, 401, 451],
+      [-220, 433, 444],
     ],
     nylon,
     [0.26],
   )
+  // Approach the 73 mm retaining ring from the front. The top of the
+  // sender sits just underneath the bench and has no room for a top plug.
   route(
     'fuel level sender',
     6,
     [
-      [473, 442, 697],
-      [497, 447, 584],
-      [534, 443, 475],
-      [553, 441, 414],
-      [585, 438, 339],
+      [473, 442, 728],
+      [470, 402, 663],
+      [468, 404, 565],
+      [455, 404, 453],
+      [449, 405, 348],
+      [518, 410, 339],
     ],
     nylon,
     [0.2, 0.56],
@@ -413,7 +441,143 @@ function sides({ box, disc, run }, s) {
     nylon,
     [0.13, 0.36, 0.59, 0.76],
   )
-  disc(side + 'liftgate entry seal', black, [1803, 1541, s * 340], 19, 9, body, forward)
+  disc(side + 'liftgate entry seal', black, [1803, 1541, s * 340], 19, 9, undefined, forward)
+}
+
+// The removable harnesses lift clear of the sill loom at the four bellows.
+// Match the stations in sideDoorParts and the switch shelf on each card.
+function door({ lead, disc }, s, back) {
+  const move = [back ? 0.14 : -0.14, 0.66, s * 0.28]
+  const label = (s > 0 ? 'Left ' : 'Right ') + (back ? 'rear' : 'front') + ' door · '
+  const branch = (name, points, terminal, r) =>
+    lead(
+      label + name,
+      points.map(([x, y, z]) => [x, y, z * s]),
+      move,
+      terminal,
+      r,
+    )
+  const x = back ? 214 : -795
+  const speaker = back ? 375 : -645
+  const rail = back ? 564 : -257
+  const latch = back ? 877 : 154
+  const start = [x, 754, 823],
+    audio = [speaker, 742, 790],
+    split = [rail, 734, 783]
+  const motor = [rail - 171, 738, 789]
+  const bend = [x + 84, 756, 798]
+  const shelf = back ? 528 : s > 0 ? -427 : -424
+  branch(
+    'Latch actuator',
+    [start, bend, audio, motor, split, [latch - 133, 739, 795], [latch - 47, back ? 745 : 835, 823]],
+    nylon,
+    7,
+  )
+  for (let i = 0; i < 6; i++)
+    disc(
+      label + 'Hinge boot',
+      i % 2 ? black : tape,
+      [x + i * 7, 754, 821 * s],
+      i % 2 ? 13 : 16,
+      7,
+      move,
+      forward,
+      8,
+    )
+  branch('Speaker', [audio, [speaker + 21, 715, 785], [speaker, 679, 796]], blue)
+  branch('Window lift motor', [motor, [rail - 192, 773, 787], [rail - 220, 834, 817]], blue)
+  branch('Window switch', [split, [shelf + 60, 748, 768], [shelf + 4, 773, 719], [shelf, 820, 709]])
+  if (!back)
+    branch(
+      'Mirror adjustment and turn signal',
+      [
+        bend,
+        [-734, 879, 792],
+        [-727, 1007, 797],
+        [-704, 1104, 855],
+        [-686, 1151, 965],
+        [-627, 1205, 982],
+      ],
+      blue,
+    )
+}
+
+function liftgate({ lead, disc }) {
+  // Follow the back door stamping and its two roof conduits. Using the
+  // body surface transform here accounts for the taper and tail rake.
+  const point = (z, y, d) =>
+    shape(rear(y / 1000, z / 1000) + d / 1000, y / 1000, z / 1000).map((n) => n * 1000)
+  const move = [0.36, 0.72, 0]
+  const branch = (name, stations, shell, r) => lead('Liftgate · ' + name, stations, move, shell, r)
+  for (const s of signs) {
+    const side = s > 0 ? 'Left ' : 'Right '
+    const upper = [1884, 1531, 340 * s],
+      outer = point(610 * s, 1272, -53)
+    const lower = point(267 * s, 1244, -49)
+    branch(
+      side + 'perimeter harness',
+      [
+        [1803, 1541, 340 * s],
+        [1842, 1560, 340 * s],
+        upper,
+        point(610 * s, 1528, -39),
+        point(660 * s, 1425, -41),
+        point(683 * s, 1322, -53),
+        outer,
+        point(484 * s, 1250, -47),
+        lower,
+        point(0, 1248, -59),
+      ],
+      null,
+      7,
+    )
+    disc(
+      'Liftgate · ' + side + 'roof boot',
+      black,
+      [1816, 1550, 340 * s],
+      14,
+      29,
+      move,
+      v([1, 0.55, 0]).normalize(),
+    )
+    branch(side + 'reverse lamp', [outer, point(576 * s, 1232, -50), point(542 * s, 1209, -50)], blue)
+    branch(side + 'plate lamp', [
+      lower,
+      point(238 * s, 1151, -55),
+      point(207 * s, 1095, -25),
+      point(207 * s, 1095, 27),
+    ])
+    if (s < 0) {
+      branch('Rear wiper motor', [lower, point(-252, 1300, -61), point(-167, 1318, -35)], blue)
+      branch('High-mounted stop lamp', [
+        upper,
+        [1861, 1557, -225],
+        [1869, 1571, -56],
+        [1912, 1584, 0],
+        shape(1.97, 1.585, 0).map((n) => n * 1000),
+      ])
+    } else {
+      branch('Lock actuator', [
+        lower,
+        point(310, 1119, -51),
+        point(244, 1052, -53),
+        point(227, 805, -53),
+        point(29, 739, -47),
+        point(0, 736, -31),
+      ])
+    }
+  }
+  branch(
+    'Backup camera',
+    [
+      point(0, 1248, -59),
+      point(56, 1175, -55),
+      point(77, 1095, -17),
+      point(77, 1095, 12),
+      point(77, 1095, 63),
+    ],
+    black,
+  )
 }
 
 function roof({ run }) {
@@ -440,8 +604,10 @@ function roof({ run }) {
     6,
     [
       [-338, 1523, 596],
-      [-105, 1572, 596],
-      [432, 1609, 589],
+      [-105, 1565, 596],
+      [128, 1587, 596],
+      [432, 1602, 594],
+      [716, 1607, 594],
       [803, 1611, 582],
       [897, 1632, 406],
       [902, 1630, 120],
@@ -496,49 +662,56 @@ function auxiliary({ box, disc, run }) {
   )
   disc('Battery negative · Body ground', steel, [2042, 742, -671], 14, 5, battery)
   disc('Battery negative · Body ground', steel, [2042, 748, -671], 7, 10, battery, up, 6)
+}
+
+function batteryFeed({ run }) {
   run(
     'Auxiliary battery · 12 V feed',
     9,
     [
       [-1210, 732, -375],
       [-1066, 710, -405],
-      [-931, 617, -552],
-      [-811, 458, -648],
-      [-679, 429, -672],
-      [-217, 426, -675],
-      [469, 434, -665],
-      [797, 498, -657],
-      [984, 699, -587],
-      [1266, 813, -556],
+      [-1005, 617, -605],
+      [-948, 560, -676],
+      [-811, 458, -683],
+      [-679, 429, -683],
+      [-217, 426, -681],
+      [469, 434, -701],
+      [797, 498, -702],
+      [1010, 659, -712],
+      [1188, 730, -715],
+      [1268, 778, -636],
+      [1343, 813, -556],
       [1537, 824, -551],
       [1690, 776, -552],
       [1762, 788, -571],
     ],
     null,
     [0.03, 0.11, 0.21, 0.32, 0.46, 0.57, 0.66, 0.75, 0.84, 0.96],
-    body,
-    red,
   )
-  run(
-    'Positive terminal · Fusible link',
-    9,
-    [
-      [1755, 787, -570],
-      [1784, 791, -571],
-      [1809, 790, -571],
-    ],
-    null,
-    [],
-    body,
-    red,
-  )
+  run('Positive terminal · Fusible link', 9, [
+    [1755, 787, -570],
+    [1784, 791, -571],
+    [1809, 790, -571],
+  ])
 }
 
-export function addBodyHarness(add) {
+export function addBodyHarness(add, hardware = add, overhead = add) {
+  // The battery and fixed junction blocks also appear with the looms hidden.
+  const fixed = tools(hardware, black)
+  junctionBlock(tools(hardware, black, dash(0.622)))
+  auxiliary(fixed)
   // Distinguish routes in the schematic while keeping clips and boots dark.
-  dashboard(tools(add, 0x287baa))
+  dashboard(tools(add, 0x287baa, dash(hub.z)))
   const floor = tools(add, 0x1a897b)
-  for (const s of signs) sides(floor, s)
-  roof(tools(add, 0x8561b5))
-  auxiliary(tools(add, black))
+  for (const s of signs) {
+    const lower = tools(add, 0x1a897b, sill(s))
+    const kick = dash(s * 0.721)
+    sides(lower, s, tools(hardware, black, kick), tools(add, 0x1a897b, kick).run)
+    door(floor, s, false)
+    door(floor, s, true)
+  }
+  liftgate(floor)
+  roof(tools(overhead, 0x586d83))
+  batteryFeed(tools(add, red, sill(-1)))
 }

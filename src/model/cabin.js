@@ -60,7 +60,10 @@ export function addCabin(kit, optics) {
   const shoulderY = (x) => roofY(x) - 0.012 * roll(x)
   const crown = (x, u, d) =>
     roof(x, u * (1 - 0.024 * roll(x) * MathUtils.smoothstep(Math.abs(u), 0.7, 1)), d)
-  const roofEdge = roofWithOpening(kit, m.paint, crown, nose, end)
+  let roofEdge
+  kit.assembly('roofSkin', () => {
+    roofEdge = roofWithOpening(kit, m.paint, crown, nose, end)
+  })
 
   function wind(u, v, d = 0) {
     const bottom = cowl(u)
@@ -93,7 +96,9 @@ export function addCabin(kit, optics) {
     }
     for (const s of [-1, 1]) grid(m.black, 5, 24, (u, v) => surface(s * mix(edge(v), 1, u), v, border))
   }
-  windshield(wind, smokedPane(0.725, 'windshield'), 0.053, 0.966, (v) => 0.97 - 0.037 * v ** 12)
+  kit.assembly('windscreen', () => {
+    windshield(wind, smokedPane(0.725, 'windshield'), 0.053, 0.966, (v) => 0.97 - 0.037 * v ** 12)
+  })
   addWipers(kit, wind)
   kit.section('hatch', () => {
     kit.assembly('gateGlass', () =>
@@ -104,12 +109,14 @@ export function addCabin(kit, optics) {
   for (const s of [-1, 1]) {
     const frontEdge = samples(20, (t) => mix(start, nose, t))
     const last = roofEdge.length - 1
-    grid(m.paint, last, 6, (u, t) => {
-      const x = roofEdge[Math.round(u * last)]
-      const a = crown(x, s)
-      const b = roof(x, s)
-      const c = side(x, shoulderY(x), s)
-      return a.map((v, i) => mix(mix(v, b[i], t), mix(b[i], c[i], t), t))
+    kit.assembly('roofSkin', () => {
+      grid(m.paint, last, 6, (u, t) => {
+        const x = roofEdge[Math.round(u * last)]
+        const a = crown(x, s)
+        const b = roof(x, s)
+        const c = side(x, shoulderY(x), s)
+        return a.map((v, i) => mix(mix(v, b[i], t), mix(b[i], c[i], t), t))
+      })
     })
     const tailEdge = samples(16, (t) => mix(1.57, 1.29, t))
     const upper = [
@@ -179,19 +186,25 @@ export function addCabin(kit, optics) {
       1.579,
       1.581,
     ]
-    kit.loft(
-      m.gloss,
-      stations.map((x) => {
-        const edge = Math.min(x + 0.233, 1.581 - x)
-        const breadth = Math.sqrt(MathUtils.smoothstep(edge, -0.003, 0.033))
-        const rise = MathUtils.smoothstep(edge, -0.019, 0.169)
-        return rail.map(([u, h]) => roof(x, s * (0.891 + breadth * u), 0.001 + h * rise))
-      }),
-    )
+    kit.assembly(s > 0 ? 'roofRailLeft' : 'roofRailRight', () => {
+      kit.loft(
+        m.gloss,
+        stations.map((x) => {
+          const edge = Math.min(x + 0.233, 1.581 - x)
+          const breadth = Math.sqrt(MathUtils.smoothstep(edge, -0.003, 0.033))
+          const rise = MathUtils.smoothstep(edge, -0.019, 0.169)
+          return rail.map(([u, h]) => roof(x, s * (0.891 + breadth * u), 0.001 + h * rise))
+        }),
+      )
+    })
   }
 
-  addAntenna(kit, roof)
+  kit.assembly('roofSkin', () => addAntenna(kit, roof))
   addSpoiler(kit, optics)
+  return {
+    side: (s) => roofEdge.map((x) => side(x, shoulderY(x), s)),
+    header: (front, u) => roof(front ? nose : end, u),
+  }
 }
 
 // Horizontal sections of the fin, in millimetres from the roof mount.

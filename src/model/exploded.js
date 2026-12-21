@@ -16,6 +16,7 @@ import { addLiftgateParts, liftgateMotion } from './liftgate.js'
 import { addFrontBumperParts, frontBumperMotion } from './frontBumper.js'
 import { addRearBumperParts, rearBumperMotion } from './rearBumper.js'
 import { hitchMotion } from './curtHitch.js'
+import { addRoofFasteners } from './roofFasteners.js'
 import { addSpareBay, cargoPose, cargoSections } from './spareBay.js'
 import { addUnderpinnings } from './underpinnings.js'
 
@@ -23,15 +24,24 @@ import { addUnderpinnings } from './underpinnings.js'
 // translation vector per vertex. Every triangle in a part moves rigidly.
 const transmission = ['transaxle', 'powerSplit', 'MG1', 'MG2']
 // Component IDs are also the render-batch keys used by the part picker.
+const roofAssembly = ['roofSkin', 'moonroof', 'roofRailLeft', 'roofRailRight']
+const cabinElectrical = ['wiring', 'distribution', 'roofWiring', 'forwardCamera']
 const bodySections = new Set([
-  ...cargoSections, 'wiring', 'engineWiring',
+  ...cargoSections, ...cabinElectrical, ...roofAssembly, 'engineWiring', 'underCover',
+  'backupCamera', 'frontRadar', 'leftRadar', 'rightRadar',
   'chassis', 'leftTrim', 'rightTrim', 'frontLeft', 'frontRight', 'rearLeft', 'rearRight',
   'frontBumper', 'rearBumper', 'hitch', 'liftgate', 'rearLampLeft', 'rearLampRight',
 ])
 const systems = {
   ...Object.fromEntries([...bodySections].map((id) => [id, [id]])),
-  wiring: ['wiring', 'engineWiring'],
-  chassis: ['chassis', ...cargoSections, 'leftTrim', 'rightTrim', 'frontBumper', 'rearBumper', 'hitch'],
+  roofSkin: roofAssembly,
+  wiring: [...cabinElectrical, 'engineWiring'],
+  cabinWiring: cabinElectrical,
+  frontBumper: ['frontBumper', 'frontRadar'],
+  rearBumper: ['rearBumper', 'leftRadar', 'rightRadar'],
+  liftgate: ['liftgate', 'backupCamera'],
+  chassis: ['chassis', ...cargoSections, 'leftTrim', 'rightTrim', 'frontBumper', 'rearBumper', 'hitch',
+    'frontRadar', 'leftRadar', 'rightRadar'],
   frame: ['chassis', ...cargoSections],
   powerSplit: ['powerSplit'],
   MG1: ['MG1'],
@@ -49,10 +59,10 @@ const systems = {
   rear: ['rear'],
   exhaust: ['exhaust'],
   suspension: ['brakes', 'strut', 'suspension'],
-  floor: ['floor'],
+  floor: ['floor', 'underCover'],
   engine: ['engine', ...transmission, 'bay', 'inverter', 'engineWiring'],
   hybrid: ['inverter', ...transmission, 'battery', 'cables', 'rear'],
-  underside: ['chassis', 'sparePan', 'hitch', 'suspension', 'exhaust', 'floor', 'rear', 'brakes', 'strut'],
+  underside: ['chassis', 'sparePan', 'hitch', 'suspension', 'exhaust', 'floor', 'underCover', 'rear', 'brakes', 'strut'],
 }
 const side = (z) => (z < 0 ? -1 : 1)
 const layer = (section, name, ...offset) => ({ section, name, offset })
@@ -71,7 +81,11 @@ function bodyMotion(panel, assembly, center, extent, source) {
       ? { ...layer(section, label + 'liftgate lamp · Reverse', 1.54, 1.43, 0.24 * s), onGate: true }
       : layer(section, label + 'outer lamp · Stop and turn', 1.45, 1.39, 0.49 * s)
   }
-  if (panel === 'hatch') return liftgateMotion(assembly, s, center, source)
+  if (panel === 'hatch') {
+    const part = liftgateMotion(assembly, s, center, source)
+    if (assembly === 'gateCamera') part.section = 'backupCamera'
+    return part
+  }
   const lamp = headlampMotion(assembly, s)
   if (lamp) return lamp
   const bodyPart =
@@ -79,10 +93,23 @@ function bodyMotion(panel, assembly, center, extent, source) {
     hitchMotion(assembly, s) ??
     frontBumperMotion(assembly, s) ??
     rearBumperMotion(assembly, s) ??
-    chassisMotion(assembly, s, center)
+    chassisMotion(assembly === 'wheelLiner' ? 'chassisLiner' : assembly, s, center)
   if (bodyPart) return bodyPart
   if (assembly === 'visor') return layer('shell', 'Auto Clover rain guard', 0.12, 1.63, s * 0.4)
   switch (assembly) {
+    // One translation per component, even where different finishes or a
+    // moonroof opening divide a continuous stamping into multiple meshes.
+    case 'roofSkin':
+      return layer(assembly, 'Roof panel and headliner', 0, 1.94, 0)
+    case 'moonroof':
+      return layer(assembly, 'Moonroof glass and seal', 0, 2.32, 0)
+    case 'roofRailLeft':
+    case 'roofRailRight':
+      return layer(assembly, (s > 0 ? 'Left' : 'Right') + ' · Gloss black flush rail', 0, 2.16, s * 0.3)
+    case 'windscreen':
+      return layer('shell', 'Windshield and mirror', -0.2, 1.67, 0)
+    case 'pillarLiner':
+      return layer('shell', 'A-pillar trim', -0.04, 1.48, s * 0.1)
     case 'bulkhead':
       return layer('shell', 'Engine bay structure', 0.17, 1.06, 0.16 * z)
     case 'intake':
@@ -123,13 +150,7 @@ function bodyMotion(panel, assembly, center, extent, source) {
         0.55 + 0.18 * y, 0.22 * z)
     case 'roof':
       if (x < -0.76) return layer('shell', 'Windshield and cowl', -0.2, 1.67, 0)
-      return layer(
-        'shell',
-        y > 1.58 ? 'Roof and rails' : 'Pillars and quarter glass',
-        0.08 * x,
-        y > 1.58 ? 1.88 : 1.48,
-        0.14 * z,
-      )
+      return layer('shell', 'Pillars and quarter glass', 0.08 * x, 1.48, 0.14 * z)
     default:
       if (x < -2.03 && extent.z > 1) return layer('shell', 'Front fascia', -1.09, 0.74, 0)
       if (x > 2.06 && extent.z > 1) return layer('shell', 'Rear valance', 0.76, 0.65, 0)
@@ -176,9 +197,21 @@ function mechanicalBatches(output) {
   addUnderpinnings(add)
   addChassisParts(add)
   addSpareBay(add)
-  addBodyHarness(add)
+  addRoofFasteners(add)
+  // Insulated runs live behind the trim. Uncover them only in the wiring
+  // diagrams, with the headliner branch separated from the floor looms.
+  addBodyHarness(
+    add,
+    (_, ...item) => add('distribution', ...item),
+    (_, name, g, color, move, ...finish) =>
+      add('roofWiring', name, g, color, [-0.07, 1.67, 0.035], ...finish),
+  )
   addEngineHarness(add)
-  addDriverAssist(add)
+  const sensors = { wiring: 'forwardCamera', liftgate: 'backupCamera', frontBumper: 'frontRadar' }
+  addDriverAssist((section, name, g, color, move, ...finish) => {
+    const id = section === 'rearBumper' ? (move[2] > 0 ? 'leftRadar' : 'rightRadar') : sensors[section]
+    add(id, name, g, color, move, ...finish)
+  })
   addSideDoorParts(add)
   addLiftgateParts(add)
   addFrontBumperParts(add)
@@ -278,9 +311,9 @@ function copyAssembly(source, kind, output) {
         wheelMotion(source.name, center.z)
     } else if (kind === 'rack') motion = rackMotion(source.name)
     else if (kind === 'inner' || kind === 'outer') motion = bikeMotion(kind, assembly, pose)
-    else if (kind === 'bars') motion = layer('bars', source.name || 'Crossbar', 0, 2.2, 0)
-    else if (kind === 'box') motion = layer('roofkit', boxModel, 0, 2.56, 0)
-    else if (kind === 'tent') motion = layer('tentkit', 'Roof tent', 0, 2.56, 0)
+    else if (kind === 'bars') motion = layer('bars', source.name || 'Crossbar', 0, 2.59, 0)
+    else if (kind === 'box') motion = layer('roofkit', boxModel, 0, 2.94, 0)
+    else if (kind === 'tent') motion = layer('tentkit', 'Roof tent', 0, 2.94, 0)
     else
       motion = bodyMotion(
         kind,
@@ -533,9 +566,10 @@ export function makeExploded(parts, wheels) {
       } else {
         mesh.visible =
           (installed[mesh.name] ?? true) &&
-          (mode === 'all' ||
-            systems[mode].includes(mesh.name) ||
-            (mode === 'liftgate' && mesh.userData.ranges[0].onGate === true))
+          (mode === 'all'
+            ? mesh.name !== 'roofWiring' && mesh.name !== 'wiring'
+            : systems[mode].includes(mesh.name) ||
+              (mode === 'liftgate' && mesh.userData.ranges[0].onGate === true))
       }
       if (!mesh.visible) continue
       spread(mesh, amount, mode)

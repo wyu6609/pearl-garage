@@ -16,6 +16,9 @@ const red = 0xd83836,
   yellow = 0xebab28,
   green = 0x35a07c
 const metals = new Set([zinc, darkSteel, brass, copper])
+// Callout colors from the wire routing plate, not insulation color codes.
+const engineRoom = 0x82c6f4 // 82111
+const forward = 0xe8ad30 // 82114
 const loom = [-210, 415, 0]
 const yAxis = new T.Vector3(0, 1, 0)
 
@@ -126,7 +129,7 @@ export function addEngineHarness(add) {
   ])
     box(cap, ivory, [-1696, 979, 518], dims, capMove)
 
-  // Finned ECM beside the PCU. Both lever-lock plugs lift off the terminal beds.
+  // Finned ECM (89661) beside the PCU. Both lever-lock plugs lift off the terminal beds.
   const ecu = 'Engine control module'
   const pcm = [235, 361, 640]
   box(ecu, darkSteel, [-1545, 955, 390], [169, 120, 37], pcm, 6)
@@ -138,8 +141,20 @@ export function addEngineHarness(add) {
     const mount = [235 + s * 53, 345, 646]
     box(bracket, zinc, [-1545 + s * 86, 936, 390], [5, 105, 32], mount)
     box(bracket, zinc, [-1545 + s * 99, 885, 390], [31, 6, 32], mount)
-    for (const y of [916, 974])
-      pin(bracket, darkSteel, [-1545 + s * 91, y, 390], 6, 6, mount, 6, true)
+    for (const z of [375, 405])
+      box(bracket, darkSteel, [-1545 + s * 92, 929, z], [13, 83, 3], mount)
+    const bolts = bracket + ' screws'
+    const pulled = [235 + s * 113, 345, 646]
+    for (const y of [916, 974]) {
+      pin(bolts, zinc, [-1545 + s * 83, y, 390], 3.5, 16, pulled, 10, true)
+      pin(bolts, darkSteel, [-1545 + s * 90, y, 390], 8, 3, pulled, 12, true)
+      pin(bolts, zinc, [-1545 + s * 94, y, 390], 6, 6, pulled, 6, true)
+    }
+    const foot = bracket + ' foot bolt'
+    const up = [mount[0], mount[1] + 145, mount[2]]
+    pin(foot, darkSteel, [-1545 + s * 105, 880, 390], 4, 20, up)
+    pin(foot, zinc, [-1545 + s * 105, 889, 390], 8, 3, up)
+    pin(foot, zinc, [-1545 + s * 105, 894, 390], 6, 7, up, 6)
     const plug = 'ECM lever connector ' + (s < 0 ? 'A' : 'B')
     const top = [235, 439, 640]
     box(ecu, boot, [x, 1017, 390], [74, 8, 30], pcm)
@@ -159,7 +174,7 @@ export function addEngineHarness(add) {
         [-1418, 1015, 369],
       ],
       8,
-      boot,
+      engineRoom,
       top,
     )
   }
@@ -174,6 +189,17 @@ export function addEngineHarness(add) {
   ]) {
     pin('Firewall grommet', sleeve, [-1210, y, z], 26, 19, loom, 20, true)
     pin('Firewall grommet', boot, [-1221, y, z], 19, 9, loom, 20, true)
+    for (let i = 0; i < 5; i++)
+      pin(
+        'Firewall grommet',
+        i % 2 ? boot : sleeve,
+        [-1228 - i * 5, y, z],
+        22 - i * 1.5,
+        5,
+        loom,
+        16,
+        true,
+      )
   }
   cable(
     feed,
@@ -212,7 +238,7 @@ export function addEngineHarness(add) {
       [-1523, 871, 467],
     ],
     15,
-    boot,
+    engineRoom,
     loom,
     [0.28, 0.72],
   )
@@ -224,6 +250,99 @@ export function addEngineHarness(add) {
       [-1418, 1015, 369],
     ],
     11,
+    engineRoom,
+  )
+  // The 82111 cross-cowl run joins the left and right apron branches.
+  const left = [-1310, 835, 361]
+  const right = [-1300, 842, -375]
+  cable(
+    main,
+    [left, [-1280, 916, 292], [-1283, 933, 156], [-1282, 930, -117], [-1295, 903, -262], right],
+    12,
+    engineRoom,
+    loom,
+    [0.28, 0.72],
+  )
+  cable(main, [right, [-1280, 790, -375], [-1246, 732, -375]], 10, engineRoom)
+  // Branch and terminal centers are also used by the split front harness.
+  const apronEnd = (s) => [-1837, 865, s * 605]
+  for (const s of [-1, 1]) {
+    const side = s > 0 ? 'Left' : 'Right'
+    const shoulder = [-1343, 917, 625 * s]
+    const spur = [-1593, 921, 632 * s]
+    const fork = [-1734, 889, 619 * s]
+    cable(
+      main,
+      [
+        s > 0 ? left : right,
+        [-1290, 876, 497 * s],
+        shoulder,
+        [-1478, 923, 646 * s],
+        spur,
+        fork,
+        apronEnd(s),
+      ],
+      11,
+      engineRoom,
+      loom,
+      [0.2, 0.46, 0.75],
+    )
+    const joint = side + ' front harness coupling'
+    box(joint, casing, apronEnd(s), [49, 29, 35], loom, 4)
+    box(joint, ivory, [-1845, 865, 605 * s], [12, 33, 40], loom)
+    box(joint, forward, [-1857, 865, 605 * s], [6, 28, 30], loom)
+    // Short breakouts at the cowl and lamp support.
+    for (const [i, [start, x, y, z]] of [
+      [shoulder, -1251, 945, 565],
+      [spur, -1542, 984, 562],
+      [fork, -1795, 932, 488],
+      [fork, -1801, 851, 737],
+    ].entries()) {
+      const plug = side + ' apron connector ' + (i + 1)
+      cable(main, [start, [(start[0] + x) / 2, y + 6, start[2]], [x, y, z * s]], 5, engineRoom)
+      box(plug, sleeve, [x, y, s * z], [24, 20, 27], loom, 2)
+      box(plug, ivory, [x, y + 10, z * s], [12, 4, 16], loom)
+      box(plug, engineRoom, [x - 12, y, z * s], [4, 16, 23], loom)
+    }
+    // Crimped ground lug and a separate flanged bolt on each inner wing.
+    const lug = side + ' apron ground'
+    const terminal = [-1550, 934, 733 * s]
+    cable(lug, [spur, [-1552, 934, 674 * s], [-1550, 934, 720 * s]], 5, engineRoom)
+    box(lug, brass, [-1550, 934, 718 * s], [11, 5, 16], loom)
+    box(lug, boot, [-1550, 934, 707 * s], [13, 12, 14], loom, 3)
+    const eye = new T.TorusGeometry(8, 3, 6, 16).rotateX(Math.PI / 2)
+    piece(lug, brass, eye.translate(...terminal), loom)
+    const bolt = lug + ' bolt'
+    const lift = [loom[0], loom[1] + 67, 0]
+    pin(bolt, darkSteel, [-1550, 927, 733 * s], 4, 23, lift)
+    pin(bolt, zinc, [-1550, 938, 733 * s], 11, 3, lift)
+    pin(bolt, zinc, [-1550, 943, 733 * s], 7, 7, lift, 6)
+    const bracket = side + ' loom support'
+    const mount = [loom[0], loom[1] - 64, 0]
+    box(bracket, darkSteel, [-1478, 909, 667 * s], [24, 5, 74], mount)
+    box(bracket, zinc, [-1478, 896, 702 * s], [24, 28, 5], mount)
+    const clamp = new T.TorusGeometry(13, 3, 6, 16).rotateY(Math.PI / 2)
+    piece(bracket, sleeve, clamp.translate(-1478, 923, 646 * s), mount)
+    pin(bracket + ' bolt', zinc, [-1478, 915, 691 * s], 7, 7, lift, 6)
+    pin(bracket + ' bolt', darkSteel, [-1478, 902, 691 * s], 4, 20, lift)
+  }
+  // The upper support run is separate from 82114 below it.
+  cable(
+    main,
+    [
+      [-1734, 889, 619],
+      [-1815, 902, 465],
+      [-1873, 911, 330],
+      [-1906, 919, 184],
+      [-1913, 910, -120],
+      [-1873, 911, -330],
+      [-1815, 902, -465],
+      [-1734, 889, -619],
+    ],
+    8,
+    engineRoom,
+    loom,
+    [0.33, 0.68],
   )
   cable(
     ignition,
@@ -288,7 +407,7 @@ export function addEngineHarness(add) {
       [-2006, 863, -385],
     ],
     9,
-    boot,
+    forward,
     loom,
     [0.12, 0.49, 0.83],
   )
@@ -318,10 +437,19 @@ export function addEngineHarness(add) {
         [-2078, y + 45, z],
       ],
       4,
+      forward,
     )
     const lamp = (s > 0 ? 'Left' : 'Right') + ' headlamp connector'
     const branch = s > 0 ? [-1832, 818, 375] : [-2006, 863, -385]
-    cable(front, [branch, [-1937, 830, 463 * s], [-1927, 845, 564 * s], [-1911, 902, 614 * s]], 7)
+    const split = [-1927, 845, 564 * s]
+    cable(front, [branch, [-1937, 830, 463 * s], split, [-1911, 902, 614 * s]], 7, forward, loom, [
+      0.52,
+    ])
+    cable(front, [split, [-1894, 850, 590 * s], apronEnd(s)], 7, forward)
+    const end = [-1871, 813, 746 * s]
+    cable(front, [split, [-1980, 813, 613 * s], [-1951, 801, 712 * s], end], 6, forward)
+    box(lamp + ' outer branch', boot, end, [27, 24, 24], loom, 3)
+    box(lamp + ' outer branch', forward, [-1861, 813, 746 * s], [6, 26, 28], loom)
     box(lamp, casing, [-1910, 908, 615 * s], [31, 27, 43], loom, 3)
     box(lamp, blue, [-1910, 923, 615 * s], [26, 5, 39], loom)
     for (let k = -2; k <= 2; k++) box(lamp, brass, [-1910, 929, 615 * s + k * 6], [3, 9, 2], loom)
@@ -403,7 +531,7 @@ export function addEngineHarness(add) {
     280,
     [-251, 555, 603],
     [
-      [-1832, 818, 375],
+      [-1873, 911, 330],
       [-1861, 922, 353],
       [-1889, 983, 337],
     ],

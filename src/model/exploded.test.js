@@ -30,6 +30,13 @@ test('inspection separates components, frames the subsystems and restores unmodi
     'chassis',
     'frame',
     'wiring',
+    'engineWiring',
+    'cabinWiring',
+    'underCover',
+    'forwardCamera',
+    'backupCamera',
+    'frontRadar',
+    'leftRadar',
     'engine',
     'engineCore',
     'transaxle',
@@ -48,8 +55,12 @@ test('inspection separates components, frames the subsystems and restores unmodi
       const visible = batches.filter((m) => m.visible)
       assert.ok(visible.length, mode)
       const names = new Set(visible.flatMap((m) => m.userData.ranges.map((r) => r.name)))
+      if (mode === 'all') {
+        assert.ok(!visible.some((m) => ['roofWiring', 'wiring'].includes(m.name)))
+        assert.ok(names.has('Auxiliary battery · 12 V'))
+      }
       if (mode === 'wiring') {
-        assert.deepEqual(new Set(visible.map((m) => m.name)), new Set(['wiring', 'engineWiring']))
+        assert.deepEqual(new Set(visible.map((m) => m.name)), new Set(['wiring', 'engineWiring','distribution','roofWiring','forwardCamera']))
         assert.ok(names.has('Cross-dash harness'))
         assert.ok(names.has('Windshield camera mounting shoe'))
       }

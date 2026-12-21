@@ -3,6 +3,7 @@ import { addDoorSkins } from './doors'
 import { at, batchParts, makeKit, mix, samples } from './parts'
 import { addRear } from '../pearlRear'
 import { sideLampTip, smokedOptics } from './rearLamps.js'
+import { addWheelLiners } from './wheelLiners.js'
 import { addCabin } from './cabin'
 import { addEngine } from './engine'
 import { addDashboard } from './dashboard'
@@ -133,7 +134,7 @@ const levels = [
 ]
 const centers = [-1.345, 1.345]
 function shell(k) {
-  const { grid, strip, line, m, box, patch } = k
+  const { grid, strip, line, m, box } = k
   const row = (f, w, y) => samples(54, (u) => [f(y, (2 * u - 1) * w), y, (2 * u - 1) * w])
   const cap = (f, w, ys, split) => {
     for (let j = 1; j < ys.length; j++) {
@@ -199,7 +200,6 @@ function shell(k) {
       // after material batching. They share the exact arch profile.
       const arch = (mesh, name) => { mesh.userData.assembly = 'chassis' + name }
       arch(strip(m.black, inner, ring(0, 0.009)), 'Liner')
-      patch(m.black, inner).userData.assembly = 'inspectionBacking'
       arch(strip(m.gloss, ring(0, 0.009), ring(0.022, 0.021)), 'Flare')
       arch(strip(m.gloss, ring(0.022, 0.021), ring(0.068, 0.011)), 'Flare')
       arch(strip(m.dark, ring(0.068, 0.011), ring(0.077, 0.001)), 'Flare')
@@ -298,7 +298,8 @@ export function makePearl() {
     return result
   }
   build('body', () => shell(kit))
-  build('roof', () => addCabin(kit, optics))
+  addWheelLiners(kit)
+  const roofEdge = build('roof', () => addCabin(kit, optics))
   build('nose', () => addNose(kit))
   build('nose', () => addPlate(kit, 'front'))
   // Continue the flank rows through the first three shoulder rows, ending
@@ -306,7 +307,7 @@ export function makePearl() {
   const quarterRows = levels.filter((y) => y >= 0.522)
   for (let i = 1; i <= 3; i++) quarterRows.push(mix(levels.at(-1), belt(2.152), i / 10))
   build('tail', () => addRear(kit, optics, quarterRows))
-  build('trim', () => addInterior(kit))
+  build('trim', () => addInterior(kit, roofEdge))
   const updateDashboard = build('dash', () => addDashboard(kit))
   build('seats', () => addSeats(kit))
   return { body: batchParts(kit.body), updateDashboard }

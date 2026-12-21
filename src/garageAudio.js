@@ -1,3 +1,4 @@
+import { makeExplodedBuffer } from './explodedSound.js'
 import { garageBase } from './routes.js'
 // Short sounds are driven by the same gestures as the visible parts. A
 // single noise buffer supplies independent samples of tread, latches and air.
@@ -42,9 +43,53 @@ export function createGarageAudio() {
     active.delete(key)
     const now = ctx.currentTime
     const gain = voice.bus.gain
-    gain.setValueAtTime(gain.value, now)
+    const level = gain.value
+    if (key === 'inspection') gain.cancelScheduledValues(now)
+    gain.setValueAtTime(level, now)
     gain.linearRampToValueAtTime(0, now + 0.009)
     for (const source of voice.sources) source.stop(now + 0.01)
+  }
+  const strokes = new Map()
+  const stopInspection = () => cancel('inspection')
+  function inspection(from, to, duration) {
+    if (disposed || !ctx || ctx.state !== 'running' || from === to) return
+    const scrub = duration === 0
+    const opening = to > from
+    const prev = active.get('inspection')
+    const endpoint = to === 0 || to === 1
+    // One short grain at a time, even with high-frequency pointer events.
+    if (scrub && !endpoint && prev?.scrub && prev.opening === opening && ctx.currentTime - prev.at < 0.068)
+      return
+    stopInspection()
+    try {
+      if (!strokes.has(opening)) strokes.set(opening, makeExplodedBuffer(ctx, opening))
+      const buffer = strokes.get(opening)
+      // Keep the end latch in sync on interrupted and partial strokes.
+      const length = Math.min(buffer.duration, scrub ? (endpoint ? 0.18 : 0.095) : duration)
+      const offset = !scrub || endpoint
+        ? buffer.duration - length
+        : 0.24 + (opening ? to : 1 - to) * (buffer.duration - 0.54)
+      const source = ctx.createBufferSource()
+      const bus = ctx.createGain()
+      const at = ctx.currentTime
+      const volume = scrub && !endpoint ? 0.29 : 0.5
+      source.buffer = buffer
+      source.connect(bus).connect(master)
+      bus.gain.setValueAtTime(0, at)
+      bus.gain.linearRampToValueAtTime(volume, at + 0.005)
+      bus.gain.setValueAtTime(volume, at + length - 0.017)
+      bus.gain.linearRampToValueAtTime(0, at + length)
+      const voice = { bus, sources: [source], scrub, opening, at }
+      source.onended = () => {
+        source.disconnect()
+        bus.disconnect()
+        if (active.get('inspection') === voice) active.delete('inspection')
+      }
+      source.start(at, offset, length)
+      active.set('inspection', voice)
+    } catch {
+      // A suspended or unavailable audio device never blocks inspection.
+    }
   }
   function endRemark() {
     cancel('horn')
@@ -545,6 +590,7 @@ export function createGarageAudio() {
     disposed = true
     requests.abort()
     tracks.clear()
+    strokes.clear()
     stop()
     prepared?.request.abort()
     prepared = null
@@ -556,6 +602,8 @@ export function createGarageAudio() {
   }
   return {
     unlock,
+    inspection,
+    stopInspection,
     prepareGreeting,
     prepareRemarks,
     say,

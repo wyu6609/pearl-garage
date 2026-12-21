@@ -69,3 +69,35 @@ test('rear radar modules face symmetrically outboard with removable sealed conne
     assert.equal(parts.get(name + ' connector').terminals, 6)
   }
 })
+
+test('the two camera optical trains separate in imaging order without clipping their housings', () => {
+  for (const camera of ['Forward camera', 'Backup camera']) {
+    const front = camera === 'Forward camera'
+    const stages = ['Sensor PCB', 'Optical filter', 'Lens barrel', 'Lens element', 'Lens retainer']
+    const names = stages.map((label) => camera + ' · ' + label)
+    const section = front ? 'wiring' : 'liftgate'
+    const z = front ? 0.044 : 0.077
+    for (const name of names) {
+      assert.equal(parts.get(name).section, section)
+      assert.ok(Math.abs(center(name).z - z) < 1e-5)
+    }
+    assert.ok(parts.get(names[0]).terminals >= 8)
+    const stack = names.map(spread)
+    if (front) {
+      stack.unshift(spread('Toyota Safety Sense · Forward camera'))
+      stack.reverse()
+      assert.ok(spread('Forward camera · Glare hood').max.y < stack[0].min.y)
+    } else {
+      stack.unshift(spread('Backup camera mounting bracket'), spread('Backup camera mounting screws'))
+      // The original gateCamera solid extends forward of the new bezel.
+      // Include its full depth when checking the clearance of the lens.
+      const housing = spread('Backup camera')
+      const origin = parts.get('Backup camera').offset[0] + 2.3062
+      housing.min.x = origin - 0.0105
+      housing.max.x = origin + 0.017
+      stack.splice(-1, 0, housing)
+    }
+    for (let i = 1; i < stack.length; i++)
+      assert.ok(stack[i - 1].max.x < stack[i].min.x, camera + ' layer ' + i)
+  }
+})

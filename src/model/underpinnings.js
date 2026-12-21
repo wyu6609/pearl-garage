@@ -49,7 +49,12 @@ function shapes(add, section, offset) {
   // Pressed plates lie in XZ and may have open service holes.
   function plate(name, color, outline, y, h, move, holes = []) {
     const shape = new T.Shape(outline.map(([x, z]) => new T.Vector2(x, -z)))
-    for (const [x, z, r] of holes) {
+    for (const opening of holes) {
+      if (Array.isArray(opening[0])) {
+        shape.holes.push(new T.Path(Array.from(opening, ([u, v]) => new T.Vector2(u, -v))))
+        continue
+      }
+      const [x, z, r] = opening
       const hole = new T.Path()
       hole.absarc(x, -z, r, 0, Math.PI * 2, true)
       shape.holes.push(hole)
@@ -566,44 +571,212 @@ function tank(add) {
   }
 }
 
-function undertrays(add) {
-  const { plate, box, bolt } = shapes(add, 'floor', [0, -1669, 0])
-  const leading = [
-    [-2126, -522],
-    [-2032, -629],
-    [-1710, -562],
-    [-977, -517],
-    [-914, -348],
-    [-1014, 0],
-    [-914, 348],
-    [-977, 517],
-    [-1710, 562],
-    [-2032, 629],
-    [-2126, 522],
+// XA50 two-piece lower cover. The forward panel fits under the radiator
+// support. The separate rear tray has one access door below both oil points.
+function engineShields(add) {
+  const { part, plate, link, box, bolt } = shapes(add, 'underCover', [0, -1669, 0])
+  const nose = [-143, 46, 0]
+  const cover = [0, -141, -142]
+  const offset = ([x, y, z], dy) => [x, y + dy, z]
+  const mirror = (edge) => [
+    ...edge,
+    ...edge
+      .slice()
+      .reverse()
+      .map(([x, z]) => [x, -z]),
   ]
-  plate(
-    'Engine splash shield',
-    coated,
-    leading,
-    219,
-    15,
-    [0, 0, 0],
-    [
-      [-1590, -132, 112],
-      [-1275, 190, 63],
-    ],
-  )
-  for (const [x, z, r] of [
-    [-1590, -132, 125],
-    [-1275, 190, 74],
-  ]) {
-    const { link } = shapes(add, 'floor', [0, -1753, 0])
-    link('Service cover', z < 0 ? iron : resin, [x, 206, z], [x, 214, z], r, undefined, 28)
-    for (let i = 0; i < 3; i++) {
-      const a = (i / 3) * Math.PI * 2
-      bolt(x + (r - 6) * Math.cos(a), 206, z + (r - 6) * Math.sin(a), [0, -120, 0], 7)
+  const lower = [0, 0, 0]
+  // Tapered flutes are formed into the tray. Three faces along the length
+  // give each rib a bevel, a flat crest and a short ramp at either end.
+  function flute(x, z, length, width, y, depth, move, across = false) {
+    const points = [],
+      indices = []
+    for (const [u, k] of [
+      [0, 0],
+      [0.13, 1],
+      [0.78, 1],
+      [1, 0],
+    ]) {
+      for (const [w, h] of [
+        [-0.5, 0],
+        [-0.25, 1],
+        [0.25, 1],
+        [0.5, 0],
+      ]) {
+        const a = u * length,
+          b = width * w * (0.63 + 0.37 * k)
+        points.push(x + (across ? -b : a), y - k * h * depth, z + (across ? a : b))
+      }
+    }
+    for (let i = 0; i < 12; i++) {
+      if (i % 4 !== 3) indices.push(i, i + 4, i + 1, i + 1, i + 4, i + 5)
+    }
+    const g = new T.BufferGeometry()
+    g.setAttribute('position', new T.Float32BufferAttribute(points, 3))
+    g.setIndex(indices)
+    const flat = g.toNonIndexed()
+    flat.computeVertexNormals()
+    part('Moulded air channel', 0x363e48, flat, move)
+  }
+  function clip(x, z, motion) {
+    const m = offset(motion, -68)
+    link('Undercover clip collar', rubber, [x, 210, z], [x, 215, z], 11, m)
+    link('Expanding clip', resin, [x, 215, z], [x, 233, z], 5, m, 8, 3)
+    link('Clip centre pin', coated, [x, 207, z], [x, 223, z], 5, offset(m, -20), 10)
+  }
+  const forward = mirror([
+    [-2165, 183],
+    [-2151, 382],
+    [-2103, 582],
+    [-2064, 661],
+    [-1897, 615],
+    [-1897, 416],
+    [-1919, 398],
+    [-1919, 132],
+    [-2029, 82],
+  ])
+  plate('Radiator support splash shield', resin, forward, 228, 8, nose)
+  for (const sign of sides) {
+    for (const x of [-2080, -2031, -1982]) {
+      flute(x, sign < 0 ? -522 : 168, 354, 37, 224, 13, nose, true)
+    }
+    for (const [x, z] of [
+      [-2130, 161],
+      [-2115, 362],
+      [-2075, 557],
+      [-1944, 153],
+    ]) {
+      bolt(x, 224, z * sign, offset(nose, -57), 7)
     }
   }
+  const tray = mirror([
+    [-1908, 378],
+    [-1886, 405],
+    [-1886, 473],
+    [-1790, 473],
+    [-1764, 447],
+    [-1490, 447],
+    [-1435, 416],
+    [-1168, 416],
+    [-1141, 462],
+    [-977, 462],
+    [-954, 329],
+    [-1029, 106],
+    [-1098, 77],
+  ])
+  const door = [
+    [-1864, -320],
+    [-1829, -350],
+    [-1626, -350],
+    [-1518, -288],
+    [-1518, 49],
+    [-1560, 88],
+    [-1717, 88],
+    [-1741, 53],
+    [-1864, 53],
+  ]
+  const aperture = door.map(([x, z]) => [-1691 + (x + 1691) * 0.83, -131 + (z + 131) * 0.87])
+  const clips = [
+    [-1873, 313],
+    [-1821, -438],
+    [-1498, -415],
+    [-1442, 375],
+    [-1133, -364],
+    [-1133, 364],
+    [-1134, 0],
+  ]
+  const screws = [
+    [-1849, -263],
+    [-1533, -236],
+    [-1586, 74],
+    [-1810, 41],
+  ]
+  const holes = [...clips, ...screws].map(([x, z]) => [x, z, 6])
+  const vents = []
+  for (const x of [-1790, -1730, -1670, -1610]) {
+    vents.push([
+      [x, 154],
+      [x + 19, 165],
+      [x + 19, 326],
+      [x, 337],
+    ])
+    flute(x - 9, 146, 199, 19, 215, 11, lower, true)
+  }
+  plate('Engine lower cover', resin, tray, 219, 8, lower, [aperture, ...vents, ...holes])
+  for (const [x, z] of clips) clip(x, z, lower)
+  for (const z of [-374, 374]) bolt(-1675, 215, z, [0, -71, 0], 7)
+  bolt(-1552, 215, 190, [0, -71, 0], 6)
+  for (const z of [-287, -212, -137, -62, 54, 144, 234, 324]) {
+    flute(-1480, z, Math.abs(z) < 115 ? 321 : 412, 46, 215, 11, lower)
+  }
+  plate('Oil service access door', coated, door, 211, 8, cover, holes.slice(clips.length))
+  for (const [x, z] of screws) {
+    bolt(x, 207, z, offset(cover, -73), 6)
+    box('Service door screw receptacle', rubber, [x, 228, z], [19, 10, 18], 2, [0, 34, 0])
+  }
+  for (const z of [-256, -170, -84, 2]) flute(-1822, z, 232, 39, 207, 7, cover)
+  for (const z of [-180, -95]) {
+    box('Service door locator', resin, [-1868, 211, z], [31, 5, 29], 2, cover)
+  }
+  for (const s of sides) {
+    const move = [0, -16, 212 * s]
+    const side = [
+      [-1885, 483],
+      [-1786, 483],
+      [-1760, 457],
+      [-1488, 457],
+      [-1433, 426],
+      [-1176, 426],
+      [-1149, 478],
+      [-1027, 478],
+      [-1027, 539],
+      [-1364, 495],
+      [-1658, 536],
+      [-1766, 632],
+      [-1885, 617],
+    ]
+    plate(
+      'Engine bay side deflector',
+      resin,
+      side.map(([x, z]) => [x, z * s]),
+      219,
+      8,
+      move,
+    )
+    // Turn up the outside lip ahead of the wheel, keeping the rear legs
+    // clear of the lower control arms. Each end tapers into the flat flange.
+    const lip = [
+      [-1884, 580, 45],
+      [-1774, 594, 62],
+      [-1664, 509, 33],
+      [-1372, 478, 13],
+      [-1050, 514, 17],
+    ]
+    for (let i = 1; i < lip.length; i++) {
+      const [x, z, h] = lip[i - 1],
+        [u, v, k] = lip[i]
+      const g = new T.BoxGeometry(Math.hypot(u - x, v - z) + 1, 1, 5)
+      const p = g.attributes.position
+      for (let j = 0; j < p.count; j++) {
+        p.setY(j, p.getY(j) > 0 ? (p.getX(j) < 0 ? h : k) : 0)
+      }
+      g.computeVertexNormals()
+      g.rotateY(-Math.atan2(s * (v - z), u - x)).translate((x + u) / 2, 223, (s * (z + v)) / 2)
+      part('Wheelhouse air guide', resin, g, move)
+    }
+    flute(-1825, 519 * s, 127, 36, 215, 12, move)
+    for (const [x, z] of [
+      [-1851, 539],
+      [-1550, 478],
+      [-1102, 495],
+    ])
+      clip(x, s * z, move)
+  }
+}
+
+function undertrays(add) {
+  engineShields(add)
+  const { plate, box, bolt } = shapes(add, 'floor', [0, -1669, 0])
   for (const s of sides) {
     const rail = [
       [-932, 198],
@@ -627,17 +800,7 @@ function undertrays(add) {
     box('Sill reinforcement', iron, [-87, 311, s * 721], [1547, 88, 53], 11, [0, 287, 77 * s])
     for (let i = 0; i < 4; i++) {
       box('Undertray channel', iron, [-337, 218, s * (217 + 119 * i)], [856, 12, 25], 6, move)
-      box('Air deflector', resin, [-1927 + i * 47, 206, s * 262], [19, 14, 370], 5)
     }
-    for (const z of [335, 421]) box('Drainage rib', iron, [-1355, 210, s * z], [715, 11, 29], 4)
-    for (const [x, z] of [
-      [-2011, 532],
-      [-1559, 488],
-      [-1110, 461],
-      [-2049, 169],
-      [-1193, 54],
-    ])
-      bolt(x, 211, s * z, [0, -62, 0], 8)
     for (const [x, z] of [
       [-788, 183],
       [-718, 638],

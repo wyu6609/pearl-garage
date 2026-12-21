@@ -72,18 +72,23 @@ export function roofWithOpening(kit, material, surface, start, end, inside = fal
       }).slice(1),
     ]
   }
+  // Both layers use matching longitudinal stations for the folded edges.
+  const stations = [...leading.slice(0, -1), ...rim.slice(0, -1).map(([x]) => x), ...trailing]
   if (inside) {
     strip(m.dark, edge(0, 0), edge(0.006, 0.008))
     strip(m.black, edge(0.006, 0.008), edge(-0.004, 0.043))
-    return
+    return stations
   }
   strip(m.black, edge(0, 0), edge(0.009, 0.002))
-  strip(m.gloss, edge(0.009, 0.002), edge(0.034, 0))
+  // The perimeter seal travels with the smoked glass. The lower reveal stays on the roof.
   strip(m.dark, edge(0.034, 0), edge(0.034, -0.041))
-  const glass = smokedPane(0.81, 'smoked-moonroof')
-  grid(glass, 24, 24, (u, v) => {
-    const [x, w] = section(u)
-    return surface(mix(x, (front + rear) / 2, 0.06), w * (2 * v - 1) * 0.96, -0.002)
+  kit.assembly('moonroof', () => {
+    strip(m.gloss, edge(0.009, 0.002), edge(0.034, 0))
+    const glass = smokedPane(0.81, 'smoked-moonroof')
+    grid(glass, 24, 24, (u, v) => {
+      const [x, w] = section(u)
+      return surface(mix(x, (front + rear) / 2, 0.06), w * (2 * v - 1) * 0.96, -0.002)
+    })
   })
-  return [...leading.slice(0, -1), ...rim.slice(0, -1).map(([x]) => x), ...trailing]
+  return stations
 }

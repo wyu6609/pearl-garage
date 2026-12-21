@@ -86,7 +86,7 @@ const maxZoom = (view) => (view === 'cabin' ? 3.8 : 1.9)
 const clamp = (x, low, high) => Math.max(low, Math.min(high, x))
 
 // Keep input and animation off React's render path. A still model needs no render loop.
-function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriveError, editPlate) {
+function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriveError, editPlate, initialInspection) {
   let view = 'exterior'
   const garage = createGarageAudio()
   let effects = true
@@ -129,10 +129,13 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     const audible = drive ? !!drive.audio : free ? !!free.audio : effects
     if (audible && garage.context) meows.play(garage.context, index, panic, view === 'cabin')
   })
-  const hybrid = createHybrid(() => {
-    publish()
-    requestDraw()
-  })
+  const hybrid = createHybrid(
+    () => {
+      publish()
+      requestDraw()
+    },
+    { inspecting: initialInspection },
+  )
   function placeSwitches() {
     const atWheel = drive?.preset === 'cabin' && !drive.intro && drive.mirror == null
     switches = !free && view === 'cabin' && (!drive || atWheel) ? scene.locateControls(!!drive) : []
@@ -378,6 +381,14 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
         consoleView: !drive && !free && view === 'cabin' && !!cabinCamera,
         opened: restorePanels ? panelPose(restorePanels) : drive || free ? {} : assembly.positions,
       })
+      // Wait for the first WebGL draw, including the initial inspection build.
+      if (spreadMotion?.cue && effects) {
+        const { from, duration, elapsed } = spreadMotion
+        if (garage.context?.state === 'running' || elapsed > 0.22) {
+          spreadMotion.cue = false
+          garage.inspection(from, exploded.target, duration - elapsed)
+        }
+      }
       if (free) selectorSound(free, garage)
       if (free?.parking) {
         if (free.reduced || returning === 1) {
@@ -831,12 +842,20 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
       rearLampLeft: [2.51, 0.24],
       chassis: [-2.34, 0.49],
       frame: [2.36, 0.57],
+      roofSkin: [1.05, 0.52],
       leftTrim: [1.06, 0.38],
       rightTrim: [-1.06, 0.38],
       frontBumper: [0.86, 0.57],
       rearBumper: [2.33, 0.46],
       hitch: [-2.5, 0.25],
-      wiring: [1.07, 0.65],
+      wiring: [1.2, 0.86],
+      cabinWiring: [1.12, 0.61],
+      engineWiring: [0.18, 1.16],
+      forwardCamera: [1.04, 0.26],
+      backupCamera: [2.12, 0.3],
+      frontRadar: [1.05, 0.35],
+      leftRadar: [1.64, 0.39],
+      underCover: [0.36, -0.92],
       frontLeft: [-0.66, 0.32],
       frontRight: [0.66, 0.32],
       rearLeft: [-0.66, 0.32],
@@ -873,26 +892,33 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     publish()
     requestDraw()
   }
-  function separate(amount, animate) {
+  function separate(amount, animate, gesture = true) {
+    const audible = effects && !covered && inView && !document.hidden
+    if (audible && gesture) garage.unlock()
+    if (animate || spreadMotion) garage.stopInspection()
     exploded.target = amount
     const distance = Math.abs(exploded.amount - amount)
     spreadMotion =
       animate && distance && !reduced.matches
-        ? { elapsed: 0, from: exploded.amount, duration: 0.32 + 1.6 * distance }
+        ? { elapsed: 0, cue: audible, from: exploded.amount, duration: 0.32 + 1.6 * distance }
         : null
-    if (!spreadMotion) exploded.amount = amount
+    if (!spreadMotion) {
+      if (audible && distance) garage.inspection(exploded.amount, amount, 0)
+      exploded.amount = amount
+    }
     publish()
     requestDraw()
   }
   function beginInspection() {
     if (exploded) return
+    hybrid.setInspecting(true)
     // Forward navigation can reopen the inspection during another mode.
     if (drive) finishPark()
     if (free) finishFreePark()
     if (cinema) setCinematic(false)
     feedback.cancel()
     meows.stop()
-    if (carrier.boarding) garage.stop()
+    garage.stop()
     carrier.finish()
     roof.finish()
     fingers.clear()
@@ -903,10 +929,12 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     exploded = { amount: 0, target: 1, bikes: carrier.active }
     lastTime = null
     inspectSystem('all', 'all')
-    separate(1, true)
+    separate(1, true, false)
   }
   function endInspection() {
+    hybrid.setInspecting(false)
     if (!exploded) return
+    garage.stopInspection()
     restoreView()
   }
   function restoreView() {
@@ -1226,6 +1254,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
       const y = 1 - (2 * (e.clientY - rect.top)) / rect.height
       if (exploded) {
         spreadMotion = null
+        garage.stopInspection()
         exploded.part = scene.pickPart(x, y)
         publish()
         requestDraw()
@@ -1387,6 +1416,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     toggleFreeSound,
     toggleRack,
     toggleRoof,
+    prepareInspection: garage.unlock,
     beginInspection,
     endInspection,
     separate,
@@ -1681,6 +1711,7 @@ export function PearlViewer({ intro, covered, onDetails, inspecting, enterInspec
     setEditingPlate(false)
   }
   const [hint, setHint] = useState(true)
+  const inspectionRef = useRef(inspecting)
   const welcome = useRef(intro ? 'waiting' : null)
   function dismissHint(event) {
     if (hint) setHint(false)
@@ -1782,6 +1813,7 @@ export function PearlViewer({ intro, covered, onDetails, inspecting, enterInspec
           welcome,
           driveFailed,
           editPlate,
+          inspectionRef.current,
         )
         controls.current.setCovered(coveredRef.current)
       })
@@ -1792,6 +1824,7 @@ export function PearlViewer({ intro, covered, onDetails, inspecting, enterInspec
   // Both the URL and native browser navigation drive this same transition.
   // Keep the original viewer mounted so the camera and accessories survive.
   useEffect(() => {
+    inspectionRef.current = inspecting
     if (!ready) return
     if (inspecting) {
       welcome.current = null
@@ -2117,7 +2150,10 @@ export function PearlViewer({ intro, covered, onDetails, inspecting, enterInspec
                 className="explode-button"
                 aria-label="Exploded view"
                 title="Exploded view"
-                onClick={enterInspection}
+                onClick={() => {
+                  if (effects) controls.current.prepareInspection()
+                  enterInspection()
+                }}
               >
                 <Layers3 size={18} aria-hidden="true" /> <span>Explode</span>
               </button>
@@ -2219,7 +2255,7 @@ export function PearlViewer({ intro, covered, onDetails, inspecting, enterInspec
                 className="effects-switch"
                 aria-pressed={effects}
                 aria-label="Garage sounds"
-                title="Door, liftgate and driver sounds"
+                title="Door, liftgate, driver and exploded view sounds"
                 onClick={() => controls.current.toggleEffects()}
               >
                 {effects ? <Volume2 size={16} /> : <VolumeX size={16} />} Garage sounds
