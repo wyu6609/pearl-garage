@@ -26,7 +26,6 @@ export function mirrorGlass(side) {
     vertexShader: `
       #include <morphtarget_pars_vertex>
       uniform vec3 center;
-      uniform float wing;
       varying vec3 toEye;
       varying vec3 offset;
       void main() {
@@ -36,7 +35,6 @@ export function mirrorGlass(side) {
         toEye = -eye.xyz * mat3(modelViewMatrix);
         offset = position - center;
         gl_Position = projectionMatrix * eye;
-
       }
     `,
     fragmentShader: `

@@ -206,13 +206,19 @@ export function FreeDriveControls({
       if (event.pointerId === look?.id) {
         const tap = event.type === 'pointerup' && !look.moved &&
           Math.hypot(event.clientX - look.x, event.clientY - look.y) < 4
+        if (pinch) {
+          // Continue looking with the remaining finger after a pinch.
+          look = { ...pinch, moved: true }
+          pinch = null
+          return
+        }
         releaseLook()
-        if (tap) viewer.toggleFreeMonitor(event)
+        if (tap && !drag) viewer.toggleFreeMonitor(event)
       } else if (event.pointerId === drag?.id) {
         const tap = event.type === 'pointerup' && !drag.moved &&
           Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 7
         releaseDrive()
-        if (tap) viewer.toggleFreeMonitor(event)
+        if (tap && !look) viewer.toggleFreeMonitor(event)
       }
     }
 
@@ -232,6 +238,8 @@ export function FreeDriveControls({
     for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
       overlay.addEventListener(type, end, { signal })
     }
+    // Block pull-to-refresh even when a second contact starts a browser gesture.
+    overlay.addEventListener('touchmove', (event) => event.preventDefault(), { passive: false, signal })
     overlay.addEventListener('contextmenu', (event) => event.preventDefault(), { signal })
     return () => {
       events.abort()
@@ -257,7 +265,6 @@ export function FreeDriveControls({
       ref={hud}
       className="free-drive-hud"
       data-view={preset}
-      data-cabin={preset === 'cabin' && !monitor && gear !== 'R'}
       data-parking={parking}
       role="dialog"
       aria-modal="true"
@@ -266,8 +273,8 @@ export function FreeDriveControls({
       tabIndex={-1}
     >
       <p className="orbit-keyboard" id="free-drive-help">
-        Hold and drag the mouse to look; drive with WASD or the arrow keys. On touchscreens,
-        drag the upper half to look and the lower half for the analog stick. Both work together.
+        Hold and drag the mouse to look. Drive with WASD or the arrow keys. On touchscreens,
+        drag the upper half to look and the lower half for the analog stick. Both work together. In Cabin, pinch the top half or use the mouse wheel to zoom.
         Up accelerates, down brakes then reverses, and left or right steers. Release to coast.
         Press Home or reselect a view to center the camera. Press C for cabin or V to cycle views. Tap
         the speedometer or press G for GPS. The slalom is to the left. Practice parallel parking on
@@ -373,8 +380,8 @@ export function FreeDriveControls({
             </div>
           ) : (
             <div className="free-drive-help" aria-hidden="true">
-              <span>Arrows / WASD to drive · Mouse drag to look · Scroll to zoom · Home to center</span>
-              <span>Top: drag to look / pinch to zoom · Bottom: drag to drive</span>
+              <span>Drag to look · Arrows to drive{preset === 'cabin' && ' · Scroll to zoom'}</span>
+              <span>{preset === 'cabin' ? 'Top to look or pinch · Bottom to drive' : 'Drag top to look · Bottom to drive'}</span>
             </div>
           ))}
       </div>

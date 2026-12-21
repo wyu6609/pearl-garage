@@ -7,7 +7,7 @@ import { followPearl, freeCockpit } from './freeCamera.js'
 import { freeLookAt, panFreeCamera } from '../freeLook.js'
 import { cabinCamera, pedalCamera } from './driverCamera.js'
 import { presets } from '../drive/trip.js'
-import { seatedEye, tabletFocus } from './sightlines.js'
+import { mirrorCenter, mirrorFocus, seatedEye, tabletFocus } from './sightlines.js'
 import { hub } from './steering.js'
 
 test('Free Drive chase leaves space around Pearl and cargo at rest, at speed and in reverse', () => {
@@ -50,7 +50,7 @@ test('Free Drive chase leaves space around Pearl and cargo at rest, at speed and
 test('Free Drive exactly matches Drive Mode cabin POV at rest and while looking around', () => {
   for (const [width, height] of [[320, 740], [390, 844], [744, 1010], [844, 390], [1920, 1080], [1090, 710]]) {
     const camera = new PerspectiveCamera(36, width / height)
-    const drive = new PerspectiveCamera(36, width / height, 0.024, 145)
+    const drive = new PerspectiveCamera(36, width / height, 0.024, 600)
     camera.userData.viewportHeight = drive.userData.viewportHeight = height
     const car = { ...createFreeDrive(), preset: 'cabin', look: freeLookAt('cabin') }
     assert.deepEqual(Object.values(car.look), presets.cabin)
@@ -82,7 +82,7 @@ test('camera drags respect the shared cabin and pedal limits and can be centered
 test('pedal camera pans from the same Drive Mode preset', () => {
   const car = { ...createFreeDrive(), preset: 'pedals', look: freeLookAt('pedals') }
   const camera = new PerspectiveCamera(36, 1)
-  const expected = new PerspectiveCamera(36, 1, 0.012, 145)
+  const expected = new PerspectiveCamera(36, 1, 0.012, 600)
   panFreeCamera(car.look, 'pedals', 40, -30, 400, 800)
   freeCockpit(camera, car, presets.pedals, 1 / 60)
   pedalCamera(expected, car.look.azimuth, car.look.elevation, 1)
@@ -93,7 +93,7 @@ test('pedal camera pans from the same Drive Mode preset', () => {
 
 test('explicit monitor uses the shared display sightline and returns to the last panned view', () => {
   const camera = new PerspectiveCamera(36, 390 / 844)
-  const expected = new PerspectiveCamera(36, 390 / 844, 0.024, 145)
+  const expected = new PerspectiveCamera(36, 390 / 844, 0.024, 600)
   const car = { ...createFreeDrive(), preset: 'cabin', look: freeLookAt('cabin'), reverse: true }
   panFreeCamera(car.look, 'cabin', 50, 100, 390, 844)
   freeCockpit(camera, car, presets.pedals, 1 / 60)
@@ -165,4 +165,49 @@ test('Free Drive and Drive cabin share the same visible driver body and hands', 
   const driveVisible = new Set()
   body.traverseVisible((part) => driveVisible.add(part.name))
   assert.deepEqual(driveVisible, visible)
+})
+
+test('Free Drive can check both physical mirrors by turning from the seated eye', () => {
+  for (const aspect of [320 / 740, 390 / 844, 1, 16 / 9, 844 / 390]) {
+    for (const side of [-1, 1]) {
+      const camera = new PerspectiveCamera(36, aspect)
+      const look = mirrorFocus(side, aspect)
+      freeCockpit(camera, {preset: 'cabin', look}, [], 1 / 60)
+      camera.updateMatrixWorld()
+      assert.ok(camera.position.equals(seatedEye))
+      const p = mirrorCenter(side).project(camera)
+      assert.ok(Math.abs(p.x) < 0.02 && Math.abs(p.y) < 0.02 && Math.abs(p.z) < 1)
+    }
+  }
+})
+
+test('the parking view frames the steering grips and all selector positions', () => {
+  const body = new Group()
+  const wheel = new Group()
+  wheel.name = 'steering-wheel'
+  wheel.position.copy(hub)
+  body.add(wheel)
+  const update = addDriver(body)
+  const hand = body.getObjectByName('right-grip')
+  const left = body.getObjectByName('left-grip')
+  const point = new Vector3()
+  for (const aspect of [320 / 740, 390 / 844, 375 / 667, 1, 1.2, 16 / 9, 844 / 390]) {
+    const camera = new PerspectiveCamera(36, aspect)
+    const car = { ...createFreeDrive(), preset: 'cabin', parking: { elapsed: 1, duration: 0.5 } }
+    freeCockpit(camera, car, [], 1 / 60)
+    camera.updateMatrixWorld()
+    for (const target of ['D','R','D','P']) {
+      car.requestedGear = target
+      for (let i = 0; i < 90; i++) {
+        car.shift = car.select(car)
+        update(car, true, false)
+        for (const obj of [hand, left]) {
+          obj.getWorldPosition(point).project(camera)
+          assert.ok(Math.abs(point.x) < 0.96 && Math.abs(point.y) < 0.91 && Math.abs(point.z) < 1,
+            [aspect, target, i, obj.name, point.toArray()].join(' '))
+        }
+        car.elapsed += 1/60
+      }
+    }
+  }
 })

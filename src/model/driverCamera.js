@@ -1,6 +1,34 @@
 import { MathUtils } from 'three'
 import { drivingSpan, seatedEye } from './sightlines.js'
 
+export const cabinAngles = [0, -0.272]
+
+// As the car comes to rest, include the lever until the right hand is
+// back on the wheel. Keep the near plane clear of the driver's sleeves.
+const compactEye = seatedEye.clone()
+compactEye.x += 0.07
+compactEye.z -= 0.018
+
+export function frameParkingShift(camera, t) {
+  if (!t) return
+  const { aspect } = camera
+  const compact = aspect < 1.18
+  const pitch = compact ? -0.41 : -0.335
+  const yaw = compact ? -0.244 - 0.031 * MathUtils.smoothstep(aspect, 0.432, 0.462) : -0.16
+  const span = compact
+    ? MathUtils.clamp(0.79 / aspect, 1.17, 1.66)
+    : Math.max(1.2, 2.16 / aspect)
+  const rotation = camera.quaternion.clone()
+  camera.position.lerp(compact ? compactEye : seatedEye, t)
+  camera.near = MathUtils.lerp(camera.near, compact ? 0.13 : 0.024, t)
+  const { x, y, z } = camera.position
+  camera.lookAt(x - Math.cos(yaw) * Math.cos(pitch), y + Math.sin(pitch), z + Math.sin(yaw) * Math.cos(pitch))
+  camera.quaternion.slerp(rotation, 1 - t)
+  camera.fov = MathUtils.lerp(camera.fov, MathUtils.radToDeg(2 * Math.atan(span)), t)
+  camera.zoom = MathUtils.lerp(camera.zoom, 1, t)
+  camera.updateProjectionMatrix()
+}
+
 // Both mirror checks rotate about the same seated eye. Only the parked
 // console inspection leans in toward the dash.
 export function cabinCamera(camera, a, e, zoom, driving, portrait = false, together = false) {

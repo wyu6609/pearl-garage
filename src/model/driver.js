@@ -1,7 +1,6 @@
 import * as T from 'three'
 import { closeAt, latchedAt, panelPose, seatedAt, startAt } from '../drive/entrance.js'
 import { addFootwell } from './footwell.js'
-import { makeSelector } from './selector.js'
 import { makeArms } from './driverArms.js'
 import { makeDriverHead } from './driverHead.js'
 import { makeDriverBody } from './driverBody.js'
@@ -14,6 +13,7 @@ export function addDriver(body) {
   const arms = makeArms(wheel)
   const feet = addFootwell(body)
   const torso = makeDriverBody()
+  const jacket = torso.getObjectByName('Driver full-zip fleece')
   const face = makeDriverHead()
   const neck = new T.Group()
   neck.name = 'driver-head'
@@ -23,12 +23,15 @@ export function addDriver(body) {
   neck.add(face)
   body.add(neck, torso, arms.pair)
 
-  const selector = makeSelector()
-  let lastAngle, lastOffset, lastReach
+  let lastAngle, lastOffset, lastReach, lastWide
   return (drive, pov, consoleView) => {
     const steering = steeringAngle(drive)
-    const shift = selector(drive)
+    const shift = drive?.shift ?? drive?.intro?.shift
     torso.userData.firstPerson(pov)
+    // The wide cabin lens looks down past the collar in portrait. Keep
+    // the sleeves and lap visible without the chest filling the frame.
+    const wide = pov && drive?.preset === 'cabin' && !!(drive.parking || drive.intro?.parking)
+    jacket.visible = !wide
     const seatOffset = torso.position.x
     // The same clock runs backwards when parking. First press the inside
     // release, then slide onto the upright pull before the door swings out.
@@ -40,11 +43,15 @@ export function addDriver(body) {
         ? T.MathUtils.smoothstep(t, seatedAt, closeAt) *
           (1 - T.MathUtils.smoothstep(t, intro.parking ? releaseAt : latchedAt + 0.03, startAt))
         : 0
-    if (lastAngle !== steering || lastOffset !== seatOffset || reach || shift?.reach || lastReach) {
+    if (
+      lastAngle !== steering || lastOffset !== seatOffset || lastWide !== wide ||
+      reach || shift?.reach || lastReach
+    ) {
       wheel.quaternion.setFromAxisAngle(axis, steering)
       const open = reach ? panelPose(intro).frontLeft : 0
       const release = intro?.parking ? T.MathUtils.smoothstep(t, latchedAt, releaseAt) : 0
-      arms.update(seatOffset, reach, open, release, shift)
+      arms.update(seatOffset, reach, open, release, shift, wide)
+      lastWide = wide
       lastReach = reach || shift?.reach
       lastOffset = seatOffset
       lastAngle = steering

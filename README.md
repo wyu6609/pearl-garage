@@ -52,10 +52,11 @@ Tap **Roof tent** to install the folded hard shell. Tap the tent, a crossbar or 
 
 Select **Explode** to separate the vehicle. Drag the separation slider or press **Assemble** to reverse the animation. Rotate and zoom as in the garage. Tap a part to highlight and identify it, then zoom toward it. A dashed line traces its travel as you adjust the slider. Both rear seatbacks are upright for inspection. Leaving inspection restores the loaded trip configuration. **Fit to view** restores the system framing. **Done** or Escape returns to the garage.
 
-- **Whole car** includes individual headlight views. **Wheels & brakes** isolates a front or rear wheel, with separate views of the brake hardware.
+- **Whole car** includes **Headlight** and **Tail lights**. One headlight shows the internal parts. For tail lights, select the left or right side. Each tail light separates into two units. The outer lamp wraps around the quarter panel and the inner lamp travels with the liftgate. **Wheels & brakes** isolates a front or rear wheel, with separate views of the brake hardware.
 - **Engine** shows the inline four, intake, power electronics and transaxle.
 - Choose **eCVT** from Engine or Hybrid for the P710, then choose **MG1**, **MG2** or **Power split** to inspect the generator, traction motor or planetary gearset. **Back** returns to the parent system.
 - With the rack installed, choose **Bikes** to inspect the carrier and either Trek Madone separately. Both bikes lift away from the cradles before the wheel, brake, frame and drivetrain parts separate.
+- **Hybrid** → **Battery** shows the individual cell IDs C001 to C070. These labels identify the modeled parts and are illustrative.
 - **Hybrid** traces the orange cables between the inverter, front drive, battery under the rear seat and electric rear axle.
 - **Underside** isolates the suspension, brakes, exhaust, fuel tank and shields.
 
@@ -87,7 +88,9 @@ Drive straight to stay on the open grid. Veer left for the slalom and figure-eig
 
 The simulated 2022 Hybrid SE cluster has an analog hybrid power meter and speedometer with fuel and coolant gauges and a 4.2-inch center display. The needles respond to acceleration and braking. Range and temperature are simulated.
 
-Select **Cabin** or press **C** to drive from the driver’s seat. Free Drive uses the same seated-eye perspective, responsive lens and look limits as Drive. Look toward the physical mirrors to check them; there are no floating mirror overlays. Press **Home** or select the camera view again to center it. Watch the driver shift between Park, Reverse and Drive with his right hand while steering with his left, or switch to **Pedals** for a view of his feet. **V** cycles through Exterior, Cabin and Pedals. Shifting into **R** brings up a steady [hybrid warning hum](public/audio/CREDITS.txt) that is quieter inside the cabin and fades when Pearl leaves reverse. The white reversing lamps light up and the center display shows the view behind Pearl without moving the cabin camera. The cyan guides mark the straight path, the yellow guides respond to steering and the red line marks the near limit. Tap the display or choose **Rear camera** to enlarge the feed. Tap again to return.
+Select **Cabin** or press **C** for the same seated view as Drive. Pinch the top half of the screen or scroll the mouse wheel to zoom. Look toward either door to check its live mirror. Choose **Cabin** again or press **Home** to recenter.
+
+The driver releases the wheel with his right hand, grips the selector and shifts before Pearl moves. Coasting to a stop keeps the current gear engaged. Tap **Park** to stop, see the lever move into P and return to the garage. Switch to **Pedals** to see his feet. **V** cycles through Exterior, Cabin and Pedals. Shifting into **R** brings up a steady [hybrid warning hum](public/audio/CREDITS.txt) that is quieter inside the cabin and fades when Pearl leaves reverse. The white reversing lamps light up and the center display shows the view behind Pearl without moving the cabin camera. The cyan guides mark the straight path, the yellow guides respond to steering and the red line marks the near limit. Tap the display or choose **Rear camera** to enlarge the feed. Tap again to return.
 
 Tap the speedometer or press **G** to try GPS. The endless grid has no coordinates, so the map searches briefly and shows **GPS not found**. In Cabin, tap the display to look closer or the upper-left bezel key to switch between GPS and Home. Reverse takes priority. The simulated search never requests your location. Regular Drive keeps its route map.
 

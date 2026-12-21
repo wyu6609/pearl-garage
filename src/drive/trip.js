@@ -1,5 +1,6 @@
 // Positions are in metres. Pearl drives toward -X and the passing lane is
 // on her left (+Z). Advance the planner and the visible cars on one clock.
+import { cabinAngles } from '../model/driverCamera.js'
 import { createConditions, updateConditions } from './weather.js'
 import { createLanes, placeTraffic, crossTraffic } from './flow.js'
 import { highwayLabel, routeLength, turnAt, highwayLimitMph, laneWidth as width } from './route.js'
@@ -344,7 +345,7 @@ export function coastToStop(d, dt, progress, startingSpeed) {
 export const presets = {
   chase: [Math.PI - 0.2, 0.178],
   front: [-0.428, 0.154],
-  cabin: [0, -0.272],
+  cabin: cabinAngles,
   driver: [2.63, -0.153],
   pedals: [-0.805, -0.385],
 }

@@ -2,7 +2,7 @@ import * as T from 'three'
 import { makeBoarding } from '../model/boarding.js'
 import { arrivalCamera } from './arrivalCamera.js'
 import { roadMix } from './entrance.js'
-import { cabinCamera, pedalCamera } from '../model/driverCamera'
+import { cabinCamera, frameParkingShift, pedalCamera } from '../model/driverCamera'
 import { frameMirror, mirrorSize, mirrorTarget, mirrorWindow } from '../model/mirrorCapture.js'
 import { mirrorCenter, mirrorSpan } from '../model/sightlines.js'
 import { makeHorizon } from './horizon'
@@ -62,6 +62,9 @@ function driveCamera(camera, cabin, a, e, zoom, drive, rack = false, roof = fals
   if (cabin) {
     if (drive.preset === 'pedals') pedalCamera(camera, a, e, zoom)
     else cabinCamera(camera, a, e, zoom, true, drive.preset === 'driver', rack)
+    if (drive.preset === 'cabin' && drive.intro?.parking) {
+      frameParkingShift(camera, smooth(drive.intro.clock, 0.15, 2.4))
+    }
     camera.position.applyAxisAngle(up, drive.yaw)
     camera.rotateOnWorldAxis(up, drive.yaw)
   } else {

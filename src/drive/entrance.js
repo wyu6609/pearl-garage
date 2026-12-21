@@ -1,3 +1,4 @@
+import { selectorPose, selectorTravel, shiftDuration, shiftEnd } from '../model/selector.js'
 import { ease } from '../rack.js'
 import { advance, coastToStop } from './trip.js'
 import { jokes, farewells } from './lines.js'
@@ -17,7 +18,8 @@ const brakingSeconds = 2.75
 const gridAt = startAt + 0.28
 const revealAt = startAt + 1.02
 export const highwayRate = 1.38
-const farewellAt = brakingSeconds + startAt - waveAt
+export const parkedAt = brakingSeconds + shiftDuration
+const farewellAt = parkedAt + startAt - waveAt
 export const returnPan = 1.26
 export const roadMix = (t, parking = false) =>
   parking ? ease(t, gridAt, highwayAt) : ease(t, revealAt, highwayAt)
@@ -119,7 +121,8 @@ function parkFrame(drive, dt) {
   }
   if (clock < brakingSeconds) return highwayAt + ((startAt - highwayAt) * clock) / brakingSeconds
   // Leave the car stopped while the door, exit and walk play out.
-  if (clock < farewellAt) return startAt - (clock - brakingSeconds)
+  if (clock < parkedAt) return startAt
+  if (clock < farewellAt) return startAt - (clock - parkedAt)
   return waveAt - Math.max(0, clock - farewellAt - intro.line.duration - finalBeat)
 }
 
@@ -146,6 +149,15 @@ export function tickDrive(drive, dt, sound) {
     ? parkFrame(drive, clock - before)
     : Math.min(clock, waveAt) + Math.max(0, elapsed - line.duration - finalBeat)
   intro.time = t
+  // The driving clock freezes at zero speed. Use the boarding clock to
+  // pull into D as the door latches and push into P after the car stops.
+  const shiftTime = parking ? clock - brakingSeconds : t - startAt + shiftEnd
+  const from = parking ? 'D' : 'P'
+  const to = parking ? 'P' : 'D'
+  const previousGear = intro.shift?.gear ?? from
+  intro.shift = selectorPose(shiftTime, selectorTravel(from), selectorTravel(to), intro.shift)
+  intro.shift.gear = shiftTime >= shiftEnd ? to : from
+  if (previousGear !== intro.shift.gear) sound?.shift?.(to, drive.preset === 'cabin')
   intro.speech = null
   if (elapsed >= 0 && (parking ? t >= waveAt - 0.001 : t < 2.98)) {
     const index = cueIndex(line, elapsed)

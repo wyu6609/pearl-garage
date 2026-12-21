@@ -475,3 +475,36 @@ test('Drive waves once, gestures through the story and settles before reaching f
     assert.ok(Math.max(...hand) - Math.min(...hand) > 0.18)
   }
 })
+
+test('the driver shifts into D after latching the door and into P before opening it', () => {
+  const d = trip()
+  const gearClicks = []
+  const sound = {
+    panel() {},
+    say() {},
+    step() {},
+    shift(gear) { gearClicks.push(gear) },
+  }
+  for (const parking of [false, true]) {
+    if (parking) d.intro = createParking(d, from, {})
+    let previous = parking ? 0.054 : 0
+    let moving = 0
+    const intro = d.intro
+    while (d.intro && !intro.finished) {
+      tickDrive(d, 1 / 60, sound)
+      const { travel, reach, gear } = intro.shift
+      if (travel !== previous) {
+        assert.equal(reach, 1)
+        assert.equal(panelPose(intro).frontLeft, 0)
+        if (parking) assert.equal(d.speed, 0)
+        moving++
+      }
+      if (d.speed > 0) assert.equal(gear, 'D')
+      if (panelPose(intro).frontLeft > 0) assert.equal(gear, 'P')
+      previous = travel
+    }
+    assert.ok(moving > 6)
+    assert.equal(previous, parking ? 0 : 0.054)
+  }
+  assert.deepEqual(gearClicks, ['D','P'])
+})

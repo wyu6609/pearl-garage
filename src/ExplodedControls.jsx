@@ -5,8 +5,8 @@ import './exploded.css'
 const tabs = {
   all: [
     'Whole car',
-    ['lampLeft', 'Left lamp'],
-    ['lampRight', 'Right lamp'],
+    ['lampLeft', 'Headlight'],
+    ['rearLampLeft', 'Tail lights'],
     ['frontWheel', 'Wheels & brakes'],
   ],
   engine: ['Engine', ['engineCore', 'Inline four'], ['transaxle', 'eCVT']],
@@ -32,6 +32,10 @@ const transmission = [
   ['MG2', 'MG2'],
   ['powerSplit', 'Power split'],
 ]
+const tailLights = [
+  ['rearLampLeft', 'Left tail light'],
+  ['rearLampRight', 'Right tail light'],
+]
 const wheels = [
   ['frontWheel', 'Front wheel'],
   ['frontBrake', 'Front brake'],
@@ -40,6 +44,8 @@ const wheels = [
 ]
 
 const hints = {
+  rearLampLeft: 'Left · Quarter panel and liftgate',
+  rearLampRight: 'Right · Quarter panel and liftgate',
   transaxle: 'P710 eCVT · Four parallel shafts',
   MG1: 'MG1 · Starter and generator',
   MG2: 'MG2 · Front traction motor',
@@ -80,7 +86,9 @@ export function ExplodedControls({ state, controls, stage, trigger }) {
   const { mode, amount, target, part } = state
   const level = Math.round(amount * 100)
   const group = state.group
-  const detail = [transmission, wheels].find((items) => items.some(([id]) => id === mode))
+  const detail = [transmission, tailLights, wheels].find((items) =>
+    items.some(([id]) => id === mode),
+  )
   const options = detail
     ? [[group, 'Back'], ...detail]
     : [[group, 'Overview'], ...tabs[group].slice(1)]

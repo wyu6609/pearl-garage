@@ -17,6 +17,8 @@ const systems = {
   MG2: ['MG2'],
   lampLeft: ['lampLeft'],
   lampRight: ['lampRight'],
+  rearLampLeft: ['rearLampLeft'],
+  rearLampRight: ['rearLampRight'],
   bikes: ['rack', 'inner', 'outer'],
   rack: ['rack'],
   inner: ['inner'],
@@ -47,6 +49,15 @@ function bodyMotion(panel, assembly, center, extent, source) {
     s = side(z)
   const name = source.name
   if (panel === 'hood') return layer('shell', 'Hood and insulation', -0.43, 2.02, 0)
+  // Resolve the two complete service units before falling back to the
+  // moving liftgate or fixed quarter. The side return belongs to the outer.
+  if (assembly === 'liftgateLamp' || assembly === 'quarterLamp') {
+    const section = s > 0 ? 'rearLampLeft' : 'rearLampRight'
+    const label = s > 0 ? 'Left ' : 'Right '
+    return assembly === 'liftgateLamp'
+      ? layer(section, label + 'liftgate lamp · Reverse', 1.54, 1.43, 0.24 * s)
+      : layer(section, label + 'outer lamp · Stop and turn', 1.45, 1.39, 0.49 * s)
+  }
   if (panel === 'hatch') return layer('shell', 'Liftgate', 1.15, 1.55, 0)
   const lamp = headlampMotion(assembly, s)
   if (lamp) return lamp
@@ -123,7 +134,7 @@ function bodyMotion(panel, assembly, center, extent, source) {
     case 'tail':
       return layer(
         'shell',
-        name || (y < 0.3 ? 'Hitch receiver' : y > 0.83 ? 'Rear lighting' : 'Rear bumper'),
+        name || (y < 0.3 ? 'Hitch receiver' : y > 0.83 ? 'Rear quarter trim' : 'Rear bumper'),
         0.76,
         0.55 + 0.18 * y,
         0.22 * z,
@@ -331,6 +342,15 @@ export function makeExploded(parts, wheels) {
     }
     g.morphTargetsRelative = true
     g.morphAttributes.position = [new T.BufferAttribute(deltas, 3)]
+    // Keep smoked lenses legible under the inspection lights even when
+    // entering the viewer with the car switched off or reversing.
+    if (section === 'rearLampLeft' || section === 'rearLampRight') {
+      mat = mat.clone()
+      mat.color.multiplyScalar(1.5)
+      if (mat.isMeshStandardMaterial) mat.envMapIntensity *= 1.6
+      if (mat.userData.runningIntensity) mat.emissiveIntensity = mat.userData.runningIntensity * 0.16
+      if (mat.name === 'reverse-lamp') mat.emissiveIntensity = 0
+    }
     const mesh = new T.Mesh(g, mat)
     if (transform) mesh.applyMatrix4(transform)
     mesh.name = section
@@ -420,18 +440,36 @@ export function makeExploded(parts, wheels) {
     const { object, faceIndex } = hit
     const part = object.userData.ranges.find((p) => p.until > faceIndex * 3)
     if (!part) return null
-    const g = object.geometry
     selection = { object, part, picked: hit.point.clone() }
     focus.copy(hit.point)
     home.copy(hit.point).sub(shift(object, part))
     selected.position.set(0, 0, 0)
-    const ranges = object.userData.ranges
-    const previous = ranges[ranges.indexOf(part) - 1]
-    const start = previous?.until ?? 0
-    const vertices = new Float32Array(3 * (part.until - start))
-    for (let i = start; i < part.until; i++) {
-      object.getVertexPosition(g.index ? g.index.getX(i) : i, point)
-      point.applyMatrix4(object.matrixWorld).toArray(vertices, 3 * (i - start))
+    // The rear lamps share finishes with the rest of the car. Highlight the
+    // whole rigid unit, even when the ray met just a diffuser or mounting tab.
+    const lamp = object.name === 'rearLampLeft' || object.name === 'rearLampRight'
+    // The battery identification plate, number and case share the cell ID.
+    const groupByName = lamp || (object.name === 'battery' && /^Li-ion cell C\d{3}$/.test(part.name))
+    const spans = []
+    let count = 0
+    for (const mesh of groupByName ? batches : [object]) {
+      if (mesh.name !== object.name) continue
+      let start = 0
+      for (const range of mesh.userData.ranges) {
+        if (groupByName ? range.name === part.name : range === part) {
+          spans.push({ mesh, start, end: range.until })
+          count += range.until - start
+        }
+        start = range.until
+      }
+    }
+    const vertices = new Float32Array(3 * count)
+    let next = 0
+    for (const { mesh, start, end } of spans) {
+      const { index } = mesh.geometry
+      for (let i = start; i < end; i++) {
+        mesh.getVertexPosition(index ? index.getX(i) : i, point)
+        point.applyMatrix4(mesh.matrixWorld).toArray(vertices, 3 * next++)
+      }
     }
     selected.geometry.dispose()
     selected.geometry = new T.BufferGeometry().setAttribute(

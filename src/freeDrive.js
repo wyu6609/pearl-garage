@@ -1,3 +1,4 @@
+import { makeSelector, selectorTravel, shiftDuration } from './model/selector.js'
 import { moveOnCourse } from './practiceCourse.js'
 
 export const wheelbase = 2.69
@@ -12,6 +13,9 @@ const move = (from, to, step) => from + Math.max(-step, Math.min(step, to - from
 export function createFreeDrive() {
   return {
     free: true,
+    elapsed: 0,
+    gear: 'P',
+    select: makeSelector(),
     courseTime: 0,
     contact: -1,
     impact: null,
@@ -59,7 +63,10 @@ export function beginFreePark(car) {
     stopped: !speed,
     rest: 0,
   }
-  if (!speed) car.reverse = false
+  // Include one slow frame so the return to the garage never cuts through
+  // the hand's release. A car already parked needs no second shift.
+  car.parking.hold = car.gear !== 'P' || car.shift?.reach ? shiftDuration + 0.16 : 0.18
+  if (!speed && !car.shift) car.reverse = false
   return car.parking
 }
 
@@ -93,7 +100,7 @@ function park(car, dt) {
     p.rest = Math.max(0, p.elapsed - p.duration)
   }
   const decel = p.stopped ? 0 : (6 * Math.abs(p.initialSpeed) * t * (1 - t)) / p.duration
-  car.brake = p.rest < 0.15 && (p.initialSpeed !== 0 || car.brake)
+  car.brake = car.shift ? car.gear !== 'P' : p.rest < 0.15 && (p.initialSpeed !== 0 || car.brake)
   pedals(car, dt, Math.min(1, 0.2 + decel / 14), 0)
 }
 
@@ -106,10 +113,10 @@ function manual(car, dt, forward, right) {
   const wantsReverse = direction < 0
   const changing = direction !== 0 && wantsReverse !== car.reverse
   car.shiftDelay = Math.max(0, car.shiftDelay - dt)
-  car.brake = opposing || (changing && car.shiftDelay > 0)
+  car.brake = opposing || (changing && (car.shiftDelay > 0 || !!car.shift)) || car.holdForShift === true
   const limit = wantsReverse ? maxReverse : maxForward
   const target = pedal * limit
-  pedals(car, dt, pedal, speed <= target ? pedal : 0)
+  pedals(car, dt, car.holdForShift ? 0.32 : pedal, speed <= target ? pedal : 0)
   if (car.brake || !direction) {
     // Brake to a complete stop before shifting. Releasing either control coasts.
     const decel = car.brake ? 2.8 + 4.8 * car.brakePressure : 1.55 + 0.065 * speed
@@ -176,5 +183,28 @@ export function stepFreeDrive(car, dt, forward = 0, right = 0) {
   if (reverse !== car.reverse) car.monitor = false
   if (freeMapFrame(car) !== null)
     car.gpsTime = Math.min(gpsErrorFrame / searchRate, car.gpsTime + dt)
+  return car
+}
+
+// Sample the driver's inputs once per animation frame. The lower-level
+// vehicle integrator handles braking and steering at 120 Hz. No wheel torque
+// is applied until the physical selector reaches the requested position.
+export function advanceFreeDrive(car, dt, forward = 0, right = 0) {
+  if (!car.speed) {
+    if (car.parking) car.requestedGear = 'P'
+    else if (forward) car.requestedGear = forward > 0 ? 'D' : 'R'
+  }
+  const target = car.requestedGear ?? car.gear
+  car.shift = car.select(car)
+  car.holdForShift = car.shift.travel !== selectorTravel(target)
+  if (!car.holdForShift) car.gear = target
+  const reverse = car.gear === 'R'
+  if (reverse !== car.reverse) car.monitor = false
+  car.reverse = reverse
+  stepFreeDrive(car, dt, forward, right)
+  // The deceleration can finish between display frames. Keep the reverse
+  // feed alive through that stop until the lever actually leaves R.
+  car.reverse = reverse
+  car.elapsed += dt
   return car
 }

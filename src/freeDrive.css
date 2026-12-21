@@ -48,22 +48,6 @@ body:has(.pearl-viewer[data-free='true']) {
 .free-drive-hud:active {
   cursor: grabbing;
 }
-/* Preserve contrast behind the controls on tall screens. */
-@media (max-aspect-ratio: 4/5) {
-  .free-drive-hud::before {
-    content: '';
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    pointer-events: none;
-    background: linear-gradient(#0e1119eb, transparent 36%, transparent 64%, #0e1119f7);
-    opacity: 0;
-    transition: opacity 0.24s;
-  }
-  .free-drive-hud[data-cabin='true']::before {
-    opacity: 1;
-  }
-}
 .free-drive-top,
 .free-drive-bottom {
   display: flex;

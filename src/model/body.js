@@ -1,6 +1,7 @@
 import { addDoorSkins } from './doors'
 import { at, batchParts, makeKit, mix, samples } from './parts'
-import { addRear, lampCorner, lensSegments, smokedOptics } from '../pearlRear'
+import { addRear } from '../pearlRear'
+import { sideLampTip, smokedOptics } from './rearLamps.js'
 import { addCabin } from './cabin'
 import { addEngine } from './engine'
 import { addDashboard } from './dashboard'
@@ -143,7 +144,7 @@ const levels = [
   1.047,
 ]
 const centers = [-1.345, 1.345]
-function shell(k, optics) {
+function shell(k) {
   const { grid, strip, line, m, box, patch } = k
   const row = (f, w, y) => samples(54, (u) => [f(y, (2 * u - 1) * w), y, (2 * u - 1) * w])
   const cap = (f, w, ys, split) => {
@@ -210,8 +211,7 @@ function shell(k, optics) {
     // lamp tip. The first few millimetres tuck under the wheel arch trim.
     const archX = 1.659,
       archY = 0.843,
-      tipX = 1.813,
-      tipY = 1.067
+      [tipX, tipY] = sideLampTip
     const joint = (dx) => samples(22, (t) => {
       const x = mix(archX, tipX, t) + dx
       const y = mix(archY, tipY, t)
@@ -222,75 +222,6 @@ function shell(k, optics) {
     const halfGap = 0.0015 * Math.hypot(1, (tipX - archX) / (tipY - archY))
     strip(m.seam, joint(-halfGap), joint(halfGap))
 
-    // The long, pointed side lens turns the corner into the tailgate lamp.
-    // Sample the bulged quarter at each height so the trim hugs the paint.
-    function lamp(mat, [width, top, bottom, depth], rows) {
-      const last = rows.length - 1
-      const surface = (i, v, d = depth) => {
-        if (i <= last) {
-          const [x, hi, lo] = rows[i]
-          return panel(x, mix(lo, hi, v), d)
-        }
-        const t = ((i - last - 1) * Math.PI) / 14
-        const y = mix(bottom, top, v)
-        return [rear(y, width) + d * Math.sin(t), y, s * (width + d * Math.cos(t))]
-      }
-      grid(mat, last + 8, lensSegments, (u, v) => surface(Math.round(u * (last + 8)), v))
-      if (mat === m.black) {
-        for (const v of [0, 1]) {
-          const edge = (d) => rows.map((_, i) => surface(i, v, d))
-          strip(m.gloss, edge(-0.002), edge(depth))
-        }
-      }
-    }
-    lamp(m.black, lampCorner.housing, [
-      [tipX, tipY + 0.001, tipY],
-      [1.874, 1.119, 1.074],
-      [1.933, 1.172, 1.081],
-      [1.993, 1.223, 1.09],
-      [2.019, 1.243, 1.094],
-      [2.045, 1.254, 1.097],
-      [2.082, 1.258, 1.099],
-      [2.122, 1.26, 1.1],
-    ])
-    lamp(optics.smoke, lampCorner.smoke, [
-      [1.846, 1.083, 1.083],
-      [1.903, 1.131, 1.087],
-      [1.964, 1.185, 1.097],
-      [2.012, 1.228, 1.104],
-      [2.042, 1.241, 1.107],
-      [2.085, 1.247, 1.109],
-      [2.127, 1.25, 1.11],
-    ])
-    // Diagonal red light pipe over the smoked lower reflector. The open
-    // ends of these layers match the corresponding rear optic radii.
-    lamp(optics.ruby, lampCorner.ruby, [
-      [1.952, 1.133, 1.132],
-      [2.006, 1.187, 1.135],
-      [2.048, 1.226, 1.137],
-      [2.082, 1.232, 1.14],
-      [2.106, 1.236, 1.141],
-      [2.134, 1.239, 1.14],
-    ])
-    lamp(optics.tail, lampCorner.tail, [
-      [1.972, 1.143, 1.142],
-      [2.014, 1.185, 1.145],
-      [2.046, 1.216, 1.147],
-      [2.06, 1.222, 1.148],
-      [2.103, 1.227, 1.151],
-      [2.133, 1.23, 1.15],
-    ])
-    const blade = (mat, start, end, lo, hi, depth, halfWidth = 0.004) => {
-      const edge = (offset) =>
-        samples(10, (u) => panel(mix(start, end, u), mix(lo, hi, u) + offset, depth))
-      strip(mat, edge(-halfWidth), edge(halfWidth))
-    }
-    blade(optics.clear, 1.949, 2.046, 1.113, 1.123, 0.014)
-    blade(optics.clear, 1.894, 2.02, 1.127, 1.212, 0.014)
-    for (let i = 0; i < 3; i++) {
-      const dx = i * 0.034
-      blade(optics.ruby, 1.984 + dx, 2.049 + dx, 1.146 + 0.003 * i, 1.213 + 0.003 * i, 0.0205, 0.0015)
-    }
     // The bumper return meets the mudguard behind the wheel.
     strip(
       m.dark,
@@ -366,7 +297,7 @@ export function makePearl() {
     for (const part of kit.body.children.slice(first)) part.userData.assembly ??= name
     return result
   }
-  build('body', () => shell(kit, optics))
+  build('body', () => shell(kit))
   build('roof', () => addCabin(kit, optics))
   build('nose', () => addNose(kit))
   build('nose', () => addPlate(kit, 'front'))

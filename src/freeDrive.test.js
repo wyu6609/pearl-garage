@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { beginFreePark, createFreeDrive, stepFreeDrive } from './freeDrive.js'
+import { advanceFreeDrive, beginFreePark, createFreeDrive, stepFreeDrive } from './freeDrive.js'
 
 const near = (v, expected, tolerance = 1e-6) =>
   assert.ok(Math.abs(v - expected) < tolerance, `${v} versus ${expected}`)
@@ -146,4 +146,54 @@ test('symmetric turns and steering feel stay consistent across frame rates', () 
   near(a.yaw, -b.yaw, 0.004)
   near(a.steer, -b.steer, 0.0001)
   near(a.speed, b.speed)
+})
+
+test('latch D or R at rest, then wait for the actual right-hand shift before leaving the cabin', () => {
+  for (const dt of [0.15, 1 / 30, 1 / 120]) {
+    for (const direction of [-1, 1]) {
+      const car = { ...createFreeDrive(), preset: 'cabin' }
+      const gear = direction < 0 ? 'R' : 'D'
+      const tick = (input = 0) => {
+        const before = car.gear
+        advanceFreeDrive(car, dt, input)
+        if (before !== car.gear) {
+          assert.equal(car.shift.reach, 1)
+          assert.equal(car.shift.travel, { P: 0, R: 0.018, D: 0.054 }[car.gear])
+        }
+        assert.equal(car.reverse, car.gear === 'R')
+        if (car.gear === 'P') assert.equal(car.speed, 0)
+      }
+      for (let i = 0; i < 2 / dt; i++) tick(direction)
+      assert.ok(car.speed * direction > 0)
+      for (let i = 0; i < 9 / dt; i++) tick()
+      assert.equal(car.speed, 0)
+      assert.equal(car.gear, gear)
+      assert.equal(car.shift.reach, 0)
+      const park = beginFreePark(car)
+      let touched = false
+      while (park.rest < park.hold) {
+        tick()
+        touched ||= car.shift.reach === 1
+      }
+      assert.ok(touched)
+      assert.equal(car.gear, 'P')
+      assert.equal(car.shift.reach, 0)
+    }
+  }
+})
+
+test('a direction change has no intermediate P, even while braking to zero', () => {
+  const car = createFreeDrive()
+  const seen = [car.gear]
+  for (const direction of [1, -1, 1]) {
+    for (let i = 0; i < 150; i++) {
+      advanceFreeDrive(car, 1 / 60, direction)
+      if (car.gear !== seen.at(-1)) {
+        seen.push(car.gear)
+        assert.equal(car.shift.reach, 1)
+      }
+      if (car.speed) assert.equal(car.gear, car.speed > 0 ? 'D' : 'R')
+    }
+  }
+  assert.deepEqual(seen, ['P', 'D', 'R', 'D'])
 })

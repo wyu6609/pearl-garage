@@ -254,7 +254,10 @@ test('Free Drive moves the selector only in the right hand while the left keeps 
     checkGrips,
   } = driverRig()
   const car = { ...createFreeDrive(), elapsed: 0, preset: 'cabin', gear: 'P' }
-  const pose = () => update(car, true, false)
+  const pose = () => {
+    car.shift = car.select(car)
+    return update(car, true, false)
+  }
   assert.deepEqual(pose(), { reach: 0, travel: 0 })
   const hand = new Vector3(),
     lever = new Vector3()
@@ -264,11 +267,11 @@ test('Free Drive moves the selector only in the right hand while the left keeps 
     ['D', 0.054],
     ['P', 0],
   ]) {
-    car.gear = gear
+    car.requestedGear = gear
     const start = car.elapsed
     let moved = false,
       released = false
-    for (let f = 0; f <= 100; f++) {
+    for (let f = 0; f <= 135; f++) {
       car.elapsed = start + f * 0.01
       car.steer = 0.51 * Math.sin(car.elapsed * 6)
       const { reach, travel } = pose()
@@ -296,16 +299,20 @@ test('Free Drive moves the selector only in the right hand while the left keeps 
 test('Gear reversals, reset and reduced motion cannot strand a hand on the console', () => {
   const { update, checkGrips } = driverRig()
   const car = { ...createFreeDrive(), elapsed: 0, preset: 'cabin', gear: 'P' }
-  const step = (elapsed, gear) => update({ ...car, gear, elapsed }, true, false)
+  const step = (elapsed, gear) => {
+    Object.assign(car, { elapsed, gear })
+    car.shift = car.select(car)
+    return update(car, true, false)
+  }
   step(0, 'P')
   step(0.1, 'D')
   const mid = { ...step(0.57, 'D') }
   assert.ok(mid.travel > 0 && mid.travel < 0.054)
   assert.deepEqual(step(0.57, 'R'), mid)
   assert.deepEqual(step(0.81, 'R'), { reach: 1, travel: 0.018 })
-  const returning = { ...step(1.05, 'R') }
+  const returning = { ...step(1.24, 'R') }
   assert.ok(returning.reach > 0 && returning.reach < 1)
-  assert.deepEqual(step(1.05, 'P'), returning)
+  assert.deepEqual(step(1.24, 'P'), returning)
   assert.deepEqual(step(0, 'P'), { reach: 0, travel: 0 })
   checkGrips()
   car.reduced = true

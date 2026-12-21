@@ -292,7 +292,6 @@ export function makeArms(wheel) {
     obj.scale.y = dir.length()
     obj.quaternion.setFromUnitVectors(up, dir.normalize())
   }
-  const shoulders = []
   const arms = [-1, 1].map((side) => {
     const gripFrame = new T.Group()
     gripFrame.rotation.z = columnTilt
@@ -312,8 +311,7 @@ export function makeArms(wheel) {
     const lower = forearm.clone(),
       upper = bicep.clone()
     pair.add(lower, upper)
-    shoulders.push(upper)
-    return (seatOffset, reach, open, release, shift) => {
+    return (seatOffset, reach, open, release, shift, wide) => {
       frame.multiplyQuaternions(wheel.quaternion, rest)
       fingers.position.copy(rim)
       fingers.quaternion.identity()
@@ -387,6 +385,10 @@ export function makeArms(wheel) {
         .copy(shoulder)
         .addScaledVector(dir, along)
         .addScaledVector(pole, Math.sqrt(Math.max(0, upperLength ** 2 - along ** 2)))
+      // The wide lens would look straight through the shoulder cap. Keep
+      // the solved elbow and wrist, and extend the visible sleeve below
+      // the frame so the arm stays connected all the way to the console.
+      if (wide) shoulder.set(0.09, 1.024, hub.z + side * 0.146)
       segment(upper, shoulder, elbow)
       segment(lower, elbow, wrist)
     }
@@ -394,9 +396,8 @@ export function makeArms(wheel) {
   return {
     pair,
     hands,
-    shoulders,
-    update: (seatOffset = 0, reach = 0, open = 0, release = 0, shift) => {
-      for (const pose of arms) pose(seatOffset, reach, open, release, shift)
+    update: (seatOffset = 0, reach = 0, open = 0, release = 0, shift, wide = false) => {
+      for (const pose of arms) pose(seatOffset, reach, open, release, shift, wide)
     },
   }
 }

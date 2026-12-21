@@ -1,31 +1,35 @@
 import * as T from 'three'
-import { cabinCamera, pedalCamera } from './driverCamera.js'
+import { cabinCamera, cabinAngles, frameParkingShift, pedalCamera } from './driverCamera.js'
 import { tabletFocus } from './sightlines.js'
-import { freeLookAt } from '../freeLook.js'
 
-// Use exactly the same seated perspective as Drive Mode. Only an explicit
-// monitor request should zoom in on the display; shifting never changes aim.
+// Drive and Free Drive share a seated camera. Gear changes only switch the
+// display feed. Zoom in if the user explicitly taps the physical screen.
 export function freeCockpit(camera, car, pedalAngles, dt) {
   camera.near = 0.024
-  camera.far = 145
-  const { azimuth, elevation } = car.look ?? freeLookAt(car.preset)
+  camera.far = 600
   if (car.preset === 'pedals') {
-    pedalCamera(camera, car.look ? azimuth : pedalAngles[0], car.look ? elevation : pedalAngles[1], 1)
+    const { azimuth, elevation } = car.look ?? {}
+    pedalCamera(camera, azimuth ?? pedalAngles[0], elevation ?? pedalAngles[1], 1)
     return
   }
-  const { lerp } = T.MathUtils
+  const { lerp, smoothstep } = T.MathUtils
+  let a = car.look?.azimuth ?? cabinAngles[0]
+  let e = car.look?.elevation ?? cabinAngles[1]
+  let zoom = car.zoom ?? 1
   const focus = Number(!!car.monitor && (car.reverse || !!car.navigation))
-  const mix = car.reduced ? 1 : 1 - Math.exp(-dt * 9)
-  car.focus = lerp(car.focus ?? focus, focus, mix)
-  if (Math.abs(car.focus - focus) < 1e-5) car.focus = focus
-  const display = tabletFocus(camera.aspect)
-  cabinCamera(
-    camera,
-    lerp(azimuth, display.azimuth, car.focus),
-    lerp(elevation, display.elevation, car.focus),
-    lerp(car.zoom ?? 1, display.zoom, car.focus),
-    true,
-  )
+  car.focus = lerp(car.focus ?? focus, focus, car.reduced ? 1 : 1 - Math.exp(-dt * 9))
+  if (Math.abs(car.focus - focus) < 0.00001) car.focus = focus
+  if (car.focus) {
+    const display = tabletFocus(camera.aspect)
+    a = lerp(a, display.azimuth, car.focus)
+    e = lerp(e, display.elevation, car.focus)
+    zoom = lerp(zoom, display.zoom, car.focus)
+  }
+  cabinCamera(camera, a, e, zoom, true)
+  if (car.parking) {
+    const { elapsed, duration } = car.parking
+    frameParkingShift(camera, smoothstep(elapsed, 0, T.MathUtils.clamp(duration, 0.38, 2.4)))
+  }
 }
 
 // Keep the body close to the world origin. The repeating studio floor moves

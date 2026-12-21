@@ -712,7 +712,7 @@ export function createScene(canvas) {
       pilot?.navigation && pilot.preset === 'cabin' && !intro && !pilot.reverse && !pilot.parking
         ? pilot
         : null,
-      free?.gear,
+      free?.gear ?? shift?.gear,
       shift?.travel,
       pilot,
     )

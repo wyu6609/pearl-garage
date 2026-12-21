@@ -33,6 +33,7 @@ import {
   introRackTilt,
   panelPose,
   returnPan,
+  parkedAt,
 } from './drive/entrance'
 import { createCatAudio } from './catAudio.js'
 import { createCatTrip } from './catTrip.js'
@@ -58,8 +59,7 @@ import {
 import './viewer.css'
 import { ExplodedControls } from './ExplodedControls'
 import { FreeDriveControls } from './FreeDriveControls'
-import { beginFreePark, createFreeDrive, freeMapFrame, stepFreeDrive } from './freeDrive.js'
-import { shiftDuration } from './model/selector.js'
+import { advanceFreeDrive, beginFreePark, createFreeDrive, freeMapFrame } from './freeDrive.js'
 import { createLockFeedback } from './lockFeedback.js'
 import { practiceFeedback, resumePracticeVoice, selectorSound } from './practiceFeedback.js'
 import { createDriveAudio } from './drive/audio.js'
@@ -260,10 +260,8 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
       const gear = free.gear
       const previousRemark = free.remark
       const gps = freeMapFrame(free)
-      stepFreeDrive(free, dt, free.forward, free.right)
-      free.elapsed += dt
+      advanceFreeDrive(free, dt, free.forward, free.right)
       free.mph = Math.abs(free.speed) / 0.44704
-      free.gear = free.reverse ? 'R' : free.speed || free.forward > 0 || free.shiftDelay ? 'D' : 'P'
       if (free.parking) {
         free.parking.pan = clamp((free.parking.rest - free.parking.hold) / 1.5, 0, 1)
         free.parking.blend = ease(free.parking.pan)
@@ -401,7 +399,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
           finishPark()
           return
         }
-        if (view === 'cabin') {
+        if (view === 'cabin' && (drive.preset !== 'cabin' || drive.intro.clock >= parkedAt)) {
           dissolveView()
           setDriveView('chase')
         }
@@ -683,10 +681,8 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
       reduced: reduced.matches,
       audio,
       conditions: { rain: 0 },
-      elapsed: 0,
       chase: -0.55,
       mph: 0,
-      gear: 'P',
       forward: 0,
       right: 0,
       load: 0,
@@ -772,7 +768,8 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
       free.focus = 0
       publish()
     }
-    panFreeCamera(free.look, free.preset, dx, dy, canvas.clientWidth, canvas.clientHeight)
+    const zoom = free.preset === 'cabin' ? Math.max(1, free.zoom) : 1
+    panFreeCamera(free.look, free.preset, dx / zoom, dy / zoom, canvas.clientWidth, canvas.clientHeight)
     requestDraw()
   }
   function toggleFreeMonitor(event) {
@@ -806,8 +803,6 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     if (!free) return
     if (free.reduced || free.parking) return finishFreePark()
     const park = beginFreePark(free)
-    // Keep the seated shot through the final shift before dissolving to the garage.
-    park.hold = free.preset === 'cabin' && free.gear !== 'P' ? shiftDuration : 0.18
     park.camera =
       savedView.view === 'exterior'
         ? savedView.camera
@@ -833,7 +828,8 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     const angles = {
       all: [1.01, 0.34],
       lampLeft: [1.23, 0.62],
-      lampRight: [-1.23, 0.62],
+      rearLampLeft: [2.51, 0.24],
+      rearLampRight: [-2.51, 0.24],
       frontWheel: [0.26, 0.16],
       rearWheel: [0.26, 0.16],
       frontBrake: [0.97, 0.75],
