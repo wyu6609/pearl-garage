@@ -1,11 +1,29 @@
 import React, { useLayoutEffect, useRef } from 'react'
-import { CircleParking, Navigation2, RotateCcw, Volume2, VolumeX } from 'lucide-react'
+import {
+  CircleParking,
+  Navigation2,
+  Scan,
+  Minimize2,
+  RotateCcw,
+  Volume2,
+  VolumeX,
+} from 'lucide-react'
 import './freeDrive.css'
 
 const driveKeys = new Set(['w', 'a', 's', 'd', 'arrowup', 'arrowleft', 'arrowdown', 'arrowright'])
 const clamp = (n) => Math.max(-1, Math.min(1, n))
 
-export function FreeDriveControls({ controls, stage, trigger, mph, gear, sound }) {
+export function FreeDriveControls({
+  controls,
+  stage,
+  trigger,
+  mph,
+  gear,
+  sound,
+  preset,
+  monitor,
+  parking,
+}) {
   const hud = useRef(null)
   const stick = useRef(null)
 
@@ -54,6 +72,9 @@ export function FreeDriveControls({ controls, stage, trigger, mph, gear, sound }
       if (down && key === 'escape') {
         event.preventDefault()
         if (!event.repeat) viewer.endFreeDrive()
+      } else if (down && (key === 'v' || key === 'c')) {
+        event.preventDefault()
+        if (!event.repeat) viewer.setFreeView(key === 'c' ? 'cabin' : undefined)
       } else if (down && key === 'tab') {
         event.preventDefault()
         const buttons = [...overlay.querySelectorAll('button')]
@@ -100,8 +121,14 @@ export function FreeDriveControls({ controls, stage, trigger, mph, gear, sound }
     }
     function end(event) {
       if (event.pointerId !== drag?.id) return
-      if (event.type === 'pointercancel') stop()
-      else release()
+      if (event.type === 'pointercancel') return stop()
+      if (
+        event.type === 'pointerup' &&
+        pad.hidden &&
+        Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 7
+      )
+        viewer.toggleFreeMonitor(event)
+      release()
     }
 
     window.addEventListener('keydown', keyboard, { capture: true, signal })
@@ -130,6 +157,8 @@ export function FreeDriveControls({ controls, stage, trigger, mph, gear, sound }
     <div
       ref={hud}
       className="free-drive-hud"
+      data-view={preset}
+      data-parking={parking}
       role="dialog"
       aria-modal="true"
       aria-label="Free drive"
@@ -138,13 +167,35 @@ export function FreeDriveControls({ controls, stage, trigger, mph, gear, sound }
     >
       <p className="orbit-keyboard" id="free-drive-help">
         Drag anywhere, or use WASD or the arrow keys. Up accelerates, down brakes then reverses.
-        Move left or right to steer. Release to coast. Escape parks.
+        Move left or right to steer. Release to coast. Press C for cabin or V to cycle views. Tap
+        the display in reverse to zoom in. Escape parks.
       </p>
       <div className="free-drive-top">
         <div className="free-drive-title">
           <Navigation2 size={17} aria-hidden="true" />
-          Free drive
+          {parking ? 'Parking' : 'Free drive'}
         </div>
+        {!parking && (
+          <div
+            className="free-drive-actions free-drive-views"
+            role="group"
+            aria-label="Camera view"
+          >
+            {Object.entries({ chase: 'Exterior', cabin: 'Cabin', pedals: 'Pedals' }).map(
+              ([key, label]) => (
+                <button
+                  type="button"
+                  key={key}
+                  aria-pressed={key === preset}
+                  title={label + (key === 'cabin' ? ' (C)' : ' (V to cycle)')}
+                  onClick={() => controls.current.setFreeView(key)}
+                >
+                  {label}
+                </button>
+              ),
+            )}
+          </div>
+        )}
         <div className="free-drive-actions">
           <button
             type="button"
@@ -154,22 +205,24 @@ export function FreeDriveControls({ controls, stage, trigger, mph, gear, sound }
           >
             {sound ? <Volume2 size={18} /> : <VolumeX size={18} />}
           </button>
-          <button
-            type="button"
-            aria-label="Reset to start"
-            title="Reset to start"
-            onClick={() => controls.current.resetFreeDrive()}
-          >
-            <RotateCcw size={17} />
-          </button>
+          {!parking && (
+            <button
+              type="button"
+              aria-label="Reset to start"
+              title="Reset to start"
+              onClick={() => controls.current.resetFreeDrive()}
+            >
+              <RotateCcw size={17} />
+            </button>
+          )}
           <button
             type="button"
             className="free-drive-park"
-            title="Park (Esc)"
+            title={parking ? 'Skip parking (Esc)' : 'Park (Esc)'}
             onClick={() => controls.current.endFreeDrive()}
           >
             <CircleParking size={18} aria-hidden="true" />
-            Park
+            {parking ? 'Skip' : 'Park'}
           </button>
         </div>
       </div>
@@ -177,10 +230,25 @@ export function FreeDriveControls({ controls, stage, trigger, mph, gear, sound }
         <div className="free-drive-speed">
           <b>{Math.round(mph)}</b> mph <span>{gear}</span>
         </div>
-        <div className="free-drive-help" aria-hidden="true">
-          <span>WASD, arrows or drag</span>
-          <span>Drag ↑ to go</span> · ↓ Brake / reverse · ← → Steer
-        </div>
+        {!parking &&
+          (preset === 'cabin' && gear === 'R' ? (
+            <div className="free-drive-actions">
+              <button
+                type="button"
+                className="free-drive-monitor"
+                aria-pressed={monitor}
+                onClick={() => controls.current.toggleFreeMonitor()}
+              >
+                {monitor ? <Minimize2 size={17} /> : <Scan size={17} />}
+                {monitor ? 'Back to cabin' : 'Rear camera'}
+              </button>
+            </div>
+          ) : (
+            <div className="free-drive-help" aria-hidden="true">
+              <span>WASD, arrows or drag</span>
+              <span>Drag ↑ to go</span> · ↓ Brake / reverse · ← → Steer
+            </div>
+          ))}
       </div>
       <div ref={stick} className="free-drive-stick" aria-hidden="true" hidden>
         <i />

@@ -37,6 +37,7 @@ export function frameCamera(
   roof = 0,
   roofCloseUp = 0,
   tentDeploy = 0,
+  kennel = null,
 ) {
   const aspect = camera.aspect
   const verticalAngle = (span, distance) => (Math.atan(span / (2 * distance)) * 360) / Math.PI
@@ -121,10 +122,30 @@ export function frameCamera(
         // Keep the rack hinge and cargo sill separate in the shot, with
         // room for the wheels to swing back and the gate to rise.
         ;[x, y, z, radius, width, height] = [2.5 + 0.17 * rackTilt, 1.02, 0, 5.45, 3.04, 2.58]
-        a += 0.72
-        e += 0.13
+        // Swing back to the centerline over the lowered bikes for a close-up.
+        const wide = 1 - (kennel?.amount ?? 0)
+        a += 0.72 * wide
+        e += 0.13 * wide
       } else {
-        ;[x, y, z, radius, width, height] = [1.812, 1.095, 0, 1.97, 1.98, 1.148]
+        // Let the hatch clear the lens, then frame the two tiers of carriers.
+        const reveal = ease(opened.hatch ?? 0, 0.48, 1)
+        ;[x, y, z, radius, width, height] = [
+          1.812,
+          1.095,
+          0,
+          1.97,
+          1.98 - 0.68 * reveal,
+          1.148 - 0.25 * reveal,
+        ]
+      }
+      if (kennel) {
+        const { center, amount } = kennel
+        x += (center.x - x) * amount
+        y += (center.y - y) * amount
+        z += (center.z - z) * amount
+        radius += (0.88 - radius) * amount
+        width += (0.54 - width) * amount
+        height += (0.37 - height) * amount
       }
     } else {
       const front = view.startsWith('front')

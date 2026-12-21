@@ -95,6 +95,13 @@ export function hybridAudio() {
     loaded,
     cue,
     close,
+    setActive(active) {
+      if (disposed || ctx.state === 'closed') return
+      // Suspend the parked mix during either drive. Retain its playback
+      // position and let a later gesture retry a browser-blocked resume.
+      if (active && ctx.state !== 'running') ctx.resume().catch(() => {})
+      if (!active && ctx.state !== 'suspended') ctx.suspend().catch(() => {})
+    },
     powerDown() {
       cue('off')
       shuttingDown = setTimeout(close, 820)

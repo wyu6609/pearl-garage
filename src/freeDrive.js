@@ -1,8 +1,9 @@
-const wheelbase = 2.69
+export const wheelbase = 2.69
 const maxForward = 43 * 0.44704
 const maxReverse = 12 * 0.44704
 const clamp = (v) => Math.max(-1, Math.min(1, v))
 const approach = (from, to, dt, rate) => from + (to - from) * (1 - Math.exp(-rate * dt))
+const move = (from, to, step) => from + Math.max(-step, Math.min(step, to - from))
 
 export function createFreeDrive() {
   return {
@@ -13,6 +14,9 @@ export function createFreeDrive() {
     distance: 0,
     steer: 0,
     brake: false,
+    brakePressure: 0,
+    transfer: 0,
+    foot: 0,
     reverse: false,
     throttle: 0,
     pitch: 0,
@@ -21,7 +25,57 @@ export function createFreeDrive() {
   }
 }
 
-function integrate(car, dt, forward, right) {
+export function beginFreePark(car) {
+  if (car.parking) return car.parking
+  car.forward = car.right = car.shiftDelay = 0
+  const speed = Math.abs(car.speed)
+  car.parking = {
+    elapsed: 0,
+    initialSpeed: car.speed,
+    initialSteer: car.steer,
+    duration: speed ? Math.min(2.5, 0.5 + (2 * speed) / maxForward) : 0,
+    stopped: !speed,
+    rest: 0,
+  }
+  if (!speed) car.reverse = false
+  return car.parking
+}
+
+// Keep the brake-light signal immediate. The shoe has to release its current
+// pad and cross the gap before it can put pressure on the other one.
+function pedals(car, dt, pedal, demand) {
+  if (car.brake) car.throttle = move(car.throttle, 0, dt * 24)
+  else car.brakePressure = move(car.brakePressure, 0, dt * 16)
+  if (!car.brakePressure && !car.throttle) {
+    const t = move(car.transfer, Number(car.brake), dt / 0.14)
+    car.transfer = t
+    car.foot = t * t * (3 - 2 * t)
+  }
+  if (car.brake && car.foot === 1) car.brakePressure = move(car.brakePressure, pedal, dt * 12)
+  if (!car.brake && !car.foot)
+    car.throttle = demand ? approach(car.throttle, demand, dt, 9) : move(car.throttle, 0, dt * 12)
+}
+
+// A smooth stop with zero acceleration at both ends. The derivative drives
+// pedal pressure, with a short hold after shifting to P.
+function park(car, dt) {
+  const p = car.parking
+  p.elapsed += dt
+  const t = p.elapsed >= p.duration - 1e-10 ? 1 : p.elapsed / p.duration
+  const turn = Math.min(1, p.elapsed / 0.48)
+  car.steer = p.initialSteer * (1 - turn) ** 2 * (1 + 2 * turn)
+  car.speed = t === 1 ? 0 : p.initialSpeed * (1 - t) ** 2 * (1 + 2 * t)
+  if (t === 1) {
+    car.reverse = false
+    p.stopped = true
+    p.rest = Math.max(0, p.elapsed - p.duration)
+  }
+  const decel = p.stopped ? 0 : (6 * Math.abs(p.initialSpeed) * t * (1 - t)) / p.duration
+  car.brake = p.rest < 0.15 && (p.initialSpeed !== 0 || car.brake)
+  pedals(car, dt, Math.min(1, 0.2 + decel / 14), 0)
+}
+
+function manual(car, dt, forward, right) {
   const v = car.speed
   const speed = Math.abs(v)
   const direction = Math.sign(forward)
@@ -31,18 +85,16 @@ function integrate(car, dt, forward, right) {
   const changing = direction !== 0 && wantsReverse !== car.reverse
   car.shiftDelay = Math.max(0, car.shiftDelay - dt)
   car.brake = opposing || (changing && car.shiftDelay > 0)
+  const limit = wantsReverse ? maxReverse : maxForward
+  const target = pedal * limit
+  pedals(car, dt, pedal, speed <= target ? pedal : 0)
   if (car.brake || !direction) {
     // Brake to a complete stop before shifting. Releasing either control coasts.
-    const decel = car.brake ? 2.8 + 4.8 * pedal : 1.55 + 0.065 * speed
-    car.throttle = 0
+    const decel = car.brake ? 2.8 + 4.8 * car.brakePressure : 1.55 + 0.065 * speed
     car.speed = speed <= dt * decel ? 0 : Math.sign(v) * (speed - dt * decel)
     if (opposing && !car.speed) car.shiftDelay = 0.18
   } else {
     car.reverse = wantsReverse
-    const limit = car.reverse ? maxReverse : maxForward
-    const target = pedal * limit
-    const demand = speed <= target ? pedal : 0
-    car.throttle = approach(car.throttle, demand, dt, 9)
     const accel = car.reverse ? 3.1 : 4.6 - (1.8 * speed) / limit
     const change = speed < target ? accel * car.throttle : -2.5
     const next =
@@ -55,6 +107,12 @@ function integrate(car, dt, forward, right) {
   const steer = -right * Math.atan(wheelbase * curvatureLimit)
   car.steer = approach(car.steer, steer, dt, right ? 6.8 : 10)
   if (Math.abs(car.steer) < 1e-6) car.steer = 0
+}
+
+function integrate(car, dt, forward, right) {
+  const v = car.speed
+  if (car.parking) park(car, dt)
+  else manual(car, dt, forward, right)
   const curvature = Math.tan(car.steer) / wheelbase
   const travel = ((v + car.speed) * dt) / 2
   const halfTurn = (travel * curvature) / 2
@@ -69,7 +127,7 @@ function integrate(car, dt, forward, right) {
   car.yaw += 2 * halfTurn
   car.distance += travel
   car.pitch = approach(car.pitch, (-0.0036 * (car.speed - v)) / dt, dt, 8)
-  car.roll = approach(car.roll, -0.006 * speed * speed * curvature, dt, 7)
+  car.roll = approach(car.roll, -0.006 * v * v * curvature, dt, 7)
 }
 
 export function stepFreeDrive(car, dt, forward = 0, right = 0) {

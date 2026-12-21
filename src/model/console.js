@@ -111,8 +111,8 @@ function consoleLabels(body) {
   }
 }
 
-// Keep the lever separate from the fixed trim. Slide the grip three detents
-// towards the armrest, flexing the gaiter while leaving its lower edge fixed.
+// Each detent is 18 mm toward the armrest. Flex the gaiter while keeping
+// its lower edge fixed and rebuild from Park so repeated shifts never drift.
 function gearSelector(body, firstPart) {
   const lever = new T.Group()
   lever.name = 'Gear selector'
@@ -123,25 +123,26 @@ function gearSelector(body, firstPart) {
     normals: geometry.attributes.normal.array.slice(),
   }))
   const n = new T.Vector3()
-  let inDrive = false
-  return (driving) => {
-    if (inDrive === driving) return
-    inDrive = driving
+  let displacement = 0
+  return (gear) => {
+    const next = gear === 'D' ? 0.054 : gear === 'R' ? 0.018 : 0
+    if (displacement === next) return
+    displacement = next
     lever.children.forEach(({ geometry }, i) => {
       const { position: pos, normal } = geometry.attributes
       pos.array.set(parked[i].positions)
       normal.array.set(parked[i].normals)
-      if (driving) {
+      if (displacement) {
         for (let j = 0; j < pos.count; j++) {
           const x = pos.getX(j), y = pos.getY(j)
           const h = (x + 0.41) * sin + (y - 0.753) * cos
           const t = T.MathUtils.clamp((h - 0.001) / 0.079, 0, 1)
-          const travel = 0.054 * t * t * (3 - 2 * t)
+          const travel = displacement * t * t * (3 - 2 * t)
           pos.setXY(j, x + travel * cos, y - travel * sin)
           // Apply the inverse-transpose shear to the original smooth normals.
           if (t === 0 || t === 1) continue
           n.fromBufferAttribute(normal, j)
-          const slope = (0.054 / 0.079) * 6 * t * (1 - t)
+          const slope = (displacement / 0.079) * 6 * t * (1 - t)
           const offset = slope * (cos * n.x - sin * n.y)
           n.set(n.x - sin * offset, n.y - cos * offset, n.z).normalize()
           normal.setXYZ(j, n.x, n.y, n.z)
@@ -289,9 +290,9 @@ export function addConsole(kit, { pad, trim, thread, knob }) {
   tray()
   cupholders()
   const labels = consoleLabels(kit.body)
-  return (powered, driving) => {
-    shift(driving)
-    labels(powered ? (driving ? 'D' : 'P') : null)
+  return (gear) => {
+    shift(gear)
+    labels(gear)
   }
 
   function tray() {

@@ -25,3 +25,18 @@ In-drive remarks and replies were synthesized offline with Kokoro-82M.
 Pearl's driver uses bm_lewis and bm_george. The other motorists use
 am_michael, am_eric, am_fenrir, af_bella and af_heart.
 https://huggingface.co/hexgrad/Kokoro-82M
+
+Pearl Garage | Traveling cats
+
+meows.mp3 contains eight cat calls selected from these Freesound field
+recordings. All are dedicated to the public domain under CC0 1.0.
+https://creativecommons.org/publicdomain/zero/1.0/
+The calls are excerpted, filtered, level-matched, retimed and faded.
+
+https://freesound.org/people/ken788/sounds/386737/  Two calls
+https://freesound.org/people/peridactyloptrix/sounds/214759/
+https://freesound.org/people/14FPanskaZummer_Jakub/sounds/418153/
+https://freesound.org/people/Kinoton/sounds/584895/
+https://freesound.org/people/XiscoVar/sounds/474983/
+https://freesound.org/people/nekoninja/sounds/414042/
+https://freesound.org/people/tuberatanka/sounds/110011/

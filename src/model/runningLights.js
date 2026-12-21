@@ -87,6 +87,8 @@ export function runningLights(body) {
   const flare = makeFlare(projector.userData.pupils)
   // In Drive all panels are closed, so one points batch per active lamp
   // group can follow the body as it pitches under braking.
+  const backup = reverse?.userData.emitters && makeFlare(reverse.userData.emitters)
+  if (backup) body.add(backup)
   const spill = new Map()
   for (const mat of [...signals, ...rear]) {
     const { emitters, turnSide } = mat.userData
@@ -148,7 +150,12 @@ export function runningLights(body) {
     }
     if (reverse) {
       reverse.emissive.setHex(0xe5f3ff)
-      reverse.emissiveIntensity = drive?.reverse ? 2.8 : 0
+      reverse.emissiveIntensity = on && drive?.reverse ? 2.8 : 0
+      if (backup) {
+        backup.visible = view === 'exterior' && reverse.emissiveIntensity > 0
+        backup.material.uniforms.size.value = height * 0.16
+        backup.material.uniforms.intensity.value = 0.56
+      }
     }
     for (const mat of signals)
       mat.visible = hazards || (on && drive?.blink === mat.userData.turnSide)

@@ -1,4 +1,39 @@
 import * as T from 'three'
+import { pedalCamera } from './driverCamera.js'
+import { seatedEye, tabletFocus, drivingSpan } from './sightlines.js'
+
+// Rotate about the driver's eye, never through the steering wheel. First
+// glance toward the display in R, then let a tap bring it into close focus.
+export function freeCockpit(camera, car, pedalAngles, dt) {
+  camera.near = 0.024
+  camera.far = 145
+  if (car.preset === 'pedals') {
+    pedalCamera(camera, ...pedalAngles, 1)
+    return
+  }
+  const { aspect } = camera
+  const { lerp, smoothstep, radToDeg } = T.MathUtils
+  const narrow = 1 - smoothstep(aspect, 0.7, 1.65)
+  const rear = Number(car.reverse)
+  const focus = Number(!!car.monitor && car.reverse)
+  const mix = car.reduced ? 1 : 1 - Math.exp(-dt * 9)
+  car.glance = lerp(car.glance ?? rear, rear, mix)
+  car.focus = lerp(car.focus ?? focus, focus, mix)
+  const display = tabletFocus(aspect)
+  const a = lerp(lerp(-0.07 - 0.153 * narrow, -0.37, car.glance), display.azimuth, car.focus)
+  const e = lerp(lerp(-0.27, -0.363, car.glance), display.elevation, car.focus)
+  const span = lerp(
+    lerp(Math.max(0.83, 0.733 / aspect), Math.max(0.455, 0.525 / aspect), car.glance),
+    drivingSpan(aspect) / (display.zoom * (1.1 + 0.12 * narrow)),
+    car.focus,
+  )
+  const { x, y, z } = seatedEye
+  camera.position.copy(seatedEye)
+  camera.lookAt(x - Math.cos(a) * Math.cos(e), y + Math.sin(e), z + Math.sin(a) * Math.cos(e))
+  camera.fov = radToDeg(2 * Math.atan(span))
+  camera.zoom = 1
+  camera.updateProjectionMatrix()
+}
 
 // Keep the body close to the world origin. The repeating studio floor moves
 // under it, so neither camera precision nor travel is limited by the map.

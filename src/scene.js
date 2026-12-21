@@ -1,10 +1,13 @@
 import * as THREE from 'three'
 import { panelPose, introRackTilt, seatedAt, startAt, roadMix } from './drive/entrance.js'
-import { engineMix } from './drive/trip.js'
+import { engineMix, presets } from './drive/trip.js'
 import { isHeadlamp } from './inspection'
-import { followPearl, makeTracks } from './model/freeCamera.js'
+import { makeRearCamera } from './model/rearCamera.js'
+import { parkingCamera } from './model/parkingCamera.js'
+import { followPearl, freeCockpit, makeTracks } from './model/freeCamera.js'
 import { frameCamera, rig } from './model/articulation'
 import { addDriver } from './model/driver'
+import { addTripCargo } from './model/tripCargo.js'
 import { makePassenger } from './model/passenger.js'
 import { walkOffTime } from './model/passengerWalk.js'
 import { ridePanels, aboardAt } from './ride.js'
@@ -193,6 +196,7 @@ export function createScene(canvas) {
     roofKit,
     inspection,
     carParts,
+    cargo,
     passenger,
     lighting,
     body,
@@ -246,7 +250,7 @@ export function createScene(canvas) {
     pick.setFromCamera({ x, y }, camera)
     return pick.ray.intersectsBox(consoleDeck) || pick.ray.intersectsBox(gearLever)
   }
-  let tablet
+  let tablet, rearCamera, parkGrid
   function tabletAt(x, y) {
     pick.setFromCamera({ x, y }, camera)
     return pick.intersectObject(tablet, false).length > 0
@@ -301,12 +305,14 @@ export function createScene(canvas) {
     return null
   }
   const dispose = () => {
+    rearCamera?.dispose()
     highway?.dispose()
     mirrors?.dispose()
     vapor?.dispose()
     const geometries = new Set(),
       materials = new Set()
     scene.traverse((obj) => {
+      if (obj.isInstancedMesh) obj.dispose()
       if (obj.isSkinnedMesh) obj.skeleton.dispose()
       if (obj.isMesh || obj.isPoints) {
         geometries.add(obj.geometry)
@@ -332,6 +338,7 @@ export function createScene(canvas) {
     pmrem.dispose()
     ;({ body, updateDashboard } = makePearl())
     carParts = body.children.slice()
+    cargo = addTripCargo(body)
     tablet = body.getObjectByName('Infotainment')
     pose = rig(body)
     updateDriver = addDriver(body)
@@ -426,6 +433,7 @@ export function createScene(canvas) {
       roofCloseUp = 0,
       passengerTime = 0,
       passengerIdle = null,
+      cats = null,
       consoleView = false,
       welcome = null,
       highBeams = false,
@@ -485,6 +493,7 @@ export function createScene(canvas) {
       if (boarding) footShadows(passenger, 0.071)
       else passenger.left.shadow.visible = passenger.right.shadow.visible = false
     }
+    const closeUp = cargo.update(cats)
     pose(exploded ? {} : opened)
     if (walking && intro.time >= 0) showWalker(intro, opened.frontLeft)
     else if (walker)
@@ -513,7 +522,7 @@ export function createScene(canvas) {
       ? {
           ...free,
           yaw: free.steer,
-          foot: Number(free.brake),
+          brake: free.brakePressure,
           braking: free.brake,
         }
       : drive
@@ -532,7 +541,19 @@ export function createScene(canvas) {
     // same phase at rest as the stationary showroom floor.
     grid.position.x = intro ? (drive.distance - (intro.stopDistance ?? 0)) % 0.5 : 0
     const floor = grid.material.uniforms
-    floor.strength.value = 1 - road
+    const returning = free?.parking?.blend ?? 0
+    floor.strength.value = 1 - road - returning
+    // Dissolve from the travelled grid to the vehicle-aligned showroom
+    // floor. Changing the phase or heading abruptly would look like a skid.
+    if (returning && !parkGrid) {
+      parkGrid = studioGrid(ratio)
+      vehicle.add(parkGrid)
+    }
+    if (parkGrid) {
+      parkGrid.visible = !!returning
+      parkGrid.material.uniforms.strength.value = returning
+      parkGrid.material.uniforms.pixelRatio.value = ratio
+    }
     floor.pixelRatio.value = ratio
     floor.travel.value = Number(!!free)
     floor.speed.value = Math.abs(free?.speed ?? 0)
@@ -543,6 +564,8 @@ export function createScene(canvas) {
       scene.add(tracks.mesh)
     }
     tracks?.update(free)
+    if (tracks) tracks.mesh.material.opacity = 1 - returning
+    if (rearCamera && !free?.reverse) rearCamera.update(null)
     shadow.position.y = drive ? 0.01 : 0
     vehicle.rotation.y = free?.yaw ?? drive?.yaw ?? 0
     wheels.userData.roll(free?.distance ?? drive?.wheelDistance ?? 0, free?.steer ?? 0)
@@ -567,7 +590,21 @@ export function createScene(canvas) {
       return false
     }
     if (free) {
-      followPearl(camera, free, Number(rackTime > 0), Number(roofTime > 0), dt)
+      if (view === 'cabin') freeCockpit(camera, free, presets.pedals, dt)
+      else {
+        followPearl(camera, free, Number(rackTime > 0), Number(roofTime > 0), dt)
+        if (returning)
+          parkingCamera(camera, free, returning, {
+            frameCamera,
+            opened,
+            rackTime,
+            rackTilt,
+            rackCloseUp,
+            roofTime,
+            roofCloseUp,
+            tentDeploy,
+          })
+      }
       mode = engineMix(pilot) < 0.5 ? 'ev' : 'gas'
       poweredSeconds = 1
       engine = shake = 0
@@ -599,6 +636,7 @@ export function createScene(canvas) {
         ease(roofTime, 2.61, 4.08),
         roofCloseUp,
         tentDeploy,
+        closeUp,
       )
     }
     fill.position.copy(camera.position)
@@ -624,8 +662,17 @@ export function createScene(canvas) {
       body.rotation.x = free.roll
       body.rotation.z = free.pitch
     }
+    if (free && view === 'cabin') {
+      // The seat and footwell are body-local. Follow turns, roll and pitch
+      // in the same frame as the arms, dashboard and physical pedals.
+      body.updateWorldMatrix(true, false)
+      camera.applyMatrix4(body.matrixWorld)
+      camera.updateMatrixWorld()
+      fill.position.copy(camera.position)
+      fill.position.y += 0.75
+    }
     const lightAngle = free
-      ? Math.PI + free.chase - free.yaw
+      ? Math.atan2(camera.position.z, -camera.position.x) - free.yaw
       : intro
         ? Math.atan2(camera.position.z, -camera.position.x)
         : a
@@ -648,6 +695,7 @@ export function createScene(canvas) {
       pilot?.mph ?? null,
       drive?.blink,
       drive?.navigation && drive.preset === 'cabin' && !intro ? drive : null,
+      free?.gear,
     )
     const dissipating = vapor.update(dt, view === 'cabin' ? 0 : engine)
     // Capture the upright rack again once the closed gate has latched.
@@ -658,11 +706,15 @@ export function createScene(canvas) {
         view === 'cabin',
         !!pilot && !walking,
         rackTime === rackDuration,
-        drive?.preset === 'cabin' && !intro,
+        free?.preset === 'cabin' || (drive?.preset === 'cabin' && !intro),
         passengerTime === aboardAt,
         roofTime === roofDuration,
       )
     mirrors.setRoad(road > 0 ? highway.draw(renderer, camera, view, drive) : null)
+    if (free?.reverse) {
+      rearCamera ??= makeRearCamera(renderer, scene, body, tablet, grid)
+      rearCamera.update(free)
+    }
     // Wheels start rolling before the highway appears and stop after it fades.
     drive?.audio?.update(drive, camera, road)
     free?.audio?.update(pilot, camera, 1)
@@ -696,6 +748,10 @@ export function createScene(canvas) {
   return {
     draw,
     tentAt,
+    kennelAt(x, y) {
+      pick.setFromCamera({ x, y }, camera)
+      return cargo.pick(pick.ray)
+    },
     pickPart: (x, y) => inspection?.pick(camera, x, y),
     passengerInFrame,
     passengerExitAt,

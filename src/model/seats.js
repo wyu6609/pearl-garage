@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { at, mix, samples } from './parts.js'
+import { foldedDeck } from './duffels.js'
 
 // The SE has patterned fabric inserts framed by darker, plain bolsters.
 // Generate a repeatable jacquard tile so the seat cloth stays sharp up close.
@@ -326,10 +327,11 @@ export function addSeats(kit) {
     pad.rotation.z = -0.254
     return pad
   }
-  bench(carpet, 1.017, 0.905, 0, 0.535, 0.545, 0.139, 0.032)
-  bench(trim, 0.968, 0.929, 0, 0.48, 0.51, 0.095, 0.035)
-  bench(m.black, 0.937, 0.903, 0, 0.295, 0.439, 0.06, 0.019)
-  bench(trim, 0.932, 0.903, 0, 0.281, 0.425, 0.062, 0.018)
+  // Stop the fixed centre bolster at the 60/40 split, beside the armrest.
+  bench(carpet, 1.017, 0.905, -0.065, 0.405, 0.545, 0.139, 0.032)
+  bench(trim, 0.968, 0.929, -0.052, 0.376, 0.51, 0.095, 0.035)
+  bench(m.black, 0.937, 0.903, 0, 0.27, 0.439, 0.06, 0.019)
+  bench(trim, 0.932, 0.903, 0, 0.256, 0.425, 0.062, 0.018)
   bench(webbing, 0.973, 1.084, 0, 0.066, 0.024, 0.073, 0.006)
   headrest(1.081, 1.269, 0, 0.209, 0.13, 1.178)
   for (const sign of [-1, 1]) {
@@ -396,9 +398,25 @@ export function addSeats(kit) {
       [0.148, 0.486, 0.695 * sign],
     ])
     pad(true, false, sign)
+    const first = kit.body.children.length
     pad(true, true, sign)
     headrest(1.086, 1.303, 0.434 * sign, 0.232, 0.174, 1.195)
-    buckle(0.846, 0.691, 0.183 * sign)
+    if (sign === 1) {
+      // Pivot the entire small backrest, including its carpet, tether fitting
+      // and lowered head restraint. The shoulder belt stays on the pillar.
+      bench(carpet, 1.101, 0.925, 0.402, 0.511, 0.557, 0.039, 0.017)
+      anchor(0.43)
+      const fold = foldedDeck
+        .clone()
+        .multiply(new T.Matrix4().makeTranslation(0, -0.0195, 0))
+        .multiply(new T.Matrix4().makeRotationZ(Math.PI / 2 + 0.254))
+        .multiply(new T.Matrix4().makeTranslation(-1.101, -0.925, -0.402))
+      for (const part of kit.body.children.slice(first)) part.applyMatrix4(fold)
+      // Trim cap over the outboard hinge and the small ramp to the cargo floor.
+      box(m.dark, [0.952, 0.723, 0.643], [0.13, 0.125, 0.043], 0.02)
+      box(carpet, [1.051, 0.781, 0.399], [0.148, 0.029, 0.503], 0.012).rotation.z = -0.61
+    }
+    buckle(0.846, sign === 1 ? 0.645 : 0.691, 0.183 * sign)
     belt([
       [1.128, 1.467, 0.676 * sign],
       [1.116, 1.351, 0.673 * sign],
@@ -408,13 +426,9 @@ export function addSeats(kit) {
   }
   buckle(0.85, 0.69, -0.119)
   // Split carpet back, tether anchor covers and lift tabs facing the hatch.
-  for (const [z, w] of [
-    [-0.26, 0.802],
-    [0.402, 0.511],
-  ]) {
-    bench(carpet, 1.101, 0.925, z, w, 0.557, 0.039, 0.017)
-  }
-  for (const z of [-0.43, 0, 0.43]) {
+  bench(carpet, 1.101, 0.925, -0.26, 0.802, 0.557, 0.039, 0.017)
+  for (const z of [-0.43, 0]) anchor(z)
+  function anchor(z) {
     bench(m.black, 1.12, 0.904, z, 0.092, 0.084, 0.012, 0.006)
     bench(m.dark, 1.126, 0.904, z, 0.077, 0.072, 0.012, 0.005)
     block(m.gunmetal, [1.136, 0.921, z], [0.006, 0.005, 0.035])

@@ -15,6 +15,7 @@ import {
 import { cameras, constrainCabin } from '../inspection.js'
 import { hub, steeringAngle } from './steering.js'
 import { createTrip, advance, presets } from '../drive/trip.js'
+import { createFreeDrive, stepFreeDrive } from '../freeDrive.js'
 
 test('Driver keeps the same fleece when boarding and the collar clears the first-person camera', () => {
   const walker = makeWalker()
@@ -55,7 +56,7 @@ test('Steer, countersteer and settle in each lane', () => {
   }
 })
 
-test('Both grips stay on the rim and in view throughout a highway pass', () => {
+function driverRig() {
   const body = new Group()
   const wheel = new Group()
   wheel.name = 'steering-wheel'
@@ -63,14 +64,9 @@ test('Both grips stay on the rim and in view throughout a highway pass', () => {
   body.add(wheel)
   const update = addDriver(body)
   const camera = new PerspectiveCamera()
-  const drive = createTrip()
   const hands = ['left-grip', 'right-grip'].map((name) => body.getObjectByName(name))
   const grip = new Vector3()
-  let maxTurn = 0
-  for (let frame = 0; frame < 600; frame++) {
-    advance(drive, 0.1)
-    update(drive, true, false)
-    maxTurn = Math.max(maxTurn, Math.abs(steeringAngle(drive)))
+  const checkGrips = () => {
     for (const aspect of [390 / 844, 390 / 550, 1280 / 600]) {
       camera.aspect = aspect
       cabinCamera(camera, ...presets.cabin, 1, true)
@@ -82,6 +78,19 @@ test('Both grips stay on the rim and in view throughout a highway pass', () => {
         assert.ok(Math.abs(grip.x) < 0.9 && Math.abs(grip.y) < 0.85 && Math.abs(grip.z) < 1)
       }
     }
+  }
+  return { body, wheel, update, hands, checkGrips }
+}
+
+test('Both grips stay on the rim and in view throughout a highway pass', () => {
+  const { body, wheel, update, hands, checkGrips } = driverRig()
+  const drive = createTrip()
+  let maxTurn = 0
+  for (let frame = 0; frame < 600; frame++) {
+    advance(drive, 0.1)
+    update(drive, true, false)
+    maxTurn = Math.max(maxTurn, Math.abs(steeringAngle(drive)))
+    checkGrips()
   }
   assert.ok(maxTurn > 0.1)
   update(null, true, true)
@@ -111,13 +120,27 @@ test('Both grips stay on the rim and in view throughout a highway pass', () => {
   })
 })
 
+test('Free drive keeps hands on the rim and in view through full steering travel', () => {
+  const { body, update, checkGrips } = driverRig()
+  for (const side of [-1, 1]) {
+    const car = { ...createFreeDrive(), free: true, elapsed: 0 }
+    let angle = 0
+    for (const input of [0.2, 0.6, 0.8, 1]) {
+      stepFreeDrive(car, 1, 0, input * side)
+      update({ ...car, brake: car.brakePressure, yaw: car.steer }, true, false)
+      assert.ok(-side * steeringAngle(car) > angle)
+      angle = Math.abs(steeringAngle(car))
+      checkGrips()
+    }
+    assert.ok(angle > 0.9 && angle < 1)
+    assert.ok(!body.getObjectByName('driver-head').visible)
+    for (const part of ['driver-body', 'left-shoe', 'right-shoe'])
+      assert.ok(body.getObjectByName(part).visible)
+  }
+})
+
 test('Right shoe follows each pad through its travel while the left foot stays planted', () => {
-  const body = new Group()
-  const wheel = new Group()
-  wheel.name = 'steering-wheel'
-  wheel.position.copy(hub)
-  body.add(wheel)
-  const update = addDriver(body)
+  const { body, update } = driverRig()
   const find = (name) => body.getObjectByName(name)
   const position = (name) => find(name).getWorldPosition(new Vector3())
   const ball = () => find('right-shoe').localToWorld(new Vector3(-0.196, 0, 0))

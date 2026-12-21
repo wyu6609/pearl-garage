@@ -32,9 +32,6 @@
   -webkit-touch-callout: none;
   border-radius: inherit;
 }
-.pearl-viewer[data-expanded='false'] .orbit-stage[data-view='exterior'] canvas {
-  touch-action: pan-y;
-}
 .orbit-stage canvas:active {
   cursor: grabbing;
 }

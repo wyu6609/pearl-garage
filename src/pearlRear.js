@@ -36,10 +36,12 @@ export function smokedOptics(m) {
   }
   const guide = running(0x4c101c, 0xff0c1c, 1.4, 3.9)
   guide.userData.emitters = []
+  const reverse = Object.assign(lens(0x32343c, 0.25), { name: 'reverse-lamp' })
+  reverse.userData.emitters = []
   return {
     smoke: lens(0x0d1017, 0.17),
     clear: lens(0x32343c, 0.25),
-    reverse: Object.assign(lens(0x32343c, 0.25), {name: 'reverse-lamp'}),
+    reverse,
     ruby: lens(0x220b14, 0.19),
     red: lens(0x770a18, 0.19),
     tail: running(0x400d19, 0xff0012, 0.54, 1.38),
@@ -354,6 +356,8 @@ export function addRear(kit, optics, quarterRows) {
       [0.797, 1.128, 1.127, 0.047],
     ])
     const lens = (z, top, bottom, depth) => [z, top, bottom, depth, depth + 0.002]
+    for (const z of [0.505, 0.557, 0.609, 0.655])
+      optics.reverse.userData.emitters.push(pt(s * z, 1.196, 0.072))
     band(optics.reverse, [
       lens(0.431, 1.213, 1.206, 0.065),
       lens(0.5, 1.213, 1.185, 0.064),

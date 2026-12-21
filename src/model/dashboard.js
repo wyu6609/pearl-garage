@@ -44,10 +44,9 @@ function display(kit, center, width, height, tilt, draw, name = '', resolution =
   const map = new T.CanvasTexture(canvas)
   map.colorSpace = T.SRGBColorSpace
   map.anisotropy = 4
-  const panel = new T.Mesh(
-    new T.PlaneGeometry(width, height),
-    new T.MeshBasicMaterial({ map, toneMapped: false }),
-  )
+  // The rear camera can temporarily replace the infotainment material.
+  const material = new T.MeshBasicMaterial({ map, toneMapped: false })
+  const panel = new T.Mesh(new T.PlaneGeometry(width, height), material)
   panel.name = name
   panel.position.set(...center)
   panel.rotation.order = 'ZYX'
@@ -55,17 +54,18 @@ function display(kit, center, width, height, tilt, draw, name = '', resolution =
   kit.body.add(panel)
   // Reuse the same mesh and texture, even when switching cameras or restarting.
   // The fade is a material change. Only new content needs a GPU upload.
-  let previousMode, previousHighBeams, previousMinute, previousDrive, previousBlink, previousFrame
-  return (mode, highBeams, brightness, minute, drive, blink = 0, navigation = null) => {
+  let previousMode, previousHighBeams, previousMinute, previousDrive, previousBlink, previousFrame, previousGear
+  return (mode, highBeams, brightness, minute, drive, blink = 0, navigation = null, gear) => {
     const frame = navigation && navigationFrame(navigation)
     const powered = mode !== 'off'
-    panel.material.color.setScalar(powered ? brightness : 1)
+    material.color.setScalar(powered ? brightness : 1)
     if (
       mode === previousMode &&
       highBeams === previousHighBeams &&
       minute === previousMinute &&
       drive === previousDrive &&
       blink === previousBlink &&
+      gear === previousGear &&
       frame === previousFrame
     )
       return
@@ -74,10 +74,11 @@ function display(kit, center, width, height, tilt, draw, name = '', resolution =
     previousMinute = minute
     previousDrive = drive
     previousBlink = blink
+    previousGear = gear
     previousFrame = frame
     if (!powered) rect(0, 0, canvas.width, canvas.height, glass)
     else if (navigation) drawNavigation(ctx, navigation)
-    else draw(surface, mode, drive, blink)
+    else draw(surface, mode, drive, blink, gear)
     if (powered && highBeams) highBeamIndicator(ctx, canvas.height * 0.54 - 42)
     map.needsUpdate = true
   }
@@ -181,7 +182,7 @@ function navigationKey({ ctx, rect }, mode, active) {
   }
 }
 
-function instrumentFace({ ctx, rect, label, stroke, h }, mode, driveMph, blink) {
+function instrumentFace({ ctx, rect, label, stroke, h }, mode, driveMph, blink, gear) {
   const ev = mode === 'ev'
   const mph = driveMph ?? 0
   const speedAngle = ((mph / 120) * 1.46 - 0.23) * Math.PI
@@ -218,7 +219,7 @@ function instrumentFace({ ctx, rect, label, stroke, h }, mode, driveMph, blink) 
   label('CHG', 72, cy + 28, 11)
   label('PWR', 194, cy - 41, 11)
   label('READY', 138, cy + 53, 17, '#6befa7')
-  label(driveMph === null ? 'P' : 'D', 276, cy - 76, 18)
+  label(gear, 276, cy - 76, 18)
   label(clock(), 349, cy - 76, 14)
   if (blink) {
     // Mirror the driver's left arrow across the cluster for a right turn.
@@ -537,7 +538,15 @@ export function addDashboard(kit) {
 
   steeringWheel()
   const updateConsole = addConsole(kit, { pad, trim, thread, knob })
-  return (mode, poweredSeconds, highBeams, driveMph = null, blink = 0, navigation = null) => {
+  return (
+    mode,
+    poweredSeconds,
+    highBeams,
+    driveMph = null,
+    blink = 0,
+    navigation = null,
+    gear = driveMph === null ? 'P' : 'D',
+  ) => {
     const powered = mode !== 'off'
     const minute = powered ? Math.floor(Date.now() / 60000) : 0
     const brightness = powered ? T.MathUtils.smoothstep(poweredSeconds, 0, 0.28) : 0
@@ -545,15 +554,17 @@ export function addDashboard(kit) {
     illumination.emissiveIntensity = brightness * 1.5
     indicator.emissiveIntensity = brightness
     const driving = powered && driveMph !== null
-    updateConsole(powered, driving)
-    // Only the cluster refreshes for a whole mph change or a signal edge.
+    updateConsole(powered ? gear : null)
+    // Only the cluster refreshes on speed, signal or gear changes.
     cluster(
       mode,
       highBeams,
       brightness,
       minute,
-      driving ? Math.round(driveMph) : null,
+      driving ? Math.round(Math.abs(driveMph)) : null,
       driving ? blink : 0,
+      null,
+      gear,
     )
     climate(powered ? 'on' : 'off', false, brightness, 0)
     infotainment(mode, false, tablet, minute, driving, 0, navigation)

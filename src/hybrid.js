@@ -1,8 +1,9 @@
-import { hybridAudio } from './hybridAudio'
-import { persist, read } from './storage'
+import { hybridAudio } from './hybridAudio.js'
+import { persist, read } from './storage.js'
 
-// Only the ignition persists across reloads. Keep the current cycle in memory
-// when navigating away from the overview, and always require a tap for sound.
+// Only ignition persists across reloads. Keep a deliberate mute while
+// switching sections, independent of whether an audio player is running.
+let soundEnabled = true
 let unsavedPower
 let pausedCycle
 function savePower(on) {
@@ -23,14 +24,13 @@ function duration(phase) {
   return (lo + Math.random() * (hi - lo)) * 1000
 }
 
-export function createHybrid(refresh) {
+export function createHybrid(refresh, createAudio = hybridAudio) {
   const restored = unsavedPower ?? read('hybrid', false) === true
   const saved = restored ? pausedCycle : null
   pausedCycle = null
   let phase = saved?.phase ?? (restored ? phases.ready : phases.off),
     remainingMs = saved?.remainingMs ?? duration(phase),
     highBeams = false,
-    sound = false,
     audio = null,
     audioReady = false,
     audioError = false
@@ -44,7 +44,7 @@ export function createHybrid(refresh) {
   const motion = window.matchMedia('(prefers-reduced-motion: reduce)')
   function state() {
     const { mode } = phase
-    return { mode, drl: mode !== 'off', highBeams, sound, audioError }
+    return { mode, drl: mode !== 'off', highBeams, sound: soundEnabled && !audioError, audioError }
   }
   function pause() {
     if (timer === null) return
@@ -66,7 +66,7 @@ export function createHybrid(refresh) {
     phase = next
     remainingMs = duration(phase)
     changed = performance.now()
-    if (cue && sound && audioReady) audio.cue(cue)
+    if (cue && audioReady) audio.cue(cue)
     resume()
     refresh()
   }
@@ -74,48 +74,57 @@ export function createHybrid(refresh) {
     savePower(true)
     poweredAt = performance.now()
     change(phases.ready, 'ready')
+    unlockSound()
   }
   function powerOff() {
     savePower(false)
     highBeams = false
-    if (sound && audioReady) audio.powerDown()
+    if (audioReady) audio.powerDown()
     else audio?.close()
-    sound = audioReady = audioError = false
+    audio = null
+    audioReady = audioError = false
     change(phases.off)
   }
-  function onAudioError() {
-    sound = audioReady = false
+  function releaseSound() {
     audio?.close()
+    audio = null
+    audioReady = false
+  }
+  function onAudioError() {
+    releaseSound()
     audioError = true
     refresh()
   }
-  function toggleSound() {
-    if (sound) {
-      sound = audioReady = false
-      audio?.close()
-      refresh()
+  function unlockSound() {
+    if (!soundEnabled || audioError || shuttingDown || driving || document.hidden || !phase.next)
+      return
+    if (audio) {
+      audio.setActive(true)
       return
     }
-    if (phase.mode === 'off') powerOn()
-    sound = true
-    audioError = false
-    audio?.close()
     try {
-      const player = hybridAudio()
+      const player = createAudio()
       audio = player
       player.loaded
         .then(() => {
-          if (player !== audio || !sound || shuttingDown) return
+          if (player !== audio) return
           audioReady = true
           if (phase.mode === 'gas') player.cue('idle')
           else if (poweredAt !== null && performance.now() - poweredAt < 1650) player.cue('ready')
         })
         .catch(() => {
-          if (player === audio && sound && !shuttingDown) onAudioError()
+          if (player === audio) onAudioError()
         })
     } catch {
       onAudioError()
     }
+  }
+  function toggleSound() {
+    soundEnabled = audioError || !soundEnabled
+    audioError = false
+    if (!soundEnabled) releaseSound()
+    else if (!phase.next) powerOn()
+    else unlockSound()
     refresh()
   }
   function frame(now, dt) {
@@ -136,28 +145,28 @@ export function createHybrid(refresh) {
       shake: motion.matches ? 0 : 0.42 * intensity + 1.9 * kick,
     }
   }
-  function background() {
-    // Leaving the page pauses the simulation without pressing the ignition.
-    if (document.hidden) {
-      pause()
-      audio?.close()
-      sound = audioReady = audioError = false
-    } else resume()
-    refresh()
+  function syncActivity() {
+    const active = !document.hidden && !driving
+    if (active) resume()
+    else pause()
+    audio?.setActive(active)
+  }
+  // Browsers can block playback on a restored ignition. Use the first
+  // gesture to unlock it without turning a parked, powered-off car on.
+  const gestures = new AbortController()
+  for (const type of ['pointerup', 'keydown', 'click']) {
+    document.addEventListener(type, unlockSound, { capture: true, signal: gestures.signal })
   }
   resume()
-  document.addEventListener('visibilitychange', background)
+  if (window.navigator?.userActivation?.hasBeenActive) unlockSound()
+  document.addEventListener('visibilitychange', syncActivity)
   return {
     state,
     frame,
     toggleSound,
     setDriving(active) {
       driving = active
-      if (active) {
-        pause()
-        audio?.close()
-        sound = audioReady = audioError = false
-      } else resume()
+      syncActivity()
     },
     togglePower: () => (phase.mode === 'off' ? powerOn() : powerOff()),
     toggleHighBeams: () => {
@@ -169,8 +178,9 @@ export function createHybrid(refresh) {
       shuttingDown = true
       pause()
       pausedCycle = phase.next ? { phase, remainingMs, changed } : null
-      document.removeEventListener('visibilitychange', background)
-      audio?.close()
+      gestures.abort()
+      document.removeEventListener('visibilitychange', syncActivity)
+      releaseSound()
     },
   }
 }

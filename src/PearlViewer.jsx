@@ -25,7 +25,18 @@ import { persist } from './storage'
 import { PearlGallery } from './PearlGallery'
 import { CinemaControls } from './CinemaControls'
 import { DriveControls, DriveButton } from './DriveControls'
-import { createEntrance, createParking, greeting, nextJoke, tickDrive } from './drive/entrance'
+import {
+  createEntrance,
+  createParking,
+  greeting,
+  nextJoke,
+  tickDrive,
+  introRackTilt,
+  panelPose,
+  returnPan,
+} from './drive/entrance'
+import { createCatAudio } from './catAudio.js'
+import { createCatTrip } from './catTrip.js'
 import { createGarageAudio } from './garageAudio'
 import { newConversation, syncRemarks, updateRemarks } from './drive/remarks.js'
 import { createTrip, presets } from './drive/trip'
@@ -47,7 +58,7 @@ import {
 import './viewer.css'
 import { ExplodedControls } from './ExplodedControls'
 import { FreeDriveControls } from './FreeDriveControls'
-import { createFreeDrive, stepFreeDrive } from './freeDrive.js'
+import { beginFreePark, createFreeDrive, stepFreeDrive } from './freeDrive.js'
 import { createLockFeedback } from './lockFeedback.js'
 import { createDriveAudio } from './drive/audio.js'
 
@@ -110,13 +121,19 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     spinning = !reduced.matches,
     ready = false
 
+  const meows = createCatAudio()
+  let preparedForCats = null
+  const cats = createCatTrip((index, panic) => {
+    const audible = drive ? !!drive.audio : free ? !!free.audio : effects
+    if (audible && garage.context) meows.play(garage.context, index, panic, view === 'cabin')
+  })
   const hybrid = createHybrid(() => {
     publish()
     requestDraw()
   })
   function placeSwitches() {
     const atWheel = drive?.preset === 'cabin' && !drive.intro && drive.mirror == null
-    switches = view === 'cabin' && (!drive || atWheel) ? scene.locateControls(!!drive) : []
+    switches = !free && view === 'cabin' && (!drive || atWheel) ? scene.locateControls(!!drive) : []
     if (!atWheel && !markers.navigation.hidden) markers.navigation.hidden = true
     for (const target of switches) {
       const icon = markers[target.name]
@@ -161,11 +178,19 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
       ready,
       spinning,
       rackOn: carrier.active,
+      catFocused: cats.selected != null,
       roofOn: roof.active,
       tentOn: roof.tent,
       tentOpen: roof.deployed,
       exploded: exploded && { ...exploded },
-      manual: free && { mph: Math.round(free.mph), gear: free.gear, sound: !!free.audio },
+      manual: free && {
+        mph: Math.round(free.mph),
+        gear: free.gear,
+        sound: !!free.audio,
+        preset: free.preset,
+        monitor: free.monitor,
+        parking: !!free.parking,
+      },
       rackCaption:
         carrier.boarding && !roof.busy ? carrier.caption : roof.caption || carrier.caption,
       cinematic: !!cinema,
@@ -231,7 +256,12 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
       stepFreeDrive(free, dt, free.forward, free.right)
       free.elapsed += dt
       free.mph = Math.abs(free.speed) / 0.44704
-      free.gear = free.reverse ? 'R' : free.speed || free.forward > 0 ? 'D' : 'P'
+      free.gear = free.reverse ? 'R' : free.speed || free.forward > 0 || free.shiftDelay ? 'D' : 'P'
+      if (!free.reverse) free.monitor = false
+      if (free.parking) {
+        free.parking.pan = clamp((free.parking.rest - 0.18) / 1.5, 0, 1)
+        free.parking.blend = ease(free.parking.pan)
+      }
       free.load = free.brake ? -1 : free.throttle * 3
       if (before !== Math.round(free.mph) || gear !== free.gear) publish()
     }
@@ -286,6 +316,33 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
       !!assembly.targets.frontRight,
       reduced.matches,
     )
+    const hatch = !free && !drive && !exploded && assembly.positions.hatch > 0.74
+    const inspecting = hatch && view === 'hatch'
+    const travelling = !!(free || drive)
+    if ((hatch || travelling) && garage.context && garage.context !== preparedForCats) {
+      preparedForCats = garage.context
+      meows.prepare(preparedForCats)
+    }
+    const pets = cats.step(drive?.paused ? 0 : dt, {
+      hatch,
+      inspecting,
+      rack: carrier.active,
+      travelling,
+      mph: free?.mph ?? drive?.mph ?? 0,
+      quiet: !!(drive?.paused || drive?.intro || drive?.remark || free?.parking),
+      reduced: reduced.matches,
+    })
+    // Reuse Drive's return sequence so a loaded carrier tips away
+    // before the liftgate can open into it.
+    const returning = free?.parking?.blend ?? 0
+    const restorePanels = returning
+      ? {
+          parking: true,
+          time: -returnPan * free.parking.pan,
+          initial: assembly.positions,
+          rackTilt: assembly.rackTilt,
+        }
+      : null
     let animating = false
     try {
       animating = scene.draw(camera.azimuth, camera.elevation, camera.zoom, {
@@ -301,13 +358,27 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
         roofCloseUp: roof.closeUp,
         free,
         hazards,
-        rackTilt: free || exploded ? 0 : assembly.rackTilt,
+        rackTilt: exploded ? 0 : free ? introRackTilt(restorePanels) : assembly.rackTilt,
         rackCloseUp: carrier.closeUp,
         passengerTime: carrier.passenger,
         passengerIdle: waiting,
-        consoleView: !drive && view === 'cabin' && !!cabinCamera,
-        opened: drive || free ? {} : assembly.positions,
+        cats: pets,
+        consoleView: !drive && !free && view === 'cabin' && !!cabinCamera,
+        opened: restorePanels ? panelPose(restorePanels) : drive || free ? {} : assembly.positions,
       })
+      if (free?.parking) {
+        if (free.reduced || returning === 1) {
+          if (!free.reduced && savedView.view !== 'exterior') dissolveView()
+          finishFreePark()
+          return
+        }
+        if (view === 'cabin' && free.parking.stopped) {
+          dissolveView()
+          free.preset = 'chase'
+          view = 'exterior'
+          publish()
+        }
+      }
       if (drive?.intro?.parking) {
         if (drive.intro.finished) {
           if (parked.view !== 'exterior') dissolveView()
@@ -355,7 +426,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
       idling
     )
       requestDraw()
-    else if (waiting) {
+    else if (waiting || hatch) {
       // Cap idle-only rendering. Input, doors and orbit still draw immediately.
       const interval = reduced.matches ? 64 : 32
       idleTimer = setTimeout(requestDraw, Math.max(0, interval - (performance.now() - time)))
@@ -404,7 +475,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     requestDraw()
   }
   function tabletAt(e) {
-    if (!drive?.navigation) return false
+    if (!drive?.navigation && !free?.reverse) return false
     const rect = canvas.getBoundingClientRect()
     return scene.tabletAt(
       (2 * (e.clientX - rect.left)) / rect.width - 1,
@@ -436,30 +507,26 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     })
     fade.onfinish = fade.oncancel = () => still.remove()
   }
+  function garageFrame() {
+    if (view !== 'exterior') return null
+    const stage = canvas.parentElement
+    return {
+      width: canvas.clientWidth,
+      height: canvas.clientHeight,
+      top: stage.getBoundingClientRect().top - stage.parentElement.getBoundingClientRect().top,
+    }
+  }
   function startDrive(make, line) {
     if (disposed || drive || free || exploded || cinema || covered) return
     feedback.cancel()
     const createAudio = scene.prepareDrive(make)
     roof.finish()
     carrier.finish()
-    const stage = canvas.parentElement
-    parked = {
-      view,
-      spinning,
-      camera: { ...camera },
-      frame:
-        view === 'exterior'
-          ? {
-              width: canvas.clientWidth,
-              height: canvas.clientHeight,
-              top:
-                stage.getBoundingClientRect().top - stage.parentElement.getBoundingClientRect().top,
-            }
-          : null,
-    }
+    parked = { view, spinning, camera: { ...camera }, frame: garageFrame() }
     spinning = false
     markers.ignition.hidden = true
     highlight(null)
+    meows.stop()
     hybrid.setDriving(true)
     garage.stop()
     const intro = reduced.matches
@@ -495,13 +562,18 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
   }
   function toggleEffects() {
     effects = !effects
-    if (!effects) garage.stop()
-    else garage.unlock()
+    if (!effects) {
+      garage.stop()
+      meows.stop()
+    } else garage.unlock()
     publish()
   }
   function syncDriveSound() {
     const active = !drive?.paused && !document.hidden && inView && !covered
-    if (!active) garage.stop()
+    if (!active) {
+      garage.stop()
+      meows.stop()
+    }
     drive?.audio?.setActive(active)
     free?.audio?.setActive(active)
     if (!active) feedback.cancel()
@@ -525,6 +597,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     trip.soundError = false
     if (trip.audio) {
       garage.stop()
+      meows.stop()
       trip.audio.close()
       trip.audio = null
     } else {
@@ -576,14 +649,18 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     view = parked.view
     spinning = parked.spinning && !reduced.matches
     Object.assign(camera, parked.camera)
+    meows.stop()
     hybrid.setDriving(false)
     publish()
     resume()
   }
   function resetFreeDrive() {
+    if (free?.parking) return
     const audio = free?.audio
     free = {
       ...createFreeDrive(),
+      preset: free?.preset ?? (view === 'cabin' ? 'cabin' : 'chase'),
+      monitor: false,
       free: true,
       reduced: reduced.matches,
       audio,
@@ -602,6 +679,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
   function toggleFreeSound() {
     if (!free) return
     if (free.audio) {
+      meows.stop()
       free.audio.close()
       free.audio = null
     } else {
@@ -627,9 +705,9 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
   }
   function startFreeDrive() {
     if (disposed || free || drive || cinema || exploded || covered) return
-    savedView = { view, spinning, camera: { ...camera } }
+    savedView = { view, spinning, camera: { ...camera }, frame: garageFrame() }
     spinning = false
-    view = 'exterior'
+    if (view !== 'cabin') view = 'exterior'
     fingers.clear()
     highlight(null)
     markers.ignition.hidden = true
@@ -637,19 +715,49 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     carrier.finish()
     roof.finish()
     garage.stop()
+    meows.stop()
     hybrid.setDriving(true)
     resetFreeDrive()
     if (effects) toggleFreeSound()
   }
+  function setFreeView(preset) {
+    if (!free || free.parking) return
+    const views = ['chase', 'cabin', 'pedals']
+    free.preset = preset ?? views[(views.indexOf(free.preset) + 1) % views.length]
+    view = free.preset === 'chase' ? 'exterior' : 'cabin'
+    free.monitor = false
+    free.glance = free.focus = undefined
+    publish()
+    requestDraw()
+  }
+  function toggleFreeMonitor(event) {
+    if (!free?.reverse || free.parking || free.preset !== 'cabin') return
+    if (event && !tabletAt(event)) return
+    free.monitor = !free.monitor
+    publish()
+    requestDraw()
+  }
   function endFreeDrive() {
     if (!free) return
+    if (free.reduced || free.parking) return finishFreePark()
+    const park = beginFreePark(free)
+    park.camera =
+      savedView.view === 'exterior'
+        ? savedView.camera
+        : { azimuth: cameras.exterior[0], elevation: cameras.exterior[1], zoom: 1 }
+    park.frame = savedView.frame
+    publish()
+    requestDraw()
+  }
+  function finishFreePark() {
     free.audio?.close()
     free = null
+    meows.stop()
     hybrid.setDriving(false)
     restoreView()
   }
   function freeInput(forward, right) {
-    if (!free) return
+    if (!free || free.parking) return
     free.forward = forward
     free.right = right
   }
@@ -690,6 +798,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
   function beginInspection() {
     if (drive || free || cinema || exploded) return
     feedback.cancel()
+    meows.stop()
     if (carrier.boarding) garage.stop()
     carrier.finish()
     roof.finish()
@@ -802,6 +911,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     carrier.cancelLook()
     roof.cancelLook()
     spin(false)
+    cats.select(null)
     if (name !== 'cabin') markers.ignition.hidden = true
     highlight(null)
     if (isHeadlamp(name)) exteriorCamera = { ...camera }
@@ -902,11 +1012,19 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
       return
     }
     const rect = canvas.getBoundingClientRect()
-    const key = scene.panelAt(
-      (2 * (x - rect.left)) / rect.width - 1,
-      1 - (2 * (y - rect.top)) / rect.height,
-      touch && view === 'exterior',
-    )
+    const u = (2 * (x - rect.left)) / rect.width - 1
+    const v = 1 - (2 * (y - rect.top)) / rect.height
+    if (view === 'hatch' && assembly.positions.hatch > 0.74) {
+      const index = scene.kennelAt(u, v)
+      if (cats.selected != null || index >= 0) {
+        cats.select(cats.selected == null ? index : null)
+        camera.zoom = 1
+        publish()
+        requestDraw()
+        return
+      }
+    }
+    const key = scene.panelAt(u, v, touch && view === 'exterior')
     if (!key) return
     if (key === 'plate') return editPlate()
     if (isHeadlamp(key)) {
@@ -925,7 +1043,12 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     const settings = { ...options, signal: events.signal }
     canvas.addEventListener(type, handler, settings)
     // Keep pan and pinch gestures that start on the enlarged touch target.
-    if (type.startsWith('pointer') || type === 'lostpointercapture' || type === 'wheel')
+    if (
+      type.startsWith('pointer') ||
+      type === 'lostpointercapture' ||
+      type === 'wheel' ||
+      type === 'touchmove'
+    )
       markers.navigation.addEventListener(type, handler, settings)
   }
   function separation() {
@@ -940,6 +1063,15 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
       keyTap = false
     },
     { signal: events.signal },
+  )
+  // Keep a gesture that began on the model in the orbit controller,
+  // including vertical drags at the top of a mobile browser's scroll range.
+  on(
+    'touchmove',
+    (event) => {
+      if (event.cancelable) event.preventDefault()
+    },
+    { passive: false },
   )
   on('pointerdown', (e) => {
     if (free || drive?.intro || e.button !== 0 || fingers.size >= 2) return
@@ -971,20 +1103,8 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
       return
     }
     if (pointer.tappable) {
-      const horizontal = Math.abs(pointer.startX - e.clientX)
-      const vertical = Math.abs(pointer.startY - e.clientY)
-      if (Math.hypot(horizontal, vertical) < 6) return
-      // Leave a vertical swipe to the page until the visitor opts into full controls.
-      if (
-        e.pointerType === 'touch' &&
-        !cinema &&
-        !drive &&
-        !exploded &&
-        view === 'exterior' &&
-        !canvas.closest('[data-expanded="true"]') &&
-        vertical > horizontal
-      )
-        return
+      const threshold = e.pointerType === 'touch' ? 3 : 6
+      if (Math.hypot(pointer.startX - e.clientX, pointer.startY - e.clientY) < threshold) return
       pointer.tappable = false
       highlight(null)
     }
@@ -1161,6 +1281,8 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     pauseDrive,
     toggleDriveSound,
     freeInput,
+    setFreeView,
+    toggleFreeMonitor,
     startFreeDrive,
     resetFreeDrive,
     endFreeDrive,
@@ -1193,6 +1315,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
       clearTimeout(idleTimer)
       drive?.audio?.close()
       free?.audio?.close()
+      meows.dispose()
       garage.dispose()
       hybrid.dispose()
       scene.dispose()
@@ -1318,13 +1441,13 @@ function pearlSays(view, consoleView, photos, photoIndex) {
   if (consoleView) return 'Two cupholders. Three iced coffees.'
   if (isHeadlamp(view)) return 'A little close for an eye exam.'
   if (view === 'hood') return 'My gas engine works part-time.'
-  if (view === 'hatch') return 'My owner thinks I’m a pickup.'
+  if (view === 'hatch') return 'Four cats. Zero volunteers to drive.'
   if (doors.includes(view)) return 'There goes the air conditioning.'
   if (view === 'cabin') return 'Did you move my seat again?'
   return openingLine
 }
 
-function Guidance({ view, consoleView }) {
+function Guidance({ view, consoleView, catFocused }) {
   if (consoleView) return 'Center console · Tap to return to the cabin'
   if (isHeadlamp(view))
     return (
@@ -1335,7 +1458,8 @@ function Guidance({ view, consoleView }) {
     )
   if (view === 'hood')
     return <span className="orange-cables">Orange cables carry high-voltage power</span>
-  if (view === 'hatch') return 'Cargo area · Tap Trunk again to close'
+  if (view === 'hatch')
+    return catFocused ? 'Tap to see all four cats' : 'Tap a carrier for a closer look'
   if (doors.includes(view)) return panels[view].label + ' door · Tap the door to close'
   if (view === 'cabin')
     return (
@@ -1440,6 +1564,7 @@ export function PearlViewer({ intro, covered, onDetails }) {
       drivePaused,
       navigation,
       rackOn,
+      catFocused,
       roofOn,
       tentOn,
       tentOpen,
@@ -1783,7 +1908,7 @@ export function PearlViewer({ intro, covered, onDetails }) {
                     )}
                   </>
                 ) : (
-                  <Guidance view={view} consoleView={consoleView} />
+                  <Guidance view={view} consoleView={consoleView} catFocused={catFocused} />
                 )}
               </span>
               <span className="orbit-keyboard">
