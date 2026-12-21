@@ -54,6 +54,7 @@ export function FreeDriveControls({
     const { signal } = events
     let drag = null
     let look = null
+    let pinch = null
 
     for (let node = overlay; node && node !== document.body; node = node.parentElement) {
       for (const sibling of node.parentElement.children) {
@@ -80,7 +81,10 @@ export function FreeDriveControls({
     }
     function releaseLook() {
       const id = look?.id
+      const second = pinch?.id
       look = null
+      pinch = null
+      if (second !== undefined && overlay.hasPointerCapture(second)) overlay.releasePointerCapture(second)
       if (id !== undefined && overlay.hasPointerCapture(id)) overlay.releasePointerCapture(id)
     }
     function stop() {
@@ -141,7 +145,13 @@ export function FreeDriveControls({
       const cameraGesture = event.pointerType === 'mouse' || event.clientY < top + height / 2
       event.preventDefault()
       if (cameraGesture) {
-        if (look) return
+        if (look) {
+          if (event.pointerType !== 'touch' || pinch || overlay.dataset.view !== 'cabin') return
+          pinch = { id: event.pointerId, x: event.clientX, y: event.clientY }
+          look.moved = true
+          overlay.setPointerCapture(pinch.id)
+          return
+        }
         look = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false }
         overlay.setPointerCapture(look.id)
         return
@@ -157,6 +167,14 @@ export function FreeDriveControls({
       pad.hidden = false
     }
     function move(event) {
+      if (pinch && look && (event.pointerId === pinch.id || event.pointerId === look.id)) {
+        const before = Math.max(1, Math.hypot(pinch.x - look.x, pinch.y - look.y))
+        const point = event.pointerId === pinch.id ? pinch : look
+        point.x = event.clientX
+        point.y = event.clientY
+        viewer.freeZoom(Math.max(1, Math.hypot(pinch.x - look.x, pinch.y - look.y)) / before)
+        return
+      }
       if (event.pointerId === look?.id) {
         const dx = event.clientX - look.x
         const dy = event.clientY - look.y
@@ -181,6 +199,10 @@ export function FreeDriveControls({
       send()
     }
     function end(event) {
+      if (event.pointerId === pinch?.id) {
+        pinch = null
+        return
+      }
       if (event.pointerId === look?.id) {
         const tap = event.type === 'pointerup' && !look.moved &&
           Math.hypot(event.clientX - look.x, event.clientY - look.y) < 4
@@ -199,6 +221,12 @@ export function FreeDriveControls({
     window.addEventListener('blur', stop, { signal })
     window.addEventListener('pagehide', stop, { signal })
     document.addEventListener('visibilitychange', stop, { signal })
+    overlay.addEventListener('wheel', (event) => {
+      if (overlay.dataset.view !== 'cabin' || event.ctrlKey || event.metaKey) return
+      event.preventDefault()
+      const delta = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? overlay.clientHeight : 1)
+      viewer.freeZoom(Math.exp(-Math.max(-160, Math.min(160, delta)) * 0.0018))
+    }, { passive: false, signal })
     overlay.addEventListener('pointerdown', start, { signal })
     overlay.addEventListener('pointermove', move, { signal })
     for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
@@ -345,8 +373,8 @@ export function FreeDriveControls({
             </div>
           ) : (
             <div className="free-drive-help" aria-hidden="true">
-              <span>Arrows / WASD to drive · Mouse drag to look · Home to center</span>
-              <span>Top: drag to look · Bottom: drag to drive</span>
+              <span>Arrows / WASD to drive · Mouse drag to look · Scroll to zoom · Home to center</span>
+              <span>Top: drag to look / pinch to zoom · Bottom: drag to drive</span>
             </div>
           ))}
       </div>
