@@ -349,6 +349,8 @@ function buildBay(kit, hood) {
     ],
     24,
   )
+  mark('inverter')
+  // The inspection model replaces this simplified ECM with the two-plug unit.
   block(m.gunmetal, 387, 605, 959, 40, 170, 117, 6)
   for (let i = 0; i < 8; i++) block(m.metal, 381, 547 + i * 16, 1005, 29, 6, 27)
   block(m.black, 390, 553, 1023, 51, 60, 30, 4)
@@ -365,7 +367,7 @@ function buildBay(kit, hood) {
     24,
   )
 
-  mark('inverter')
+  mark('inspectionBacking')
   // Reservoirs with pink coolant, mould lines and warning caps.
   block(coolant, -463, 403, 882, 101, 129, 125, 19)
   block(resin, -463, 403, 962, 106, 134, 59, 17)
@@ -393,10 +395,12 @@ function buildBay(kit, hood) {
     [486, 515, 1012, 113, 224],
     [449, 257, 968, 136, 212],
   ]) {
+    if (z === 486) mark('airbox')
     block(m.black, z, d, y - 110, w, l, 196, 11)
     block(plastic, z, d, y - 13, w + 6, l + 6, 26, 8)
     block(m.dark, z, d, y - 27, w + 10, l + 10, 6)
     block(m.black, z, d - l / 2 - 5, y - 28, 36, 16, 33, 3)
+    if (z === 486) mark('inspectionBacking') // detailed fuse block in inspection
   }
   hose(m.dark, 44, [
     [448, 237, 886],

@@ -4,6 +4,10 @@ import { headlampMotion } from './headlamps.js'
 import { trekComponents } from './trek.js'
 import { boxModel } from '../roofKit.js'
 import { addEngineInternals } from './engineInternals.js'
+import { addHybridAncillaries } from './hybridAncillaries.js'
+import { addBodyHarness } from './bodyHarness.js'
+import { addEngineHarness } from './engineHarness.js'
+import { addDriverAssist } from './driverAssist.js'
 import { addHybrid } from './hybridLayout.js'
 import { backrestFold } from './seats.js'
 import { addChassisParts, chassisMotion } from './chassis.js'
@@ -20,15 +24,15 @@ import { addUnderpinnings } from './underpinnings.js'
 const transmission = ['transaxle', 'powerSplit', 'MG1', 'MG2']
 // Component IDs are also the render-batch keys used by the part picker.
 const bodySections = new Set([
-  ...cargoSections,
+  ...cargoSections, 'wiring', 'engineWiring',
   'chassis', 'leftTrim', 'rightTrim', 'frontLeft', 'frontRight', 'rearLeft', 'rearRight',
   'frontBumper', 'rearBumper', 'hitch', 'liftgate', 'rearLampLeft', 'rearLampRight',
 ])
 const systems = {
   ...Object.fromEntries([...bodySections].map((id) => [id, [id]])),
-  spare: cargoSections,
+  wiring: ['wiring', 'engineWiring'],
   chassis: ['chassis', ...cargoSections, 'leftTrim', 'rightTrim', 'frontBumper', 'rearBumper', 'hitch'],
-  frame: ['chassis', 'sparePan'],
+  frame: ['chassis', ...cargoSections],
   powerSplit: ['powerSplit'],
   MG1: ['MG1'],
   MG2: ['MG2'],
@@ -46,7 +50,7 @@ const systems = {
   exhaust: ['exhaust'],
   suspension: ['brakes', 'strut', 'suspension'],
   floor: ['floor'],
-  engine: ['engine', ...transmission, 'bay', 'inverter'],
+  engine: ['engine', ...transmission, 'bay', 'inverter', 'engineWiring'],
   hybrid: ['inverter', ...transmission, 'battery', 'cables', 'rear'],
   underside: ['chassis', 'sparePan', 'hitch', 'suspension', 'exhaust', 'floor', 'rear', 'brakes', 'strut'],
 }
@@ -168,9 +172,13 @@ function mechanicalBatches(output) {
   }
   addEngineInternals(add)
   addHybrid(add)
+  addHybridAncillaries(add)
   addUnderpinnings(add)
   addChassisParts(add)
   addSpareBay(add)
+  addBodyHarness(add)
+  addEngineHarness(add)
+  addDriverAssist(add)
   addSideDoorParts(add)
   addLiftgateParts(add)
   addFrontBumperParts(add)
@@ -405,12 +413,12 @@ export function makeExploded(parts, wheels) {
   root.add(selected)
   // Keep the CPU picking surface, projected bounds and the GPU morph
   // in the same space. Lift the bikes off the cradles before disassembly.
-  function spread(mesh, amount) {
+  function spread(mesh, amount, mode) {
     const base = stations[mesh.name]
     const delta = mesh.userData.travel
     const weight = base ? T.MathUtils.smoothstep(amount, 0.28, 1) : amount
     if (mesh.userData.cargo) {
-      cargoPose(mesh.name, amount, delta, board)
+      cargoPose(mesh.name, amount, delta, board, mode === 'all')
       if (mesh.name === 'cargoDeck') {
         board.decompose(mesh.position, mesh.quaternion, mesh.scale)
         for (const p of mesh.userData.ranges) p.bounds.copy(p.closed).applyMatrix4(board)
@@ -530,7 +538,7 @@ export function makeExploded(parts, wheels) {
             (mode === 'liftgate' && mesh.userData.ranges[0].onGate === true))
       }
       if (!mesh.visible) continue
-      spread(mesh, amount)
+      spread(mesh, amount, mode)
       for (const p of mesh.userData.ranges) {
         if (selection) assembled.union(p.closed ?? p.bounds)
         shift(mesh, p)

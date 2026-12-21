@@ -9,7 +9,7 @@ test('the cargo deck folds before extraction, stays selectable and closes over t
   const view = makeExploded([], new Group())
   const camera = new PerspectiveCamera(18, 0.55)
   const focus = (amount, part) => {
-    view.frame(camera, 2.49, 0.51, 1, { mode: 'spare', amount, part })
+    view.frame(camera, 2.49, 0.51, 1, { mode: 'frame', amount, part })
     view.root.updateMatrixWorld(true)
     camera.updateMatrixWorld()
   }
@@ -22,7 +22,7 @@ test('the cargo deck folds before extraction, stays selectable and closes over t
     return box
   }
   focus(0)
-  assert.deepEqual(new Set(visible().map((m) => m.name)), new Set(cargoSections))
+  assert.deepEqual(new Set(visible().map((m) => m.name)), new Set(['chassis', ...cargoSections]))
   const floor = bounds('cargoDeck')
   assert.ok(floor.min.y > bounds('spareHolder').max.y)
   assert.ok(floor.min.y > bounds('spareWheel').max.y)

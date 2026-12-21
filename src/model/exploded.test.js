@@ -27,6 +27,9 @@ test('inspection separates components, frames the subsystems and restores unmodi
   }
   for (const mode of [
     'all',
+    'chassis',
+    'frame',
+    'wiring',
     'engine',
     'engineCore',
     'transaxle',
@@ -44,12 +47,29 @@ test('inspection separates components, frames the subsystems and restores unmodi
       pose(mode, t)
       const visible = batches.filter((m) => m.visible)
       assert.ok(visible.length, mode)
+      const names = new Set(visible.flatMap((m) => m.userData.ranges.map((r) => r.name)))
+      if (mode === 'wiring') {
+        assert.deepEqual(new Set(visible.map((m) => m.name)), new Set(['wiring', 'engineWiring']))
+        assert.ok(names.has('Cross-dash harness'))
+        assert.ok(names.has('Windshield camera mounting shoe'))
+      }
+      if (['wiring', 'all', 'engine'].includes(mode)) assert.ok(names.has('Engine room junction block'))
+      if (['all', 'hybrid'].includes(mode)) {
+        assert.ok(names.has('Battery air intake elbow'))
+        assert.ok(names.has('PCU supply hose'))
+      }
+      if (['all', 'chassis', 'frame'].includes(mode)) {
+        const wheel = visible.find((m) => m.name === 'spareWheel')
+        assert.ok(wheel && names.has('Folding cargo deck'))
+        assert.equal(wheel.position.z > 1, mode === 'all' && t === 1)
+      }
       for (const m of visible) {
         assert.equal(m.morphTargetInfluences[0], t)
         for (const range of m.userData.ranges) {
           const center = range.bounds
             .getCenter(new T.Vector3())
             .addScaledVector(new T.Vector3(...range.offset), t)
+            .add(m.userData.travel)
             .project(camera)
           assert.ok(
             Math.max(Math.abs(center.x), Math.abs(center.y), Math.abs(center.z)) <= 1,

@@ -25,7 +25,7 @@ const smooth = T.MathUtils.smoothstep
 
 // Lift the board first, then the contents. Keep the center screw on its
 // own axis until its shank clears the hub, including during reassembly.
-export function cargoPose(id, t, delta, deck) {
+export function cargoPose(id, t, delta, deck, wholeCar = false) {
   delta.fromArray(floorTravel).multiplyScalar(t)
   if (id === 'cargoDeck') {
     const angle = 1.505 * smooth(t, 0, 0.4)
@@ -37,6 +37,13 @@ export function cargoPose(id, t, delta, deck) {
     deck.setPosition(x - delta.x, y - delta.y, 0)
     delta.set(0, 0, 0)
     return
+  }
+  // In the full vehicle separate the removable stack diagonally, clear of
+  // the rear glass, quarter panels and the rack. Keep the pan in the floor.
+  if (wholeCar && id !== 'sparePan' && id !== 'spareTrim') {
+    const clear = smooth(t, 0.77, 1)
+    delta.x += 1.17 * clear
+    delta.z += 2.09 * clear
   }
   const extract = smooth(t, 0.58, 1)
   switch (id) {
