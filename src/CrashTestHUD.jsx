@@ -13,7 +13,6 @@ import {
   RotateCcw,
   Volume2,
   VolumeX,
-  X,
 } from 'lucide-react'
 import { contactTime, minMph, maxMph } from './crashTest.js'
 import { programs } from './labPrograms.js'
@@ -207,7 +206,7 @@ function ImpactPicker({ controls, mph, setMph }) {
   )
 }
 
-function ProgramSetup({ program, test, controls, back }) {
+function ProgramSetup({ program, test, controls, back, backRef }) {
   const { id, name, description, variants } = program
   const previous = test.lastProgram === id && variants.find((v) => v.id === test.lastVariant)
   const [variant, setVariant] = useState(previous || variants[0])
@@ -217,7 +216,7 @@ function ProgramSetup({ program, test, controls, back }) {
   return (
     <div className="lab-setup" role="group" aria-label={name + ' settings'}>
       <div className="lab-setup-header">
-        <button type="button" autoFocus aria-label="Back to tests" onClick={back}>
+        <button type="button" ref={backRef} autoFocus aria-label="Back to tests" onClick={back}>
           <ArrowLeft size={18} />
         </button>
         <ProgramDiagram id={id} />
@@ -266,7 +265,7 @@ function ProgramSetup({ program, test, controls, back }) {
   )
 }
 
-function TestPicker({ controls, test }) {
+function TestPicker({ controls, test, backRef }) {
   const last = programs.find((p) => p.id === test.lastProgram)
   const [group, setGroup] = useState(last?.group || 'impact')
   const [selected, select] = useState(null)
@@ -277,6 +276,7 @@ function TestPicker({ controls, test }) {
       {selected ? (
         <ProgramSetup
           program={selected}
+          backRef={backRef}
           test={test}
           controls={controls}
           back={() => {
@@ -517,7 +517,7 @@ function phaseLabel(test) {
   return test.phase === 'impact' ? 'Impact' : 'Launch'
 }
 
-export function CrashTestHUD({ test, controls, sound, soundLabel }) {
+export function CrashTestHUD({ test, controls, sound, soundLabel, setupBack }) {
   const { phase, driverView, count, speed, impactTime, rate, motion } = test
   const program = programs.find((p) => p.id === test.program)
   const ready = phase === 'ready'
@@ -542,15 +542,23 @@ export function CrashTestHUD({ test, controls, sound, soundLabel }) {
         </div>
       )}
       <div className="lab-bar">
-        <div className="lab-title">
-          <i className="lab-target" aria-hidden="true" /> {program?.name || 'Impact lab'}
-        </div>
+        {ready ? (
+          <button
+            type="button"
+            className="lab-exit"
+            aria-label="Back to Free Drive"
+            title="Back to Free Drive"
+            onClick={() => controls.current.leaveCrashTest()}
+          >
+            <ArrowLeft size={17} aria-hidden="true" />
+            Free Drive
+          </button>
+        ) : (
+          <div className="lab-title">
+            <i className="lab-target" aria-hidden="true" /> {kind}
+          </div>
+        )}
         <div className="lab-controls">
-          {!ready && (
-            <button type="button" onClick={() => controls.current.labMenu()}>
-              Tests
-            </button>
-          )}
           <button
             type="button"
             aria-label={soundLabel}
@@ -559,14 +567,21 @@ export function CrashTestHUD({ test, controls, sound, soundLabel }) {
           >
             {sound ? <Volume2 size={17} /> : <VolumeX size={17} />}
           </button>
-          <button
-            type="button"
-            aria-label="Back to Free Drive"
-            title="Back to Free Drive (Esc)"
-            onClick={() => controls.current.leaveCrashTest()}
-          >
-            <X size={20} />
-          </button>
+          {ready ? (
+            <div className="lab-title">
+              <i className="lab-target" aria-hidden="true" /> Impact lab
+            </div>
+          ) : (
+            <button
+              type="button"
+              className="lab-back"
+              title="Back to tests (Esc)"
+              onClick={() => controls.current.labMenu()}
+            >
+              <ArrowLeft size={17} aria-hidden="true" />
+              Back to tests
+            </button>
+          )}
         </div>
       </div>
       {test.inspect || test.rearLook ? (
@@ -597,7 +612,7 @@ export function CrashTestHUD({ test, controls, sound, soundLabel }) {
       )}
       {test.paused && <Timeline test={test} controls={controls} />}
       {ready ? (
-        <TestPicker controls={controls} test={test} />
+        <TestPicker controls={controls} test={test} backRef={setupBack} />
       ) : (
         <div className="lab-readout">
           <div className={program ? 'lab-data lab-telemetry' : 'lab-data'}>

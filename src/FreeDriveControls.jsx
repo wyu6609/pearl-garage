@@ -46,6 +46,7 @@ export function FreeDriveControls({
   const hud = useRef(null)
   const stick = useRef(null)
   const gps = useRef(null)
+  const setupBack = useRef(null)
   const cancelInputs = useRef(null)
 
   useLayoutEffect(() => {
@@ -144,7 +145,11 @@ export function FreeDriveControls({
         if (key === 'escape' || key === 'c' || key === 'v' || driveKeys.has(key)) {
           event.preventDefault()
           if (!down || event.repeat) return
-          if (key === 'escape') viewer.leaveCrashTest()
+          if (key === 'escape') {
+            if (overlay.dataset.test !== 'ready') viewer.labMenu()
+            else if (setupBack.current) setupBack.current.click()
+            else viewer.leaveCrashTest()
+          }
           if (key === 'v' || key === 'c') viewer.toggleTestCamera()
         }
         return
@@ -382,7 +387,7 @@ export function FreeDriveControls({
     >
       <p className="orbit-keyboard" id="free-drive-help">
         {test ? (
-          'Choose an impact, structural or avoidance test and select its conditions. Drag the scene or use arrow keys to rotate. Pinch, scroll or use plus and minus to zoom. Home resets the camera. V switches views. Space pauses or resumes. Comma and period step one frame at a time. Escape returns to Free Drive.'
+          'Choose an impact, structural or avoidance test and select its conditions. Drag the scene or use arrow keys to rotate. Pinch, scroll or use plus and minus to zoom. Home resets the camera. V switches views. Space pauses or resumes. Comma and period step one frame at a time. Escape returns to the test list. On the list, Escape returns to Free Drive.'
         ) : (
           <>
             Hold and drag the mouse to look. Drive with WASD or the arrow keys. On touchscreens,
@@ -398,7 +403,13 @@ export function FreeDriveControls({
         )}
       </p>
       {test ? (
-        <CrashTestHUD test={test} controls={controls} sound={sound} soundLabel={soundLabel} />
+        <CrashTestHUD
+          test={test}
+          controls={controls}
+          sound={sound}
+          soundLabel={soundLabel}
+          setupBack={setupBack}
+        />
       ) : (
         <>
           <div className="orbit-keyboard" role="status">
