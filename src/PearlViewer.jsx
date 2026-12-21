@@ -692,6 +692,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
       load: 0,
     }
     free.look = freeLookAt(free.preset)
+    free.zoom = 1
     publish()
     resume()
   }
@@ -750,8 +751,17 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
   function resetFreeLook() {
     if (!free || free.parking) return
     free.look = freeLookAt(free.preset)
+    free.zoom = 1
     free.monitor = false
     free.focus = 0
+    publish()
+    requestDraw()
+  }
+  function freeZoom(factor) {
+    if (!free || free.parking || free.preset !== 'cabin' || !Number.isFinite(factor) || factor <= 0) return
+    free.monitor = false
+    free.focus = 0
+    free.zoom = clamp((free.zoom ?? 1) * factor, 0.83, 2.75)
     publish()
     requestDraw()
   }
@@ -1355,6 +1365,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     toggleDriveSound,
     freeInput,
     freeLook,
+    freeZoom,
     resetFreeLook,
     setFreeView,
     toggleFreeMonitor,
