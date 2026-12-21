@@ -208,14 +208,19 @@ function shell(k, optics) {
     }
     // The seam between the painted bumper and quarter ends exactly at the
     // lamp tip. The first few millimetres tuck under the wheel arch trim.
-    const tipX = 1.813,
+    const archX = 1.659,
+      archY = 0.843,
+      tipX = 1.813,
       tipY = 1.067
     const joint = (dx) => samples(22, (t) => {
-      const x = mix(1.659, tipX, t) + dx
-      const y = mix(0.843, tipY, t)
+      const x = mix(archX, tipX, t) + dx
+      const y = mix(archY, tipY, t)
       return panel(x, y, 0.0019)
     })
-    strip(m.gunmetal, joint(-0.0008), joint(0.0007))
+    // Allow for the diagonal cut so the visible gap is 3 mm normal
+    // to the seam, with the same finish as the other panel joints.
+    const halfGap = 0.0015 * Math.hypot(1, (tipX - archX) / (tipY - archY))
+    strip(m.seam, joint(-halfGap), joint(halfGap))
 
     // The long, pointed side lens turns the corner into the tailgate lamp.
     // Sample the bulged quarter at each height so the trim hugs the paint.

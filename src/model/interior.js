@@ -33,11 +33,12 @@ export function addInterior(kit) {
   const roof = (x, z, h = 0) => [x, roofHeight(x) - 0.052 * Math.pow(z / 0.68, 4) + h, z]
   roofWithOpening(kit, liner, (x, u, h) => roof(x, u * 0.665, h), -0.388, 1.798, true)
   for (const s of [-1, 1]) {
+    // Fold the liner up inside the roof skin, clear of the painted shoulder.
     const edge = samples(30, (u) => roof(mix(-0.36, 1.762, u), s * 0.662))
     strip(
       liner,
       edge,
-      edge.map(([x, y, z]) => [x, y + 0.066, z + s * 0.026]),
+      edge.map(([x, y, z]) => [x, y + 0.055, z + s * 0.011]),
     )
     // Covered A-pillar and the rubber gasket by the forward glass.
     const pillar = [

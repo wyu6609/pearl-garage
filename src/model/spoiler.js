@@ -1,6 +1,73 @@
 import { MathUtils } from 'three'
 import { mix, samples } from './parts.js'
 
+// Each section follows the upper edge, pressed crease and rounded lower
+// return of the side cover. The front cover tapers back under the hinge.
+const roofCaps = [
+  [1.61, 1.61, 1.586, 1.564, 0.713, 0.995],
+  [1.614, 1.627, 1.586, 1.55, 0.72, 0.98],
+  [1.621, 1.635, 1.586, 1.541, 0.724, 0.95],
+  [1.632, 1.638, 1.586, 1.534, 0.729, 0.935],
+  [1.647, 1.638, 1.585, 1.532, 0.733, 0.907],
+  [1.683, 1.636, 1.585, 1.532, 0.737, 0.885],
+  [1.724, 1.635, 1.585, 1.532, 0.738, 0.853],
+  [1.755, 1.634, 1.586, 1.533, 0.737, 0.841],
+  [1.773, 1.634, 1.587, 1.534, 0.736, 0.829],
+  [1.79, 1.634, 1.588, 1.536, 0.733, 0.817],
+  [1.818, 1.63, 1.595, 1.544, 0.727, 0.805],
+  [1.835, 1.62, 1.599, 1.558, 0.724, 0.786],
+]
+const bladeSides = [
+  [1.781, 1.63, 1.588, 1.537, 0.754],
+  [1.784, 1.633, 1.588, 1.535, 0.758],
+  [1.794, 1.634, 1.589, 1.534, 0.761],
+  [1.821, 1.635, 1.593, 1.534, 0.763],
+  [1.85, 1.638, 1.601, 1.535, 0.764],
+  [1.864, 1.64, 1.607, 1.54, 0.764],
+  [1.89, 1.645, 1.618, 1.559, 0.763],
+  [1.923, 1.652, 1.633, 1.586, 0.762],
+  [1.949, 1.659, 1.645, 1.609, 0.761],
+  [1.971, 1.663, 1.655, 1.629, 0.76],
+  [1.983, 1.664, 1.658, 1.642, 0.758],
+  [1.991, 1.664, 1.659, 1.651, 0.755],
+]
+
+function cover(kit, finish, profiles, roof) {
+  for (const side of [-1, 1]) {
+    const rows = profiles.map(([x, top, ridge, base, w, u]) => {
+      const at = (y, z) => [x, y, side * z]
+      const [rx, roofY, rz] = roof ? roof(x, u) : [x, top - 0.004, w - 0.01]
+      const ry = Math.min(roofY, top + 0.012)
+      const above = top - ridge
+      const below = ridge - base
+      const radius = Math.min(1, above / 0.038)
+      const depth = Math.min(1, below / 0.038)
+      const roll = 0.005 * depth
+      return [
+        [rx, ry - 0.004, side * rz],
+        [rx, ry + 0.002, side * rz],
+        at(mix(ry + 0.002, top, 0.55), mix(rz, w - 0.009, 0.67)),
+        at(top, w - 0.009 * radius),
+        at(top - 0.001, w - 0.006 * radius),
+        at(top - 0.003, w - 0.004 * radius),
+        at(ridge + 0.6 * above, w - 0.002 * radius),
+        at(ridge + 0.12 * above, w),
+        at(ridge + 0.05 * above, w),
+        at(ridge, w - 0.002 * radius),
+        at(ridge - 0.05 * below, w - 0.002 * radius),
+        at(ridge - 0.1 * below, w + 0.0006 * depth),
+        at(ridge - 0.5 * below, w + 0.58 * roll),
+        at(base + 0.15 * below, w + roll),
+        at(base + 0.06 * below, w + 0.8 * roll),
+        at(base, w + 0.45 * roll),
+        at(base, w - 0.006),
+        at(ridge - 0.004, rz),
+      ]
+    })
+    kit.loft(finish, rows)
+  }
+}
+
 // Each station is a closed side profile. Mirror the stations so the two
 // tips, their bevels and the openings below them stay exactly symmetric.
 function sweep(kit, finish, half) {
@@ -32,21 +99,21 @@ const blade = [
   [485, 1991, 1669, 2083, 1689, 2060, 1661, 1643],
   [542, 1988, 1666, 2082, 1687, 2057, 1659, 1640],
   [564, 1983, 1663, 2081, 1686, 2053, 1657, 1635],
-  [582, 1973, 1658, 2080, 1685, 2042, 1651, 1627],
-  [608, 1950, 1641, 2079, 1684, 2019, 1630, 1608],
-  [637, 1916, 1624, 2078, 1683, 1992, 1606, 1586],
-  [663, 1891, 1609, 2076, 1682, 1966, 1580, 1566],
-  [684, 1886, 1603, 2074, 1681, 1946, 1564, 1561],
-  [702, 1884, 1601, 2071, 1680, 1940, 1558, 1557],
-  [719, 1877, 1597, 2066, 1679, 1931, 1554, 1556],
-  [731, 1863, 1596, 2060, 1678, 1930, 1543, 1563],
-  [738, 1848, 1594, 2057, 1677, 1924, 1539, 1566],
-  [743, 1816, 1591, 2053, 1676, 1917, 1536, 1553],
-  [748, 1791, 1590, 2049, 1675, 1912, 1534, 1542],
-  [751, 1783, 1589, 2046, 1674, 1908, 1533, 1535],
-  [754, 1781, 1588, 2040, 1672, 1905, 1534, 1536],
-  [756, 1782, 1586, 2034, 1669, 1903, 1536, 1537],
-  [757, 1784, 1584, 2028, 1665, 1901, 1538, 1539],
+  [582, 1973, 1655, 2080, 1683, 2042, 1650, 1627],
+  [608, 1950, 1651, 2079, 1682, 2019, 1632, 1608],
+  [637, 1916, 1647, 2078, 1681, 1992, 1609, 1586],
+  [663, 1891, 1644, 2076, 1680, 1966, 1589, 1566],
+  [684, 1886, 1642, 2074, 1679, 1946, 1573, 1561],
+  [702, 1884, 1640, 2071, 1678, 1936, 1565, 1557],
+  [719, 1877, 1639, 2066, 1677, 1921, 1560, 1556],
+  [731, 1876, 1638, 2060, 1676, 1911, 1551, 1563],
+  [738, 1873, 1636, 2057, 1675, 1904, 1545, 1566],
+  [743, 1866, 1635, 2053, 1674, 1893, 1541, 1553],
+  [748, 1814, 1634, 2049, 1673, 1880, 1538, 1542],
+  [751, 1783, 1633, 2046, 1672, 1867, 1535, 1535],
+  [754, 1781, 1632, 2040, 1670, 1859, 1535, 1536],
+  [756, 1782, 1630, 2034, 1668, 1856, 1536, 1537],
+  [757, 1784, 1628, 2028, 1664, 1854, 1538, 1539],
 ]
 
 // Shorten the overhang from the forward edge of the black side rib.
@@ -68,17 +135,17 @@ function bladeSection(row) {
     [front, low - 0.006],
     [front + 0.002, low - 0.002],
     [front + 0.006, low],
-    crown(0.16, 0.15 - 0.047 * ramp),
-    crown(0.29, 0.32 - 0.065 * ramp),
-    crown(0.55, 0.61 - 0.06 * ramp),
-    crown(0.82, 0.9),
+    crown(0.16, 0.15 - 0.12 * ramp),
+    crown(0.29, 0.32 - 0.17 * ramp),
+    crown(0.55, 0.61 - 0.14 * ramp),
+    crown(0.82, 0.9 - 0.04 * ramp),
     [tip - 0.012, high],
     [tip - 0.005, high],
     [tip - 0.001, high - 0.002],
     [tip, high - 0.005],
     [tip - 0.003, high - 0.013],
     [tip - 0.009, high - 0.023],
-    [mix(tip, heel, 0.52), mix(high - 0.023, bottom, 0.57)],
+    [mix(tip, heel, 0.52), mix(high - 0.023, bottom, 0.48)],
     [heel + 0.006, bottom + 0.001],
     [heel, bottom],
     [mix(front, heel, 0.42), mix(base, bottom, 0.26)],
@@ -87,12 +154,21 @@ function bladeSection(row) {
   ].map(([x, y]) => [x, y, z])
 }
 
-export function addSpoiler(kit, optics) {
-  const { m, rear, strip } = kit
+export function addSpoiler(kit, optics, roof) {
+  const { m } = kit
   const lacquer = m.gloss.clone()
   lacquer.name = 'Gloss black roof spoiler'
   lacquer.color.set(0x131519)
   lacquer.envMapIntensity = 0.86
+  cover(kit, lacquer, roofCaps, roof)
+  kit.section('hatch', () => {
+    cover(kit, lacquer, bladeSides)
+    addWing(kit, optics, lacquer)
+  })
+}
+
+function addWing(kit, optics, lacquer) {
+  const { m, rear, strip } = kit
   const lip = (w) => reach(2.012 - 0.027 * (w / 0.73) ** 2 - 0.022 * (w / 0.73) ** 10)
   const deck = (w) => 1.611 - 0.016 * (w / 0.73) ** 2
 

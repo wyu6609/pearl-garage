@@ -225,13 +225,27 @@ export function addNose(kit) {
     }
     const ridge = wrap(shoulder, 0.012)
     const top = wrap(lamp, 0.002)
-    const corner = shape(...face(cheek[3][0] * s, cheek[3][1], cheek[3][2]))
-    // Taper into one shared vertex at the inner lamp corner.
-    const n = top.length
-    const faces = [1, 0, n + 1]
-    for (let i = 1; i < n; i++) faces.push(i, n + i, i + 1, i + 1, n + i, n + i + 1)
-    kit.mesh(m.paint, [corner, ...top, ...ridge], faces).geometry.userData.shaped = true
-    strip(m.paint, ridge, wrap(fold, 0.002)).geometry.userData.shaped = true
+    // Follow the same curved stations as the grille surround. A single
+    // chord across this edge leaves a wedge of daylight below each lamp.
+    const joinCheek = (i, upper, lower) => {
+      const steps = Math.max(res(far[i], far[i + 1]), res(cheek[i], cheek[i + 1]))
+      const edge = samples(steps, (t) => {
+        const [z, y, d] = lerp(cheek[i], cheek[i + 1], t)
+        return shape(...face(s * z, y, d))
+      }).slice(0, -1)
+      // Fan from the lamp tip to the shared edge, then resume the strip.
+      // Both strips align at the outer fender, even where the top is shorter.
+      const offset = lower.length + steps
+      const faces = []
+      for (let j = upper.length; j < offset; j++) faces.push(0, j, j + 1)
+      for (let j = 0; j < upper.length - 1; j++) {
+        const k = offset + j
+        faces.push(j, k, j + 1, j + 1, k, k + 1)
+      }
+      kit.mesh(m.paint, [...upper, ...edge, ...lower], faces).geometry.userData.shaped = true
+    }
+    joinCheek(3, top, ridge)
+    joinCheek(4, ridge.slice(1), wrap(fold, 0.002))
 
     // The sloping paint line is shared by the vent surround and the
     // gloss-black valance. The relief falls away as it turns outboard.

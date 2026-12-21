@@ -180,6 +180,7 @@ export function addDoorSkins(k, s, panel, levels, edges, nose, crown, outer) {
       }
       strip(mat, rows[j], rows[j + 1])
     }
+    return rows
   }
   for (const i of [-1, 2]) {
     span(i, 0.27, 0.405, m.gloss)
@@ -205,13 +206,20 @@ export function addDoorSkins(k, s, panel, levels, edges, nose, crown, outer) {
       span(i, 0.31, 0.405, m.gloss)
       span(i, 0.405, cutoff, m.paint)
       shoulder(i)
-      scuff(i)
+      const rocker = scuff(i)
       sideMolding(k, panel, i === 1)
       // Narrow perimeter welds return from the outer skin into the door.
       const wall = (j, d = 0) => {
-        const p = heights
-          .filter((y) => y >= 0.31)
-          .map((y) => panel(seam(j, y), y, d + (y < 0.455 ? 0.017 : 0)))
+        // Follow the actual rocker edge. Its height varies along the car,
+        // so a fixed offset buries the door gap under the raised trim.
+        const edge = rocker.map((row) => row.at(j === i ? 0 : -1))
+        const cross = trim[1][1] / (trim[1][1] - trim[0][1])
+        const flush = edge[1].map((v, n) => mix(v, edge[0][n], cross))
+        const p = [panel(seam(j, 0.31), 0.31, 0.014 + d)]
+        for (const [x, y, z] of [...edge.slice(1, 6).reverse(), flush])
+          p.push([x, y, z + s * d])
+        for (const y of heights)
+          if (y > flush[1]) p.push(panel(seam(j, y), y, d))
         for (let n = 1; n <= 10; n++) {
           const x = rise(j, n / 10)
           p.push(panel(x, mix(cutoff, belt(x), n / 10), d))

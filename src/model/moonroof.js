@@ -1,3 +1,4 @@
+import { MathUtils } from 'three'
 import { smokedPane } from './glazing.js'
 import { mix, samples } from './parts'
 
@@ -15,20 +16,42 @@ export function roofWithOpening(kit, material, surface, start, end, inside = fal
     const x = mix(front + radius, rear - radius, Math.max(0, Math.min(1, t * 1.5 - 0.25)))
     return [x + Math.sign(t - 0.5) * radius * Math.sin(a), cap + (radius * Math.cos(a)) / 0.68]
   }
-  const across = (startX, endX, n) => {
+  const leading = samples(6, (t) => mix(start, front, t))
+  const trailing = samples(32, (t) => mix(rear, end, t))
+  const rim = samples(24, section)
+  // Four shallow pressings behind the sunroof. Fade them into the skin
+  // at both ends and leave a flat center strip for the antenna foot.
+  const rearSegments = inside ? 24 : 96
+  function relief(x, u) {
+    const pitch = 0.29
+    const center = Math.abs(u) < pitch ? pitch / 2 : 1.5 * pitch
+    const distance = Math.abs(Math.abs(u) - center)
+    const height = 0.0032 * (1 - MathUtils.smoothstep(distance, 0.025, 0.071))
+    return (
+      height *
+      MathUtils.smoothstep(x, rear + 0.04, rear + 0.17) *
+      (1 - MathUtils.smoothstep(x, 1.425, 1.565))
+    )
+  }
+  const across = (xs, stamped = false) => {
+    const n = xs.length - 1
     for (const [lo, hi, k] of [
       [-1, -cap, 8],
-      [-cap, cap, 24],
+      [-cap, cap, stamped ? rearSegments : 24],
       [cap, 1, 8],
     ]) {
-      grid(material, n, k, (u, v) => surface(mix(startX, endX, u), mix(lo, hi, v)))
+      grid(material, n, k, (u, v) => {
+        const x = xs[Math.round(u * n)]
+        const w = mix(lo, hi, v)
+        return surface(x, w, stamped ? relief(x, w) : 0)
+      })
     }
   }
-  across(start, front, 6)
-  across(rear, end, 32)
+  across(leading)
+  across(trailing, !inside)
   for (const side of [-1, 1]) {
     grid(material, 24, 8, (u, v) => {
-      const [x, w] = section(u)
+      const [x, w] = rim[Math.round(u * (rim.length - 1))]
       return surface(x, side * mix(w, 1, v))
     })
   }
@@ -42,7 +65,7 @@ export function roofWithOpening(kit, material, surface, start, end, inside = fal
     return [
       ...samples(24, (t) => point(front, cap * (2 * t - 1))),
       ...samples(24, (t) => point(...section(t))).slice(1),
-      ...samples(24, (t) => point(rear, cap * (1 - 2 * t))).slice(1),
+      ...samples(rearSegments, (t) => point(rear, cap * (1 - 2 * t))).slice(1),
       ...samples(24, (t) => {
         const [x, w] = section(1 - t)
         return point(x, -w)
@@ -62,4 +85,5 @@ export function roofWithOpening(kit, material, surface, start, end, inside = fal
     const [x, w] = section(u)
     return surface(mix(x, (front + rear) / 2, 0.06), w * (2 * v - 1) * 0.96, -0.002)
   })
+  return [...leading.slice(0, -1), ...rim.slice(0, -1).map(([x]) => x), ...trailing]
 }

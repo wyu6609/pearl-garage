@@ -1,6 +1,7 @@
+import { MathUtils } from 'three'
 import { smokedPane } from './glazing.js'
 import { addWipers } from './wipers.js'
-import { addSpoiler } from './spoiler'
+import { addSpoiler } from './spoiler.js'
 import { addDoorGlass } from './doors'
 import { roofWithOpening } from './moonroof'
 import { at, mix, samples } from './parts.js'
@@ -52,7 +53,14 @@ export function addCabin(kit, optics) {
       z = u * width(x, y)
     return [x - front * 0.072 * (1 - u * u) + back * (rear(1.57, z) - end), y + rise * (1 - back) + d, z]
   }
-  roofWithOpening(kit, m.paint, roof, nose, end)
+  // The roof and the upper body share the exact same edge stations.
+  // Roll the last 16 mm of sheet metal down to the side of the car.
+  const roll = (x) =>
+    MathUtils.smoothstep(x, nose, nose + 0.14) * (1 - MathUtils.smoothstep(x, 1.6, end))
+  const shoulderY = (x) => roofY(x) - 0.012 * roll(x)
+  const crown = (x, u, d) =>
+    roof(x, u * (1 - 0.024 * roll(x) * MathUtils.smoothstep(Math.abs(u), 0.7, 1)), d)
+  const roofEdge = roofWithOpening(kit, m.paint, crown, nose, end)
 
   function wind(u, v, d = 0) {
     const bottom = cowl(u)
@@ -93,14 +101,21 @@ export function addCabin(kit, optics) {
 
   for (const s of [-1, 1]) {
     const frontEdge = samples(20, (t) => mix(start, nose, t))
-    const roofEdge = samples(44, (t) => mix(nose, end, t))
+    const last = roofEdge.length - 1
+    grid(m.paint, last, 6, (u, t) => {
+      const x = roofEdge[Math.round(u * last)]
+      const a = crown(x, s)
+      const b = roof(x, s)
+      const c = side(x, shoulderY(x), s)
+      return a.map((v, i) => mix(mix(v, b[i], t), mix(b[i], c[i], t), t))
+    })
     const tailEdge = samples(16, (t) => mix(1.57, 1.29, t))
     const upper = [
       ...frontEdge.slice(0, -1).map((x) => side(x, aPillar(x), s)),
-      ...roofEdge.slice(0, -1).map((x) => side(x, roofY(x), s)),
+      ...roofEdge.slice(0, -1).map((x) => side(x, shoulderY(x), s)),
       ...tailEdge.map((y) => side(dPillar(y), y, s)),
     ]
-    const panel = addDoorGlass(kit, s, { side, aPillar, roofY, nose, upper })
+    const panel = addDoorGlass(kit, s, { side, aPillar, roofY: shoulderY, nose, upper })
     line(
       m.black,
       frontEdge.map((x) => side(x, aPillar(x), s)),
@@ -116,8 +131,8 @@ export function addCabin(kit, optics) {
     panel(m.gloss, 0.009, [
       [1.284, 1.496, 1.542],
       [1.48, 1.508, 1.552],
-      [1.601, 1.518, 1.562],
-      [1.618, 1.52, 1.582],
+      [1.601, 1.518, 1.556],
+      [1.618, 1.52, 1.557],
       [1.704, 1.527, 1.583],
       [1.79, 1.534, 1.586],
       [end, 1.538, 1.57],
@@ -128,41 +143,54 @@ export function addCabin(kit, optics) {
       return side(x, y, s, 0.007)
     })
 
-    // Short return seam between the rear roof cap and the pillar trim.
-    line(
-      m.seam,
-      [
-        ...samples(10, (t) => {
-          const x = mix(1.807, 1.631, t)
-          return side(x, roofY(x), s, 0.001)
-        }),
-        side(1.618, 1.62, s, 0.002),
-        side(1.612, 1.605, s, 0.002),
-        side(1.612, 1.593, s, 0.002),
-        side(1.618, 1.582, s, 0.007),
-      ],
-      0.0017,
-    )
-
-    // Rounded flush rails taper into the painted roof at each end.
-    grid(m.gloss, 40, 12, (t, v) => {
-      const angle = v * 2 * Math.PI,
-        f = Math.min(1, t * 11, (1 - t) * 11)
-      return roof(
-        mix(-0.233, 1.566, t),
-        s * (0.891 + 0.028 * Math.cos(angle)),
-        f * (0.015 + 0.02 * Math.sin(angle)),
-      )
-    })
-    line(
+    // Taper the rail in both axes and turn the tips into the roof skin.
+    const rail = [
+      [-0.03, 0.001],
+      [-0.029, 0.009],
+      [-0.026, 0.022],
+      [-0.019, 0.031],
+      [-0.012, 0.034],
+      [0.012, 0.034],
+      [0.019, 0.032],
+      [0.025, 0.026],
+      [0.029, 0.012],
+      [0.03, 0.001],
+      [0.026, -0.003],
+      [-0.026, -0.003],
+    ]
+    const stations = [
+      -0.233,
+      -0.23,
+      -0.222,
+      -0.204,
+      -0.177,
+      -0.14,
+      -0.1,
+      -0.071,
+      ...samples(42, (t) => mix(-0.046, 1.386, t)),
+      1.419,
+      1.448,
+      1.48,
+      1.514,
+      1.543,
+      1.563,
+      1.574,
+      1.579,
+      1.581,
+    ]
+    kit.loft(
       m.gloss,
-      samples(30, (t) => roof(mix(-0.211, 1.568, t), s * 0.899, 0.005)),
-      0.006,
+      stations.map((x) => {
+        const edge = Math.min(x + 0.233, 1.581 - x)
+        const breadth = Math.sqrt(MathUtils.smoothstep(edge, -0.003, 0.033))
+        const rise = MathUtils.smoothstep(edge, -0.019, 0.169)
+        return rail.map(([u, h]) => roof(x, s * (0.891 + breadth * u), 0.001 + h * rise))
+      }),
     )
   }
 
   addAntenna(kit, roof)
-  kit.section('hatch', () => addSpoiler(kit, optics))
+  addSpoiler(kit, optics, roof)
 }
 
 // Horizontal sections of the fin, in millimetres from the roof mount.
