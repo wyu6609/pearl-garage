@@ -23,7 +23,7 @@ export function freeCockpit(camera, car, pedalAngles, dt) {
     camera,
     lerp(azimuth, display.azimuth, car.focus),
     lerp(elevation, display.elevation, car.focus),
-    lerp(1, display.zoom, car.focus),
+    lerp(car.zoom ?? 1, display.zoom, car.focus),
     true,
   )
 }
