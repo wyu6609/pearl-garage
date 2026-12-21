@@ -112,35 +112,25 @@ export function addNose(kit) {
       )
     }
 
-    // Shallow hood return above the narrow trim that joins both lamps.
+    // The hood return and grille surround are one moulding. Match the
+    // centre stations so the painted web behind the removable garnish
+    // joins both edges exactly, stopping at the two headlamp openings.
+    const centre = cheek.slice(0, 3)
+    const crown = (height, depth, lamp, tip) => [
+      ...centre.map(([z]) => [z, height, depth]),
+      lamp,
+      tip,
+    ]
+    const upperLip = crown(974, 33, [710, 999, 20], [820, 1018, 3])
     sculpt(
       m.paint,
-      [
-        [0, 1046, 0],
-        [464, 1046, 0],
-        [710, 1046, 0],
-        [820, 1046, 0],
-      ],
-      [
-        [0, 999, 31],
-        [464, 999, 31],
-        [710, 1021, 18],
-        [820, 1029, 5],
-      ],
-      [
-        [0, 983, 35],
-        [464, 983, 35],
-        [710, 1005, 17],
-        [820, 1024, 5],
-      ],
-      [
-        [0, 974, 33],
-        [464, 974, 33],
-        [710, 999, 20],
-        [820, 1018, 3],
-      ],
+      crown(1046, 0, [710, 1046, 0], [820, 1046, 0]),
+      crown(999, 31, [710, 1021, 18], [820, 1029, 5]),
+      crown(983, 35, [710, 1005, 17], [820, 1024, 5]),
+      upperLip,
     )
-    mark('Header')
+    sculpt(m.paint, upperLip.slice(0, centre.length), centre)
+    mark('Cover')
     sculpt(
       m.gloss,
       [

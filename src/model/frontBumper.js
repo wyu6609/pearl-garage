@@ -4,7 +4,6 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 // Locations in the service stack, in millimetres. Positive X points aft.
 // Both sides of the grille, the cover and the spoiler must stay together.
 const fascia = {
-  frontBumperHeader: ['Upper bumper cover', -948, 877],
   frontBumperGarnish: ['Upper grille garnish', -1190, 824],
   frontBumperCover: ['Front bumper cover', -1060, 635],
   frontBumperGrille: ['SE radiator grille', -1390, 692],

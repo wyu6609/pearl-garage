@@ -92,6 +92,8 @@ Tap **Roof tent** to install the folded hard shell. Tap the tent, a crossbar or 
 
 ### Exploded view
 
+In **Chassis** > **Bumpers** > **Front bumper**, the painted lip above the grille, grille surround and both lower corners form one **Front bumper cover**. Tap any of these surfaces to highlight the entire cover. The black garnish, grille, side inserts and lower valance separate independently.
+
 Select **Explode** or open [Exploded view](https://wyu6609.github.io/pearl-garage/explodedview/) to separate the vehicle. Drag the separation slider or press **Assemble** to reverse the animation. Rotate and zoom as in the garage. Tap a part to highlight and identify it, then zoom toward it. A dashed line traces its travel as you adjust the slider. Both rear seatbacks are upright for inspection. Leaving inspection restores the loaded trip configuration. **Fit to view** restores the system framing. **Done** or Escape returns to the garage.
 
 Inspection pauses the parked engine and hybrid audio. **Garage sounds** controls the separate mechanical effects for disassembly, reassembly and slider movement. The parked cycle resumes on exit with the previous ignition and mute settings.
