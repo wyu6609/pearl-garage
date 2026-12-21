@@ -2,6 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Group, Vector3, PerspectiveCamera } from 'three'
 import { addDriver } from './driver.js'
+import { makeDriverBody } from './driverBody.js'
+import { makeWalker } from './walker.js'
 import { cabinCamera } from './driverCamera.js'
 import {
   mirrorCenter,
@@ -13,6 +15,28 @@ import {
 import { cameras, constrainCabin } from '../inspection.js'
 import { hub, steeringAngle } from './steering.js'
 import { createTrip, advance, presets } from '../drive/trip.js'
+
+test('Driver keeps the same fleece when boarding and the collar clears the first-person camera', () => {
+  const walker = makeWalker()
+  const body = makeDriverBody()
+  const standing = walker.root.getObjectByName('Driver full-zip fleece')
+  const seated = body.getObjectByName('Driver full-zip fleece')
+  const label = seated.getObjectByName('Patagonia chest patch')
+  const sleeve = walker.left.shoulder.children.find((part) => part.isMesh)
+  assert.ok(seated.material.map.isTexture)
+  for (const part of [standing, sleeve, seated]) {
+    assert.equal(part.material.map, seated.material.map)
+    const { position, uv } = part.geometry.attributes
+    assert.equal(uv.count, position.count)
+    assert.ok(uv.array.every(Number.isFinite))
+  }
+  body.userData.firstPerson(true)
+  assert.ok(seated.geometry.drawRange.count < seated.geometry.index.count)
+  assert.equal(label.visible, false)
+  body.userData.firstPerson(false)
+  assert.equal(seated.geometry.drawRange.count, Infinity)
+  assert.equal(label.visible, true)
+})
 
 test('Steer, countersteer and settle in each lane', () => {
   for (const returning of [false, true]) {

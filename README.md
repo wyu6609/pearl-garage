@@ -65,7 +65,7 @@ Once the driver is seated and the door closes, Pearl pulls away. On the open hig
 
 In **Drive** with **Cabin** selected, tap the upper-left key beside the infotainment screen or press **G** to switch between the regular menu and GPS. Tap the map or press **Enter** to look closer, then repeat to return to the road. The map tracks Pearl along the simulated route, shows distances and turn signals, and dims at night or inside the tunnel. It uses no device location or online map service. Parking resets the display.
 
-**Driver** looks back at the driver from the dashboard. The stylized 3D figure is modeled in code with a cropped haircut, browline glasses and a black track jacket. There is no portrait file or photo texture. The hands turn with the wheel, and the elbows follow the grips as Pearl passes and merges. With motion enabled the driver blinks and checks the next lane.
+**Driver** looks back at the driver from the dashboard. The stylized 3D figure is modeled in code with a cropped haircut and browline glasses. He wears a heather-gray Patagonia full-zip fleece and black-and-white Nike Air Max 90s in the garage and on the road. Switch to **Pedals** to see the shoes as he accelerates and brakes. There is no portrait file or photo texture. The hands turn with the wheel, and the elbows follow the grips as Pearl passes and merges. With motion enabled the driver blinks and checks the next lane.
 
 **Pedals** looks across the footwell. The right foot lets off the accelerator, moves to the brake and presses it in sync with deceleration and the brake lamps. It returns to the accelerator to regain speed. The two readings show simulated pedal travel. Both pedals release in Park.
 

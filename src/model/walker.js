@@ -1,11 +1,9 @@
 import * as T from 'three'
+import { fleece, fleeceMaterial, knitSleeve, makeFleece, trim } from './driverFleece.js'
 import { makeDriverHead } from './driverHead.js'
-import { makeShoe } from './footwell.js'
+import { makeAirMax } from './airMax.js'
 
-const jacket = 0x17191e,
-  rib = 0x24272d,
-  piping = 0x393d43,
-  shirt = 0x0d1014
+const sock = 0x0d1014
 const denim = 0x2a303c,
   seam = 0x20252f,
   skin = 0xd99e7e
@@ -37,7 +35,8 @@ function tailor(material, draw) {
   }
   // Each row gives height, half depth, half width, fore/aft and lateral
   // offsets, and an optional shadow value for folds and seams.
-  function loft(color, rows, p = 0.93, n = 16) {
+  const columns = 24
+  function loft(color, rows, p = 0.93, n = material.map ? columns : 16) {
     patch(
       color,
       n,
@@ -49,74 +48,17 @@ function tailor(material, draw) {
       true,
     )
   }
-  draw(loft, patch)
+  draw(loft)
   const g = new T.BufferGeometry()
   g.setAttribute('position', new T.Float32BufferAttribute(points, 3))
   g.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
   g.setIndex(indices)
   g.computeVertexNormals()
+  if (material.map) knitSleeve(g, columns)
   return new T.Mesh(g, material)
 }
 
-function jacketFront(loft, patch) {
-  const rows = [
-    [-39, 0, 0],
-    [-35, 107, 149],
-    [-21, 115, 164],
-    [10, 116, 165],
-    [25, 124, 171],
-    [40, 115, 162, -2, 0, 0.72],
-    [54, 120, 168],
-    [80, 116, 164],
-    [148, 111, 158],
-    [240, 112, 165, -2],
-    [367, 117, 183, -6],
-    [456, 118, 195, -6],
-    [498, 110, 202, -3],
-    [532, 95, 186],
-    [555, 80, 142],
-    [578, 66, 92],
-    [581, 0, 0],
-  ]
-  loft(jacket, rows, 0.83, 40)
-  const front = (y, z, raise = 0) => {
-    const i = rows.findIndex((r) => r[0] >= y)
-    const a = rows[i - 1],
-      b = rows[i],
-      t = (y - a[0]) / (b[0] - a[0])
-    const at = (k) => T.MathUtils.lerp(a[k] || 0, b[k] || 0, t)
-    const depth = at(1) * (1 - Math.min(1, Math.abs(z) / at(2)) ** (2 / 0.83)) ** (0.83 / 2)
-    return [at(3) - depth - raise, y, z]
-  }
-  // Elastic waistband, open lapels and the small piece of red/white facing.
-  loft(
-    rib,
-    [
-      [-34, 111, 154],
-      [-27, 117, 166],
-      [6, 118, 167],
-      [10, 116, 165],
-    ],
-    0.83,
-    32,
-  )
-  patch(shirt, 18, 16, (u, v) => front(353 + 205 * v, (2 * u - 1) * (4 + 91 * v), 4))
-  for (const side of [-1, 1]) {
-    patch(rib, 4, 16, (u, v) =>
-      front(352 + 206 * v, side * (2 + 92 * v + 11 * u), 5 + 4 * sin(PI * u)),
-    )
-    for (const [k, color] of [0xcc2637, 0xf2f0e9].entries()) {
-      patch(color, 1, 6, (u, v) => front(495 + 54 * v, side * (65 + 25 * v - 4 * (u + k)), 7))
-    }
-    patch(rib, 2, 12, (u, v) =>
-      front(68 + 160 * v, side * (141 - 46 * v + 8 * u), 3 + 2 * sin(PI * u)),
-    )
-  }
-  loft(shirt, [
-    [522, 82, 92, -7],
-    [565, 75, 83, -5],
-    [590, 70, 76],
-  ])
+function neckline(loft) {
   loft(
     skin,
     [
@@ -128,22 +70,6 @@ function jacketFront(loft, patch) {
     1,
     20,
   )
-  const collar = (u, v) => {
-    const a = (u - 0.5) * 4.12
-    return [101 * cos(a) - 9 * v, 535 + 59 * v + 17 * cos(a), (101 + 4 * v) * sin(a)]
-  }
-  patch(jacket, 24, 4, collar)
-  patch(rib, 24, 1, (u, v) => collar(u, 0.93 + 0.08 * v))
-  // Front zipper and embroidered patch match the driver in the cabin.
-  patch(rib, 3, 48, (u, v) => front(-15 + 371 * v, 16 * (u - 0.5), 3))
-  patch(0x54575d, 1, 48, (u, v) => front(-15 + 371 * v, 3 * (u - 0.5), 4))
-  patch(0x85878c, 1, 3, (u, v) => front(334 + 22 * v, 8 * (u - 0.5), 5))
-  for (const [z, y, w, h, color] of [
-    [87, 396, 42, 23, 0x0d162a],
-    [90, 401, 18, 13, 0xf2f0e9],
-    [108, 401, 18, 13, 0xbd233c],
-  ])
-    patch(color, 4, 2, (u, v) => front(y + h * v, z + w * u, color === 0x0d162a ? 2 : 3))
 }
 
 function hand(loft) {
@@ -217,7 +143,8 @@ export function makeWalker() {
   face.position.set(-0.085, 0.089, 0)
   face.scale.z = 1.035
   neck.add(face)
-  spine.add(tailor(material, jacketFront))
+  const cloth = fleeceMaterial()
+  spine.add(tailor(material, neckline), makeFleece(false))
   root.add(
     tailor(material, (loft) =>
       loft(
@@ -238,8 +165,8 @@ export function makeWalker() {
 
   // Rounded ends overlap the next sleeve or trouser section so the
   // silhouette stays continuous at full knee and elbow flexion.
-  const upper = tailor(material, (loft) =>
-    loft(jacket, [
+  const upper = tailor(cloth, (loft) =>
+    loft(fleece, [
       [65, 0, 0],
       [56, 40, 31],
       [31, 72, 55],
@@ -255,8 +182,8 @@ export function makeWalker() {
       [-369, 0, 0],
     ]),
   )
-  const lower = tailor(material, (loft) => {
-    loft(jacket, [
+  const lower = tailor(cloth, (loft) => {
+    loft(fleece, [
       [54, 0, 0],
       [34, 48, 42],
       [0, 58, 53],
@@ -266,19 +193,17 @@ export function makeWalker() {
       [-184, 52, 48],
       [-195, 44, 42, 0, 0, 0.65],
       [-212, 50, 47],
-      [-227, 39, 37],
-      [-240, 0, 0],
-    ])
-    loft(rib, [
-      [-219, 40, 40],
-      [-227, 41, 38],
-      [-259, 33, 33],
-      [-265, 32, 32],
+      [-224, 43, 41],
+      [-234, 44, 42],
+      [-252, 40, 37],
+      [-264, 35, 33],
       [-266, 19, 22],
     ])
-    loft(piping, [
-      [-255, 35, 34],
-      [-258, 34, 34],
+    loft(trim, [
+      [-253, 41, 38],
+      [-261, 40, 37],
+      [-265, 38, 36],
+      [-266, 19, 22],
     ])
   })
   const palm = tailor(material, hand)
@@ -287,8 +212,9 @@ export function makeWalker() {
       denim,
       [
         [68, 0, 0],
-        [38, 76, 65],
-        [0, 99, 80],
+        [38, 64, 50],
+        [0, 84, 65],
+        [-38, 92, 77],
         [-79, 102, 84],
         [-145, 94, 83],
         [-247, 85, 76],
@@ -325,12 +251,12 @@ export function makeWalker() {
       [-387, 48, 47],
       [-389, 36, 36],
     ])
-    loft(shirt, [
+    loft(sock, [
       [-374, 41, 39],
       [-433, 41, 38],
     ])
   })
-  const shoe = makeShoe(material)
+  const shoe = makeAirMax(material)
   shoe.position.set(0.055, -0.083, 0)
   const side = (s) => {
     const shoulder = joint(spine, 0, 0.504, 0.194 * s)
@@ -348,7 +274,7 @@ export function makeWalker() {
       [ankle, shoe],
     ]) {
       const copy = mesh.clone()
-      copy.scale.z = s
+      copy.scale.z = mesh === shoe ? 1 : s
       pivot.add(copy)
     }
     return { shoulder, elbow, wrist, hip, knee, ankle }

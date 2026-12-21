@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { makeAirMax } from './airMax.js'
 
 const { PI, cos, sin, asin } = Math
 const heel = 0.439
@@ -192,7 +193,7 @@ export function addFootwell(body) {
   })
   const gas = makePedal(body, material, false),
     brake = makePedal(body, material, true)
-  const shoe = makeShoe(material)
+  const shoe = makeAirMax(material)
   const shin = build(material, (_box, _cord, rings) => {
     rings(
       0x2a303c,

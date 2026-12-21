@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { fleece, fleeceMaterial, knitSleeve } from './driverFleece.js'
 import { panels } from '../inspection.js'
 import { columnTilt, hub } from './steering.js'
 
@@ -156,7 +157,7 @@ function grip() {
   return new T.Mesh(g, material)
 }
 
-// Tapered, folded track jacket sleeves. The local Y axis runs from
+// Tapered fleece sleeves with bound cuffs. The local Y axis runs from
 // shoulder to elbow or elbow to cuff and is rescaled with the joint path.
 function sleeve(lower, material) {
   const rows = lower
@@ -175,9 +176,10 @@ function sleeve(lower, material) {
         [0.81, 0.043],
         [0.84, 0.045],
         [0.87, 0.043],
-        [0.872, 0.038],
-        [0.88, 0.039],
-        [0.97, 0.038],
+        [0.9, 0.041],
+        [0.926, 0.042],
+        [0.956, 0.0395],
+        [0.958, 0.039],
         [0.99, 0.038],
         [1, 0.036],
         [1, 0.028],
@@ -205,15 +207,15 @@ function sleeve(lower, material) {
     pos = [],
     idx = [],
     colors = []
-  const tint = new T.Color(0x17191e)
+  const tint = new T.Color(fleece)
   rows.forEach(([h, r], i) => {
     for (let j = 0; j < cols; j++) {
       const a = (j * 2 * PI) / cols
-      const knit = lower && h >= 0.872
+      const knit = lower && h >= 0.958
       const fold = sin(a * 4 + h * 3) * sin(h * 13 + a) * 0.061 + cos(a * 7 - h * 5) * 0.027
       const radius = r * (1 + (knit ? 0.008 * cos(20 * a) : fold))
       const shade =
-        (knit ? 0.64 + 0.15 * cos(20 * a) : 1.04 + fold * 2) * (j === 5 || j === 24 ? 0.66 : 1)
+        (knit ? 0.62 + 0.05 * cos(20 * a) : 1.01 + fold * 1.25) * (j === 5 || j === 24 ? 0.79 : 1)
       colors.push(tint.r * shade, tint.g * shade, tint.b * shade)
       pos.push(radius * cos(a), h, radius * sin(a))
       if (i) {
@@ -227,6 +229,7 @@ function sleeve(lower, material) {
   g.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
   g.setIndex(idx)
   g.computeVertexNormals()
+  knitSleeve(g, cols, lower ? 0.265 : 0.315)
   return new T.Mesh(g, material)
 }
 
@@ -235,11 +238,7 @@ export function makeArms(wheel) {
   const hand = grip(),
     hands = new T.Group()
   wheel.add(hands)
-  const jacket = new T.MeshStandardMaterial({
-    vertexColors: true,
-    roughness: 0.89,
-    side: T.DoubleSide,
-  })
+  const jacket = fleeceMaterial()
   const forearm = sleeve(true, jacket),
     bicep = sleeve(false, jacket)
   const up = vector(0, 1, 0),
