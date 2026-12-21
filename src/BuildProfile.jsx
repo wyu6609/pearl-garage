@@ -1,4 +1,5 @@
 import React from 'react'
+import { normalizePaint, paintIsLight } from './paint.js'
 
 function Wheel({ x, sport, lifted }) {
   const radius = lifted ? 14 : 12
@@ -20,17 +21,21 @@ function Wheel({ x, sport, lifted }) {
 
 export function BuildProfile({ build }) {
   const { sport, wheels, roof, hitch, spoiler, ditch, lit } = build
+  const paint = normalizePaint(build.paint)
+  // Reverse the reflections and panel lines for dark paint at thumbnail size.
+  const contrast = paintIsLight(paint) ? '#192e46' : '#ffffff'
   return (
     <svg width="82" height="42" viewBox={hitch === 'trailer' ? '0 -18 297 132' : '0 0 178 90'} aria-hidden="true" fill="#21262d" strokeLinejoin="round">
       <ellipse cx="85" cy="80" rx="76" ry="3" fill="#1a202c" opacity=".12" />
       <g transform={`translate(0 ${sport ? 6 : wheels ? -5 : 0})`}>
         <path d="M9 67l-1-13 4-7 10-3 26-4 20-13q5-3 14-3h50l10 2-4 4 14 13 1 13 4 4-2 7-14 4-117 1z"
-          fill="#f8f9fa" stroke="#7c8691" strokeWidth="1.7" />
-        <path fill="#cdd3d9" d="M10 52l20-5 32-2 86-4-17 6-36 4-39-3-17 3zm41 7l15 5 46-7-2 11H53z" />
+          fill={paint} stroke="#192e46" strokeOpacity=".52" strokeWidth="1.7" />
+        <path fill={contrast} fillOpacity=".18" d="M10 52l20-5 32-2 86-4-17 6-36 4-39-3-17 3zm41 7l15 5 46-7-2 11H53z" />
+        <path fill="#fff" fillOpacity=".42" d="M17 47l32-6 83 1-78 2z" />
         <path d="M46 41l23-14q5-2 12-2h46l-1 2H80q-6 0-10 3L54 41zm11 0 16-11 5-1h42l11 9-4 3zM135 29h5l13 14h-6z" />
         <path d="M63 39l14-9h10l-7 9zm32-9h16l-6 9H94z" fill="#424d59" />
         <path d="M91 28v14m24-14v14" stroke="#101217" strokeWidth="3" />
-        <path d="M59 43l-1 5 2 19m30-25-1 25m26-25 1 6-9 18" fill="none" stroke="#969faa" strokeWidth="1.2" />
+        <path d="M59 43l-1 5 2 19m30-25-1 25m26-25 1 6-9 18" fill="none" stroke={contrast} strokeOpacity=".4" strokeWidth="1.2" />
         <path d="M55 39q0-5 7-3l3 5-5 2zM78 46h8v2h-8zm25-1h8v2h-8zM10 49l14-3-6 6H9zm-1 8h6l-2 6H9z" />
         <path d="M12 49l9-2-4 3h-6z" fill="#c7e1ef" />
         <path d="M152 42l-12 1-9 6 15-1 7-2z" fill="#db1d33" stroke="#851927" strokeWidth="1" />

@@ -5,8 +5,11 @@ import {
 } from 'lucide-react'
 import { buildName, buildPresets, sameBuild } from './builds.js'
 import { BuildProfile } from './BuildProfile.jsx'
+import { PaintPanel } from './PaintPanel.jsx'
+import { ORIGINAL_PAINT, paintName } from './paint.js'
 import { RoofBoxButton } from './RoofBoxButton.jsx'
 import './buildPanel.css'
+import './paintPanel.css'
 
 const packages = [
   ['sport', 'Sport', Gauge, 'Air suspension, low-profile Continental tires, gloss black wheels, blue calipers, aero and smoked headlights'],
@@ -145,6 +148,7 @@ function BuildList({ items, current, load, edit }) {
 function describeBuild(build) {
   return [
     build.sport ? 'Sport' : build.wheels ? 'Lift' : 'SE',
+    build.paint !== ORIGINAL_PAINT && paintName(build.paint, build.paint.toUpperCase()),
     build.roof === 'rack' && 'Prinsu',
     build.roof === 'tent' && 'Tent',
     build.roof === 'box' && 'Box',
@@ -175,7 +179,7 @@ function BuildForm({ change, manage, done, cancel }) {
       {confirm ? (
         <p>{action === 'delete'
           ? 'Remove this saved copy? Your current setup will stay on the car.'
-          : 'Overwrite this saved copy with the equipment currently on Pearl?'}</p>
+          : 'Overwrite this saved copy with the current paint and equipment?'}</p>
       ) : (
         <input name="name" type="text" required autoFocus autoComplete="off" maxLength={32}
           defaultValue={action === 'rename' ? target : action === 'duplicate' ? target.slice(0, 27) + ' copy' : ''}
@@ -190,7 +194,7 @@ function BuildForm({ change, manage, done, cancel }) {
   )
 }
 
-export function BuildPanel({ library, boxOpen, tentOpen, trailerOpen, testingBrakes, installing, caption, controls, close }) {
+export function BuildPanel({ library, boxOpen, tentOpen, trailerOpen, testingBrakes, installing, caption, controls }) {
   const [tab, setTab] = useState('Parts')
   const [change, edit] = useState(null)
   const { current, saved, instant, temporary } = library
@@ -201,7 +205,7 @@ export function BuildPanel({ library, boxOpen, tentOpen, trailerOpen, testingBra
           <strong>{buildName(library)}</strong>
           <small>{temporary ? 'Session only · Storage unavailable' : 'Autosave on this device'}</small>
         </div>
-        <button type="button" className="secondary" onClick={close}><X size={15} /> Done</button>
+        <span className="workshop-hint" id="workshop-help">Tap outside to close</span>
       </div>
       {installing && (
         <div className="workshop-progress">
@@ -218,9 +222,13 @@ export function BuildPanel({ library, boxOpen, tentOpen, trailerOpen, testingBra
         ) : (
           <>
             <div className="build-tabs" role="group" aria-label="Customize Pearl">
-              {['Parts', 'Presets', 'My builds'].map((label) => (
+              {['Parts', 'Paint', 'Presets', 'My builds'].map((label) => (
                 <button type="button" key={label} aria-pressed={tab === label}
-                  autoFocus={tab === label} onClick={() => setTab(label)}>
+                  autoFocus={tab === label} onClick={() => {
+                    if (label === 'Paint' && tab !== 'Paint') controls.previewPaint()
+                    setTab(label)
+                  }}>
+                  {label === 'Paint' && <span className="tab-paint" style={{ backgroundColor: current.paint }} aria-hidden="true" />}
                   {label}{label === 'My builds' && saved.length > 0 && <b>{saved.length}</b>}
                 </button>
               ))}
@@ -229,6 +237,8 @@ export function BuildPanel({ library, boxOpen, tentOpen, trailerOpen, testingBra
               {tab === 'Parts' ? (
                 <Parts build={current} boxOpen={boxOpen} tentOpen={tentOpen} controls={controls}
                   trailerOpen={trailerOpen} testingBrakes={testingBrakes} />
+              ) : tab === 'Paint' ? (
+                <PaintPanel paint={current.paint} controls={controls} />
               ) : (
                 <BuildList items={tab === 'Presets' ? buildPresets : saved} current={current}
                   load={controls.loadBuild} edit={tab === 'My builds' ? edit : null} />

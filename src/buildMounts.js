@@ -2,12 +2,13 @@ import { normalizeBuild } from './builds.js'
 
 // Persist the destination, never half-fitted hardware or the current camera.
 // A replacement takes over only after the existing rack has come off.
-export function captureBuild(trail, carrier, roof) {
+export function captureBuild(trail, carrier, roof, paint) {
   const gear = trail.config
   const next = trail.replacement
   const payload = roof.active ? 'box' : roof.tent ? 'tent' : 'none'
   const bikes = carrier.active || trail.stowedBikes || next === 'bike'
   return normalizeBuild({
+    paint,
     spoiler: !!gear.spoiler,
     sport: gear.sport,
     wheels: gear.wheels,

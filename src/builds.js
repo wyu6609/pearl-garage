@@ -1,6 +1,7 @@
 import { read, persist } from './storage.js'
+import { normalizePaint } from './paint.js'
 
-// Only installed equipment belongs in a build. Cameras, passenger movements,
+// A build stores paint and equipment. Cameras, passenger movements,
 // open panels, plate text, and service data have independent lifetimes.
 export function normalizeBuild(raw) {
   const b = raw ?? {}
@@ -9,6 +10,7 @@ export function normalizeBuild(raw) {
   const sport = b.sport === true
   const ditch = b.ditch === true
   return {
+    paint: normalizePaint(b.paint),
     spoiler: b.spoiler !== false,
     sport,
     wheels: !sport && b.wheels === true,

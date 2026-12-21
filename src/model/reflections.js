@@ -214,6 +214,9 @@ export function createMirrors(body, scene, renderer) {
   }
   return {
     update,
+    invalidate() {
+      for (const mirror of mirrors) mirror.pose = undefined
+    },
     setRoad,
     practiceView,
     sideAt,

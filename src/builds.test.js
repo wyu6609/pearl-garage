@@ -3,6 +3,24 @@ import assert from 'node:assert/strict'
 import {
   buildName, buildPresets, createBuildStore, editSaved, normalizeBuild, readLibrary,
 } from './builds.js'
+import { ORIGINAL_PAINT } from './paint.js'
+
+test('older and malformed colors restore Pearl while custom colors distinguish matching hardware', () => {
+  const library = readLibrary({
+    current: { paint: '37AFE6' },
+    saved: [
+      { name: 'Original', build: {} },
+      { name: 'Trailer', build: { hitch: 'trailer', paint: '#ff' } },
+    ],
+  })
+  assert.equal(library.current.paint, '#37afe6')
+  assert.equal(buildName(library), 'Custom')
+  assert.equal(library.saved[0].build.paint, ORIGINAL_PAINT)
+  assert.equal(library.saved[1].build.paint, ORIGINAL_PAINT)
+  assert.equal(library.saved[1].build.hitch, 'trailer')
+  const saved = editSaved(library, { action: 'save', name: 'Lagoon' }).saved
+  assert.equal(buildName({ ...library, saved }), 'Lagoon')
+})
 
 test('only supported hardware and compatible combinations are restored', () => {
   const stock = normalizeBuild()
@@ -38,7 +56,7 @@ test('the current build, named copy and instant preference survive independent r
     },
   )
   const store = reload()
-  const current = normalizeBuild({ hitch: 'spare', stowedBikes: true, spoiler: false, roof: 'rack', lit: false })
+  const current = normalizeBuild({ paint: '#005bd6', hitch: 'spare', stowedBikes: true, spoiler: false, roof: 'rack', lit: false })
   const first = store.save({ current })
   store.save(editSaved(first, { action: 'save', name: 'Trail' }))
   store.save({ instant: true })

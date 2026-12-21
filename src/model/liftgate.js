@@ -119,7 +119,7 @@ function roundSlot(z, y, width, height, r) {
 export function addLiftgateParts(add) {
   const part = (name, g, color, offset) => {
     const soft = color === rubber || color === black
-    add('liftgate', name, g, color, offset, soft ? 0.08 : 0.45, soft ? 0.55 : 0.4)
+    add('liftgate', name, g, color, offset, soft ? 0.08 : 0.45, soft ? 0.55 : 0.4, color === paint)
   }
   const block = (name, color, at, size, offset) =>
     part(name, new T.BoxGeometry(...size).translate(...at), color, offset)

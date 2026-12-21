@@ -13,6 +13,17 @@ function garage() {
   return [trailSequence(camera, carrier, roof), carrier, roof, camera]
 }
 
+test('changing parts keeps the selected paint throughout a fitting', () => {
+  const [trail, carrier, roof] = garage()
+  const paint = '#37afe6'
+  applyBuild(normalizeBuild({ paint }), trail, carrier, roof)
+  trail.toggle('sport', false)
+  const target = normalizeBuild({ paint, sport: true })
+  assert.deepEqual(captureBuild(trail, carrier, roof, paint), target)
+  skipInstall(trail, carrier, roof)
+  assert.deepEqual(captureBuild(trail, carrier, roof, paint), target)
+})
+
 test('loading presets replaces moving hardware without starting playback or moving the camera', () => {
   const mounts = garage()
   const [trail, carrier, roof, camera] = mounts

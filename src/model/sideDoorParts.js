@@ -96,7 +96,8 @@ function buildDoor(add, section, rear, s) {
   const motion = {}
   function emit(id, g, color) {
     const part = (motion[id] ??= sideDoorMotion(section, id, s))
-    // Inspection has two finish batches per door, irrespective of clip count.
+    // Separate the painted pressing from its metal fasteners and hinge.
+    const painted = color === enamel || (id === 'inner' && color === edge)
     const polymer = color === nylon || color === rubber || color === 0x356790
     if (s < 0) {
       g.scale(1, 1, -1)
@@ -110,7 +111,7 @@ function buildDoor(add, section, rear, s) {
         indices[i + 2] = first
       }
     }
-    add(section, part.name, g, color, part.offset, polymer ? 0.08 : 0.43, polymer ? 0.56 : 0.34)
+    add(section, part.name, g, color, part.offset, polymer ? 0.08 : 0.43, polymer ? 0.56 : 0.34, painted)
   }
   function block(id, color, x, y, z, w, h, d, angle = 0) {
     emit(id, new T.BoxGeometry(w, h, d).rotateZ(angle).translate(x, y, z), color)

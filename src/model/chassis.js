@@ -87,6 +87,7 @@ function tools(add, section) {
       metres(offset),
       plastic ? 0.1 : 0.44,
       plastic ? 0.52 : 0.37,
+      finish === pearl,
     )
   }
   const stud = (name, color, [x, y, z], radius, length, offset, axis = 'y', facets = 10) => {

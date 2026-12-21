@@ -224,11 +224,11 @@ function measure(position, first, last, transform) {
 
 // Pack the newly modeled mechanical internals in a few indexed draws.
 // Each range retains its source name for hit testing, including small fixings.
-function mechanicalBatches(output) {
+function mechanicalBatches(output, paintTint) {
   const buckets = new Map()
-  function add(section, name, g, color, move, metalness = 0.45, roughness = 0.4) {
-    const key = [section, metalness, roughness].join('/')
-    if (!buckets.has(key)) buckets.set(key, { section, metalness, roughness, items: [] })
+  function add(section, name, g, color, move, metalness = 0.45, roughness = 0.4, painted = false) {
+    const key = [section, metalness, roughness, painted].join('/')
+    if (!buckets.has(key)) buckets.set(key, { section, metalness, roughness, painted, items: [] })
     buckets.get(key).items.push({ name, g, color, move })
   }
   addEngineInternals(add)
@@ -256,7 +256,7 @@ function mechanicalBatches(output) {
   addLiftgateParts(add)
   addFrontBumperParts(add)
   addRearBumperParts(add)
-  for (const { section, metalness, roughness, items } of buckets.values()) {
+  for (const { section, metalness, roughness, painted, items } of buckets.values()) {
     let count = 0,
       indices = 0
     for (const { g } of items) {
@@ -295,12 +295,9 @@ function mechanicalBatches(output) {
     g.setAttribute('normal', new T.BufferAttribute(normals, 3))
     g.setAttribute('color', new T.BufferAttribute(rgb, 3))
     g.setIndex(new T.BufferAttribute(index, 1))
-    output(
-      section,
-      g,
-      new T.MeshStandardMaterial({ metalness, roughness, vertexColors: true, side: T.DoubleSide }),
-      pieces,
-    )
+    const material = new T.MeshStandardMaterial({ metalness, roughness, vertexColors: true, side: T.DoubleSide })
+    if (painted && paintTint) material.color = paintTint
+    output(section, g, material, pieces)
   }
 }
 
@@ -416,7 +413,7 @@ function copyAssembly(source, kind, output, fitment = null) {
   }
 }
 
-export function makeExploded(parts, wheels, trail = null, trailerRoots = null) {
+export function makeExploded(parts, wheels, trail = null, trailerRoots = null, paintTint = null) {
   const root = new T.Group(),
     batches = [],
     extras = new Set()
@@ -461,7 +458,7 @@ export function makeExploded(parts, wheels, trail = null, trailerRoots = null) {
   mechanicalBatches((section, geometry, material, pieces) => {
     ownedMaterials.add(material)
     output(section, geometry, material, pieces)
-  })
+  }, paintTint)
   // Some accessories travel with a hinged body panel. Collect them once
   // and keep their hardware and light effects out of the painted shell.
   const equipment = new Set()

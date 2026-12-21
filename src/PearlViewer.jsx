@@ -45,6 +45,7 @@ import { aboardAt, bikeOuting } from './ride.js'
 import { trailSequence } from './trailKit.js'
 import { roofSequence } from './roofKit.js'
 import { buildStore, editSaved, sameBuild } from './builds.js'
+import { ORIGINAL_PAINT, normalizePaint } from './paint.js'
 import { applyBuild, captureBuild, isInstalling, skipInstall } from './buildMounts.js'
 import { createBuildSequence } from './buildSequence.js'
 import { trailerDoor } from './towing.js'
@@ -111,6 +112,7 @@ function connectViewer(
   reportDriveError,
   editPlate,
   initialInspection,
+  dismissWorkshop,
 ) {
   let view = 'exterior'
   const garage = createGarageAudio()
@@ -120,6 +122,7 @@ function connectViewer(
   const roof = roofSequence(camera)
   const trail = trailSequence(camera, carrier, roof)
   let library = buildStore.open()
+  scene.setPaint(library.current.paint)
   applyBuild(library.current, trail, carrier, roof)
   const sequence = createBuildSequence(trail, carrier, roof)
   const door = trailerDoor(camera)
@@ -1343,8 +1346,43 @@ function connectViewer(
   // Record the requested configuration immediately, even if the next frame
   // never runs (for example, a visitor follows a Service Log link mid-fit).
   function rememberEquipment() {
-    const current = captureBuild(trail, carrier, roof)
+    const current = captureBuild(trail, carrier, roof, library.current.paint)
     if (!sameBuild(current, library.current)) library = buildStore.save({ current })
+  }
+  // Paint is independent of the mount clocks. Dragging a channel previews
+  // the current finish without restarting or finishing an installation.
+  let paintTimer
+  function savePaint() {
+    if (!paintTimer) return
+    clearTimeout(paintTimer)
+    paintTimer = null
+    library = buildStore.save({ current: library.current })
+    if (!disposed) publish()
+  }
+  window.addEventListener('pagehide', savePaint, { signal: events.signal })
+  function setPaint(value, dragging = false) {
+    const paint = normalizePaint(value)
+    if (paint === library.current.paint) return
+    scene.setPaint(paint)
+    const current = { ...library.current, paint }
+    clearTimeout(paintTimer)
+    if (dragging) {
+      library = { ...library, current }
+      paintTimer = setTimeout(savePaint, 180)
+    } else {
+      paintTimer = null
+      library = buildStore.save({ current })
+    }
+    publish()
+    requestDraw()
+  }
+  function previewPaint() {
+    // A close-up of the trailer door or roof gear hides the body paint.
+    // Let an installation keep its camera until the user takes over.
+    if (!installing() && (view !== 'exterior' || door.focus || roof.closeUp || carrier.closeUp ||
+      (library.current.hitch === 'trailer' && Math.cos(camera.azimuth) < -0.4))) {
+      focus('exterior')
+    }
   }
   function loadBuild(build, instant = library.instant) {
     if (drive || free || exploded || cinema) return
@@ -1358,7 +1396,12 @@ function connectViewer(
     if (!instant && effects) garage.unlock()
     // Save the destination once. A reload, Save build or route change in
     // the middle of fitting should never capture just the first few parts.
-    if (!sameBuild(build, library.current)) library = buildStore.save({ current: build })
+    if (!sameBuild(build, library.current)) {
+      clearTimeout(paintTimer)
+      paintTimer = null
+      library = buildStore.save({ current: build })
+      scene.setPaint(build.paint)
+    }
     sequence.start(build, instant)
     if (instant && build.hitch === 'trailer') Object.assign(camera, { azimuth: 2.18, elevation: 0.18 })
     lastTime = null
@@ -1677,6 +1720,7 @@ function connectViewer(
       Math.hypot(pointer.startX - e.clientX, pointer.startY - e.clientY) >= 6
     )
       return
+    if (dismissWorkshop()) return
     if (exploded || ((roof.tent || roof.active) && view === 'exterior' && !cinema && !drive)) {
       const rect = canvas.getBoundingClientRect()
       const x = (2 * (e.clientX - rect.left)) / rect.width - 1
@@ -1869,6 +1913,9 @@ function connectViewer(
     toggleTrailerDoor: () => useTrailer(),
     testBrakes: () => useTrailer(true),
     loadBuild,
+    previewPaint,
+    setPaint,
+    savePaint,
     manageBuild,
     skipFitting,
     setInstant,
@@ -1889,6 +1936,7 @@ function connectViewer(
     zoomOut: shortcuts['-'],
     dispose() {
       disposed = true
+      savePaint()
       events.abort()
       resize.disconnect()
       visibility.disconnect()
@@ -2269,15 +2317,26 @@ export function PearlViewer({
     if (drawer === 'gear') requestAnimationFrame(() => gearButton.current?.focus({ preventScroll: true }))
     else trigger.current?.focus({ preventScroll: true })
   }
+  // The orbit controller calls this only for a tap. A pan or pinch can
+  // still inspect the build, and a dismissing tap never opens a door.
+  function dismissWorkshop() {
+    if (!canvas.current?.closest('[data-workshop="true"]')) return false
+    setDrawer(null)
+    return true
+  }
   useEffect(() => {
     if (!drawer) return
     if (suspended || cinematic || driveView || manual || inspecting) {
       setDrawer(null)
       return
     }
-    // Dismiss before the next camera drag, without consuming the tap.
+    // The canvas handles its own taps after ruling out orbit and zoom.
     const outside = (event) => {
-      if (drawer === 'gear' && stage.current?.parentElement.contains(event.target)) return
+      if (drawer === 'gear') {
+        if (event.target === canvas.current || event.target.closest('.build-panel, .skip-fitting')) return
+        setDrawer(null)
+        return
+      }
       const container = drawer === 'drive' ? drivePicker : dock
       if (!container.current?.contains(event.target)) setDrawer(null)
     }
@@ -2323,6 +2382,7 @@ export function PearlViewer({
           driveFailed,
           editPlate,
           inspectionRef.current,
+          dismissWorkshop,
         )
         controls.current.setCovered(coveredRef.current)
       })
@@ -2450,17 +2510,19 @@ export function PearlViewer({
             role="application"
             aria-label="Pearl, a 2022 Toyota RAV4 Hybrid SE in 3D"
             aria-describedby={
-              manual
-                ? 'free-drive-help'
-                : exploded
-                  ? 'part-help'
-                  : driveView
-                    ? 'drive-help'
-                    : cinematic
-                      ? 'cinema-help'
-                      : ready
-                        ? 'orbit-help'
-                        : undefined
+              drawer === 'gear'
+                ? 'workshop-help'
+                : manual
+                  ? 'free-drive-help'
+                  : exploded
+                    ? 'part-help'
+                    : driveView
+                      ? 'drive-help'
+                      : cinematic
+                        ? 'cinema-help'
+                        : ready
+                          ? 'orbit-help'
+                          : undefined
             }
           />
         )}
@@ -2554,7 +2616,6 @@ export function PearlViewer({
               installing={installing}
               caption={rackCaption}
               controls={controls.current}
-              close={closeDrawer}
             />
           )}
           <div
@@ -2607,7 +2668,7 @@ export function PearlViewer({
                 aria-expanded={drawer === 'gear'}
                 aria-controls={drawer === 'gear' ? 'garage-gear' : undefined}
                 title="Accessories, presets and saved builds"
-                data-equipped={!!library.current.spoiler || library.current.roof !== 'none' ||
+                data-equipped={library.current.paint !== ORIGINAL_PAINT || !!library.current.spoiler || library.current.roof !== 'none' ||
                   library.current.hitch !== 'none' || library.current.ditch ||
                   library.current.sport || library.current.wheels}
                 onClick={() => toggleDrawer('gear')}

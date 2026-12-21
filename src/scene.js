@@ -24,6 +24,7 @@ import { makeBikeRack } from './model/bikeRack'
 import { rackAngle, rackDuration, ease } from './rack'
 import { makeExploded } from './model/exploded.js'
 import { makePearl } from './model/body'
+import { makeBodyPaint } from './model/bodyPaint.js'
 import { switches } from './model/dashboard'
 import { createVapor } from './model/vapor'
 import { runningLights } from './model/runningLights'
@@ -219,6 +220,7 @@ export function createScene(canvas) {
     passenger,
     lighting,
     body,
+    paint,
     lights,
     vapor,
     pose,
@@ -379,6 +381,7 @@ export function createScene(canvas) {
     pose = rig(body)
     updateDriver = addDriver(body)
     mirrors = createMirrors(body, scene, renderer)
+    paint = makeBodyPaint(body, mirrors.invalidate)
     body.traverse((part) => {
       const { material } = part
       if (part.userData.plate) plates.push(part)
@@ -512,11 +515,13 @@ export function createScene(canvas) {
     }
     const test = free?.test
     if (test) {
+      if (!stage) paint.setTesting(true)
       rackTime = roofTime = passengerTime = rackTilt = 0
       view = 'exterior'
     } else if (stage) {
       stage.dispose()
       stage = null
+      paint.setTesting(false)
     }
     // Impact Lab uses the stock test car. Exploded View inspects the
     // installed wheels and equipment with the carrier latched.
@@ -730,7 +735,8 @@ export function createScene(canvas) {
       body.position.set(0, 0, 0)
       if (!inspection) {
         body.getObjectByName('engine-bay').visible = true
-        inspection = makeExploded(carParts, wheels, fitment, towing ? trailer.inspectionRoots(rideHeight) : null)
+        const towParts = towing ? trailer.inspectionRoots(rideHeight) : null
+        inspection = makeExploded(carParts, wheels, fitment, towParts, paint.tint)
         scene.add(inspection.root)
       }
       inspection.accessories(body.children)
@@ -952,6 +958,7 @@ export function createScene(canvas) {
     dispose,
     panelAt,
     setPlate,
+    setPaint: paint.setPaint,
     mirrorAt,
     mirrorFocus,
     tabletAt,
