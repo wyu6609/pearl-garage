@@ -179,7 +179,27 @@ function tractionBattery({ box, disc, tube }) {
       const z = i * 26,
         dz = i * 10
       const cell = [dx, -598, dz]
-      box('Li-ion cell', i % 2 ? 0x687d91 : 0x7b92a4, [x, 500, z], [156, 94, 23.5], cell, 2.6)
+      // Model-local traceability ID, numbered along the two series rows.
+      // These are illustrative asset IDs, not Toyota factory serial numbers.
+      const id = String(row === -1 ? i + 18 : 53 - i).padStart(3, '0')
+      const name = 'Li-ion cell C' + id
+      box(name, i % 2 ? 0x687d91 : 0x7b92a4, [x, 500, z], [156, 94, 23.5], cell, 2.6)
+      // High-contrast engraved-style ID on the cap, clear of vent and terminals.
+      // Segment geometry shares the cell's exact exploded translation.
+      const glyphs = ['abcdef', 'bc', 'abdeg', 'abcdg', 'bcfg', 'acdfg', 'acdefg', 'abc', 'abcdefg', 'abcdfg']
+      const segments = {
+        a: [0, -3, 3.6, 0.7], b: [2, -1.5, 0.7, 2.7],
+        c: [2, 1.5, 0.7, 2.7], d: [0, 3, 3.6, 0.7],
+        e: [-2, 1.5, 0.7, 2.7], f: [-2, -1.5, 0.7, 2.7],
+        g: [0, 0, 3.6, 0.7],
+      }
+      box(name, porcelain, [x + 30, 551.8, z], [23, 0.5, 10], cell)
+      for (const [index, char] of [...('C' + id)].entries()) {
+        for (const segment of char === 'C' ? 'adef' : glyphs[Number(char)]) {
+          const [sx, sz, w, d] = segments[segment]
+          box(name, graphite, [x + 30 + (index - 1.5) * 5.4 + sx, 552.2, z + sz], [w, 0.25, d], cell)
+        }
+      }
       box('Cell cap', alloy, [x, 549, z], [156, 5, 23], cell)
       box('Cell vent', graphite, [x, 552, z], [38, 2, 10], cell)
       box('Dielectric separator', porcelain, [x, 501, z + 12.4], [159, 96, 1.1], [dx, -622, dz + 4])
