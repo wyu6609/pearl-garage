@@ -15,8 +15,24 @@ import { frontalBody } from '../crashTest.js'
 import { labPaint } from './labPaint.js'
 import { labGlass } from './labGlass.js'
 import { labWheels } from './labWheels.js'
+import { makeDummyRelease } from './dummyRelease.js'
+import { tearShell } from './tearShell.js'
+import { axis, steeringAngle } from './steering.js'
+import { makeStructuralRig } from './structuralRig.js'
+import { makeRestraintRig } from './restraintRig.js'
+import { makePreventionRig } from './preventionRig.js'
+import { makeNightRig } from './nightRig.js'
 
 export { frameCrashCamera }
+
+const stations = {
+  rollover: makeStructuralRig,
+  roof: makeStructuralRig,
+  restraint: makeRestraintRig,
+  front: makePreventionRig,
+  rear: makePreventionRig,
+  night: makeNightRig,
+}
 
 function smooth(time, start, duration) {
   const u = Math.min(1, Math.max(0, (time - start) / duration))
@@ -66,10 +82,24 @@ export function makeCrashStage(scene, body, wheels, parts, shadow, companion = f
   scene.add(hall.root)
   body.add(dummy.root, occupants.root)
   const axles = labWheels(wheels, shadow)
-  let restorePaint
+  const steering = body.getObjectByName('steering-wheel')
+  const context = { scene, body, wheels, shadow, parts, hall, dummy, occupants }
+  const seated = { impactTime: -1, mph: 0, side: 0, crush: 0, steering: 0 }
+  let restorePaint, station, shell, release
   let mode, speed, glass, deformation, structure, striker, tracks, fadeStriker
 
   function clear() {
+    shell?.dispose()
+    shell = null
+    release?.dispose()
+    release = null
+    if (station) {
+      station.dispose()
+      station = null
+      hall.root.visible = true
+      wheels.userData.roll(0, 0)
+      steering?.quaternion.identity()
+    }
     axles.reset()
     body.rotation.set(0, 0, 0)
     body.position.set(0, 0, 0)
@@ -86,12 +116,18 @@ export function makeCrashStage(scene, body, wheels, parts, shadow, companion = f
 
   // Prepare only the selected impact zone. A replay can reuse its batches,
   // but choosing another test restores the original panels first.
-  function prepare(next, mph) {
+  function prepare(next, test) {
+    const { mph } = test
     if (mode === next && speed === mph) return
     speed = mph
     clear()
     mode = next
     if (mode === 'ready') return
+    if (mode?.program) {
+      station = stations[mode.program](context, mode)
+      scene.add(station.root)
+      return
+    }
     if (mode) {
       striker = makeImpactCar()
       fadeStriker = opacityControl(striker.root)
@@ -106,14 +142,35 @@ export function makeCrashStage(scene, body, wheels, parts, shadow, companion = f
     scene.add(deformation.root)
     glass = labGlass(parts, mode, mph)
     if (mph >= 28) restorePaint = labPaint(parts)
+    if (mph === 150) release = makeDummyRelease(context, test)
+    if (mph > 130) shell = tearShell(context, mode, release?.mount)
   }
 
   function update(camera, test, reduced) {
     const side = test.side || 0
-    prepare(test.phase === 'ready' ? 'ready' : side, test.mph)
+    prepare(test.program ? test : test.phase === 'ready' ? 'ready' : side, test)
     const rail = (-side * Math.PI) / 2
     hall.root.rotation.y = rail
     hall.update(test)
+    if (station) {
+      const { distance, lateral = 0, pitch = 0, heave = 0, steer = 0 } = test.motion
+      hall.root.visible = test.program !== 'night'
+      hall.root.position.set(-test.x, 0, -lateral)
+      setBarrier(0)
+      setInstruments(0)
+      body.parent.rotation.y = test.yaw
+      body.rotation.set(test.roll, 0, pitch)
+      body.position.set(0, heave, -0.46 * Math.sin(test.roll))
+      wheels.userData.roll(distance, steer)
+      seated.steering = steeringAngle({ free: true, steer })
+      steering?.quaternion.setFromAxisAngle(axis, seated.steering)
+      dummy.update(seated)
+      occupants.update(seated)
+      station.update(test, reduced)
+      if (hall.root.visible) observers.update(test, reduced)
+      frameCrashCamera(camera, test, reduced)
+      return
+    }
     if (side) {
       // Keep the simulation origin on Pearl. The floor, striker and debris
       // move relative to the same lateral displacement in world metres.
@@ -146,6 +203,8 @@ export function makeCrashStage(scene, body, wheels, parts, shadow, companion = f
     occupants.update(test)
     deformation?.update(test)
     glass?.update(test)
+    shell?.update(test)
+    release?.update(test)
     setBarrier(frameCrashCamera(camera, test, reduced))
     setInstruments(
       smooth(side ? side * (test.hitX - camera.position.x) : camera.position.z, -2.5, 2.5),

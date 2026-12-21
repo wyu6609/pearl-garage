@@ -17,7 +17,7 @@ const outsideRadius = (36.1 * 0.3048) / 2
 const halfTrack = 0.805
 const lock = Math.atan(wheelbase / (Math.sqrt(outsideRadius ** 2 - wheelbase ** 2) - halfTrack))
 const height = 0.59
-const yawInertiaPerMass = 1.6 // radius of gyration squared, m²
+const yawInertiaPerMass = 1.35 // radius of gyration squared, m²
 const smooth = (x, lo, hi) => {
   const t = Math.max(0, Math.min(1, (x - lo) / (hi - lo)))
   return t * t * (3 - 2 * t)
@@ -30,7 +30,7 @@ export function steeringAngle(speed, input) {
     lock,
     Math.atan((lateralGrip * wheelbase) / Math.max(speed * speed, 1)) + 0.07 * smooth(speed, 5, 9),
   )
-  const progress = 0.14 * smooth(speed, 4, 16)
+  const progress = 0.04 * smooth(speed, 4, 16)
   return -input * (1 - progress * (1 - input * input)) * limit
 }
 
@@ -76,8 +76,8 @@ export function advanceDynamics(car, v, dt) {
   const demandF = ax * (ax < 0 ? frontWeight : 0.6)
   const capF = available(frontWeight, demandF)
   const capR = available(1 - frontWeight, ax - demandF)
-  const frontUse = Math.tanh((64 * alphaF) / Math.max(0.001, capF))
-  const rearUse = Math.tanh((76 * alphaR) / Math.max(0.001, capR))
+  const frontUse = Math.tanh((72 * alphaF) / Math.max(0.001, capF))
+  const rearUse = Math.tanh((85 * alphaR) / Math.max(0.001, capR))
   const fyF = capF * frontUse * Math.cos(car.steer)
   const fyR = capR * rearUse
   const ay = fyF + fyR

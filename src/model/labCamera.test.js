@@ -9,6 +9,7 @@ import {
   frontalBody,
 } from '../crashTest.js'
 import { frameCrashCamera, inside, splitCabin } from './labCamera.js'
+import { sectionMatrix } from './shellFailure.js'
 import { frontalOffsets } from './crushPanels.js'
 import { makeCrashDummy } from './crashDummy.js'
 import { makeTestOccupants } from './testOccupants.js'
@@ -199,9 +200,17 @@ test('Both cabin lenses keep the four moving head meshes in frame at peak excurs
           vehicle.updateMatrixWorld()
           for (const [index, head] of heads.entries()) {
             inside(camera, run, index >= 2)
+            // The renderer remounts each row in its own shell frame after
+            // rupture. Check all four seat locations in that frame.
+            const relative = new Matrix4()
+              .copy(body.matrixWorld)
+              .invert()
+              .multiply(head.matrixWorld)
             matrix
               .multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
-              .multiply(head.matrixWorld)
+              .multiply(body.matrixWorld)
+              .multiply(sectionMatrix(run, index >= 2))
+              .multiply(relative)
             const vertices = head.geometry.attributes.position
             let bound = 0
             for (let i = 0; i < vertices.count; i++) {
@@ -234,11 +243,12 @@ test('Deep frontal crush keeps the wall contact and lifting rear axle in view', 
           [1.81 + rearX, 1.65, 0.89],
           [2.22 + rearX, 0.84, 0.9],
         ]) {
+          const point = new Vector3(u, v, z).applyMatrix4(sectionMatrix(run, u > 0))
           inView(
             camera,
-            u * Math.cos(pitch) - v * Math.sin(pitch) + x,
-            u * Math.sin(pitch) + v * Math.cos(pitch) + y,
-            z,
+            point.x * Math.cos(pitch) - point.y * Math.sin(pitch) + x,
+            point.x * Math.sin(pitch) + point.y * Math.cos(pitch) + y,
+            point.z,
           )
         }
       }
@@ -262,6 +272,7 @@ test('The crushed windshield is masked only during the interior replay, even on 
     setViewport() {},
     render() {
       assert.equal(pane.visible, false)
+      assert.equal(cracks.visible, false)
       throw new Error('interrupted')
     },
   }

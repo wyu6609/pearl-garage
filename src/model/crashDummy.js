@@ -360,7 +360,7 @@ export function arm(side, mat, root) {
     part.quaternion.setFromRotationMatrix(matrix.makeBasis(cross, line, pole))
     part.position.copy(from)
   }
-  return function (chest, release, raise, settle, side, drift, lap = false, damage) {
+  return function (chest, release, raise, settle, side, drift, lap = false, damage, steering = 0) {
     shoulder.copy(base).applyMatrix4(chest.matrix)
     wrist.set(
       -0.455 + 0.064 * release + 0.095 * settle,
@@ -390,12 +390,14 @@ export function arm(side, mat, root) {
       )
       if (s > 0) wrist.z -= sideTuck * 0.154
     }
+    if (steering) wrist.sub(hub).applyAxisAngle(axis, steering).add(hub)
     hand.position.copy(wrist)
     hand.rotation.set(
       lap ? s * 1.42 : -s * 0.39 * release,
       s * 0.27 * release,
       -0.24 * raise + 0.22 * settle,
     )
+    if (steering) hand.rotateOnWorldAxis(axis, steering)
     if (damage) {
       hand.rotation.z += damage.drop * (1.18 + 0.26 * s * damage.sign)
       hand.rotation.y += damage.drop * s * 0.57
@@ -764,7 +766,7 @@ export function makeCrashDummy() {
   const arms = [arm(1, mat, root), arm(-1, mat, root)]
   const n = V(),
     up = V()
-  let lastTime, lastSide, lastIntrusion, lastMph, lastCrush
+  let lastTime, lastSide, lastIntrusion, lastMph, lastCrush, lastSteering
   function update(test, measureOnly = false) {
     const t = T.MathUtils.clamp(test.impactTime, 0, 0.85)
     const side = test.side || 0
@@ -775,10 +777,12 @@ export function makeCrashDummy() {
       side === lastSide &&
       test.intrusion === lastIntrusion &&
       mph === lastMph &&
-      test.crush === lastCrush
+      test.crush === lastCrush &&
+      test.steering === lastSteering
     )
       return
     lastCrush = test.crush
+    lastSteering = test.steering
     const crush = seatOffsets(test)
     const damage = collapsedPose(t, crush, side, 1)
     root.position.set(crush.seatX, 0, -side * crush.slide * (side > 0 ? 0.3 : 0.05))
@@ -849,6 +853,7 @@ export function makeCrashDummy() {
         drift,
         false,
         damage,
+        test.steering,
       )
     const front = deploy && !side ? t : 0
     cushion.update(front, motion, crush.buckle)

@@ -3,6 +3,12 @@ import assert from 'node:assert/strict'
 import { makeCrashAudio } from './crashAudio.js'
 import { createCrashTest, advanceCrashTest, contactTime, seekCrashTest } from './crashTest.js'
 import { sideProfile } from './sideMotion.js'
+import { ruptureAt } from './rupture.js'
+import { structuralTests } from './structuralTests.js'
+import { restraintTest } from './restraintTest.js'
+import { nightTest } from './nightTest.js'
+import { preventionTests } from './preventionTests.js'
+import { effectLength } from './labEffects.js'
 
 function setup() {
   const events = []
@@ -69,7 +75,16 @@ function setup() {
     },
   }
   const audio = makeCrashAudio(ctx)
-  function tick(elapsed, phase, count = 0, speed = 0, impactTime = -1, run = 1, side = 0, paused = false) {
+  function tick(
+    elapsed,
+    phase,
+    count = 0,
+    speed = 0,
+    impactTime = -1,
+    run = 1,
+    side = 0,
+    paused = false,
+  ) {
     ctx.currentTime = Math.max(ctx.currentTime, elapsed)
     audio.update({ run, phase, count, speed, elapsed, impactTime, side, paused, mph: 50 })
   }
@@ -281,6 +296,40 @@ test('tow pitch, air and strike energy follow selected speed with a gentle parki
   }
 })
 
+test('the seam tear scales with severity and stays in the impact track through seeks and replay', () => {
+  for (const side of [0, 1, -1]) {
+    const { events, update, finish } = setup()
+    let previous = 0
+    for (const mph of [130, 140, 150]) {
+      const run = createCrashTest(mph, side, mph)
+      advanceCrashTest(run, contactTime)
+      update(run)
+      const { buffer } = events.at(-1)
+      // Compare the intact vehicle in the same window as the 150 mph split.
+      const start = 20 * ruptureAt({ side, mph: mph === 130 ? 150 : mph })
+      const energy = rms(buffer, start, start + 0.42)
+      assert.ok(energy > previous * 1.2)
+      previous = energy
+      if (mph !== 150) continue
+      assert.ok(energy > 1.6 * rms(buffer, start - 0.14, start))
+      seekCrashTest(run, contactTime + start + 0.24)
+      update(run)
+      assert.equal(events.length, 3)
+      run.paused = false
+      update(run)
+      assert.equal(events.length, 4)
+      assert.equal(events[3].buffer, buffer)
+      assert.ok(Math.abs(events[3].offset - start - 0.24) < 1e-6)
+      const replay = createCrashTest(151, side, mph)
+      advanceCrashTest(replay, contactTime)
+      update(replay)
+      assert.equal(events.at(-1).buffer, buffer)
+      assert.equal(events.at(-1).offset, 0)
+    }
+    finish()
+  }
+})
+
 test('150 mph tire scrub remains audible on a late seek until both cars stop', () => {
   const { events, update, finish } = setup()
   const run = createCrashTest(1, -1, 150)
@@ -301,5 +350,78 @@ test('150 mph tire scrub remains audible on a late seek until both cars stop', (
   update(run)
   assert.equal(run.phase, 'result')
   assert.ok(hit.until <= 0.021)
+  finish()
+})
+
+test('safety trials follow their own sensors and test rigs without the barrier strike', () => {
+  const { events, ctx, update, finish } = setup()
+  let run = 0
+  function trial(make, program, variant, mph) {
+    const spec = { program, variant, mph, run: ++run }
+    const { duration, eventTime, sample } = make(spec)
+    const cues = []
+    for (let i = 0; i / 60 < duration; i++) {
+      const t = i / 60
+      const motion = sample(t)
+      ctx.currentTime += 1 / 60
+      const n = events.length
+      update({ ...spec, motion, elapsed: 3 + t, phase: t < eventTime ? 'launch' : 'impact' })
+      for (const voice of events.slice(n)) {
+        assert.ok(voice.buffer.duration <= 1)
+        if (!voice.loop) cues.push({ motion, t, length: voice.buffer.duration })
+      }
+    }
+    update({ ...spec, phase: 'result' })
+    return cues
+  }
+  const roof = trial(structuralTests, 'roof', 'press', 0)
+  assert.ok(roof.length >= 4 && roof.every((c) => c.motion.crush > 0))
+  const skid = trial(structuralTests, 'rollover', 'fishhook', 50)
+  assert.ok(skid.some((c) => c.motion.braking))
+  const sled = trial(restraintTest, 'restraint', 'normal', 10)
+  const contact = sled.find((c) => c.length === effectLength.pad)
+  assert.ok(contact.motion.compression > 0)
+  const car = trial(preventionTests, 'front', 'vehicle', 43)
+  assert.ok(car.find((c) => c.length === effectLength.pad).motion.hit)
+  const pedestrian = trial(preventionTests, 'front', 'pedestrian', 25)
+  assert.ok(!pedestrian.some((c) => c.length === effectLength.pad))
+  const radar = trial(preventionTests, 'rear', 'obstacle', 4).filter(
+    (c) => c.length === effectLength.alert,
+  )
+  assert.ok(radar.length >= 3 && radar.every((c) => c.motion.warning))
+  assert.ok(radar[1].t - radar[0].t > radar.at(-1).t - radar.at(-2).t)
+  const night = trial(nightTest, 'night', 'low', 40)
+  const alerts = night.filter((c) => c.length === effectLength.alert)
+  assert.deepEqual([...new Set(alerts.map((c) => c.motion.alert))], ['lane', 'blind', 'forward'])
+  for (const buffer of new Set(events.map((e) => e.buffer))) {
+    assert.ok(rms(buffer, 0, buffer.duration) > 0.002)
+    for (const track of buffer.tracks) assert.ok(track.every((x) => Math.abs(x) < 0.82))
+  }
+  finish()
+})
+
+test('seeking through automatic braking suppresses old alarms, actuators and target hits', () => {
+  const { events, update, finish } = setup()
+  const test = {
+    run: 1,
+    program: 'front',
+    variant: 'vehicle',
+    mph: 43,
+    phase: 'impact',
+    elapsed: 8,
+  }
+  test.motion = { speed: 17, warning: true }
+  update(test)
+  assert.equal(events.length, 2)
+  test.paused = true
+  update(test)
+  assert.ok(events.every((v) => v.until === 0 && v.bus.gain.value === 0))
+  test.elapsed += 2
+  test.motion = { speed: 2, braking: true, hit: true }
+  update(test)
+  assert.equal(events.length, 2)
+  test.paused = false
+  update(test)
+  assert.ok(events.length > 2 && events.slice(2).every((v) => v.loop))
   finish()
 })

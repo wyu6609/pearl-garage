@@ -1,5 +1,6 @@
 import { Vector3 } from 'three'
 import { frontalMotion, maxCrush } from '../crashTest.js'
+import { dummyReleaseTime } from '../rupture.js'
 import { sideProfile, sideMotion } from '../sideMotion.js'
 
 // House rules for this game only. These thresholds have no relationship
@@ -31,7 +32,9 @@ export function measureLab(test, driver, passengers) {
   const center = new Vector3()
   let bags
   try {
-    for (let ms = 0; ms <= (mph > 50 ? 850 : 470); ms += 5) {
+    // Stop comparing head travel to a seat once the scripted belt lets go.
+    const lastMs = mph === 150 ? dummyReleaseTime * 1000 : mph > 50 ? 850 : 470
+    for (let ms = 0; ms <= lastMs; ms += 5) {
       const impactTime = ms / 1000
       const sample = {
         impactTime,

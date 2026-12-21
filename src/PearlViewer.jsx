@@ -68,6 +68,7 @@ import {
   seekCrashTest,
 } from './crashTest.js'
 import { makeCrashAudio } from './crashAudio.js'
+import { programSettings } from './labPrograms.js'
 import { FreeDriveControls } from './FreeDriveControls'
 import './garageDock.css'
 import { advanceFreeDrive, beginFreePark, createFreeDrive, freeMapFrame } from './freeDrive.js'
@@ -772,10 +773,12 @@ function connectViewer(
     free.forward = free.right = 0
     lastTime = null
     delete free.parking
-    if (change === 'ready') free.test = createLabPreview(++testNumber, free.test?.mph)
+    if (change === 'ready') free.test = createLabPreview(++testNumber, free.test?.mph, free.test)
     else {
-      const { side, shot, mph } = change
-      free.test = createCrashTest(++testNumber, side, mph)
+      const { side, shot, mph, variant } = change
+      const previous = free.test
+      free.test = createCrashTest(++testNumber, side, mph, variant)
+      free.test.impactMph = free.test.program ? previous.impactMph : free.test.mph
       free.test.shot = shot
     }
     syncDriveSound()
@@ -794,13 +797,15 @@ function connectViewer(
   function leaveCrashTest() {
     if (free?.test || free?.parking?.lab) changeLab('leave')
   }
-  function chooseCrashTest(side, mph) {
-    if (free?.test?.phase === 'ready' && [-1, 0, 1].includes(side))
-      changeLab({ side, mph, shot: 'auto' })
+  function chooseCrashTest(side, mph, variant) {
+    if (free?.test?.phase !== 'ready') return
+    if ([-1, 0, 1].includes(side) || programSettings(side, variant, mph))
+      changeLab({ side, mph, variant, shot: 'auto' })
   }
   function replayCrashTest() {
     const test = free?.test
-    if (test?.phase === 'result') changeLab({ side: test.side, mph: test.mph, shot: test.shot })
+    if (test?.phase === 'result')
+      changeLab({ side: test.program ?? test.side, mph: test.mph, variant: test.variant, shot: test.shot })
   }
   function labMenu() {
     if (free?.test && free.test.phase !== 'ready') changeLab('ready')

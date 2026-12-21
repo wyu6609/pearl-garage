@@ -6,6 +6,11 @@ import {
   sideProfile,
   severeImpact,
 } from './sideMotion.js'
+import { programSettings } from './labPrograms.js'
+import { structuralTests } from './structuralTests.js'
+import { restraintTest } from './restraintTest.js'
+import { preventionTests } from './preventionTests.js'
+import { nightTest } from './nightTest.js'
 
 export { severeImpact }
 
@@ -85,7 +90,28 @@ export function frontalBody({ impactTime, mph = impactMph }) {
   }
 }
 
-export function createCrashTest(run, side = 0, speed = impactMph) {
+const protocols = {
+  rollover: structuralTests,
+  roof: structuralTests,
+  restraint: restraintTest,
+  front: preventionTests,
+  rear: preventionTests,
+  night: nightTest,
+}
+
+export function createCrashTest(run, side = 0, speed, variant) {
+  if (typeof side === 'string') {
+    const settings = programSettings(side, variant, speed)
+    if (!settings) throw new RangeError('Unknown lab test')
+    const test = { ...settings, run, side: 0, elapsed: 0, shot: 'auto', paused: false, crush: 0 }
+    const { duration, eventTime, sample } = protocols[side](test)
+    test.finish = 3 + duration
+    test.eventTime = 3 + eventTime
+    // Keep the sampler (including any precomputed physics frames) off the HUD.
+    Object.defineProperty(test, 'sample', { value: sample })
+    advanceCrashTest(test, 0)
+    return test
+  }
   const mph = labSpeed(speed)
   const profile = frontalProfile(mph)
   // Move the release point along the rail to preserve the countdown and
@@ -107,8 +133,14 @@ export function createCrashTest(run, side = 0, speed = impactMph) {
   return test
 }
 
-export function createLabPreview(run, mph) {
-  const test = createCrashTest(run, 0, mph)
+export function createLabPreview(run, mph, previous) {
+  const test = createCrashTest(run, 0, previous?.program ? previous.impactMph : mph)
+  test.impactMph = test.mph
+  if (previous?.program) {
+    test.lastProgram = previous.program
+    test.lastVariant = previous.variant
+    test.mph = previous.mph
+  }
   test.phase = 'ready'
   test.arrival = 0
   return test
@@ -142,7 +174,7 @@ function evaluate(test, elapsed) {
   const { mph, velocity, towStart, finish } = test
   test.elapsed = Math.min(finish, Math.max(0, elapsed))
   test.observerTime = test.elapsed
-  const t = test.elapsed - contactTime
+  const t = test.elapsed - (test.eventTime ?? contactTime)
   test.count = Math.max(0, 3 - Math.floor(test.elapsed))
   test.phase = test.count
     ? 'countdown'
@@ -151,6 +183,21 @@ function evaluate(test, elapsed) {
       : test.elapsed < finish
         ? 'impact'
         : 'result'
+  if (test.program) {
+    const motion = test.sample(Math.max(0, test.elapsed - 3))
+    test.motion = motion
+    test.speed = test.count ? 0 : motion.speed
+    test.rate = test.count ? 1 : (motion.rate ?? 1)
+    test.impactTime = t
+    test.report = motion.report
+    test.roll = motion.roll ?? 0
+    test.yaw = motion.yaw ?? 0
+    // Moving station coordinates in the hall. Keep the maneuver within
+    // the long axis and clear of the barrier and the observation deck.
+    const station = test.program === 'rollover' ? 45 : test.program === 'front' ? 62 : 5.7
+    test.x = station - motion.distance
+    return
+  }
   test.rate = t < 0 ? 1 : t < 3.6 ? 0.05 : t < 6 ? 0.25 : 1
   test.impactTime = t < 0 ? t : t < 3.6 ? t / 20 : t < 6 ? 0.18 + (t - 3.6) / 4 : 0.78 + (t - 6)
   if (test.side) {

@@ -367,7 +367,7 @@ export function createScene(canvas) {
     shadow = groundShadow()
     vehicle.add(body, wheels, shadow)
     scene.add(vehicle)
-    vapor = createVapor(scene)
+    vapor = createVapor(scene, body)
     key.position.set(-4, 4.2, 9)
     rim.position.set(4, 4.55, -9)
     scene.add(key, rim, ambient)
@@ -612,13 +612,22 @@ export function createScene(canvas) {
     if (inspection) inspection.root.visible = !!exploded
     if (test) {
       grid.visible = false
-      vapor.update(5, 0)
       vehicle.rotation.y = 0
       stage ??= makeCrashStage(scene, body, wheels, carParts, shadow, free.bikes)
       stage.update(camera, test, free.reduced)
+      vapor.lab(test, free.reduced)
       fill.position.set(-1, 3, 5)
-      fill.intensity = 1.25
-      lights(false, false, 0, canvas.height, view, null, null, 0, false)
+      const dark = test.program === 'night'
+      fill.intensity = dark ? 0.19 : 1.25
+      if (dark || ['front', 'rear', 'rollover'].includes(test.program)) {
+        const angle = Math.atan2(camera.position.z, -camera.position.x) + test.yaw
+        const signals = {
+          braking: test.motion.braking,
+          reverse: test.program === 'rear',
+          blink: test.motion.indicator === 'left' && test.elapsed % 0.72 < 0.37 ? 1 : 0,
+        }
+        lights(true, dark && test.variant === 'high', angle, canvas.height, view, null, signals, dark ? 1 : 0, false)
+      } else lights(false, false, 0, canvas.height, view, null, null, 0, false)
       updateDashboard('off', 0, false, null)
       mirrors.setRoad(null)
       if (test.shot === 'dummy') splitCabin(renderer, scene, camera, test, width, height)
@@ -766,7 +775,9 @@ export function createScene(canvas) {
       shift?.travel,
       pilot,
     )
-    const dissipating = vapor.update(dt, view === 'cabin' ? 0 : engine)
+    const dissipating = pilot
+      ? vapor.road(dt, free ?? drive, mode === 'gas')
+      : vapor.update(dt, view === 'cabin' ? 0 : engine)
     // Capture the upright rack again once the closed gate has latched.
     if (!rackTilt || opened.hatch === 1)
       mirrors.update(

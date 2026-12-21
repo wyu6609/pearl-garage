@@ -149,7 +149,7 @@ function manual(car, dt, forward, right) {
 
   const steer = steeringAngle(speed, right)
   const unwind = Math.abs(steer) < Math.abs(car.steer) || car.steer * steer < 0
-  car.steer = approach(car.steer, steer, dt, unwind ? 22 : 14)
+  car.steer = approach(car.steer, steer, dt, unwind ? 32 : 22)
   if (Math.abs(car.steer) < 1e-6) car.steer = 0
 }
 

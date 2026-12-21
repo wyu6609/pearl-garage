@@ -112,12 +112,8 @@ export function FreeDriveControls({
       if (down && (event.metaKey || event.altKey || event.ctrlKey)) return
       if (overlay.dataset.test && key !== 'tab') {
         if (
-          event.target.matches('input') &&
-          key !== 'escape' &&
-          (event.target.type === 'number' ||
-            key.startsWith('arrow') ||
-            key === 'home' ||
-            key === 'end')
+          event.target.matches('input[type="range"]') &&
+          (key.startsWith('arrow') || key === 'home' || key === 'end')
         )
           return
         if (down && (key === 'k' || (key === ' ' && !event.target.closest('button')))) {
@@ -209,7 +205,7 @@ export function FreeDriveControls({
       if (
         event.button !== 0 ||
         overlay.dataset.parking === 'true' ||
-        event.target.closest('button,input,.lab-scrub')
+        event.target.closest('button,input,.lab-chooser,.lab-picker,.lab-report,.lab-scrub')
       )
         return
       const { left, top, width, height } = stage.current.getBoundingClientRect()
@@ -274,10 +270,11 @@ export function FreeDriveControls({
       const y = event.clientY - drag.y
       const { radius } = drag
       // Ignore tap jitter. Independent axes allow full acceleration while steering.
-      const axis = (v) => Math.sign(v) * Math.min(1, Math.max(0, Math.abs(v) - 7) / (radius - 7))
-      drag.gas = axis(-y)
-      drag.turn = axis(x)
-      if (Math.hypot(x, y) >= 7) drag.moved = true
+      const axis = (v, deadZone) =>
+        Math.sign(v) * Math.min(1, Math.max(0, Math.abs(v) - deadZone) / (radius - deadZone))
+      drag.gas = axis(-y, 7)
+      drag.turn = axis(x, 4)
+      if (drag.turn || Math.hypot(x, y) >= 7) drag.moved = true
       const scale = Math.min(1, radius / Math.hypot(x, y))
       pad.firstElementChild.style.transform = 'translate(' + x * scale + 'px,' + y * scale + 'px)'
       send()
@@ -318,7 +315,12 @@ export function FreeDriveControls({
     overlay.addEventListener(
       'wheel',
       (event) => {
-        if (event.ctrlKey || event.metaKey || event.target.closest('.lab-speed')) return
+        if (
+          event.ctrlKey ||
+          event.metaKey ||
+          event.target.closest('.lab-speed,.lab-scrub,.lab-chooser,.lab-report')
+        )
+          return
         event.preventDefault()
         const delta =
           event.deltaY *
@@ -332,11 +334,15 @@ export function FreeDriveControls({
     for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
       overlay.addEventListener(type, end, { signal })
     }
-    // Block pull-to-refresh even when a second contact starts a browser gesture.
-    overlay.addEventListener('touchmove', (event) => event.preventDefault(), {
-      passive: false,
-      signal,
-    })
+    // Keep pull-to-refresh off the driving surface without cancelling slider drags.
+    overlay.addEventListener(
+      'touchmove',
+      (event) => {
+        if (event.cancelable && !event.target.closest('input,.lab-scrub,.lab-chooser,.lab-report'))
+          event.preventDefault()
+      },
+      { passive: false, signal },
+    )
     overlay.addEventListener('contextmenu', (event) => event.preventDefault(), { signal })
     return () => {
       events.abort()
@@ -376,7 +382,7 @@ export function FreeDriveControls({
     >
       <p className="orbit-keyboard" id="free-drive-help">
         {test ? (
-          'Set the launch speed from 5 to 150 mph and choose an impact test. Drag anywhere or use arrow keys to rotate. Pinch, scroll or use plus and minus to zoom. Home resets the camera. V switches views. Space pauses or resumes. Comma and period step one frame at a time. Escape returns to Free Drive.'
+          'Choose an impact, structural or avoidance test and select its conditions. Drag the scene or use arrow keys to rotate. Pinch, scroll or use plus and minus to zoom. Home resets the camera. V switches views. Space pauses or resumes. Comma and period step one frame at a time. Escape returns to Free Drive.'
         ) : (
           <>
             Hold and drag the mouse to look. Drive with WASD or the arrow keys. On touchscreens,

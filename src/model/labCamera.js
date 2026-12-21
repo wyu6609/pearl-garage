@@ -1,6 +1,8 @@
 import { Vector3, Euler } from 'three'
 import { contactTime, finish as defaultFinish, frontalBody, severeImpact } from '../crashTest.js'
 import { impactMph } from '../sideMotion.js'
+import { dummyReleaseTime } from '../rupture.js'
+import { sectionMatrix, separation } from './shellFailure.js'
 import { frontalOffsets } from './crushPanels.js'
 
 // Allow for a camera behind either end of the extended 236 m hall.
@@ -29,6 +31,72 @@ function blend(a, b, amount) {
     mix(a.tz, b.tz),
     mix(a.span, b.span),
   )
+}
+
+// The rig moves around the car. Frame the event in car-relative metres so
+// manual inspection, slow playback and seeking all start from the same pose.
+function programView(test, aspect, auto) {
+  const m = test.motion
+  const t = test.impactTime
+  const fit = (height, width) => Math.max(height, width / aspect)
+  switch (test.program) {
+    case 'rollover': {
+      // Sweep around the nose to the unloaded wheels before the peak.
+      const u = auto ? smooth(t, -3.4, 2.6) : 1
+      return pose(
+        -4.7 - 1.8 * Math.sin(Math.PI * u),
+        1.45 - 0.59 * u,
+        4 - 8 * u,
+        0,
+        0.78,
+        0,
+        fit(3.45, 6.46),
+      )
+    }
+    case 'roof':
+      return blend(
+        pose(-3.65, 2.56, 5.78, 0, 1.53, 0, fit(5.1, 6.64)),
+        pose(-1.7, 1.98, 3, -0.22, 1.54, 0.54, fit(1.64, 2.75)),
+        auto ? smooth(t, -1.4, 2.2) * (1 - smooth(t, 4.9, 1.6)) : 0,
+      )
+    case 'restraint':
+      return blend(
+        pose(-3.2, 2.2, 3.4, 0.05, 0.86, 0, fit(3.12, 4.63)),
+        pose(-0.045, 1.35, 1.35, -0.06, 1.23, 0.385, fit(0.78, 0.77)),
+        auto ? smooth(m.time, -0.14, 0.13) * (1 - smooth(m.time, 0.26, 0.34)) : 0,
+      )
+    case 'night': {
+      const elapsed = test.elapsed - 3
+      const high = auto ? smooth(elapsed, 7.2, 1.2) * (1 - smooth(elapsed, 14, 1.3)) : 0
+      return pose(
+        8.6,
+        4.6 + 2.9 * high,
+        -0.9,
+        -3 + 2.2 * high,
+        0.5 - 0.5 * high,
+        0.6 * high,
+        fit(9.26, 8.52),
+      )
+    }
+    case 'rear': {
+      const wide = test.variant === 'crossing'
+      return pose(-1.2, 5.6, 7.3, 2.1, 0.5, 0, fit(wide ? 8.75 : 6.6, wide ? 11.6 : 9.5))
+    }
+    case 'front': {
+      const car = test.variant === 'vehicle'
+      const chase = pose(7, 4.2, 2.6, -3.6, 0.55, 0, fit(8.76, 7.5))
+      const detail = pose(
+        0,
+        3.68,
+        8.62,
+        car ? -2.47 : -1.52,
+        0.74,
+        0,
+        car ? fit(6.78, 13.4) : fit(4.74, 9.35),
+      )
+      return blend(chase, detail, auto ? 1 - smooth(m.gap, 0.8, car ? 10 : 6) : 0)
+    }
+  }
 }
 
 function frontal(test, aspect, auto) {
@@ -185,7 +253,11 @@ function inspectPose(test, aspect, base, endYaw, settled) {
 // Cabin-mounted lens just below the rear-view mirror. Follow the sprung
 // body through pitch, roll and yaw. Looking around rotates in place.
 export function inside(camera, test, rear = false) {
-  const motion = test.side ? null : frontalBody(test)
+  const motion = test.motion
+    ? { y: test.motion.heave ?? 0, pitch: test.motion.pitch }
+    : test.side
+      ? null
+      : frontalBody(test)
   const pitch = motion?.pitch ?? 0
   const roll = test.roll ?? 0,
     yaw = test.yaw ?? 0
@@ -217,6 +289,10 @@ export function inside(camera, test, rear = false) {
   )
   dir.set(Math.cos(bearing) * Math.cos(tilt), Math.sin(tilt), Math.sin(bearing) * Math.cos(tilt))
   const chassis = new Euler(roll, yaw, pitch, 'YXZ')
+  // Keep each feed bolted to its own section when the center joint opens.
+  const section = sectionMatrix(test, rear)
+  eye.applyMatrix4(section)
+  dir.transformDirection(section)
   const translation = new Vector3(
     motion?.x ?? 0,
     motion?.y ?? -0.025 * Math.abs(roll),
@@ -226,7 +302,7 @@ export function inside(camera, test, rear = false) {
     .copy(eye)
     .applyEuler(chassis)
     .add(translation.applyAxisAngle(new Vector3(0, 1, 0), yaw))
-  camera.up.set(0, 1, 0).applyEuler(chassis)
+  camera.up.set(0, 1, 0).transformDirection(section).applyEuler(chassis)
   camera.lookAt(dir.applyEuler(chassis).add(camera.position))
   // Greater belt excursion brings the front dummies closer to the lens.
   // Hold that framing through contact, then make room for both heads.
@@ -251,16 +327,41 @@ export function frameCrashCamera(camera, test, reduced) {
     return side ? 0 : 1
   }
   const auto = !reduced && test.shot === 'auto'
-  const track = side ? crossing(test, aspect, auto) : frontal(test, aspect, auto)
-  const endYaw = side ? (side > 0 ? -0.21 : Math.PI + 0.21) + (test.yaw ?? 0) : -0.94
+  const track = test.program
+    ? programView(test, aspect, auto)
+    : side
+      ? crossing(test, aspect, auto)
+      : frontal(test, aspect, auto)
+  const endYaw = side
+    ? (side > 0 ? -0.21 : Math.PI + 0.21) + (test.yaw ?? 0)
+    : -0.94 + 0.53 * separation(test)
   // Use playback time for the last move, independent of slow motion.
   const time = test.elapsed - contactTime
   const remaining = (test.finish ?? defaultFinish) - test.elapsed
-  const finish = auto ? (side ? smooth(1.46 - remaining, 0, 1.42) : smooth(time, 4.82, 1.84)) : 0
+  const finish =
+    auto && !test.program
+      ? side
+        ? smooth(1.46 - remaining, 0, 1.42)
+        : smooth(time, 4.82, 1.84)
+      : 0
   let view = track
   if (finish) {
     const end = orbit(aspect, endYaw, 0.3, 1, test)
     view = side ? sideFinish(track, end, finish) : blend(track, end, finish)
+  }
+  const opening = separation(test)
+  if (opening) {
+    // Ease the lens back as the two sections slide clear of one another.
+    const dx = side ? 0.12 : 0.92,
+      dz = side ? 0 : 0.33
+    const release = test.mph === 150 ? smooth(test.impactTime, dummyReleaseTime, 0.8) : 0
+    view = {
+      ...view,
+      span: view.span * (1 + opening * (side ? 0.5 : 0.38) + 0.23 * release),
+      tx: view.tx + dx * opening,
+      ty: view.ty - 0.18 * release,
+      tz: view.tz + dz * opening,
+    }
   }
   if (test.inspect) view = inspectPose(test, aspect, view, endYaw, finish === 1)
   const { x, y, z, tx, ty, tz, span } = view
@@ -285,25 +386,30 @@ export function frameCrashCamera(camera, test, reduced) {
 const cutaways = new WeakMap()
 function cabinCutaway(scene, test) {
   if (!scene || test.side || frontalOffsets(test.crush).buckle <= 0.35) return []
-  if (!cutaways.has(test)) {
+  // Separated mesh batches are created on first rupture, sometimes while
+  // the live interior feed is open. Rebuild its mask across that boundary.
+  const torn = separation(test) > 0
+  if (cutaways.get(test)?.torn !== torn) {
     const objects = []
     scene.traverse((part) => {
       if (
         part.userData.panel === 'hood' ||
+        part.userData.hideInCrushedCabin ||
         part.material?.name === 'windshield' ||
         [
           'Impact debris',
           'Front structure',
           'engine-bay',
           'Windshield wipers',
+          'Windscreen fractures',
           'Impact barrier',
         ].includes(part.name)
       )
         objects.push(part)
     })
-    cutaways.set(test, objects)
+    cutaways.set(test, { torn, objects })
   }
-  return cutaways.get(test).filter((part) => part.visible)
+  return cutaways.get(test).objects.filter((part) => part.visible)
 }
 
 // Both feeds use the same frozen or running simulation pose. Render straight

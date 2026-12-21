@@ -17,8 +17,9 @@ test('parking lock traces a 36.1 ft outside front wheel circle in both direction
 
 test('steering takes effect within 100 ms and unwinds promptly at road and parking speeds', () => {
   for (const [mph, minRate] of [
-    [10, 0.75],
-    [43, 0.17],
+    [10, 0.91],
+    [20, 0.285],
+    [43, 0.24],
   ]) {
     const car = { ...cruise(), speed: mph * 0.44704 }
     stepFreeDrive(car, 0.1, mph / 43, -1)
@@ -26,7 +27,7 @@ test('steering takes effect within 100 ms and unwinds promptly at road and parki
     stepFreeDrive(car, 0.9, mph / 43, -1)
     const fullRate = car.yawRate
     stepFreeDrive(car, 0.3, mph / 43, 0)
-    assert.ok(Math.abs(car.yawRate) < 0.25 * fullRate)
+    assert.ok(Math.abs(car.yawRate) < 0.1 * fullRate)
     stepFreeDrive(car, 0.2, mph / 43, 1)
     assert.ok(car.yawRate < -minRate)
   }
@@ -94,4 +95,14 @@ test('a full Free Drive lap is possible using only accelerator, brake, and steer
   }
   assert.equal(point, count)
   assert.ok(peak > 19 && braked)
+})
+
+test('a fast slalom reverses yaw within 110 ms without changing the grip limit', () => {
+  for (const sign of [-1, 1]) {
+    const car = stepFreeDrive(cruise(), 1, 1, sign)
+    assert.ok(car.yawRate * sign < 0)
+    stepFreeDrive(car, 0.11, 1, -sign)
+    assert.ok(car.yawRate * sign > 0)
+    assert.ok(Math.abs(car.lateralG) <= 0.8)
+  }
 })

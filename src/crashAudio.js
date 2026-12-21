@@ -1,5 +1,7 @@
 import { frontalProfile, labSpeed } from './crashTest.js'
 import { sideProfile, peakTime } from './sideMotion.js'
+import { ruptureAt } from './rupture.js'
+import { labEffects, effectLength, renderEffect, looped } from './labEffects.js'
 
 // The lab's sound is on its own bus. All timings are in display seconds,
 // so crushing metal remains audible during the high-speed camera shot.
@@ -7,7 +9,10 @@ const duration = { count: 0.4, go: 0.66, tow: 1, collision: 7.4, side: 7.4 }
 const cache = new WeakMap()
 function render(ctx, cue, mph = 50) {
   const slide = cue === 'side' ? sideProfile(mph) : null
-  const seconds = slide ? Math.max(duration.side, impactOffset(slide.stopTime) + 0.1) : duration[cue]
+  const seconds = slide
+    ? Math.max(duration.side, impactOffset(slide.stopTime) + 0.1)
+    : (duration[cue] ?? effectLength[cue])
+  const loop = looped(cue)
   const rate = Math.min(24000, ctx.sampleRate)
   const length = Math.round(seconds * rate)
   const buffer = ctx.createBuffer(2, length, rate)
@@ -53,14 +58,16 @@ function render(ctx, cue, mph = 50) {
       const x = random() * 2 - 1
       slow += a * (x - slow)
       fast += b * (x - fast)
-      const envelope = cue === 'tow' ? 1 : Math.min(1, i / (0.002 * rate)) * (1 - i / n) ** 2
+      const envelope = loop ? 1 : Math.min(1, i / (0.002 * rate)) * (1 - i / n) ** 2
       const y = level * (fast - slow) * envelope
       l[i + start] += y * (1 - pan)
       r[i + start] += y * (1 + pan)
     }
   }
 
-  if (cue === 'count' || cue === 'go') {
+  if (effectLength[cue]) {
+    renderEffect(cue, { l, r, cycle, rate, ring, band, random })
+  } else if (cue === 'count' || cue === 'go') {
     const go = cue === 'go'
     const hz = go ? 1050 : 700
     const end = Math.round(rate * (go ? 0.27 : 0.11))
@@ -187,12 +194,36 @@ function render(ctx, cue, mph = 50) {
         t += 0.29 * 0.52 ** i
       }
     }
+    // Bake the separation into the impact track so a seek or replay follows
+    // the same slow-motion clock, without retriggering a second voice.
+    const rupture = ruptureAt({ mph, side: slide ? 1 : 0 })
+    if (Number.isFinite(rupture)) {
+      const start = impactOffset(rupture)
+      const load = (mph - 130) / 20
+      band(start, 0.36, 110, 4900, 0.86 * load)
+      ring(start, 71, 0.24, 0.33 * load)
+      ring(start + 0.008, 204, 0.085, 0.18 * load)
+      // Spot welds unzip faster as the gap opens. The two sheet edges
+      // ring lower as their unsupported length increases.
+      for (let i = 0; i < 26; i++) {
+        const u = (i + random() * 0.55) / 26
+        const t = start + 0.8 * u * (1.53 - 0.53 * u)
+        const pan = slide ? u - 0.5 : (i % 2 ? 1 : -1) * u * 0.62
+        const g = load * (0.85 + 0.3 * random()) * (1 - 0.7 * u)
+        const hz = 728 - 430 * u + 60 * random()
+        band(t, 0.115, 440, 5700, 0.38 * g, pan)
+        ring(t, hz, 0.045, 0.126 * g, pan)
+        ring(t, hz * 2.71, 0.018, 0.068 * g, pan)
+      }
+      band(start + 0.78, 0.66, 68, 730, 0.71 * load)
+      ring(start + 0.79, 112, 0.18, 0.17 * load)
+    }
   }
 
   // Two early wall reflections and a soft peak limit. No DC step at loop or seek.
   const near = Math.round(rate * 0.039),
     far = Math.round(rate * 0.061)
-  const taper = cue === 'tow' ? 0.004 : 0.022
+  const taper = loop ? 0.004 : 0.022
   // Use 50 mph as the reference mix, compressing faster strikes before
   // the limiter. The countdown and launch buffers always use unity gain.
   const drive = (mph / 50) ** (mph > 50 ? 0.24 : 0.68)
@@ -220,6 +251,7 @@ export function makeCrashAudio(ctx) {
   if (!cache.has(ctx)) cache.set(ctx, new Map())
   const buffers = cache.get(ctx)
   const voices = new Set()
+  const effects = labEffects(ctx, play, release)
   let disposed = false,
     run,
     phase,
@@ -234,16 +266,16 @@ export function makeCrashAudio(ctx) {
     }
     return buffers.get(name).audio
   }
-  function play(name, offset = 0, side = 0, mph = 50) {
+  function play(name, offset = 0, side = 0, mph = 50, level = 1) {
     const source = ctx.createBufferSource()
     const bus = ctx.createGain()
     source.buffer = buffer(name, mph)
-    source.loop = name === 'tow'
+    source.loop = looped(name)
     const now = ctx.currentTime
     const voice = { source, bus, start: now - offset }
     bus.gain.setValueAtTime(0, now)
     // Stereo panning sums some of the correlated bass into the near ear.
-    if (!source.loop) bus.gain.linearRampToValueAtTime(side ? 0.82 : 1, now + 0.007)
+    if (!source.loop) bus.gain.linearRampToValueAtTime(level * (side ? 0.82 : 1), now + 0.007)
     source.connect(bus)
     if (side) {
       // Driver side is +Z in the lab and left in the listener's stereo field.
@@ -289,6 +321,7 @@ export function makeCrashAudio(ctx) {
   }
   function reset() {
     for (const voice of voices) release(voice)
+    effects.reset()
     phase = count = tow = collision = null
   }
   function update(test) {
@@ -300,6 +333,7 @@ export function makeCrashAudio(ctx) {
     }
     if (test.paused) {
       for (const voice of voices) release(voice, true)
+      effects.reset(test)
       tow = collision = null
       // Mark cues crossed while stepping as consumed. Continuous sounds
       // are reconstructed at the new playhead on the first live frame.
@@ -317,9 +351,12 @@ export function makeCrashAudio(ctx) {
       count = test.count
       // Render the longer sounds on separate countdown frames so the
       // release and contact shots both start immediately.
-      if (test.elapsed > 0.35 && buffers.get(hit)?.mph !== mph) buffer(hit, mph)
+      if (!test.program && test.elapsed > 0.35 && buffers.get(hit)?.mph !== mph) buffer(hit, mph)
       else if (test.elapsed > 1.35 && !buffers.has('tow')) buffer('tow')
       else if (test.elapsed > 2.35 && !buffers.has('go')) buffer('go')
+    } else if (test.program) {
+      if (phase === 'countdown' && test.elapsed < 3.23) play('go')
+      effects.update(test)
     } else if (test.phase === 'launch') {
       const pace = Math.min(1, Math.abs(test.speed) / (mph * 0.44704))
       // Distance still controls stereo placement. Speed controls the
