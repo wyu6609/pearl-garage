@@ -391,6 +391,7 @@ export function addStruts(body) {
   const steel = new T.MeshStandardMaterial({ color: 0x969a9f, metalness: 0.71, roughness: 0.23 })
   const make = (g, m) => {
     const part = new T.Mesh(g, m)
+    part.userData.liftgateStrut = true
     body.add(part)
     return part
   }

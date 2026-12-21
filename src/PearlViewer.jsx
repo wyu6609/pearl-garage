@@ -1742,7 +1742,7 @@ function ViewSelector({ controls, view, opened, close }) {
   )
 }
 
-// Pick once per page load so the same line returns on hover and navigation.
+// Pick once per page load so the intro stays consistent during navigation.
 function chooseIntro() {
   const lines = [
     'I asked for a car wash. I got a website.',
@@ -1923,7 +1923,7 @@ export function PearlViewer({
   const cinemaButton = useRef(null)
   const explodeButton = useRef(null)
   const driveButton = useRef(null)
-  const freeDriveButton = useRef(null)
+  const drivePicker = useRef(null)
   const [driveLoad, setDriveLoad] = useState('idle')
   const driveFailed = () => setDriveLoad('error')
   const [plate, setPlate] = useState(savedPlate)
@@ -2014,7 +2014,9 @@ export function PearlViewer({
   function closeDrawer() {
     setDrawer(null)
     const trigger =
-      drawer === 'views' ? viewButton : drawer === 'gear' ? gearButton : controlsButton
+      { views: viewButton, gear: gearButton, drive: driveButton, controls: controlsButton }[
+        drawer
+      ] ?? controlsButton
     trigger.current?.focus({ preventScroll: true })
   }
   useEffect(() => {
@@ -2025,7 +2027,8 @@ export function PearlViewer({
     }
     // Dismiss before the next camera drag, without consuming the tap.
     const outside = (event) => {
-      if (!dock.current?.contains(event.target)) setDrawer(null)
+      const container = drawer === 'drive' ? drivePicker : dock
+      if (!container.current?.contains(event.target)) setDrawer(null)
     }
     document.addEventListener('pointerdown', outside, true)
     document.addEventListener('focusin', outside)
@@ -2092,6 +2095,7 @@ export function PearlViewer({
 
   async function startDrive() {
     if (driveLoad === 'loading' || !controls.current) return
+    closeDrawer()
     const controller = controls.current
     setDriveLoad('loading')
     try {
@@ -2151,8 +2155,17 @@ export function PearlViewer({
       {ready && !cinematic && (
         <DriveButton
           trigger={driveButton}
-          freeTrigger={freeDriveButton}
-          startFree={() => controls.current.startFreeDrive()}
+          root={drivePicker}
+          open={drawer === 'drive'}
+          toggle={() => toggleDrawer('drive')}
+          mode={mode}
+          cabin={view === 'cabin'}
+          sound={sound}
+          audioError={audioError}
+          startFree={() => {
+            closeDrawer()
+            controls.current.startFreeDrive()
+          }}
           load={driveLoad}
           start={startDrive}
         />
@@ -2221,12 +2234,7 @@ export function PearlViewer({
           </span>
         </div>
         {manual && (
-          <FreeDriveControls
-            stage={stage}
-            trigger={freeDriveButton}
-            controls={controls}
-            {...manual}
-          />
+          <FreeDriveControls stage={stage} trigger={driveButton} controls={controls} {...manual} />
         )}
         {exploded && (
           <ExplodedControls
@@ -2271,32 +2279,6 @@ export function PearlViewer({
             soundError={driveSoundError}
           />
         )}
-        {ready && !cinematic && !driveView && !manual && !exploded && (
-          <div className="engine-status" data-mode={mode} role="status" aria-atomic="true">
-            {mode === 'off' && view === 'cabin' && (
-              <span className="drive-mode">
-                <i />
-                Hybrid off
-              </span>
-            )}
-            {mode !== 'off' && (
-              <span className="drive-mode">
-                <i />
-                {mode === 'gas' ? 'Engine running' : 'Hybrid ready · EV'}
-              </span>
-            )}
-            {view !== 'cabin' && audioError && <span>Sound unavailable</span>}
-            {view !== 'cabin' && !audioError && mode !== 'off' && (
-              <span
-                title={
-                  sound ? 'Four-cylinder simulation with Toyota Prius C recordings' : undefined
-                }
-              >
-                {sound ? '2.5L simulation' : 'Simulated idle'}
-              </span>
-            )}
-          </div>
-        )}
         {unavailable && (
           <div className="orbit-photo">
             <Photo name="pearl" alt="Pearl, a white RAV4 Hybrid with black trim" />
@@ -2309,7 +2291,11 @@ export function PearlViewer({
         </p>
       ) : (
         <>
-          <div className="orbit-dock" ref={dock} data-drawer={drawer ?? ''}>
+          <div
+            className="orbit-dock"
+            ref={dock}
+            data-drawer={drawer === 'drive' ? '' : (drawer ?? '')}
+          >
             <p id="orbit-help" className="orbit-status" aria-live="polite">
               <span className="orbit-guide">
                 {view === 'exterior' && <Rotate3D size={17} aria-hidden="true" />}

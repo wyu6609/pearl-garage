@@ -1,8 +1,15 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Group, Matrix4, PerspectiveCamera, Vector3 } from 'three'
-import { advanceCrashTest, contactTime, createCrashTest, seekCrashTest } from '../crashTest.js'
+import {
+  advanceCrashTest,
+  contactTime,
+  createCrashTest,
+  seekCrashTest,
+  frontalBody,
+} from '../crashTest.js'
 import { frameCrashCamera, inside, splitCabin } from './labCamera.js'
+import { frontalOffsets } from './crushPanels.js'
 import { makeCrashDummy } from './crashDummy.js'
 import { makeTestOccupants } from './testOccupants.js'
 
@@ -177,22 +184,16 @@ test('Both cabin lenses keep the four moving head meshes in frame at peak excurs
   const matrix = new Matrix4()
   const point = new Vector3()
   try {
-    for (const mph of [5, 50, 85, 150]) {
+    for (const mph of [5, 50, 85, 100, 125, 150]) {
       for (const side of [-1, 0, 1]) {
         const run = createCrashTest(1, side, mph)
-        for (const time of [0, 0.078, 0.085, 0.09, 0.096, 0.105, 0.21]) {
+        for (const time of [0, 0.078, 0.085, 0.09, 0.096, 0.105, 0.21, 0.36, 0.52, 0.63, 0.82]) {
           seekCrashTest(run, contactTime + (time <= 0.18 ? 20 * time : 3.6 + 4 * (time - 0.18)))
-          const pitch = side
-            ? 0
-            : Math.min(1.35, mph / 50) * 0.057 * Math.sin(17 * time) * Math.exp(-5 * time)
+          const { x, y, pitch } = side ? { x: 0, y: 0, pitch: 0 } : frontalBody(run)
           const roll = run.roll ?? 0
           vehicle.rotation.y = run.yaw ?? 0
           body.rotation.set(roll, 0, pitch)
-          body.position.set(
-            0.46 * Math.sin(pitch),
-            -0.28 * pitch - 0.025 * Math.abs(roll),
-            -0.46 * Math.sin(roll),
-          )
+          body.position.set(x, y - 0.025 * Math.abs(roll), -0.46 * Math.sin(roll))
           driver.update(run, true)
           passengers.update(run, true)
           vehicle.updateMatrixWorld()
@@ -216,4 +217,56 @@ test('Both cabin lenses keep the four moving head meshes in frame at peak excurs
     passengers.dispose()
     driver.dispose()
   }
+})
+
+test('Deep frontal crush keeps the wall contact and lifting rear axle in view', () => {
+  for (const aspect of [390 / 844, 16 / 9, 844 / 390]) {
+    const camera = new PerspectiveCamera(36, aspect)
+    for (const mph of [100, 125, 150]) {
+      for (const t of [0.1, 0.22, 0.32, 0.48]) {
+        const run = runAt(contactTime + (t <= 0.18 ? 20 * t : 3.6 + 4 * (t - 0.18)), 0, 'auto', mph)
+        frameCrashCamera(camera, run, false)
+        const { pitch, x, y } = frontalBody(run)
+        const { rearX } = frontalOffsets(run.crush)
+        for (const [u, v, z] of [
+          [-2.31 + run.crush, 0.36, 0.96],
+          [1.345 + rearX, 0, 0.96],
+          [1.81 + rearX, 1.65, 0.89],
+          [2.22 + rearX, 0.84, 0.9],
+        ]) {
+          inView(
+            camera,
+            u * Math.cos(pitch) - v * Math.sin(pitch) + x,
+            u * Math.sin(pitch) + v * Math.cos(pitch) + y,
+            z,
+          )
+        }
+      }
+    }
+  }
+})
+
+test('The crushed windshield is masked only during the interior replay, even on render failure', () => {
+  const scene = new Group()
+  const pane = new Group()
+  pane.material = { name: 'windshield' }
+  const cracks = new Group()
+  cracks.name = 'Windscreen fractures'
+  pane.add(cracks)
+  scene.add(pane)
+  const camera = new PerspectiveCamera(36, 16 / 9)
+  const run = runAt(16, 0, 'dummy', 150)
+  const renderer = {
+    setScissorTest() {},
+    setScissor() {},
+    setViewport() {},
+    render() {
+      assert.equal(pane.visible, false)
+      throw new Error('interrupted')
+    },
+  }
+  assert.throws(() => splitCabin(renderer, scene, camera, run, 800, 464), /interrupted/)
+  assert.equal(pane.visible, true)
+  assert.equal(cracks.visible, true)
+  assert.equal(camera.aspect, 16 / 9)
 })

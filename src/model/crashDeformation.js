@@ -1,7 +1,15 @@
 import * as T from 'three'
 import { nose, maxCrush, crushAtContact, frontalProfile } from '../crashTest.js'
 import { makeImpactChips } from './impactChips.js'
-import { cowlX, fold, plateTravel, carrierRelease } from './crushPanels.js'
+import {
+  cowlX,
+  fold,
+  plateTravel,
+  carrierRelease,
+  frontalOffsets,
+  collapse,
+} from './crushPanels.js'
+import { makeCrashSeparation } from './crashSeparation.js'
 
 const { clamp, smoothstep } = T.MathUtils
 const gravity = 9.81
@@ -43,12 +51,26 @@ const fractures = {
   lampCarrier: [carrierRelease.mph, carrierRelease.phase - 0.04, 0.6, 2.03, 0.34, 0.5, 1.28],
   frontBumperLowerGrille: [29, 0.83, 0.4, 3.7, 0.41, 0.5, 1.18],
   grilleWing: [26, 0.73, 0.18, 3.63, 0.71, 0.5, 0.96],
+  hood: [90, 0.86],
+  fender: [120, 0.74],
+  mirror: [105, 0.9],
   grille: [37, 0.96, 0, 0, 0, 0, 0],
 }
 
 // The unpainted internal lamp parts stay together. The body-side connector
 // and pigtail stay in the car. Higher speeds can tear both sides loose.
-function release(assembly, y, z, mph) {
+function release(assembly, x, y, z, mph) {
+  if (assembly === 'hood') {
+    const edge = -0.045 + 0.21 * (x + 1.64) + 0.04 * Math.sin(35 * x) + 0.014 * Math.sin(93 * x)
+    if (z < edge) return 'hood right'
+    return
+  }
+  if (assembly === 'body') {
+    if (y > 0.71 && z > 0.575 && x < -1.02 + 0.082 * Math.sin(y * 21) + 0.067 * Math.sin(z * 53))
+      return 'fender left'
+    return
+  }
+  if (assembly === 'mirror' && z > 0) return 'mirror left'
   const side = z >= 0 ? 1 : -1
   if (assembly === 'frontBumperLowerGrille' && side < 0 && mph < 70) return
   if (assembly === 'frontBumperCover') {
@@ -91,17 +113,19 @@ function groupFor(groups, name, profile) {
 }
 
 // Map compression to the half-stroke and full-stroke displacement targets.
-function weights(f) {
+function weights(crush) {
+  const f = clamp(crush / maxCrush, 0, 1)
+  const { buckle } = frontalOffsets(crush)
   const full = Math.max(0, 2 * f - 1)
-  return [2 * f - 2 * full, full]
+  return [2 * f - 2 * full, full - buckle, buckle]
 }
 
 // Copy only released triangles. Combine hundreds of original material
 // ranges (reflectors, ribs, grille cells) into one draw per finish per part.
-function separate(piece, mesh, indices, morph, tilt) {
+function separate(piece, mesh, indices, morph, tilt, stages) {
   const geometry = new T.BufferGeometry()
   const { crush, group, assembly } = piece
-  const [early, full] = weights(crush / maxCrush)
+  const influence = weights(crush)
   const attrs = mesh.geometry.attributes
   for (const name of ['position', 'normal', 'color']) {
     const source = attrs[name]
@@ -112,15 +136,23 @@ function separate(piece, mesh, indices, morph, tilt) {
       const j = indices[i]
       delta.fromBufferAttribute(source, j)
       if (targets) {
-        delta.addScaledVector(cross.fromBufferAttribute(targets[0], j), early)
-        delta.addScaledVector(cross.fromBufferAttribute(targets[1], j), full)
+        for (let k = 0; k < stages.length; k++)
+          delta.addScaledVector(cross.fromBufferAttribute(targets[k], j), influence[stages[k]])
         if (name === 'normal') delta.normalize()
       }
       output.setXYZ(i, delta.x, delta.y, delta.z)
     }
     geometry.setAttribute(name, output)
   }
-  const material = mesh.material.clone()
+  // Detached mirror glass no longer samples a live render target.
+  const material = mesh.material.isShaderMaterial
+    ? new T.MeshStandardMaterial({
+        color: 0x818b95,
+        metalness: 0.76,
+        roughness: 0.18,
+        side: T.DoubleSide,
+      })
+    : mesh.material.clone()
   material.vertexColors = !!geometry.attributes.color
   if (assembly === 'lampCover') {
     material.opacity = 0.68
@@ -136,36 +168,47 @@ function prepare(mesh, groups, panel, profile) {
   const original = mesh.geometry
   const { position, normal } = original.attributes
   if (!original.boundingBox) original.computeBoundingBox()
-  if (original.boundingBox.min.x >= cowlX) return
+  const noseBatch = original.boundingBox.min.x < cowlX
+  if (!noseBatch && !profile.severe) return
+  // No extra upload for a regular run. Only a single field is necessary
+  // for body batches entirely behind the original firewall.
+  const stages = noseBatch ? (profile.severe ? [0, 1, 2] : [0, 1]) : [2]
   const g = new T.BufferGeometry()
   g.userData = original.userData
   for (const [name, attr] of Object.entries(original.attributes)) g.setAttribute(name, attr)
   const target = () => new T.BufferAttribute(new Float32Array(position.count * 3), 3)
-  const morph = [target(), target()]
-  const tilt = [target(), target()]
+  const morph = stages.map(target)
+  const tilt = stages.map(target)
   const breaks = new Map()
   let first = 0
   for (const { end, assembly } of original.userData.pieces) {
     const id = panel === 'hood' ? 'hood' : assembly
-    const canBreak = profile.mph >= 12 && (id?.startsWith('frontBumper') || id?.startsWith('lamp'))
+    const canBreak =
+      (profile.mph >= 12 && (id?.startsWith('frontBumper') || id?.startsWith('lamp'))) ||
+      (profile.mph >= 90 && (id === 'hood' || id === 'mirror' || (id === 'body' && noseBatch)))
+    const shade =
+      id !== 'nose' &&
+      !id?.startsWith('lamp') &&
+      !['dash', 'seats', 'trim', 'doorCard', 'foldedBackrest'].includes(id)
     for (let i = first; i < end; i++) {
       const x = position.getX(i)
-      if (x >= cowlX) continue
+      if (!profile.severe && x >= cowlX) continue
       const y = position.getY(i),
         z = position.getZ(i)
-      for (let k = 0; k < 2; k++) {
-        const stage = (k + 1) * 0.5
+      for (let k = 0; k < stages.length; k++) {
+        if (stages[k] < 2 && x >= cowlX) continue
+        const stage = (stages[k] + 1) * 0.5
         fold(delta, x, y, z, id, stage, profile.severity)
         morph[k].setXYZ(i, delta.x, delta.y, delta.z)
-        if (id !== 'nose' && !id?.startsWith('lamp'))
-          bendNormal(normal, tilt[k], i, x, y, z, id, stage, profile.severity)
+        if (shade) bendNormal(normal, tilt[k], i, x, y, z, id, stage, profile.severity)
       }
     }
     if (canBreak) {
       for (let i = first; i < end; i += 3) {
         const y = (position.getY(i) + position.getY(i + 1) + position.getY(i + 2)) / 3
         const z = (position.getZ(i) + position.getZ(i + 1) + position.getZ(i + 2)) / 3
-        const name = release(id, y, z, profile.mph)
+        const x = (position.getX(i) + position.getX(i + 1) + position.getX(i + 2)) / 3
+        const name = release(id, x, y, z, profile.mph)
         if (!name) continue
         const piece = groupFor(groups, name, profile)
         if (!piece) continue
@@ -183,7 +226,7 @@ function prepare(mesh, groups, panel, profile) {
     const loose = new Uint8Array(position.count)
     let offset = index.length
     for (const [piece, indices] of [...breaks].sort(([a], [b]) => a.time - b.time)) {
-      separate(piece, mesh, indices, morph, tilt)
+      separate(piece, mesh, indices, morph, tilt, stages)
       offset -= indices.length
       index.set(indices, offset)
       for (const i of indices) loose[i] = 1
@@ -201,9 +244,8 @@ function prepare(mesh, groups, panel, profile) {
   mesh.geometry = g
   mesh.updateMorphTargets()
   return {
-    update(early, full, t) {
-      mesh.morphTargetInfluences[0] = early
-      mesh.morphTargetInfluences[1] = full
+    update(influence, t) {
+      for (let k = 0; k < stages.length; k++) mesh.morphTargetInfluences[k] = influence[stages[k]]
       if (cuts.length) {
         let count = position.count
         for (const [time, end] of cuts)
@@ -474,10 +516,10 @@ function dust(root, { mph, pulse, severity }) {
 
 export function makeCrashDeformation(carParts, mph = 50) {
   const motion = frontalProfile(mph)
-  // Scale permanent folds past the maximum available crush distance while
-  // keeping the occupied cabin and the firewall fixed.
+  // Only runs that exhaust the front rails require the cabin target.
   const profile = {
     ...motion,
+    severe: motion.peakCrush > maxCrush,
     mph,
     severity: 0.12 + 0.88 * smoothstep(mph, 5, 36) + 0.2 * smoothstep(mph, 50, 150),
     scatterScale: Math.sqrt(motion.velocity / 16),
@@ -486,23 +528,77 @@ export function makeCrashDeformation(carParts, mph = 50) {
   root.name = 'Impact debris'
   root.visible = false
   const batches = [],
-    plates = [],
+    rigid = [],
     groups = new Map()
   for (const obj of carParts) {
-    if (obj.userData.panel && obj.userData.panel !== 'hood') continue
+    if (!profile.severe && obj.userData.panel && obj.userData.panel !== 'hood') continue
     for (const mesh of obj.userData.panel ? obj.children[0].children : [obj]) {
       if (mesh.geometry?.userData.pieces) {
         const batch = prepare(mesh, groups, obj.userData.panel, profile)
         if (batch) batches.push(batch)
-      } else if (
-        mesh.position.x < 0 &&
-        (mesh.userData.plate || mesh.name === 'front plate frame wordmark')
-      ) {
-        plates.push([mesh, mesh.position.clone()])
+      } else {
+        const plate = mesh.userData.plate || mesh.name.endsWith('plate frame wordmark')
+        const front = plate && mesh.position.x < 0
+        if (
+          front ||
+          (profile.severe &&
+            (plate ||
+              mesh.name === 'steering-wheel' ||
+              mesh.name === 'Hybrid combination meter' ||
+              mesh.name === 'Windshield wipers' ||
+              mesh.material?.map))
+        ) {
+          const home = mesh.position.clone()
+          const end =
+            mesh.name === 'Windshield wipers'
+              ? collapse(new T.Vector3(), -1.055, 1.24, 0, 'body')
+              : collapse(new T.Vector3(), home.x, home.y, home.z, front ? 'nose' : 'body')
+          rigid.push({ mesh, home, end, front })
+        }
       }
     }
   }
-  const pieces = [...groups.values()].filter(Boolean)
+  // The hatch lift supports are fitted after the body has been batched.
+  // Translate both halves of each ram by the same anchor displacement.
+  if (profile.severe) {
+    for (const mesh of carParts[0]?.parent?.children ?? []) {
+      const mat = mesh.name === 'Footwell lining'
+      const pedal = mesh.name === 'accelerator-pedal' || mesh.name === 'brake-pedal'
+      if (!mesh.userData.liftgateStrut && !mat && !pedal) continue
+      const home = mesh.position.clone()
+      const end =
+        mat || pedal
+          ? new T.Vector3(0.48, -0.018, 0)
+          : collapse(new T.Vector3(), 2.166, 1.124, 0.564 * Math.sign(home.z), 'body')
+      rigid.push({ mesh, home, end })
+    }
+  }
+  // Reuse the actual engine bay behind the torn sheet. The pack folds
+  // between the exposed radiator and the advancing bulkhead.
+  const bay = mph >= fractures.hood[0] && carParts.find((mesh) => mesh.name === 'engine-bay')
+  const bayHome = bay && {
+    position: bay.position.clone(),
+    scale: bay.scale.clone(),
+    visible: bay.visible,
+  }
+  function setBay(t, crush) {
+    if (!bay) return
+    bay.visible = t >= motion.pulse * fractures.hood[1]
+    if (!bay.visible) return
+    const squeeze = 0.46 - 0.17 * frontalOffsets(crush).buckle
+    bay.scale.set(squeeze, 0.94, 1)
+    bay.position.set(crush - nose + 0.187 + 2.23 * squeeze, 0.038, 0)
+  }
+  const pieces = []
+  const separation = mph >= 90 ? makeCrashSeparation(mph) : null
+  if (separation) root.add(separation.root)
+  for (const piece of groups.values()) {
+    if (!piece) continue
+    const { assembly, group, time, crush, side } = piece
+    if (['hood', 'fender', 'mirror'].includes(assembly))
+      separation.add(assembly, group, time, crush, side)
+    else pieces.push(piece)
+  }
   const map = pieces.length ? shadowMap() : null
   const loose = pieces.map((piece) =>
     piece.assembly === 'grille' ? hangGrille(root, piece) : tumble(root, piece, map, profile),
@@ -511,11 +607,18 @@ export function makeCrashDeformation(carParts, mph = 50) {
   const puff = mph > 14 ? dust(root, profile) : null
   function update(test) {
     const t = test.impactTime
-    const f = t >= 0 ? clamp(test.crush / maxCrush, 0, 1) : 0
-    const [early, full] = weights(f)
-    for (const batch of batches) batch.update(early, full, t)
-    for (const [mesh, home] of plates)
-      mesh.position.set(home.x + f * plateTravel, home.y - f * 0.03, home.z)
+    const influence = weights(t >= 0 ? test.crush : 0)
+    for (const batch of batches) batch.update(influence, t)
+    for (const { mesh, home, end, front } of rigid) {
+      mesh.position.copy(home).addScaledVector(end, influence[2])
+      if (front) {
+        const f = influence[0] * 0.5 + influence[1]
+        mesh.position.x += f * plateTravel
+        mesh.position.y -= f * 0.03
+      }
+    }
+    setBay(t, test.crush)
+    separation?.update(test)
     root.visible = t >= 0 && root.children.length > 0
     if (!root.visible) return
     for (const move of loose) move(t, test.x)
@@ -525,7 +628,13 @@ export function makeCrashDeformation(carParts, mph = 50) {
   function dispose() {
     root.removeFromParent()
     for (const batch of batches) batch.dispose()
-    for (const [mesh, home] of plates) mesh.position.copy(home)
+    for (const { mesh, home } of rigid) mesh.position.copy(home)
+    if (bay) {
+      bay.position.copy(bayHome.position)
+      bay.scale.copy(bayHome.scale)
+      bay.visible = bayHome.visible
+    }
+    separation?.dispose()
     for (const { group } of pieces)
       for (const part of group.children) {
         part.geometry.dispose()

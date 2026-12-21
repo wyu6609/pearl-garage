@@ -15,7 +15,7 @@ import {
   X,
 } from 'lucide-react'
 import { contactTime, minMph, maxMph } from './crashTest.js'
-import { intrusionStep, travelStep } from './model/labReport.js'
+import { buckleStep, frontLimit, intrusionStep, travelStep } from './model/labReport.js'
 import './crashTest.css'
 
 const impacts = [
@@ -234,7 +234,10 @@ function SafetyReport({ test, kind }) {
         </dl>
         <p className="lab-rating-note">
           The game deducts one star per {travelStep} mm of average head movement and per{' '}
-          {intrusionStep} mm of door intrusion. This score cannot predict real safety.
+          {test.side
+            ? `${intrusionStep} mm of door intrusion`
+            : `${buckleStep} mm of nose crush beyond ${frontLimit} mm`}
+          . This score cannot predict real safety.
         </p>
       </div>
     </section>

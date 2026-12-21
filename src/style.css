@@ -230,7 +230,7 @@ main {
    moves elements within reserved space, so the service links stay put. */
 .overview {
   --space: calc(100svh - var(--head) - var(--bottom));
-  --heading: 96px;
+  --heading: 62px;
   --stage: clamp(290px, min(55vw, var(--space) - var(--heading) - 237px), 660px);
   position: relative;
   --studio-top: #eaebec;
@@ -248,12 +248,15 @@ main {
   position: relative;
   z-index: 3;
   height: var(--heading);
-  width: min(100%, 490px);
+  width: 100%;
   margin: auto;
 }
 .vehicle-copy {
   position: absolute;
-  width: 100%;
+  width: min(100%, 490px);
+  inset-inline: 0;
+  margin-inline: auto;
+  opacity: 0;
   top: 10px;
   pointer-events: none;
 }
@@ -271,25 +274,14 @@ main {
 }
 .vehicle-info {
   position: absolute;
-  left: calc(50% + 40px);
-  top: 7px;
-  color: #555b64;
-}
-.vehicle-copy,
-.vehicle-info {
-  opacity: 0;
-}
-.vehicle-heading:has(:focus-visible) :is(.vehicle-copy, .vehicle-info) {
-  opacity: 1;
-}
-@media (hover: hover) {
-  .vehicle-heading:hover :is(.vehicle-copy, .vehicle-info) {
-    opacity: 1;
-  }
+  right: max(56px, (100% - 1000px) / 2 + 44px);
+  top: 9px;
+  width: 44px;
+  height: 44px;
+  color: #535960;
 }
 @media (hover: none), (any-pointer: coarse) {
   .overview { --heading: 46px; }
-  .vehicle-heading { width: 100%; }
   .vehicle-heading .vehicle-info {
     left: auto;
     right: max(8px, (100% - 1000px) / 2);
@@ -297,10 +289,6 @@ main {
     width: 44px;
     height: 44px;
     opacity: 1;
-  }
-  .vehicle-heading:has(:focus-visible) .vehicle-copy {
-    padding-bottom: 10px;
-    background: var(--studio-top);
   }
 }
 .pearl-quote {

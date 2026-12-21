@@ -11,7 +11,10 @@ import { makeSideTracks } from './sideTracks.js'
 import { makeSideCrush } from './sideCrush.js'
 import { makeImpactCar } from './impactCar.js'
 import { frameCrashCamera } from './labCamera.js'
-import { maxCrush } from '../crashTest.js'
+import { frontalBody } from '../crashTest.js'
+import { labPaint } from './labPaint.js'
+import { labGlass } from './labGlass.js'
+import { labWheels } from './labWheels.js'
 
 export { frameCrashCamera }
 
@@ -45,7 +48,7 @@ function opacityControl(group) {
   }
 }
 
-export function makeCrashStage(scene, body, wheels, parts, companion = false) {
+export function makeCrashStage(scene, body, wheels, parts, shadow, companion = false) {
   const hall = makeCrashFacility()
   const observers = makeLabObservers(companion)
   observers.root.position.set(5.7, 2.85, -8.55)
@@ -62,21 +65,23 @@ export function makeCrashStage(scene, body, wheels, parts, companion = false) {
   const occupants = makeTestOccupants()
   scene.add(hall.root)
   body.add(dummy.root, occupants.root)
-  const front = wheels.children
-    .filter((hub) => hub.position.x < 0)
-    .map((hub) => [hub, hub.position.x])
-  let mode, speed, deformation, structure, striker, tracks, fadeStriker
+  const axles = labWheels(wheels, shadow)
+  let restorePaint
+  let mode, speed, glass, deformation, structure, striker, tracks, fadeStriker
 
   function clear() {
-    for (const [hub, x] of front) hub.position.x = x
+    axles.reset()
     body.rotation.set(0, 0, 0)
     body.position.set(0, 0, 0)
     body.parent.rotation.y = 0
+    restorePaint?.()
+    restorePaint = null
+    glass?.dispose()
     deformation?.dispose()
     structure?.dispose()
     striker?.dispose()
     tracks?.dispose()
-    deformation = structure = striker = tracks = fadeStriker = null
+    glass = deformation = structure = striker = tracks = fadeStriker = null
   }
 
   // Prepare only the selected impact zone. A replay can reuse its batches,
@@ -99,12 +104,13 @@ export function makeCrashStage(scene, body, wheels, parts, companion = false) {
       deformation = makeCrashDeformation(parts, mph)
     }
     scene.add(deformation.root)
+    glass = labGlass(parts, mode, mph)
+    if (mph >= 28) restorePaint = labPaint(parts)
   }
 
   function update(camera, test, reduced) {
     const side = test.side || 0
     prepare(test.phase === 'ready' ? 'ready' : side, test.mph)
-    const t = Math.max(test.impactTime, 0)
     const rail = (-side * Math.PI) / 2
     hall.root.rotation.y = rail
     hall.update(test)
@@ -115,7 +121,7 @@ export function makeCrashStage(scene, body, wheels, parts, companion = false) {
       body.parent.rotation.y = test.yaw
       body.rotation.set(test.roll, 0, 0)
       body.position.set(0, -0.025 * Math.abs(test.roll), -0.46 * Math.sin(test.roll))
-      wheels.userData.roll(0)
+      axles.update(test)
       striker.root.position.set(test.hitX, 0, test.strikerZ)
       striker.root.rotation.y = rail
       tracks.update(test)
@@ -127,11 +133,10 @@ export function makeCrashStage(scene, body, wheels, parts, companion = false) {
       )
     } else {
       hall.root.position.set(-test.x, 0, 0)
-      const pitch = Math.min(1.35, test.mph / 50) * 0.057 * Math.sin(17 * t) * Math.exp(-5 * t)
+      const { pitch, x, y, lift } = frontalBody(test)
       body.rotation.set(0, 0, pitch)
-      body.position.set(0.46 * Math.sin(pitch), -0.28 * pitch, 0)
-      wheels.userData.roll(test.towStart - test.x)
-      for (const [hub, x] of front) hub.position.x = x + (0.25 * test.crush) / maxCrush
+      body.position.set(x, y, 0)
+      axles.update(test, lift)
       structure?.update(test)
     }
     observers.update(test, reduced)
@@ -140,6 +145,7 @@ export function makeCrashStage(scene, body, wheels, parts, companion = false) {
     dummy.update(test)
     occupants.update(test)
     deformation?.update(test)
+    glass?.update(test)
     setBarrier(frameCrashCamera(camera, test, reduced))
     setInstruments(
       smooth(side ? side * (test.hitX - camera.position.x) : camera.position.z, -2.5, 2.5),

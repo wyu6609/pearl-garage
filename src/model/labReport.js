@@ -1,4 +1,5 @@
 import { Vector3 } from 'three'
+import { frontalMotion, maxCrush } from '../crashTest.js'
 import { sideProfile, sideMotion } from '../sideMotion.js'
 
 // House rules for this game only. These thresholds have no relationship
@@ -6,9 +7,16 @@ import { sideProfile, sideMotion } from '../sideMotion.js'
 export const travelStep = 75
 export const intrusionStep = 200
 
-export function labStars(travel, intrusion) {
+export const frontLimit = maxCrush * 1000
+export const buckleStep = 400
+
+export function labStars(travel, intrusion, frontal = 0) {
   const average = travel.reduce((sum, value) => sum + value, 0) / travel.length
-  return Math.max(1, 5 - Math.floor(average / travelStep) - Math.floor(intrusion / intrusionStep))
+  const folds = Math.floor(Math.max(0, frontal - frontLimit) / buckleStep)
+  return Math.max(
+    1,
+    5 - Math.floor(average / travelStep) - Math.floor(intrusion / intrusionStep) - folds,
+  )
 }
 
 // Measure the animated skull centers relative to their seats. Sampling
@@ -23,12 +31,13 @@ export function measureLab(test, driver, passengers) {
   const center = new Vector3()
   let bags
   try {
-    for (let ms = 0; ms <= 470; ms += 5) {
+    for (let ms = 0; ms <= (mph > 50 ? 850 : 470); ms += 5) {
       const impactTime = ms / 1000
       const sample = {
         impactTime,
         side,
         mph,
+        crush: side ? 0 : frontalMotion(impactTime, test).crush,
         intrusion: side ? sideMotion(impactTime, side, mph).intrusion : 0,
       }
       driver.update(sample, ms !== 60)
@@ -56,5 +65,5 @@ export function measureLab(test, driver, passengers) {
     ? Math.round(sideMotion(sideProfile(mph).peakTime, side, mph).intrusion * 1000)
     : 0
   const deformation = side ? intrusion : Math.round(test.peakCrush * 1000)
-  return { stars: labStars(travel, intrusion), travel, bags, deformation }
+  return { stars: labStars(travel, intrusion, side ? 0 : deformation), travel, bags, deformation }
 }

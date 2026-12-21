@@ -155,9 +155,13 @@ test('speed changes refresh the grips and airbags even on the same playback fram
   for (const side of [0, 1, -1]) {
     show(150, side)
     assert.equal(visible(), side ? 2 : 4)
-    const fast = grips.map((grip, i) => grip.position.distanceTo(home[i]))
+    const fast = grips.map((grip, i) => grip.getWorldPosition(new T.Vector3()).distanceTo(home[i]))
     show(50, side)
-    assert.ok(grips.every((grip, i) => grip.position.distanceTo(home[i]) < fast[i]))
+    assert.ok(
+      grips.every(
+        (grip, i) => grip.getWorldPosition(new T.Vector3()).distanceTo(home[i]) < fast[i],
+      ),
+    )
     show(49, side)
     assert.equal(visible(), 2)
     show(15, side)
@@ -175,5 +179,28 @@ test('speed changes refresh the grips and airbags even on the same playback fram
       home,
     )
   }
+  dispose()
+})
+
+test('the severe seat displacement follows crush while scrubbing at a fixed impact time', () => {
+  const { root, update, dispose } = makeCrashDummy()
+  const legs = root.getObjectByName('ATD pelvis and legs')
+  const wheel = root.getObjectByName('ATD driver airbag')
+  const side = { mph: 150, side: 1, impactTime: 0.1 }
+  update({ ...side, intrusion: 0.34 })
+  const early = root.position.z
+  update({ ...side, intrusion: 0.62 })
+  assert.ok(root.position.z < early - 0.1)
+  root.updateMatrixWorld()
+  assert.ok(new T.Box3().setFromObject(legs, true).max.z < 0.21)
+  const frontal = { ...side, side: 0 }
+  update({ ...frontal, crush: 0.77 })
+  const initial = wheel.getWorldPosition(new T.Vector3())
+  update({ ...frontal, crush: 1.63 })
+  const final = wheel.getWorldPosition(new T.Vector3())
+  assert.ok(Math.abs(final.x - initial.x - 0.34) < 1e-6)
+  assert.ok(new T.Box3().setFromObject(legs, true).min.x > -0.23)
+  update({ ...frontal, impactTime: -1, crush: 0 })
+  assert.deepEqual(legs.morphTargetInfluences, [0, 0])
   dispose()
 })

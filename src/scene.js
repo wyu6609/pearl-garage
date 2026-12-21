@@ -614,7 +614,7 @@ export function createScene(canvas) {
       grid.visible = false
       vapor.update(5, 0)
       vehicle.rotation.y = 0
-      stage ??= makeCrashStage(scene, body, wheels, carParts, free.bikes)
+      stage ??= makeCrashStage(scene, body, wheels, carParts, shadow, free.bikes)
       stage.update(camera, test, free.reduced)
       fill.position.set(-1, 3, 5)
       fill.intensity = 1.25

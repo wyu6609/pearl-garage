@@ -1,5 +1,6 @@
 import React, { useLayoutEffect, useRef, useState } from 'react'
 import {
+  ChevronDown,
   Gamepad2,
   Maximize,
   Minimize,
@@ -63,33 +64,70 @@ function Wheel() {
     </svg>
   )
 }
-export function DriveButton({ trigger, start, load, freeTrigger, startFree }) {
+export function DriveButton({
+  root,
+  trigger,
+  toggle,
+  open,
+  start,
+  load,
+  startFree,
+  mode,
+  cabin,
+  sound,
+  audioError,
+}) {
   const busy = load === 'loading'
+  const status =
+    mode === 'gas' ? 'Engine on' : mode !== 'off' ? 'EV ready' : cabin ? 'Hybrid off' : ''
   return (
-    <div className="drive-entry">
+    <div className="drive-entry" ref={root}>
       <button
         type="button"
         ref={trigger}
-        aria-label="Drive"
-        title="Drive the New York and New Jersey scenic loop"
+        aria-label="Drive modes"
+        aria-describedby={status ? 'hybrid-status' : undefined}
+        aria-expanded={open}
+        aria-controls={open ? 'drive-modes' : undefined}
         aria-busy={busy}
-        onClick={start}
+        aria-disabled={busy}
+        onClick={busy ? undefined : toggle}
       >
         {busy ? <LoaderCircle size={18} /> : <Wheel />}
         {busy ? 'Loading' : 'Drive'}
+        <span id="hybrid-status" role="status" data-mode={mode}>
+          {status}
+        </span>
+        <ChevronDown size={15} aria-hidden="true" />
       </button>
-      <button
-        type="button"
-        className="free-entry"
-        ref={freeTrigger}
-        onClick={startFree}
-        aria-label="Free drive"
-        title="Practice on the circuit and parking course with arrow keys or drag"
-        disabled={busy}
-      >
-        <Gamepad2 size={19} aria-hidden="true" /> Free drive
-      </button>
-      {load === 'error' && <span role="alert">Road unavailable. Reload the page to retry.</span>}
+      {open && (
+        <div id="drive-modes" role="group" aria-label="Choose a drive">
+          <button type="button" aria-label="Drive" onClick={start}>
+            <Wheel />
+            <span>
+              Drive<small>Scenic loop</small>
+            </span>
+          </button>
+          <button type="button" aria-label="Free drive" onClick={startFree}>
+            <Gamepad2 size={20} aria-hidden="true" />
+            <span>
+              Free drive<small>Practice &amp; crash lab</small>
+            </span>
+          </button>
+          {mode !== 'off' && !audioError && (
+            <small
+              className="drive-note"
+              title={sound ? 'Four-cylinder simulation with Toyota Prius C recordings' : undefined}
+            >
+              {sound ? '2.5L simulation' : 'Simulated idle'}
+            </small>
+          )}
+        </div>
+      )}
+      {load === 'error' && !open && (
+        <span role="alert">Road unavailable. Reload the page to retry.</span>
+      )}
+      {audioError && !open && load !== 'error' && <span role="status">Sound unavailable</span>}
     </div>
   )
 }
@@ -148,7 +186,11 @@ export function DriveControls({
       el.removeEventListener('keydown', keys)
       document.removeEventListener('fullscreenchange', resize)
       if (document.fullscreenElement === el) document.exitFullscreen().catch(() => {})
-      if (button?.isConnected) button.focus({ preventScroll: true })
+      // Let React remove the driving state and restore the controls first.
+      queueMicrotask(() => {
+        if (button?.isConnected && !button.closest('[data-driving="true"]'))
+          button.focus({ preventScroll: true })
+      })
     }
   }, [controls, stage, trigger])
   useLayoutEffect(() => {

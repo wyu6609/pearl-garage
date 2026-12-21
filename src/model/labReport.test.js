@@ -9,6 +9,9 @@ test('The game rating loses stars for motion and cabin intrusion, with a floor o
   assert.equal(labStars([0, 0, 0, 0], 0), 5)
   assert.equal(labStars([50, 100, 50, 100], 0), 4)
   assert.equal(labStars([50, 100, 50, 100], 220), 3)
+  assert.equal(labStars([0, 0, 0, 0], 0, 770), 5)
+  assert.equal(labStars([0, 0, 0, 0], 0, 1170), 4)
+  assert.equal(labStars([0, 0, 0, 0], 0, 1630), 3)
   assert.equal(labStars([400, 400, 400, 400], 300), 1)
 })
 
@@ -57,7 +60,10 @@ test('Scores, head travel, peak damage and bag count respond to the selected lau
     assert.equal(low.bags, 0)
     assert.ok(low.stars > fast.stars)
     assert.ok(low.deformation < standard.deformation)
-    assert.equal(fast.deformation, standard.deformation)
+    assert.ok(standard.deformation < measure(100).deformation)
+    assert.ok(measure(100).deformation < fast.deformation)
+    assert.equal(fast.deformation, side ? 620 : 1630)
+    assert.equal(fast.stars, 1)
     assert.ok(fast.travel.every((value, i) => value > low.travel[i]))
   }
   driver.dispose()

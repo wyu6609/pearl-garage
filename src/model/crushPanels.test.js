@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Vector3 } from 'three'
-import { maxCrush, nose } from '../crashTest.js'
-import { cowlX, fold } from './crushPanels.js'
+import { maxCrush, nose, frontalProfile, frontalBody, crushAtContact } from '../crashTest.js'
+import { cowlX, fold, frontalOffsets } from './crushPanels.js'
 
 function displacement(part, x, y, z, stage = 1) {
   return fold(new Vector3(), x, y, z, part, stage)
@@ -59,4 +59,40 @@ test('folding separates the panel seam, flares the wings and clears the grille o
   const grille = displacement('frontBumperGrille', -2.22, 0.8, 0.05)
   const backing = displacement('inspectionBacking', -2.22, 0.8, 0.05)
   assert.ok(backing.x - grille.x > 0.2 && grille.y < -0.06)
+})
+
+test('rail bottoming loads the cabin and buckles the tail without crushing the rear as far as the front', () => {
+  const stroke = frontalProfile(150).peakCrush
+  const at = (x, y, z) => displacement('body', x, y, z, 1.5)
+  const seat = frontalOffsets(stroke)
+  assert.ok(Math.abs(seat.buckle - 1) < 1e-6)
+  assert.ok(at(-0.5, 1.04, 0.39).x > seat.seatX)
+  assert.ok(at(2.2, 0.8, 0.5).x < seat.rearX)
+  assert.ok(Math.abs(at(2.2, 0.8, 0.5).x) < 0.4)
+  assert.ok(at(0.29, 1.65, 0).y - at(0.01, 1.65, 0).y > 0.12)
+  assert.ok(at(-0.54, 0.65, 0.83).z > 0.12)
+  assert.equal(frontalOffsets(maxCrush).buckle, 0)
+})
+
+test('the pleated bonnet clears the barrier through the compression pulse and rear axle lift', () => {
+  for (const mph of [75, 100, 125, 150]) {
+    const { pulse } = frontalProfile(mph)
+    for (const t of [pulse * 0.6, pulse * 0.83, pulse, 0.1, 0.15, 0.22, 0.29, 0.35, 0.4]) {
+      const crush = crushAtContact(t, mph)
+      if (crush <= maxCrush) continue
+      const { pitch } = frontalBody({ mph, impactTime: t })
+      const { buckle } = frontalOffsets(crush)
+      for (const z of [-0.68, -0.19, 0, 0.26, 0.68])
+        for (let i = 0; i <= 50; i++) {
+          const x = -2.16 + i * 0.02,
+            y = 1.045 + 0.14 * (i / 50)
+          const d = displacement('hood', x, y, z, 1).lerp(
+            displacement('hood', x, y, z, 1.5),
+            buckle,
+          )
+          const tip = (x + d.x) * Math.cos(pitch) - (y + d.y - 0.46) * Math.sin(pitch)
+          assert.ok(tip > crush - nose)
+        }
+    }
+  }
 })

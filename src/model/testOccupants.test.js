@@ -105,7 +105,8 @@ test('speed scales all four skull traces and lap motion, with identical poses du
   const driver = makeCrashDummy()
   const passengers = makeTestOccupants()
   const seats = [driver.root, ...passengers.root.children]
-  const start = seats.map(temple)
+  const relative = (seat) => temple(seat).sub(seat.position)
+  const start = seats.map(relative)
   const hands = seats.slice(1).map((seat) => seat.getObjectByName('ATD grip'))
   const home = hands.map((hand) => hand.position.clone())
   for (const side of [0, 1, -1]) {
@@ -124,7 +125,7 @@ test('speed scales all four skull traces and lap motion, with identical poses du
       driver.update(test)
       passengers.update(test)
       assert.deepEqual(seats.map(temple), traces)
-      const travel = traces.map((p, i) => p.distanceTo(start[i]))
+      const travel = seats.map((seat, i) => relative(seat).distanceTo(start[i]))
       assert.ok(travel.every((d, i) => d > lastHeads[i] && d < 0.34))
       assert.ok(traces.every((p) => Math.abs(p.z) < 0.56 && p.y > 1.1 && p.y < 1.48))
       const handTravel = hands.map((hand, i) => hand.position.distanceTo(home[i]))
@@ -132,6 +133,46 @@ test('speed scales all four skull traces and lap motion, with identical poses du
       lastHeads = travel
       lastHands = handTravel
     }
+  }
+  driver.dispose()
+  passengers.dispose()
+})
+
+test('severe crush moves the seats, recovers from recoil and leaves the rigs folded through replay', () => {
+  const driver = makeCrashDummy()
+  const passengers = makeTestOccupants()
+  const seats = [driver.root, ...passengers.root.children]
+  const home = seats.map((seat) => seat.position.clone())
+  const atRest = seats.map(temple)
+  const show = (test, measureOnly = false) => {
+    driver.update(test, measureOnly)
+    passengers.update(test, measureOnly)
+    return seats.map(temple)
+  }
+  for (const side of [0, 1, -1]) {
+    const test = { side, mph: 150, intrusion: side ? 0.62 : 0, crush: side ? 0 : 1.63 }
+    const recoil = show({ ...test, impactTime: 0.22 })
+    const finish = { ...test, impactTime: 0.85 }
+    const sampled = show(finish, true)
+    const down = show(finish)
+    assert.deepEqual(sampled, down)
+    for (const [i, seat] of seats.entries()) {
+      const rear = i > 1,
+        near = side === (i % 2 ? -1 : 1)
+      const offset = seat.position.clone().sub(home[i])
+      assert.ok(Math.abs(offset.x - (!side && !rear ? 0.2 : 0)) < 1e-7)
+      assert.ok(Math.abs(offset.z + side * (near ? (rear ? 0.1 : 0.3) : rear ? 0 : 0.05)) < 1e-7)
+      assert.ok(down[i].y < recoil[i].y - 0.1)
+      assert.ok(head(seat).rotation.z > 1)
+      assert.ok(down[i].x < recoil[i].x - 0.23)
+      assert.ok(
+        seat.children.filter((m) => m.name === 'ATD grip').every((m) => m.position.y < 0.88),
+      )
+      assert.ok(belt(seat, 36).distanceTo(belt(seat, 0)) > 0.16)
+    }
+    assert.deepEqual(show({ ...test, impactTime: 2 }), down)
+    assert.deepEqual(show({ side, mph: 150, impactTime: -1 }), atRest)
+    assert.deepEqual(show(finish), down)
   }
   driver.dispose()
   passengers.dispose()

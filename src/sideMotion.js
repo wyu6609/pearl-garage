@@ -16,15 +16,27 @@ export const peakTime = (2 * compression) / sideVelocity
 const restitution = 0.14
 const unload = 0.052
 
-// Above the mesh travel limit the same stroke occurs over a shorter
-// interval. The extra momentum still drives skid distance and yaw.
+// Second-stage folding of the cabin after the outer crush zones yield.
+// Both cars use this ramp so their contact surfaces move together.
+export function severeImpact(mph = impactMph) {
+  const u = Math.max(0, Math.min(1, (mph - impactMph) / 100))
+  return u * u * (3 - 2 * u)
+}
+
 export function sideProfile(mph = impactMph) {
   const v = mph * 0.44704
-  const scale = Math.min(1, impactMph / mph)
+  const first = Math.min(1, mph / impactMph)
+  const fold = severeImpact(mph)
+  const peakIntrusion = 0.29 * first + 0.33 * fold
+  const peakNoseCrush = 0.54 * first + 0.66 * fold
+  // The integral of closing velocity up to maximum compression is v*t/2.
+  const scale = ((peakIntrusion + peakNoseCrush) / compression) * (impactMph / mph)
   const end = (peakTime + unload) * scale
   const impulse = (v * (1 + restitution)) / inverseMass
   return {
     sideVelocity: v,
+    peakIntrusion,
+    peakNoseCrush,
     peakTime: peakTime * scale,
     unload: unload * scale,
     pulseEnd: end,
@@ -54,8 +66,9 @@ function pulse(t, { peakTime, unload, sideVelocity }) {
 }
 
 function slide(initial, decel, time) {
-  const t = Math.min(time, initial / decel)
-  return { v: Math.max(0, initial - decel * t), d: t * (initial - (decel * t) / 2) }
+  const stop = initial / decel
+  const t = Math.min(time, stop)
+  return { v: time >= stop ? 0 : initial - decel * t, d: t * (initial - (decel * t) / 2) }
 }
 
 // Physical seconds since first contact, independent of playback speed.
@@ -81,7 +94,8 @@ export function sideMotion(time, side, mph = impactMph) {
     (1 - Math.exp(-20 * t)) *
     Math.sin(12 * t) *
     Math.exp(-3.45 * t)
-  const intrusion = crush * (0.29 / compression)
+  const intrusion =
+    crush * (profile.peakIntrusion / (profile.peakIntrusion + profile.peakNoseCrush))
   return {
     side,
     hitX,

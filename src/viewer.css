@@ -454,52 +454,6 @@
   vertical-align: middle;
   margin-right: 7px;
 }
-.engine-status span {
-  background: #ffffffed;
-  border-radius: 18px;
-  padding: 5px 10px;
-}
-.orbit-stage[data-mode='off'] .drive-mode i {
-  background: #818794;
-  box-shadow: none;
-}
-.engine-status {
-  position: absolute;
-  top: 17px;
-  inset-inline: 20px;
-  pointer-events: none;
-  font-size: 12px;
-  color: var(--muted);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-.drive-mode {
-  color: #30343a;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-weight: 650;
-}
-.drive-mode i {
-  background: #168657;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  box-shadow: 0 0 0 4px #13865815;
-}
-[data-mode='gas'] .drive-mode i {
-  background: #3263c4;
-  box-shadow: 0 0 0 4px #3263c414;
-}
-
-@media (max-width: 790px) {
-  .engine-status {
-    font-size: 11px;
-    inset-inline: 12px;
-    top: 10px;
-  }
-}
 @media (max-height: 520px) and (min-width: 500px) {
   .door-menu {
     grid-template-columns: repeat(4, 1fr);
@@ -555,7 +509,7 @@
   stroke-width: 2.4;
 }
 
-/* A single fullscreen shortcut, outside the drag surface and the title hover area. */
+/* A single fullscreen shortcut, outside the drag surface. */
 .pearl-viewer .cinema-entry {
   position: absolute;
   right: max(12px, (100% - 1000px) / 2);

@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { sideProfile } from '../sideMotion.js'
 
 // Independent test buck. Dimensions in metres. The fixture moves down -X,
 // with a 2.75 m wheelbase and a 2.32 m nose datum at the impact rub strip.
@@ -14,8 +15,10 @@ const axle = 1.375,
   tire = 0.355,
   arch = 0.406,
   nose = 2.32,
-  maxDent = 0.54,
-  setback = 0.247
+  maxDent = sideProfile(50).peakNoseCrush,
+  fullDent = sideProfile(150).peakNoseCrush,
+  setback = 0.247,
+  tornAxle = 1.32
 const { smoothstep, clamp, lerp } = T.MathUtils
 const sides = [-1, 1]
 const tau = 2 * Math.PI
@@ -269,8 +272,22 @@ function coachwork() {
         b = roof[j]
       const window = j === 1 || j === roof.length - 1
       const top = (station, lo, hi) => samples(7, (t) => roofPoint(station, lerp(lo, hi, t)))
-      strip(window ? glass : dark, top(a, 0, 0.93), top(b, 0, 0.93))
-      strip(window ? amber : trim, top(a, 0.93, 1), top(b, 0.93, 1))
+      // Enough stations for the windscreen and leading roof edge to
+      // concertina back onto the cowl in a deep impact.
+      const divisions = j === 1 ? 12 : j <= 4 ? 4 : 1
+      for (const [lo, hi, color] of [
+        [0, 0.93, window ? glass : dark],
+        [0.93, 1, window ? amber : trim],
+      ]) {
+        const from = top(a, lo, hi),
+          to = top(b, lo, hi)
+        let previous = from
+        for (let part = 1; part <= divisions; part++) {
+          const next = from.map((p, i) => blend(p, to[i], part / divisions))
+          strip(color, previous, next)
+          previous = next
+        }
+      }
       const line = (station, u) =>
         blend(side(station[0], belt(station[0])), roofPoint(station, 1), u)
       const edge = (t, u) => blend(line(a, u), line(b, u), t)
@@ -341,7 +358,14 @@ function coachwork() {
             y = belt(x)
           return panel(x, y + h * Math.sin(Math.PI * t) * (end < 0 ? 1 : 0.18), s * width(y) * u)
         })
-      strip(amber, hood(0, 0.022), hood(0.67, 0.018))
+      if (end < 0) {
+        let last = hood(0, 0.022)
+        for (let i = 1; i <= 8; i++) {
+          const next = hood((0.67 * i) / 8, lerp(0.022, 0.018, i / 8))
+          strip(amber, last, next)
+          last = next
+        }
+      } else strip(amber, hood(0, 0.022), hood(0.67, 0.018))
       strip(amber, hood(0.67, 0.018), hood(0.77, 0.039))
       strip(amber, hood(0.77, 0.039), hood(0.85, 0.036))
       strip(end < 0 ? dark : amber, hood(0.85, 0.036), hood(0.86, 0.035))
@@ -434,6 +458,64 @@ function coachwork() {
   return build()
 }
 
+// Second-stage target after the forward rails have bottomed. Keep the
+// centre of contact on the moving door skin. Recess the flanks around the
+// B-pillar and the two stiffer wheel housings on the struck car.
+function deepFold(target, i, x, y, z, side) {
+  const w = Math.abs(z),
+    signed = side * z
+  const wave = Math.sin(16 * x + 7 * z - 9 * y)
+  const buckle = Math.sin(35 * x + 4 * y + 11 * z)
+  const wing = smoothstep(w, 0.52, 0.62) * (1 - smoothstep(y, 0.77, 0.995))
+  const across = Math.min(0.583, 0.59 * Math.max(0, w - 0.055) + 0.073 * smoothstep(w, 0.42, 0.92))
+  const post = 0.058 * (1 - smoothstep(Math.abs(signed + 0.34), 0.02, 0.14))
+  const edge = 0.148 * (1 - smoothstep(y, 0.26, 0.635)) + 0.107 * smoothstep(y, 0.665, 0.95)
+  const contact = -nose + fullDent + across + post + edge * (1 - wing * 0.81)
+  const front = smoothstep(-x, 1.08, 2.265)
+  const cabin = 1 - smoothstep(x, -0.5, 1.05)
+  const roof = smoothstep(y, 0.952, 1.518)
+  // An offset V across the bonnet, followed by an opposing fold at the
+  // firewall and a kink in the leading roof rail.
+  const ridge = Math.max(
+    0,
+    1 - Math.abs(x + 1.73 - 0.093 * signed + 0.062 * Math.sin(7 * z)) / 0.368,
+  )
+  const hood = smoothstep(y, 0.819, 0.964) * (1 - 0.47 * smoothstep(w, 0.61, 0.914))
+  const cowl = x + cabin * (1.033 - 0.33 * roof)
+  const folded = lerp(cowl, contact, front) + hood * ridge * (0.168 + 0.093 * wave)
+  const apron = lerp(contact, -1.81 + tornAxle, clamp((x + nose) / 0.51, 0, 1))
+  const sill =
+    x <= -0.934 ? x + tornAxle : lerp(-0.934 + tornAxle, 0.962, clamp((x + 0.934) / 1.896, 0, 1))
+  const skirt = x < -1.81 ? apron : x < 0.962 ? sill : x
+  const pinch = smoothstep(-x, 0.21, 0.93)
+  const kick = smoothstep(-x, 0.72, 1.07)
+  const crush = (1 - wing) * cabin
+  const crease = 0.047 * wave + 0.031 * buckle
+  const down = roof * cabin * (0.217 + 0.117 * Math.sin(8 * x - 2 * z) + 0.047 * side * z)
+  // Keep the tread pocket open as its control arm tears rearward.
+  const splay = smoothstep(w, 0.59, 0.895)
+  const lip = kick * wing * (0.13 * splay - 0.23 * (1 - splay))
+  const bulge = pinch * (0.08 + 0.116 * buckle + 0.047 * wave) + 0.05 * wave * cabin
+  const vent = wing * smoothstep(-x, 1.949, 2.19)
+  const curl = vent * (0.078 * Math.sin(18 * y + 4 * signed) + 0.128 * (y - 0.551))
+  const outside = smoothstep(w, 0.034, 0.173)
+  target.setXYZ(
+    i,
+    Math.max(
+      -nose + fullDent,
+      lerp(folded, skirt, wing) + crush * 0.029 * wave * outside + curl * 0.48,
+    ),
+    y +
+      0.633 * hood * ridge * (1 + 0.14 * wave) +
+      crush * crease -
+      down +
+      0.058 * wing * kick * smoothstep(y, 0.32, 0.7) -
+      0.087 * front * (1 - smoothstep(y, 0.21, 0.48)) +
+      vent * 0.057 * Math.sin(20 * signed - 4 * y),
+    z + Math.sign(z) * (lip + splay * bulge * (1 - 0.76 * wing) + curl),
+  )
+}
+
 // Blend from the wheelhouse to the crush rail and buckle the hood upward.
 // Keep every vertex behind the striker's moving contact plane.
 function crumple(g) {
@@ -441,56 +523,85 @@ function crumple(g) {
     n = g.attributes.normal
   g.morphAttributes.position = []
   g.morphAttributes.normal = []
-  for (const side of sides) {
-    const folded = p.clone()
-    for (let i = 0; i < p.count; i++) {
-      const x = p.getX(i),
-        y = p.getY(i),
-        z = p.getZ(i)
-      if (x > -0.38) continue
-      const f = 0.36 * smoothstep(-x, 0.81, 1.81) + 0.64 * clamp((-x - 1.81) / 0.51, 0, 1)
-      const kink = Math.max(0, 1 - Math.abs(x + 1.71 + 0.044 * Math.sin(8 * z)) / 0.435)
-      const bow =
-        smoothstep(y, 0.851, 0.952) * kink * (1 - 0.76 * smoothstep(Math.abs(z), 0.58, 0.91))
-      const corner = smoothstep(Math.abs(z), 0.61, 0.858) * smoothstep(-x, 1.32, 1.91)
-      const wrinkle = Math.sin(21 * y - 9 * z + 27 * x)
-      // A shallow imprint of the stiffer B-pillar changes sides between
-      // tests. The wings retreat further than the skin at the impact centre.
-      const wrap = 0.181 * smoothstep(Math.abs(z), 0.06, 0.56)
-      const post = 0.245 * (1 - smoothstep(Math.abs(z * side + 0.343), 0.05, 0.215))
-      const skirt = 0.161 * (1 - smoothstep(y, 0.26, 0.55)) + 0.084 * smoothstep(y, 0.76, 1)
-      const retreat = Math.max(wrap, post, skirt) * smoothstep(-x, 1.69, 2.29)
-      // Translate the wheelhouse with its hub. The apron concertinas
-      // into the remaining gap ahead of the wheel instead of folding
-      // through the tread. Let the sill absorb the rearward movement.
-      const wheelhouse = smoothstep(Math.abs(z), 0.51, 0.618) * (1 - smoothstep(y, 0.79, 0.928))
-      const atArch = smoothstep(-x, 0.38, 0.936)
-      const archX = x + setback * atArch
-      const apron = lerp(
-        -nose + maxDent + wrap,
-        -1.809 + setback,
-        clamp((x + nose) / (nose - 1.809), 0, 1),
-      )
-      const flank = x < -1.809 ? apron : archX
-      const centre = Math.max(-nose + maxDent, x + maxDent * f + 0.012 * corner * wrinkle) + retreat
-      const lift = wheelhouse * atArch * smoothstep(y, 0.34, 0.72)
-      folded.setXYZ(
+  const color = g.attributes.color
+  const damaged = color.clone()
+  g.morphAttributes.color = [color, color, damaged, damaged]
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i),
+      z = p.getZ(i),
+      y = p.getY(i)
+    // Whitening from fractures in the lower laminated windscreen.
+    if (y > 1.012 && x < -0.61 && color.getZ(i) - color.getX(i) > 0.028) {
+      const frost = 0.12 * (1 - smoothstep(y, 1.08, 1.51)) * (1 + 0.93 * Math.sin(53 * x + 21 * z))
+      damaged.setXYZ(
         i,
-        lerp(centre, flank, wheelhouse),
-        y +
-          0.313 * bow +
-          0.026 * lift +
-          (1 - wheelhouse) * 0.035 * corner * wrinkle -
-          0.062 * f * (1 - smoothstep(y, 0.26, 0.7)),
-        z + Math.sign(z) * corner * (0.067 + 0.034 * wrinkle),
+        color.getX(i) + frost * 0.84,
+        color.getY(i) + frost * 0.92,
+        color.getZ(i) + frost,
       )
     }
-    g.setAttribute('position', folded)
-    g.deleteAttribute('normal')
-    g.computeVertexNormals()
-    g.morphAttributes.position.push(folded)
-    g.morphAttributes.normal.push(g.attributes.normal)
+    if (x > -1.2) continue
+    // Broken light guides go dark. Expose bare aluminum at the creases.
+    if (color.getX(i) > 1) damaged.setXYZ(i, 0.061, 0.079, 0.095)
+    else if (color.getX(i) > 0.85 && Math.sin(35 * x + 11 * z) > 0.87)
+      damaged.setXYZ(i, 0.285, 0.298, 0.31)
   }
+  for (const severity of [false, true])
+    for (const side of sides) {
+      const folded = p.clone()
+      for (let i = 0; i < p.count; i++) {
+        const x = p.getX(i),
+          y = p.getY(i),
+          z = p.getZ(i)
+        if (severity) {
+          if (x < 1.05) deepFold(folded, i, x, y, z, side)
+          continue
+        }
+        if (x > -0.38) continue
+        const f = 0.36 * smoothstep(-x, 0.81, 1.81) + 0.64 * clamp((-x - 1.81) / 0.51, 0, 1)
+        const kink = Math.max(0, 1 - Math.abs(x + 1.71 + 0.044 * Math.sin(8 * z)) / 0.435)
+        const bow =
+          smoothstep(y, 0.851, 0.952) * kink * (1 - 0.76 * smoothstep(Math.abs(z), 0.58, 0.91))
+        const corner = smoothstep(Math.abs(z), 0.61, 0.858) * smoothstep(-x, 1.32, 1.91)
+        const wrinkle = Math.sin(21 * y - 9 * z + 27 * x)
+        // A shallow imprint of the stiffer B-pillar changes sides between
+        // tests. The wings retreat further than the skin at the impact centre.
+        const wrap = 0.181 * smoothstep(Math.abs(z), 0.06, 0.56)
+        const post = 0.245 * (1 - smoothstep(Math.abs(z * side + 0.343), 0.05, 0.215))
+        const skirt = 0.161 * (1 - smoothstep(y, 0.26, 0.55)) + 0.084 * smoothstep(y, 0.76, 1)
+        const retreat = Math.max(wrap, post, skirt) * smoothstep(-x, 1.69, 2.29)
+        // Translate the wheelhouse with its hub. The apron concertinas
+        // into the remaining gap ahead of the wheel instead of folding
+        // through the tread. Let the sill absorb the rearward movement.
+        const wheelhouse = smoothstep(Math.abs(z), 0.51, 0.618) * (1 - smoothstep(y, 0.79, 0.928))
+        const atArch = smoothstep(-x, 0.38, 0.936)
+        const archX = x + setback * atArch
+        const apron = lerp(
+          -nose + maxDent + wrap,
+          -1.809 + setback,
+          clamp((x + nose) / (nose - 1.809), 0, 1),
+        )
+        const flank = x < -1.809 ? apron : archX
+        const centre =
+          Math.max(-nose + maxDent, x + maxDent * f + 0.012 * corner * wrinkle) + retreat
+        const lift = wheelhouse * atArch * smoothstep(y, 0.34, 0.72)
+        folded.setXYZ(
+          i,
+          lerp(centre, flank, wheelhouse),
+          y +
+            0.313 * bow +
+            0.026 * lift +
+            (1 - wheelhouse) * 0.035 * corner * wrinkle -
+            0.062 * f * (1 - smoothstep(y, 0.26, 0.7)),
+          z + Math.sign(z) * corner * (0.067 + 0.034 * wrinkle),
+        )
+      }
+      g.setAttribute('position', folded)
+      g.deleteAttribute('normal')
+      g.computeVertexNormals()
+      g.morphAttributes.position.push(folded)
+      g.morphAttributes.normal.push(g.attributes.normal)
+    }
   g.setAttribute('position', p)
   g.setAttribute('normal', n)
   return g
@@ -545,16 +656,37 @@ export function makeImpactCar() {
   function update(test) {
     const t = Math.max(test.impactTime ?? 0, 0)
     // Pitch only the sprung mass. The tire patches and shadow stay grounded.
-    shell.rotation.z = Math.min(1.35, (test.mph ?? 50) / 50) * 0.051 * Math.sin(19 * t) * Math.exp(-6 * t)
-    const f = clamp((test.noseCrush ?? 0) / maxDent, 0, 1)
-    shell.morphTargetInfluences[0] = test.side < 0 ? f : 0
-    shell.morphTargetInfluences[1] = test.side < 0 ? 0 : f
+    shell.rotation.z =
+      Math.min(1.35, (test.mph ?? 50) / 50) * 0.051 * Math.sin(19 * t) * Math.exp(-6 * t)
+    const dent = test.noseCrush ?? 0
+    const f = clamp(dent / maxDent, 0, 1)
+    const deep = clamp((dent - maxDent) / (fullDent - maxDent), 0, 1)
+    const weights = shell.morphTargetInfluences
+    const side = test.side < 0 ? 0 : 1
+    weights.fill(0)
+    weights[side] = f - deep
+    weights[side + 2] = deep
+    shell.position.x = 0.62 * deep * Math.sin(shell.rotation.z)
+    const movement = setback * (f - deep) + tornAxle * deep
     for (const mesh of wheels) {
-      mesh.rotation.z = (test.travel ?? 0) / tire
-      if (mesh.position.x < 0) mesh.position.x = -axle + setback * f
+      const roll = (test.travel ?? 0) / tire
+      if (mesh.position.x >= 0) {
+        mesh.rotation.z = roll
+        continue
+      }
+      const s = mesh.scale.z
+      const hard = s === test.side
+      const tilt = (hard ? -0.248 : 0.16) * s * deep
+      const yaw = (hard ? 0.71 : 0.4) * s * deep
+      mesh.position.set(
+        -axle + movement,
+        tire * Math.cos(tilt) + 0.08 * Math.abs(Math.sin(tilt)),
+        s * (0.803 + 0.114 * deep),
+      )
+      mesh.rotation.set(tilt, yaw, roll, 'YXZ')
     }
-    shade.scale.x = 1 - (setback * f) / (2 * axle)
-    shade.position.x = (setback * f) / 2
+    shade.scale.x = 1 - movement / (2 * axle)
+    shade.position.x = movement / 2
   }
   function dispose() {
     root.removeFromParent()

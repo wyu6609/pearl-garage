@@ -244,3 +244,47 @@ test('speed determines release thresholds, release phase, dust density and fragm
     impact.dispose()
   }
 })
+
+test('severe impacts tear the bonnet, expose the compressed bay and restore the supports on replay', () => {
+  const { m, box, assembly, section, body } = makeKit()
+  section('hood', () => assembly('body', () => box(m.paint, [-1.68, 1.15, 0], [0.4, 0.04, 0.8])))
+  batchParts(body)
+  const bay = new T.Group()
+  bay.name = 'engine-bay'
+  bay.visible = false
+  body.add(bay)
+  const parts = body.children.slice()
+  const support = new T.Group()
+  support.userData.liftgateStrut = true
+  support.position.set(2.166, 1.124, 0.564)
+  const mat = new T.Group()
+  mat.name = 'Footwell lining'
+  body.add(support, mat)
+  const hood = body.getObjectByName('hood').children[0].children[0]
+  const home = hood.geometry
+  const impact = makeCrashDeformation(parts, 150)
+  const run = createCrashTest(1, 0, 150)
+  advanceCrashTest(run, contactTime + run.pulse * 20)
+  impact.update(run)
+  const released = impact.root.getObjectByName('hood right')
+  assert.equal(released.visible, true)
+  assert.ok(
+    hood.geometry.drawRange.count > 0 &&
+      hood.geometry.drawRange.count < home.attributes.position.count,
+  )
+  assert.equal(bay.visible, true)
+  assert.ok(bay.scale.x < 0.35 && bay.position.x - 2.23 * bay.scale.x > -run.x)
+  assert.ok(mat.position.x > 0.4 && support.position.x < 1.9)
+  impact.update(createCrashTest(2, 0, 150))
+  assert.equal(released.visible, false)
+  assert.equal(bay.visible, false)
+  assert.equal(mat.position.x, 0)
+  assert.equal(support.position.x, 2.166)
+  impact.update(run)
+  impact.dispose()
+  assert.equal(bay.visible, false)
+  assert.equal(bay.scale.x, 1)
+  assert.equal(bay.position.x, 0)
+  assert.equal(support.position.x, 2.166)
+  assert.equal(hood.geometry, home)
+})

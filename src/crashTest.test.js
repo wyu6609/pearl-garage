@@ -159,3 +159,21 @@ test('Speed settings keep invalid inputs out of the simulation and preserve 50 m
   assert.equal(createCrashTest(1, 0, NaN).mph, 50)
   assert.equal(createLabPreview(1, 92).mph, 92)
 })
+
+test('The crush stroke and permanent shortening grow at every speed with no barrier overshoot', () => {
+  let lastPeak = 0,
+    lastRest = 0
+  for (let mph = 5; mph <= 150; mph++) {
+    const run = createCrashTest(1, 0, mph)
+    seekCrashTest(run, contactTime + 20 * run.pulse)
+    assert.ok(Math.abs(run.crush - run.peakCrush) < 1e-8)
+    assert.ok(Math.abs(run.x + run.crush - nose) < 1e-8)
+    assert.ok(run.crush > lastPeak)
+    lastPeak = run.crush
+    seekCrashTest(run, run.finish)
+    assert.ok(run.crush < lastPeak && run.crush > lastRest)
+    assert.ok(run.x + run.crush > nose)
+    lastRest = run.crush
+  }
+  assert.ok(Math.abs(lastPeak - 1.63) < 1e-8 && lastRest > 1.55)
+})

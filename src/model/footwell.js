@@ -221,6 +221,7 @@ export function addFootwell(body) {
     for (let j = -4; j <= 4; j++)
       box(0x11151c, -0.724, 0.576, 0.596 + j * 0.012, 0.006, 0.201, 0.007, 0.002, 0.69)
   })
+  lining.name = 'Footwell lining'
   body.add(lining)
   function leg(right) {
     const calf = right ? shin : shin.clone()

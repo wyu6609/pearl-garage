@@ -1,6 +1,7 @@
 import { Vector3, Euler } from 'three'
-import { contactTime, finish as defaultFinish } from '../crashTest.js'
+import { contactTime, finish as defaultFinish, frontalBody, severeImpact } from '../crashTest.js'
 import { impactMph } from '../sideMotion.js'
+import { frontalOffsets } from './crushPanels.js'
 
 // Allow for a camera behind either end of the extended 236 m hall.
 const hallFar = 260
@@ -50,6 +51,9 @@ function frontal(test, aspect, auto) {
   const t = test.impactTime
   const wide = auto ? smooth(test.elapsed, 1.42, 1.55) : 1
   const approach = auto ? 1 - smooth(t, -3.2, 3) : 0
+  const follow = smooth(frontalOffsets(test.crush).buckle, 0, 0.65)
+  // On a deep hit the cowl reaches the wall before the rear tires land.
+  // Leave both the contact patch and the lifting axle in the frame.
   const detail = auto ? smooth(t, 0.032, 0.083) * (1 - smooth(t, 0.25, 0.55)) : 0
   return blend(
     pose(0.06, 1.35, 2.46, -0.24, 1.27, 0.43, Math.max(0.8, 1.08 / aspect)),
@@ -57,10 +61,10 @@ function frontal(test, aspect, auto) {
       -0.63 - 4.54 * approach,
       1.33 + 0.53 * approach + 0.68 * detail,
       8 - 1.55 * approach,
-      -0.54 - 0.73 * detail,
-      0.87,
+      -0.54 - 0.73 * detail + follow * (0.53 + 0.73 * detail),
+      0.87 + 0.17 * follow,
       0,
-      Math.max(3.55, 7.15 / aspect) * (1 - 0.42 * detail),
+      Math.max(3.55, 7.15 / aspect) * (1 - (0.42 - 0.33 * follow) * detail),
     ),
     wide,
   )
@@ -115,7 +119,10 @@ function crossing(test, aspect, auto) {
 
 // Keep the orbit inside the hall. Raising the view exposes more of the
 // vehicle's length, so allow extra headroom for an overhead inspection.
-function orbit(aspect, yaw, pitch, zoom, side, carYaw = 0) {
+function orbit(aspect, yaw, pitch, zoom, test) {
+  const side = test.side || 0
+  const carYaw = test.yaw ?? 0
+  const { buckle } = frontalOffsets(test.crush)
   const focus = smooth(zoom, 1, 1.3)
   const dx = Math.cos(pitch) * Math.sin(yaw)
   const dz = Math.cos(pitch) * Math.cos(yaw)
@@ -123,7 +130,7 @@ function orbit(aspect, yaw, pitch, zoom, side, carYaw = 0) {
   const offset = side ? -0.18 : -0.96
   const c = Math.cos(carYaw)
   const s = Math.sin(carYaw)
-  const x = 0.6 * dx + (offset * c + 0.45 * side * s) * focus
+  const x = 0.6 * dx + (offset * c + 0.45 * side * s) * focus + 0.51 * buckle
   const y = 0.61 + 0.18 * focus
   const z = 0.6 * dz + (0.45 * side * c - offset * s) * focus
   const overhead = smooth(pitch, 0.26, 0.95)
@@ -171,37 +178,48 @@ function inspectPose(test, aspect, base, endYaw, settled) {
   const a = input.anchor
   const movement = Math.max(Math.abs(yaw), Math.abs(pitch) * 1.8, Math.abs(Math.log(zoom)))
   a.amount = Math.max(a.amount, smooth(movement, 0, 0.45), smooth(test.elapsed - a.time, 0, 0.65))
-  const target = orbit(
-    aspect,
-    a.yaw + yaw,
-    clamp(a.pitch + pitch, 0.04, 1.25),
-    zoom,
-    test.side || 0,
-    test.yaw,
-  )
+  const target = orbit(aspect, a.yaw + yaw, clamp(a.pitch + pitch, 0.04, 1.25), zoom, test)
   return blend({ ...a.base, span: a.base.span / zoom }, target, a.amount)
 }
 
 // Cabin-mounted lens just below the rear-view mirror. Follow the sprung
 // body through pitch, roll and yaw. Looking around rotates in place.
 export function inside(camera, test, rear = false) {
-  const t = Math.max(0, test.impactTime)
-  const load = Math.min(1.35, (test.mph ?? impactMph) / impactMph)
-  const pitch = test.side ? 0 : load * 0.057 * Math.sin(17 * t) * Math.exp(-5 * t)
+  const motion = test.side ? null : frontalBody(test)
+  const pitch = motion?.pitch ?? 0
   const roll = test.roll ?? 0,
     yaw = test.yaw ?? 0
-  const eye = rear ? new Vector3(0.162, 1.355, 0) : new Vector3(-0.71, 1.397, 0)
-  const focus = new Vector3(rear ? 0.843 : -0.115, 1.2, 0)
+  // The seats travel with their own sections of the deformed floor.
+  // Keep each virtual lens tied to the row it records.
+  const seats = frontalOffsets(test.side ? 0 : test.crush)
+  const offset = rear ? seats.rearSeatX : seats.seatX
+  const eye = rear ? new Vector3(0.162 + offset, 1.355, 0) : new Vector3(-0.71 + offset, 1.397, 0)
+  const focus = new Vector3((rear ? 0.843 : -0.115) + offset, 1.2, 0)
   const look = rear ? test.rearLook : test.inspect
   const dir = focus.sub(eye)
   const depth = dir.length()
+  // The heads drop toward the dashboard on rebound. Ease back and lower
+  // the sightline as they settle, including the delayed rear row motion.
+  const collapse = severeImpact(test.mph) * smooth(test.impactTime, rear ? 0.21 : 0.16, 0.32)
+  // Keep the front lens close to the displaced mirror as the cowl folds.
+  const cowl = rear ? 0 : seats.buckle
+  eye.x += 0.028 * cowl - 0.1 * collapse * (1 - cowl)
+  eye.y += 0.128 * collapse * (1 - cowl)
+  eye.z -= ((test.side || 0) * (rear ? 0.076 : 0.155) + 0.083 * cowl) * collapse
   const bearing = Math.atan2(dir.z, dir.x) - (look?.yaw ?? 0)
-  const tilt = clamp(Math.asin(dir.y / depth) - (look?.pitch ?? 0), -1.25, 0.85)
+  const tilt = clamp(
+    Math.asin(dir.y / depth) +
+      cowl * (0.085 + 0.15 * collapse) -
+      (rear ? 0.36 : 0.48) * collapse -
+      (look?.pitch ?? 0),
+    -1.25,
+    0.85,
+  )
   dir.set(Math.cos(bearing) * Math.cos(tilt), Math.sin(tilt), Math.sin(bearing) * Math.cos(tilt))
   const chassis = new Euler(roll, yaw, pitch, 'YXZ')
   const translation = new Vector3(
-    0.46 * Math.sin(pitch),
-    -0.28 * pitch - 0.025 * Math.abs(roll),
+    motion?.x ?? 0,
+    motion?.y ?? -0.025 * Math.abs(roll),
     -0.46 * Math.sin(roll),
   )
   camera.position
@@ -211,12 +229,15 @@ export function inside(camera, test, rear = false) {
   camera.up.set(0, 1, 0).applyEuler(chassis)
   camera.lookAt(dir.applyEuler(chassis).add(camera.position))
   // Greater belt excursion brings the front dummies closer to the lens.
-  // Set the field once per run, without a zoom pulse during contact.
+  // Hold that framing through contact, then make room for both heads.
   const extra = rear || test.side ? 0 : 0.13 * smooth(test.mph ?? impactMph, impactMph, 80)
-  const span = Math.max(1.05, 1.8 / camera.aspect) * (1 + extra)
+  const span =
+    Math.max(1.05, 1.8 / camera.aspect) *
+    (1 + extra * (1 - collapse) + 0.21 * collapse + 0.198 * cowl)
   camera.fov = (Math.atan(span / (2 * depth)) * 360) / Math.PI
   camera.zoom = clamp(look?.zoom ?? 1, 0.72, 2.6)
-  camera.near = rear ? 0.055 : 0.267
+  // Clear the displaced front headrests in the rear feed.
+  camera.near = rear ? 0.055 + 0.32 * collapse : 0.267 - 0.082 * cowl
   camera.far = hallFar
   camera.updateProjectionMatrix()
   camera.updateMatrixWorld()
@@ -238,7 +259,7 @@ export function frameCrashCamera(camera, test, reduced) {
   const finish = auto ? (side ? smooth(1.46 - remaining, 0, 1.42) : smooth(time, 4.82, 1.84)) : 0
   let view = track
   if (finish) {
-    const end = orbit(aspect, endYaw, 0.3, 1, side)
+    const end = orbit(aspect, endYaw, 0.3, 1, test)
     view = side ? sideFinish(track, end, finish) : blend(track, end, finish)
   }
   if (test.inspect) view = inspectPose(test, aspect, view, endYaw, finish === 1)
@@ -259,6 +280,32 @@ export function frameCrashCamera(camera, test, reduced) {
   return test.inspect ? barrier * smooth(x + test.x, -0.2, 1.5) : barrier
 }
 
+// Cut away the folded sheet metal only during the cabin pass. The
+// exterior replay retains the original panels and all loose components.
+const cutaways = new WeakMap()
+function cabinCutaway(scene, test) {
+  if (!scene || test.side || frontalOffsets(test.crush).buckle <= 0.35) return []
+  if (!cutaways.has(test)) {
+    const objects = []
+    scene.traverse((part) => {
+      if (
+        part.userData.panel === 'hood' ||
+        part.material?.name === 'windshield' ||
+        [
+          'Impact debris',
+          'Front structure',
+          'engine-bay',
+          'Windshield wipers',
+          'Impact barrier',
+        ].includes(part.name)
+      )
+        objects.push(part)
+    })
+    cutaways.set(test, objects)
+  }
+  return cutaways.get(test).filter((part) => part.visible)
+}
+
 // Both feeds use the same frozen or running simulation pose. Render straight
 // to two disjoint scissor rectangles and always restore the full drawing area.
 export function splitCabin(renderer, scene, camera, test, width, height) {
@@ -267,6 +314,7 @@ export function splitCabin(renderer, scene, camera, test, width, height) {
   const h = horizontal ? height : Math.floor(height / 2)
   const aspect = camera.aspect
   const zoom = camera.zoom
+  const masked = cabinCutaway(scene, test)
   renderer.setScissorTest(true)
   function render(rear, x, y, wide, high) {
     renderer.setScissor(x, y, wide, high)
@@ -276,10 +324,12 @@ export function splitCabin(renderer, scene, camera, test, width, height) {
     renderer.render(scene, camera)
   }
   try {
+    for (const part of masked) part.visible = false
     render(false, 0, height - h, w, h)
     if (horizontal) render(true, w, 0, width - w, h)
     else render(true, 0, 0, w, height - h)
   } finally {
+    for (const part of masked) part.visible = true
     renderer.setScissorTest(false)
     renderer.setViewport(0, 0, width, height)
     renderer.setScissor(0, 0, width, height)

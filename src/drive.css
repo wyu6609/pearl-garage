@@ -1,38 +1,96 @@
 .drive-entry {
   position: absolute;
-  top: 12px;
-  left: max(16px, (100% - 1000px)/2);
-  display: flex;
-  gap: 10px;
-  align-items: center;
+  top: 10px;
+  left: max(16px, (100% - 1000px) / 2);
   z-index: 4;
 }
 .drive-entry button {
-  position: relative;
-  background: #fff;
-  color: var(--ink);
-  box-shadow: 0 2px 6px #24262c0a;
-  white-space: nowrap;
   display: flex;
-  gap: 8px;
   align-items: center;
-  justify-content: center;
+  gap: 8px;
+  color: var(--ink);
+  background: #fff;
   font-size: 14px;
   font-weight: 640;
-  height: 42px;
-  padding: 0 18px;
-  border-radius: 30px;
+  white-space: nowrap;
   transition: background 0.18s;
+}
+.drive-entry > button {
+  height: 42px;
+  padding: 0 13px 0 16px;
+  border-radius: 30px;
+  box-shadow: 0 2px 6px #24262c0a;
+}
+.drive-entry > button[aria-expanded='true'] svg:last-child {
+  transform: rotate(180deg);
+}
+#hybrid-status:empty {
+  display: none;
+}
+#hybrid-status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 560;
+  color: #444b56;
+  padding-left: 11px;
+  border-left: 1px solid #e1e3e7;
+}
+#hybrid-status::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #168657;
+}
+#hybrid-status[data-mode='gas']::before {
+  background: #3263c4;
+}
+#hybrid-status[data-mode='off']::before {
+  background: #818794;
+}
+.drive-entry > span,
+#drive-modes {
+  position: absolute;
+  top: calc(100% + 7px);
+  left: 0;
+  padding: 6px;
+  border-radius: 21px;
+  background: #fff;
+  width: 212px;
+  border: 1px solid #1519230e;
+  box-shadow: 0 6px 24px #15192316, 0 2px 5px #15192307;
+}
+.drive-entry > span {
+  padding: 10px;
+  font-size: 13px;
+}
+#drive-modes button {
+  width: 100%;
+  padding: 10px 13px;
+  gap: 12px;
+  border-radius: 15px;
+  text-align: left;
+}
+#drive-modes small {
+  display: block;
+  color: #5b626c;
+  font-size: 12px;
+  font-weight: 480;
+  margin-top: 2px;
+}
+#drive-modes .drive-note {
+  border-top: 1px solid #eceef1;
+  margin: 3px 10px;
+  padding-top: 8px;
 }
 @media (hover: hover) {
   .drive-entry button:hover {
     background: #f4f5f6;
   }
 }
-.drive-entry span {
-  font-size: 13px;
-}
-.drive-entry button[aria-busy='true'] svg {
+.drive-entry button[aria-busy='true'] svg:first-child {
   animation: load-road 0.7s linear infinite;
 }
 @keyframes load-road {
@@ -40,22 +98,26 @@
     transform: rotate(360deg);
   }
 }
-@media (hover: none), (any-pointer: coarse), (max-width: 790px) {
+@media (hover: none), (any-pointer: coarse) {
   .drive-entry {
     top: 6px;
     left: 50%;
     transform: translateX(-50%);
   }
-  .drive-entry button {
-    height: 40px;
-    padding: 0 16px;
-  }
-  .drive-entry span {
-    position: absolute;
-    top: 44px;
+  .drive-entry > span,
+  #drive-modes {
     left: 50%;
     transform: translateX(-50%);
-    width: 242px;
+  }
+  .drive-entry > button {
+    height: 40px;
+  }
+}
+@media (max-width: 390px) {
+  .drive-entry > button {
+    padding-inline: 10px;
+    font-size: 13px;
+    gap: 5px;
   }
 }
 .overview[data-intro='true'] .drive-entry {
@@ -439,12 +501,6 @@ body:has(.orbit-stage[data-full='true']) {
     height: 36px;
   }
 }
-@media (hover: hover) and (pointer: fine) and (max-width: 790px) {
-  .drive-entry {
-    left: 14px;
-    transform: none;
-  }
-}
 .pedal-pressure {
   position: absolute;
   left: 50%;
@@ -615,8 +671,4 @@ body:has(.orbit-stage[data-full='true']) {
 .cabin-switches button[data-control='navigation']:focus-visible {
   outline: 2px solid #a0e2ff;
   box-shadow: 0 0 0 4px #12213a;
-}
-@media (max-width: 390px) {
-  .drive-entry {gap: 6px}
-  .drive-entry button {padding-inline: 10px; font-size:13px; gap:5px}
 }

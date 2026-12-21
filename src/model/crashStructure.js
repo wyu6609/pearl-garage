@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { maxCrush, nose, frontalProfile } from '../crashTest.js'
-import { carrierRelease } from './crushPanels.js'
+import { carrierRelease, frontalOffsets, extraStroke } from './crushPanels.js'
 import { addFrontBumperParts } from './frontBumper.js'
 
 const { smoothstep, clamp } = T.MathUtils
@@ -186,10 +186,12 @@ export function makeCrashStructure(mph = 50) {
     root.visible = test.impactTime >= 0
     const f = root.visible ? clamp(test.crush / maxCrush, 0, 1) : 0
     front.morphTargetInfluences[0] = f
+    front.position.x = extraStroke * frontalOffsets(root.visible ? test.crush : 0).buckle
     const age = test.impactTime - lampBreak
     lead.visible = age >= 0
     if (!lead.visible) return
     lead.position.lerpVectors(anchor, bent, f)
+    lead.position.x += front.position.x
     lead.scale.set(
       0.72,
       0.18 + 0.82 * smoothstep(age, 0, 0.044),

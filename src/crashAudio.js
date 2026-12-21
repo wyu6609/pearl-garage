@@ -1,5 +1,5 @@
 import { frontalProfile, labSpeed } from './crashTest.js'
-import { sideProfile } from './sideMotion.js'
+import { sideProfile, peakTime } from './sideMotion.js'
 
 // The lab's sound is on its own bus. All timings are in display seconds,
 // so crushing metal remains audible during the high-speed camera shot.
@@ -93,7 +93,7 @@ function render(ctx, cue, mph = 50) {
     const threshold = slide ? 24 : 18
     const fragments = mph < threshold ? 0 : Math.min(1.5, (mph - threshold + 4) / (54 - threshold))
     const breakTime = impactOffset(
-      slide ? 0.038 * Math.min(1, 50 / mph) : 0.26 * frontalProfile(mph).pulse,
+      slide ? (0.038 * slide.peakTime) / peakTime : 0.26 * frontalProfile(mph).pulse,
     )
     ring(0.011, 46, 0.34, 0.21 * metal)
     ring(0.025, 229, 0.087, 0.14 * metal)

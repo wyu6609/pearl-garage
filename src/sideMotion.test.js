@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { sideMotion, peakTime, sideVelocity, gap } from './sideMotion.js'
+import { sideProfile, sideMotion, peakTime, sideVelocity, gap } from './sideMotion.js'
 import { makeSideTracks } from './model/sideTracks.js'
 import { Group } from 'three'
 
@@ -52,4 +52,27 @@ test('Four wheel tracks rewind with the same playhead', () => {
   update(-0.01)
   assert.equal(tracks.root.geometry.drawRange.count, 0)
   tracks.dispose()
+})
+
+test('Both sides share progressive compression and separate before sliding to rest', () => {
+  let lastDoor = 0,
+    lastNose = 0
+  for (let mph = 5; mph <= 150; mph++) {
+    const profile = sideProfile(mph)
+    for (const side of [-1, 1]) {
+      const peak = sideMotion(profile.peakTime, side, mph)
+      const rest = sideMotion(profile.stopTime + 0.01, side, mph)
+      assert.ok(Math.abs(peak.intrusion - profile.peakIntrusion) < 1e-8)
+      assert.ok(Math.abs(peak.noseCrush - profile.peakNoseCrush) < 1e-8)
+      assert.ok(peak.intrusion > lastDoor && peak.noseCrush > lastNose)
+      assert.ok(rest.intrusion < peak.intrusion && rest.intrusion > 0.9 * peak.intrusion)
+      assert.ok(side * rest.strikerZ > side * peak.strikerZ)
+      assert.equal(rest.lateralSpeed, 0)
+      assert.equal(rest.speed, 0)
+    }
+    lastDoor = profile.peakIntrusion
+    lastNose = profile.peakNoseCrush
+  }
+  assert.ok(Math.abs(lastDoor - 0.62) < 1e-8)
+  assert.ok(Math.abs(lastNose - 1.2) < 1e-8)
 })

@@ -1,4 +1,6 @@
 import * as T from 'three'
+import { severeImpact, sideProfile } from '../sideMotion.js'
+import { frontalOffsets } from './crushPanels.js'
 import { axis, columnTilt, hub } from './steering.js'
 
 const { PI, sin, cos } = Math
@@ -227,9 +229,9 @@ export function shoulderWebbing() {
   const edge = V(),
     p = V(),
     tangent = V()
-  function update(chest) {
+  function update(chest, anchorX = 0, anchorZ = 0) {
     for (const [i, [x, y, z, weight]] of stations.entries()) {
-      p.set(x, y, z)
+      p.set(i ? x : x + anchorX, y, i ? z : z + anchorZ)
       points[i].copy(p).lerp(p.applyMatrix4(chest.matrix), weight)
     }
     for (let i = 0; i <= 36; i++) {
@@ -247,7 +249,7 @@ export function shoulderWebbing() {
 }
 
 export function lowerBody(mat) {
-  return casting('ATD pelvis and legs', mat, ({ oval, drum, target, tube }) => {
+  const legs = casting('ATD pelvis and legs', mat, ({ oval, drum, target, tube }) => {
     for (const s of [-1, 1]) {
       const z = hub.z + 0.113 * s
       oval(orange, [-0.314, 0.745, z], [0.219, 0.082, 0.079], -0.12)
@@ -271,6 +273,29 @@ export function lowerBody(mat) {
       [0.094, 0.599, 0.677],
     ])
   })
+  // Fold the lower limbs as the footwell closes. The pelvis and lap
+  // webbing stay fixed to the seat while the knees rise above the floor.
+  const folded = legs.geometry.attributes.position.clone()
+  for (let i = 0; i < folded.count; i++) {
+    const x = folded.getX(i)
+    const y = folded.getY(i)
+    const weight = smoothstep(-x, 0.248, 0.53)
+    // Rotate the shins under the raised knee rather than pushing the toes
+    // through the rear face of the dashboard.
+    const angle = 0.89 * (1 - smoothstep(y, 0.635, 0.739))
+    const dx = x + 0.486,
+      dy = y - 0.751
+    folded.setX(i, -0.486 + dx * cos(angle) - dy * sin(angle) + 0.182 * weight)
+    folded.setY(i, 0.751 + dx * sin(angle) + dy * cos(angle) + 0.102 * weight)
+  }
+  const tucked = legs.geometry.attributes.position.clone()
+  for (let i = 0; i < tucked.count; i++) {
+    const z = tucked.getZ(i)
+    tucked.setZ(i, z - 0.114 * smoothstep(z, 0.24, 0.57) - 0.087 * smoothstep(z, 0.57, 0.7))
+  }
+  legs.geometry.morphAttributes.position = [folded, tucked]
+  legs.updateMorphTargets()
+  return legs
 }
 
 // Upper and lower arm lengths stay fixed. The elbow bends down and out
@@ -335,7 +360,7 @@ export function arm(side, mat, root) {
     part.quaternion.setFromRotationMatrix(matrix.makeBasis(cross, line, pole))
     part.position.copy(from)
   }
-  return function (chest, release, raise, settle, side, drift, lap = false) {
+  return function (chest, release, raise, settle, side, drift, lap = false, damage) {
     shoulder.copy(base).applyMatrix4(chest.matrix)
     wrist.set(
       -0.455 + 0.064 * release + 0.095 * settle,
@@ -349,17 +374,45 @@ export function arm(side, mat, root) {
       wrist.z -= 0.043 * release
     }
     if (lap) wrist.set(-0.355 - 0.06 * raise, 0.866 + 0.083 * raise, hub.z + s * 0.123 + drift)
+    if (damage) {
+      const { drop, buckle, sign, sideTuck } = damage
+      // Follow the collapsing column briefly, then let each wrist fall
+      // toward the seat edge with the elbow still on its two-link arc.
+      wrist.x += buckle * (lap ? 0.084 : 0.14) * (1 - drop)
+      wrist.y -= buckle * 0.05 * (1 - drop)
+      wrist.lerp(
+        bend.set(
+          -0.402 + 0.098 * buckle + 0.032 * s * sign,
+          s > 0 ? 0.707 : 0.819,
+          hub.z + s * (s > 0 ? 0.224 : 0.146),
+        ),
+        drop,
+      )
+      if (s > 0) wrist.z -= sideTuck * 0.154
+    }
     hand.position.copy(wrist)
     hand.rotation.set(
       lap ? s * 1.42 : -s * 0.39 * release,
       s * 0.27 * release,
       -0.24 * raise + 0.22 * settle,
     )
+    if (damage) {
+      hand.rotation.z += damage.drop * (1.18 + 0.26 * s * damage.sign)
+      hand.rotation.y += damage.drop * s * 0.57
+    }
     line.subVectors(wrist, shoulder)
-    const length = line.length()
+    const length = damage ? Math.min(line.length(), 0.4869) : line.length()
+    if (damage) {
+      line.setLength(length)
+      hand.position.copy(shoulder).add(line)
+    }
     line.divideScalar(length)
     const projection = (length * length + 0.25 ** 2 - 0.237 ** 2) / (2 * length)
     bend.set(0, -1, s * (lap ? 0.04 : side ? 0.28 - 0.34 * release : 0.28))
+    if (damage) {
+      bend.lerp(pole.set(0.46, -0.57, s * 0.9), damage.drop)
+      if (s > 0) bend.z -= damage.sideTuck * 0.78
+    }
     bend.addScaledVector(line, -bend.dot(line)).normalize()
     elbow
       .copy(shoulder)
@@ -394,9 +447,13 @@ function airbag() {
   mesh.rotation.z = columnTilt
   mesh.position.copy(hub).addScaledVector(axis, 0.046)
   mesh.frustumCulled = false
-  function update(t, motion) {
+  function update(t, motion, buckle) {
     mesh.visible = t > 0.013
     if (!mesh.visible) return
+    mesh.position.copy(hub).addScaledVector(axis, 0.046)
+    mesh.position.x += 0.14 * buckle
+    mesh.position.y -= 0.05 * buckle
+    mesh.scale.set(1 - 0.52 * buckle, 1 - 0.17 * buckle, 1)
     const deploy = smoothstep(t, 0.013, 0.041)
     const compress = smoothstep(t, 0.041, 0.097) * (1 - smoothstep(t, 0.098, 0.17))
     const vent = smoothstep(t, 0.095, 0.39)
@@ -451,9 +508,11 @@ function passengerBag(material) {
     })
   }
   pos.array.fill(0)
-  function update(t, motion) {
+  function update(t, motion, buckle) {
     mesh.visible = t > 0.013
     if (!mesh.visible) return
+    mesh.position.set(-0.722 + 0.254 * buckle, 1.153 - 0.06 * buckle, -hub.z)
+    mesh.scale.set(1 - 0.71 * buckle, 1 - 0.11 * buckle, 1)
     const fill = smoothstep(t, 0.013, 0.043)
     const load = smoothstep(t, 0.043, 0.09) * (1 - smoothstep(t, 0.095, 0.17))
     const vent = smoothstep(t, 0.098, 0.42)
@@ -463,7 +522,7 @@ function passengerBag(material) {
       const fold = gather * (0.006 + 0.016 * vent)
       pos.setXYZ(
         i,
-        fill * (depth * reach + fold),
+        fill * (depth * reach + fold + 0.067 * buckle * vent * smoothstep(reach, 0, 0.15)),
         fill * (rise * (1 - 0.49 * vent) - 0.27 * reach * vent + fold),
         fill * width * (1 - 0.21 * vent),
       )
@@ -527,14 +586,18 @@ function roofCurtains(material) {
     profile.push({ x, v, top, drop, reach, fold, thickness, crush, delay })
   }
   pos.array.fill(0)
-  const center = V()
-  function update(t, side, intrusion, dual, head) {
+  const center = V(),
+    shoulder = V()
+  function update(t, side, intrusion, dual, head, offsets, torso) {
     panel.visible = (!!side || dual) && t > 0.009
     opposite.visible = dual && panel.visible
     if (!panel.visible) return
     // The leading edge unrolls before the chambers round out. A damped
     // swing brings the hem back against the glass after the initial pulse.
-    if (side > 0) center.set(0, 0.102, 0).applyQuaternion(head.quaternion).add(head.position)
+    if (side > 0) {
+      center.set(0, 0.102, 0).applyQuaternion(head.quaternion).add(head.position)
+      shoulder.set(-0.106, 1.153, hub.z + 0.26).applyMatrix4(torso.matrix)
+    }
     const vent = smoothstep(t, 0.077, 0.43)
     const sway = 0.025 * sin(77 * (t - 0.034)) * Math.exp(-15 * Math.max(0, t - 0.034))
     for (let i = 0; i < profile.length; i++) {
@@ -543,14 +606,28 @@ function roofCurtains(material) {
       const pressure = smoothstep(t - delay, 0.014, 0.036) * (1 - 0.26 * vent)
       const hang = v * fill
       const width = thickness * pressure * (1 - 0.53 * intrusion)
-      const across = x - reach * hang
-      const height = top - hang * (drop + 0.019 * vent + fold)
+      const across =
+        x - reach * hang + offsets.buckle * (0.28 * (1 - smoothstep(x, -0.32, 0.61)) - 0.2)
+      const front = 1 - smoothstep(across, 0.15, 0.77)
+      const compressed =
+        offsets.slide * (0.05 + 0.117 * front) + offsets.buckle * (0.029 + 0.122 * front)
+      const height = top - compressed * (1 - 0.69 * hang) - hang * (drop + 0.019 * vent + fold)
       let z = 0.641 + hang * (0.088 + sway) + width + fill * fold * (1 + vent) - intrusion * crush
       // The driver's larger outboard excursion compresses the curtain.
       // Approximate the contact patch with a curved surface at the temple.
+      if (side) {
+        const hem = 1 - smoothstep(height, 1.12, 1.3)
+        const tuck = 0.2 + 0.112 * front + 0.232 * front * hem
+        z -= offsets.slide * (tuck - (side > 0 ? 0.3 : 0.05))
+      } else z -= offsets.buckle * front * 0.087
       if (side > 0 && across < 0.12) {
         const r2 = (across - center.x) ** 2 + (height - center.y) ** 2
-        z = Math.max(z, center.z + 0.102 + 0.12 * width - 2.7 * r2)
+        const arm = (across - shoulder.x) ** 2 + (height - shoulder.y) ** 2
+        z = Math.max(
+          z,
+          center.z + 0.102 + 0.12 * width - 2.7 * r2,
+          shoulder.z + 0.023 + 0.1 * width - 4 * arm,
+        )
       }
       pos.setXYZ(i, across, height, (side || 1) * z)
     }
@@ -612,6 +689,49 @@ export function restraintMotion(mph = 50, near = false) {
   return 1 + (near ? 0.13 : 0.32) * (1 - Math.exp(1 - ratio))
 }
 
+// Resolve seat displacements in the same frame as the deformed chassis.
+// The report samples the skull relative to each moving seat.
+export function seatOffsets(test) {
+  const severity = severeImpact(test.mph)
+  const offsets = frontalOffsets(test.side ? 0 : test.crush)
+  const slide =
+    test.side && severity
+      ? severity *
+        T.MathUtils.clamp((test.intrusion || 0) / sideProfile(test.mph).peakIntrusion, 0, 1)
+      : 0
+  return { ...offsets, severity, slide }
+}
+
+// Stagger the rebound, secondary fold and loose neck joint by seat. All
+// motion is a function of physical time, including when scrubbing backward.
+export function collapsedPose(t, crush, side, sign, rear = false) {
+  const { severity, buckle } = crush
+  if (!severity) return null
+  const driver = !rear && sign > 0
+  const delay = (rear ? 0.047 : 0) + (sign < 0 ? 0.023 : 0)
+  const time = t - delay
+  const recoil = severity * smoothstep(t, 0.105, 0.204) * (1 - smoothstep(t, 0.204, 0.31))
+  const fall = severity * smoothstep(time, 0.216, 0.55)
+  const bounce = severity * smoothstep(time, 0.54, 0.62) * (1 - smoothstep(time, 0.62, 0.742))
+  const loose = severity * smoothstep(time, 0.296, 0.774)
+  const drop = severity * smoothstep(time, 0.175, 0.491)
+  const toward = side ? -side * sign : sign > 0 ? -1 : 1
+  const pitch = rear ? (side ? 0.72 : 0.43) : side ? (driver ? 0.27 : 0.4) : driver ? 0.115 : 0.206
+  const fold = fall - 0.18 * bounce
+  return {
+    sign,
+    drop,
+    buckle,
+    sideTuck: !rear && side === sign ? crush.slide : 0,
+    pitch: pitch * fold - 0.033 * recoil,
+    roll: toward * (0.17 * fold + 0.055 * recoil),
+    sink: (rear ? 0.102 : 0.058) * fold,
+    tilt: toward * (0.19 * fall + 0.28 * loose - 0.14 * bounce),
+    nod: (rear ? 0.6 : driver ? 0.71 : 0.77) * fall - 0.2 * recoil + 0.18 * loose - 0.21 * bounce,
+    twist: sign * (0.22 * recoil + 0.36 * loose - 0.18 * bounce),
+  }
+}
+
 export function makeCrashDummy() {
   const root = new T.Group()
   root.name = 'Belted test dummy'
@@ -628,8 +748,9 @@ export function makeCrashDummy() {
     for (let i = 0; i < 5; i++)
       drum(i % 2 ? alloy : 0x45494e, [0, i * 0.017 + 0.009, 0], 0.047, 0.009)
   })
+  const legs = lowerBody(mat)
   root.add(
-    lowerBody(mat),
+    legs,
     torso,
     neck,
     head,
@@ -643,17 +764,27 @@ export function makeCrashDummy() {
   const arms = [arm(1, mat, root), arm(-1, mat, root)]
   const n = V(),
     up = V()
-  let lastTime, lastSide, lastIntrusion, lastMph
+  let lastTime, lastSide, lastIntrusion, lastMph, lastCrush
   function update(test, measureOnly = false) {
-    const t = T.MathUtils.clamp(test.impactTime, 0, 0.46)
+    const t = T.MathUtils.clamp(test.impactTime, 0, 0.85)
     const side = test.side || 0
     const intrusion = side ? T.MathUtils.clamp(test.intrusion || 0, 0, 0.32) : 0
     const mph = test.mph
-    if (t === lastTime && side === lastSide && intrusion === lastIntrusion && mph === lastMph)
+    if (
+      t === lastTime &&
+      side === lastSide &&
+      test.intrusion === lastIntrusion &&
+      mph === lastMph &&
+      test.crush === lastCrush
+    )
       return
+    lastCrush = test.crush
+    const crush = seatOffsets(test)
+    const damage = collapsedPose(t, crush, side, 1)
+    root.position.set(crush.seatX, 0, -side * crush.slide * (side > 0 ? 0.3 : 0.05))
     lastMph = mph
     lastSide = side
-    lastIntrusion = intrusion
+    lastIntrusion = test.intrusion
     lastTime = measureOnly ? undefined : t
     // A staged, illustrative response to deceleration. The belt takes up
     // first, the head lags the chest, then both rebound toward the seat.
@@ -669,22 +800,38 @@ export function makeCrashDummy() {
       side && side * (pulse(0.003, 0.071, 0.171) - 0.43 * pulse(0.132, 0.205, 0.36) + 0.19 * slump)
     const roll = lateral * (side > 0 ? 0.156 - 0.24 * intrusion : 0.31)
     const pitch = side ? angle * 0.26 : angle
-    torso.rotation.set(roll, 0, pitch)
-    torso.position.copy(hip).sub(n.copy(hip).applyQuaternion(torso.quaternion))
+    torso.rotation.set(roll + (damage?.roll || 0), 0, pitch + (damage?.pitch || 0))
+    torso.scale.z = 1 - 0.39 * (damage?.sideTuck || 0)
+    torso.position
+      .copy(hip)
+      .sub(n.copy(hip).multiply(torso.scale).applyQuaternion(torso.quaternion))
     torso.position.x -= (side ? 0.005 : 0.021) * load + 0.006 * slump
-    torso.position.y -= 0.012 * load + 0.006 * slump
+    torso.position.y -= 0.012 * load + 0.006 * slump + (damage?.sink || 0)
     torso.updateMatrix()
-    if (!measureOnly) belt.update(torso)
+    if (!measureOnly) {
+      legs.morphTargetInfluences[0] = crush.buckle
+      legs.morphTargetInfluences[1] = damage?.sideTuck || 0
+      belt.update(torso, -crush.seatX, side > 0 ? 0.056 * crush.slide : -0.05 * crush.slide)
+    }
     const nod = pulse(0.016, 0.096, 0.201) - 0.34 * pulse(0.167, 0.232, 0.36)
     neck.position.set(-0.11, 1.221, hub.z).applyMatrix4(torso.matrix)
     const lateralNod =
       side && side * (pulse(0.009, 0.086, 0.196) - 0.41 * pulse(0.159, 0.221, 0.39) + 0.15 * slump)
     const flex = side ? 0.21 * nod : nod
     neck.rotation.set(roll + 0.24 * lateralNod, 0, pitch + 0.184 * flex + 0.064 * slump)
+    if (damage) {
+      neck.rotation.x += damage.roll + 0.45 * damage.tilt
+      neck.rotation.z += damage.pitch + 0.51 * damage.nod
+    }
     up.copy(vertical).applyQuaternion(neck.quaternion)
     head.position.copy(neck.position).addScaledVector(up, 0.067)
     head.position.x -= 0.026
     head.rotation.set(roll + 0.43 * lateralNod, 0, pitch + 0.313 * flex + 0.13 * slump)
+    if (damage) {
+      head.rotation.x += damage.roll + damage.tilt
+      head.rotation.y = damage.twist
+      head.rotation.z += damage.pitch + damage.nod
+    }
     if (measureOnly) return
     // A parking knock keeps both grips on the wheel. Once a bag opens,
     // the hands release early, with less follow-through at lower speeds.
@@ -693,11 +840,21 @@ export function makeCrashDummy() {
     const raise = deploy ? pulse(0.03, 0.108, 0.27) : 0
     const drift = lateral * (side > 0 ? 0.029 : 0.115) * release
     for (const place of arms)
-      place(torso, release, side ? raise * 0.33 : raise, deploy ? slump : 0, side, drift)
+      place(
+        torso,
+        release,
+        side ? raise * 0.33 : raise,
+        deploy ? slump : 0,
+        side,
+        drift,
+        false,
+        damage,
+      )
     const front = deploy && !side ? t : 0
-    cushion.update(front, motion)
-    passenger.update(front, motion)
-    curtain.update(deploy ? t : 0, side, intrusion, !side && mph >= 50, head)
+    cushion.update(front, motion, crush.buckle)
+    passenger.update(front, motion, crush.buckle)
+    curtain.update(deploy ? t : 0, side, intrusion, !side && mph >= 50, head, crush, torso)
+    bolster.mesh.position.z = -side * (side > 0 ? 0.196 : 0.446) * crush.slide
     bolster.update(deploy ? t : 0, side, intrusion)
   }
   update({ impactTime: -1 })

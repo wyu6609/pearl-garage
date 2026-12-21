@@ -1,4 +1,13 @@
-import { gap, impactMph, sideMotion, sideVelocity, sideProfile } from './sideMotion.js'
+import {
+  gap,
+  impactMph,
+  sideMotion,
+  sideVelocity,
+  sideProfile,
+  severeImpact,
+} from './sideMotion.js'
+
+export { severeImpact }
 
 // Metres, seconds and m/s. The lab is a separate run, never a continuation
 // of crash damage or velocity on the practice course.
@@ -32,7 +41,9 @@ export const nose = 2.31
 export const velocity = sideVelocity
 const launchTime = (2 * (towStart - nose)) / velocity
 export const contactTime = 3 + launchTime
+// End of the engine-bay stroke at the default speed, before cabin folding.
 export const maxCrush = 0.77
+export const extraStroke = 0.86
 export const pulse = (2 * maxCrush) / velocity
 export const finish = contactTime + 7.4
 
@@ -44,7 +55,7 @@ export function labSpeed(value) {
 
 export function frontalProfile(mph = impactMph) {
   const velocity = mph * 0.44704
-  const peakCrush = maxCrush * Math.min(1, mph / impactMph)
+  const peakCrush = maxCrush * Math.min(1, mph / impactMph) + extraStroke * severeImpact(mph)
   return { velocity, peakCrush, pulse: (2 * peakCrush) / velocity }
 }
 
@@ -52,6 +63,26 @@ export function crushAtContact(time, mph = impactMph) {
   const { pulse, velocity } = frontalProfile(mph)
   const t = Math.max(0, Math.min(time, pulse))
   return velocity * 0.5 * (t + (pulse * Math.sin((Math.PI * t) / pulse)) / Math.PI)
+}
+
+// The rear axle lifts about the displaced front tires, then lands with
+// one smaller bounce. Keep this transform shared with the cabin cameras.
+export function frontalBody({ impactTime, mph = impactMph }) {
+  const t = Math.max(0, impactTime)
+  const load = severeImpact(mph)
+  const dive = Math.min(1.35, mph / impactMph) * 0.057 * Math.sin(17 * t) * Math.exp(-5 * t)
+  const hop = (start, span) => {
+    const u = (t - start) / span
+    return u > 0 && u < 1 ? 4 * u * (1 - u) : 0
+  }
+  const lift = load * (0.21 * hop(0.056, 0.49) + 0.036 * hop(0.546, 0.18))
+  const pitch = dive + lift
+  return {
+    pitch,
+    x: 0.46 * Math.sin(pitch),
+    y: -0.28 * dive + (1.095 - 0.88 * load) * Math.sin(lift),
+    lift,
+  }
 }
 
 export function createCrashTest(run, side = 0, speed = impactMph) {
@@ -108,7 +139,7 @@ export function seekCrashTest(test, elapsed) {
 }
 
 function evaluate(test, elapsed) {
-  const { mph, pulse, velocity, peakCrush, towStart, finish } = test
+  const { mph, velocity, towStart, finish } = test
   test.elapsed = Math.min(finish, Math.max(0, elapsed))
   test.observerTime = test.elapsed
   const t = test.elapsed - contactTime
@@ -140,22 +171,27 @@ function evaluate(test, elapsed) {
     test.crush = 0
     return
   }
-  const time = test.impactTime
+  Object.assign(test, frontalMotion(test.impactTime, test))
+}
+
+// Sample the same compression and rebound for the renderer and the four
+// seat traces. Here time is physical time since contact, independent of FPS.
+export function frontalMotion(time, { mph, pulse, velocity, peakCrush }) {
   if (time < pulse) {
-    // Integrated raised-cosine speed pulse. The nose shortens exactly as
-    // far as the cabin moves until the vehicle reaches zero velocity.
     const angle = (Math.PI * time) / pulse
-    test.speed = velocity * 0.5 * (1 + Math.cos(angle))
-    test.crush = crushAtContact(time, mph)
-    test.x = nose - test.crush
-  } else {
-    const u = Math.min(1, (time - pulse) / 0.68)
-    const rebound = (0.35 * peakCrush) / maxCrush
-    test.x = nose - peakCrush + rebound * u * u * (3 - 2 * u)
-    test.crush = Math.max(
-      nose - test.x,
-      peakCrush * (1 - (0.048 / maxCrush) * (1 - Math.exp(-24 * u))),
-    )
-    test.speed = u === 1 ? 0 : (-rebound * 6 * u * (1 - u)) / 0.68
+    const speed = velocity * 0.5 * (1 + Math.cos(angle))
+    const crush = crushAtContact(time, mph)
+    return { speed, crush, x: nose - crush }
   }
+  const u = Math.min(1, (time - pulse) / 0.68)
+  // Additional body collapse is plastic. Only the initial stroke unloads.
+  const elasticStroke = Math.min(maxCrush, peakCrush)
+  const rebound = (0.35 * elasticStroke) / maxCrush
+  const x = nose - peakCrush + rebound * u * u * (3 - 2 * u)
+  const crush = Math.max(
+    nose - x,
+    peakCrush - elasticStroke * (0.048 / maxCrush) * (1 - Math.exp(-24 * u)),
+  )
+  const speed = u === 1 ? 0 : (-rebound * 6 * u * (1 - u)) / 0.68
+  return { speed, crush, x }
 }
