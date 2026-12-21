@@ -71,7 +71,7 @@ With the bikes installed, tap the liftgate or choose **Trunk**. The mast tilts b
 
 ### Traveling with the cats
 
-Open the rear door behind the driver to see the two duffels on the folded seat. The opposite seat stays upright for the bike helmets. Four compact carriers sit in two rows, leaving open space along the sides of the trunk. The upper pair sits slightly farther forward to clear the sloping rear glass. Each has a cream vented shell, a taupe base and a wire gate. Each cat has its own coat pattern, breathing rhythm, blinks and ear movements.
+Open the rear door behind the driver to see the two duffels on the folded seat. The opposite seat stays upright for the bike helmets. Four compact carriers sit in two rows, leaving open space along the sides of the trunk. The upper pair sits slightly farther forward to clear the sloping rear glass. From the open hatch, the light blue and gray carriers sit above the orange and beige ones. Each has a vented shell, a darker base and a wire gate. Each cat has its own coat pattern, breathing rhythm, blinks and ear movements.
 
 With the hatch open, one cat may call and another may answer. In **Drive** and **Free drive**, calls become more urgent in short groups at 32 mph and settle down below 26 mph. The calls use [eight recordings of real cats](public/audio/CREDITS.txt). Use **Garage sounds** when parked or the speaker button during a trip. Reduced motion keeps the cats still.
 

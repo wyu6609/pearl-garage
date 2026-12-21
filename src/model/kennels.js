@@ -12,6 +12,8 @@ const mounts = [
 ]
 const sides = [-1, 1]
 const ivory = 0xe6dcd2
+// Hatch view, left to right on the upper tier, then the lower tier.
+const finishes = [0x83c6e6, 0x999fa7, 0xf48b3e, ivory]
 const taupe = 0x948479
 const rubber = 0x4c443f
 const steel = 0xc3bfb9
@@ -163,6 +165,7 @@ export function makeKennels() {
   // Tool each finish once in millimetres, then instance across the four
   // mounts. Bake depth shading into the cavity instead of adding lights.
   const plastic = [],
+    hardware = [],
     metal = [],
     fabric = [cushion()],
     handles = []
@@ -261,7 +264,7 @@ export function makeKennels() {
   for (const s of sides) {
     for (const z of [36, 84]) {
       add(
-        plastic,
+        hardware,
         taper(new RoundedBoxGeometry(9, 213, 8, 1, 2).translate(-235, 151, z * s)),
         0x34302e,
       )
@@ -269,12 +272,12 @@ export function makeKennels() {
     // Snap clips with separate pivot, thumb plate and lower release.
     box(plastic, taupe, 0, 135, 160 * s, 486, 9, 13, 3)
     box(plastic, ivory, 0, 146, 160 * s, 486, 12, 13, 3)
-    box(plastic, rubber, 0, 140, 160 * s, 482, 1.5, 12)
+    box(hardware, rubber, 0, 140, 160 * s, 482, 1.5, 12)
     for (const x of [-164, 164]) {
-      box(plastic, rubber, x, 141, 162 * s, 48, 40, 12, 4)
-      box(plastic, 0x847971, x, 140, 167 * s, 45, 27, 12, 4)
-      box(plastic, 0x9b9086, x, 155, 166 * s, 44, 12, 9, 2)
-      box(plastic, rubber, x, 4, 77 * s, 39, 8, 27, 4)
+      box(hardware, rubber, x, 141, 162 * s, 48, 40, 12, 4)
+      box(hardware, 0x847971, x, 140, 167 * s, 45, 27, 12, 4)
+      box(hardware, 0x9b9086, x, 155, 166 * s, 44, 12, 9, 2)
+      box(hardware, rubber, x, 4, 77 * s, 39, 8, 27, 4)
     }
     // Recess over the vents, following the dipped shoulder.
     const contour = new T.CatmullRomCurve3(
@@ -295,7 +298,7 @@ export function makeKennels() {
 
   // A recessed, folding handle. Only the unobstructed pair can stand up.
   for (const side of sides) {
-    box(plastic, rubber, side * 68, 294, 0, 20, 7, 31, 2)
+    box(hardware, rubber, side * 68, 294, 0, 20, 7, 31, 2)
   }
   const grip = new T.Shape()
   grip.moveTo(-76, 0).lineTo(-76, 29).quadraticCurveTo(-76, 54, -52, 54)
@@ -346,10 +349,10 @@ export function makeKennels() {
     }
   }
   bar(243, 147, -111, 181, 2.3)
-  box(plastic, rubber, 246, 147, -109, 16, 73, 31, 5)
-  box(plastic, 0x8b8179, 253, 147, -109, 8, 69, 28, 4)
+  box(hardware, rubber, 246, 147, -109, 16, 73, 31, 5)
+  box(hardware, 0x8b8179, 253, 147, -109, 8, 69, 28, 4)
   for (const z of [-115, -103]) {
-    box(plastic, 0x453e38, 257, 147, z, 2, 51, 8, 1)
+    box(hardware, 0x453e38, 257, 147, z, 2, 51, 8, 1)
     bar(259, 147, z, 51, 1.45)
   }
 
@@ -362,7 +365,16 @@ export function makeKennels() {
     root.add(part)
     return part
   }
-  batch('Carrier shells', plastic, { roughness: 0.46, metalness: 0.055 })
+  // Tint only the molded pieces. Relative to the original ivory, this
+  // keeps the darker trays, vent shading and the beige finish intact.
+  const resin = { roughness: 0.46, metalness: 0.055 }
+  const shells = batch('Carrier shells', plastic, resin)
+  const base = new T.Color(ivory)
+  finishes.forEach((finish, i) => {
+    const { r, g, b } = new T.Color(finish)
+    shells.setColorAt(i, new T.Color(r / base.r, g / base.g, b / base.b))
+  })
+  batch('Carrier hardware', hardware, resin)
   batch('Wire doors', metal, { roughness: 0.32, metalness: 0.48 })
   batch('Padded mats', fabric, { roughness: 0.93 })
   const carrying = batch('Folding handles', handles, { roughness: 0.52 })

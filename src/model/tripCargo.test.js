@@ -1,17 +1,22 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Box3, Group, Ray, Vector3 } from 'three'
+import { Box3, Color, Group, Ray, Vector3 } from 'three'
 import { addTripCargo } from './tripCargo.js'
 import { makeKennels } from './kennels.js'
 
 test('two compact carriers fit across each tier with clearance on both sides', () => {
   const { root, beds } = makeKennels()
-  const shells = root.getObjectByName('Carrier shells')
-  shells.geometry.computeBoundingBox()
-  const size = shells.geometry.boundingBox.getSize(new Vector3())
-  assert.equal(shells.count, 4)
+  const carrier = new Box3()
+  const pair = new Box3()
+  for (const name of ['Carrier shells', 'Carrier hardware']) {
+    const part = root.getObjectByName(name)
+    assert.equal(part.count, 4)
+    part.geometry.computeBoundingBox()
+    carrier.union(part.geometry.boundingBox)
+    pair.expandByObject(part)
+  }
+  const size = carrier.getSize(new Vector3())
   assert.ok(size.x < 0.52 && size.y <= 0.301 && size.z < 0.36)
-  const pair = new Box3().setFromObject(shells)
   assert.ok(pair.min.z > -0.37 && pair.max.z < 0.37)
   assert.ok(Math.abs(pair.min.y - 0.75) < 0.001)
   for (const i of [0, 2]) {
@@ -25,6 +30,33 @@ test('two compact carriers fit across each tier with clearance on both sides', (
   const lower = beds[2].position
   assert.ok(upper.x < lower.x)
   assert.ok(Math.abs(upper.y - lower.y - size.y) < 0.01)
+})
+
+test('carrier finishes read light blue, gray, orange, beige without tinting the fittings', () => {
+  const { root } = makeKennels()
+  const shells = root.getObjectByName('Carrier shells')
+  // Sample the unshaded brow above the door. The renderer multiplies its
+  // warm base color by each instance tint in linear space.
+  const { position, color } = shells.geometry.attributes
+  let brow = 0
+  while (brow < position.count && (position.getX(brow) < 0.215 || position.getY(brow) < 0.273)) {
+    brow++
+  }
+  assert.ok(brow < position.count && shells.material.vertexColors && shells.instanceColor)
+  const base = new Color().fromBufferAttribute(color, brow).multiply(shells.material.color)
+  const [blue, gray, orange, beige] = [0, 1, 2, 3].map((i) => {
+    const tint = new Color()
+    shells.getColorAt(i, tint)
+    return tint.multiply(base)
+  })
+  assert.ok(blue.b > blue.g && blue.g > blue.r && blue.g > 0.35)
+  assert.ok(gray.g > 0.15 && gray.g < 0.65)
+  assert.ok(Math.max(gray.r, gray.g, gray.b) - Math.min(gray.r, gray.g, gray.b) < 0.1)
+  assert.ok(orange.r > orange.g * 1.5 && orange.g > orange.b * 1.5)
+  assert.equal(beige.getHex(), 0xe6dcd2)
+  for (const name of ['Carrier hardware', 'Wire doors', 'Folding handles', 'Padded mats']) {
+    assert.equal(root.getObjectByName(name).instanceColor, null, name)
+  }
 })
 
 test('four individual cats stay clear of their carrier walls and each gate can be selected', () => {
