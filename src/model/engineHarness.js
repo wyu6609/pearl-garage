@@ -22,12 +22,12 @@ const forward = 0xe8ad30 // 82114
 const loom = [-210, 415, 0]
 const yAxis = new T.Vector3(0, 1, 0)
 
-export function addEngineHarness(add) {
+function fittings(add, section) {
   // Same millimetre datum as the head, ignition plugs, rail ends and cowl.
   function piece(name, color, g, move) {
     const metal = metals.has(color)
     add(
-      'engineWiring',
+      section,
       name,
       g.scale(0.001, 0.001, 0.001),
       color,
@@ -45,12 +45,21 @@ export function addEngineHarness(add) {
     if (axial) g.rotateZ(Math.PI / 2)
     piece(name, color, g.translate(...center), move)
   }
+  return { box, pin, piece }
+}
+
+export function addEngineHarness(add) {
+  // Keep solid components in Engine. Detachable plugs, clips and leads
+  // belong to the harness, even when they meet a component at rest.
+  const hardware = fittings(add, 'engineHardware')
+  const { box, pin } = hardware
+  const wiring = fittings(add, 'engineWiring')
 
   // Carry wrapped ribs and retaining bands with the loom as a single part.
   function cable(name, points, radius, color = boot, move = loom, clips = []) {
     const path = new T.CatmullRomCurve3(points.map((p) => new T.Vector3(...p)))
     const g = new T.TubeGeometry(path, points.length * 4, radius, 8)
-    piece(name, color, g, move)
+    wiring.piece(name, color, g, move)
     for (const t of clips) {
       const frame = new T.Quaternion().setFromUnitVectors(yAxis, path.getTangentAt(t))
       const p = path.getPointAt(t)
@@ -60,7 +69,7 @@ export function addEngineHarness(add) {
           .translate(0, i * 5, 0)
           .applyQuaternion(frame)
           .translate(p.x, p.y, p.z)
-        piece(name, i ? sleeve : ivory, ring, move)
+        wiring.piece(name, i ? sleeve : ivory, ring, move)
       }
     }
   }
@@ -158,10 +167,10 @@ export function addEngineHarness(add) {
     const plug = 'ECM lever connector ' + (s < 0 ? 'A' : 'B')
     const top = [235, 439, 640]
     box(ecu, boot, [x, 1017, 390], [74, 8, 30], pcm)
-    box(plug, casing, [x, 1032, 390], [72, 22, 35], top, 3)
-    box(plug, ivory, [x, 1045, 390], [52, 5, 41], top)
+    wiring.box(plug, casing, [x, 1032, 390], [72, 22, 35], top, 3)
+    wiring.box(plug, ivory, [x, 1045, 390], [52, 5, 41], top)
     for (const dz of [-19, 19]) {
-      box(plug, ivory, [x, 1037, 390 + dz], [26, 15, 3], top)
+      wiring.box(plug, ivory, [x, 1037, 390 + dz], [26, 15, 3], top)
       for (let i = -5; i <= 5; i++)
         box(ecu, brass, [x + i * 5, 1024, 390 + dz / 3], [1.5, 8, 1.5], pcm)
     }
@@ -187,10 +196,10 @@ export function addEngineHarness(add) {
     [835, 361],
     [732, -375],
   ]) {
-    pin('Firewall grommet', sleeve, [-1210, y, z], 26, 19, loom, 20, true)
-    pin('Firewall grommet', boot, [-1221, y, z], 19, 9, loom, 20, true)
+    wiring.pin('Firewall grommet', sleeve, [-1210, y, z], 26, 19, loom, 20, true)
+    wiring.pin('Firewall grommet', boot, [-1221, y, z], 19, 9, loom, 20, true)
     for (let i = 0; i < 5; i++)
-      pin(
+      wiring.pin(
         'Firewall grommet',
         i % 2 ? boot : sleeve,
         [-1228 - i * 5, y, z],
@@ -288,9 +297,9 @@ export function addEngineHarness(add) {
       [0.2, 0.46, 0.75],
     )
     const joint = side + ' front harness coupling'
-    box(joint, casing, apronEnd(s), [49, 29, 35], loom, 4)
-    box(joint, ivory, [-1845, 865, 605 * s], [12, 33, 40], loom)
-    box(joint, forward, [-1857, 865, 605 * s], [6, 28, 30], loom)
+    wiring.box(joint, casing, apronEnd(s), [49, 29, 35], loom, 4)
+    wiring.box(joint, ivory, [-1845, 865, 605 * s], [12, 33, 40], loom)
+    wiring.box(joint, forward, [-1857, 865, 605 * s], [6, 28, 30], loom)
     // Short breakouts at the cowl and lamp support.
     for (const [i, [start, x, y, z]] of [
       [shoulder, -1251, 945, 565],
@@ -300,31 +309,31 @@ export function addEngineHarness(add) {
     ].entries()) {
       const plug = side + ' apron connector ' + (i + 1)
       cable(main, [start, [(start[0] + x) / 2, y + 6, start[2]], [x, y, z * s]], 5, engineRoom)
-      box(plug, sleeve, [x, y, s * z], [24, 20, 27], loom, 2)
-      box(plug, ivory, [x, y + 10, z * s], [12, 4, 16], loom)
-      box(plug, engineRoom, [x - 12, y, z * s], [4, 16, 23], loom)
+      wiring.box(plug, sleeve, [x, y, s * z], [24, 20, 27], loom, 2)
+      wiring.box(plug, ivory, [x, y + 10, z * s], [12, 4, 16], loom)
+      wiring.box(plug, engineRoom, [x - 12, y, z * s], [4, 16, 23], loom)
     }
     // Crimped ground lug and a separate flanged bolt on each inner wing.
     const lug = side + ' apron ground'
     const terminal = [-1550, 934, 733 * s]
     cable(lug, [spur, [-1552, 934, 674 * s], [-1550, 934, 720 * s]], 5, engineRoom)
-    box(lug, brass, [-1550, 934, 718 * s], [11, 5, 16], loom)
-    box(lug, boot, [-1550, 934, 707 * s], [13, 12, 14], loom, 3)
+    wiring.box(lug, brass, [-1550, 934, 718 * s], [11, 5, 16], loom)
+    wiring.box(lug, boot, [-1550, 934, 707 * s], [13, 12, 14], loom, 3)
     const eye = new T.TorusGeometry(8, 3, 6, 16).rotateX(Math.PI / 2)
-    piece(lug, brass, eye.translate(...terminal), loom)
+    wiring.piece(lug, brass, eye.translate(...terminal), loom)
     const bolt = lug + ' bolt'
     const lift = [loom[0], loom[1] + 67, 0]
-    pin(bolt, darkSteel, [-1550, 927, 733 * s], 4, 23, lift)
-    pin(bolt, zinc, [-1550, 938, 733 * s], 11, 3, lift)
-    pin(bolt, zinc, [-1550, 943, 733 * s], 7, 7, lift, 6)
+    wiring.pin(bolt, darkSteel, [-1550, 927, 733 * s], 4, 23, lift)
+    wiring.pin(bolt, zinc, [-1550, 938, 733 * s], 11, 3, lift)
+    wiring.pin(bolt, zinc, [-1550, 943, 733 * s], 7, 7, lift, 6)
     const bracket = side + ' loom support'
     const mount = [loom[0], loom[1] - 64, 0]
-    box(bracket, darkSteel, [-1478, 909, 667 * s], [24, 5, 74], mount)
-    box(bracket, zinc, [-1478, 896, 702 * s], [24, 28, 5], mount)
+    wiring.box(bracket, darkSteel, [-1478, 909, 667 * s], [24, 5, 74], mount)
+    wiring.box(bracket, zinc, [-1478, 896, 702 * s], [24, 28, 5], mount)
     const clamp = new T.TorusGeometry(13, 3, 6, 16).rotateY(Math.PI / 2)
-    piece(bracket, sleeve, clamp.translate(-1478, 923, 646 * s), mount)
-    pin(bracket + ' bolt', zinc, [-1478, 915, 691 * s], 7, 7, lift, 6)
-    pin(bracket + ' bolt', darkSteel, [-1478, 902, 691 * s], 4, 20, lift)
+    wiring.piece(bracket, sleeve, clamp.translate(-1478, 923, 646 * s), mount)
+    wiring.pin(bracket + ' bolt', zinc, [-1478, 915, 691 * s], 7, 7, lift, 6)
+    wiring.pin(bracket + ' bolt', darkSteel, [-1478, 902, 691 * s], 4, 20, lift)
   }
   // The upper support run is separate from 82114 below it.
   cable(
@@ -370,8 +379,8 @@ export function addEngineHarness(add) {
     box(name, casing, [-1583, 921, z], [37, 20, 45], move, 5)
     box(name, boot, [-1556, 916, z], [19, 15, 26], move)
     const join = 'Coil connector ' + (i + 1)
-    box(join, sleeve, [-1538, 916, z], [21, 15, 24], loom, 2)
-    box(join, ivory, [-1537, 924, z], [13, 4, 7], loom)
+    wiring.box(join, sleeve, [-1538, 916, z], [21, 15, 24], loom, 2)
+    wiring.box(join, ivory, [-1537, 924, z], [13, 4, 7], loom)
     const junction = [
       [-1459, 908, -295],
       [-1446, 912, -195],
@@ -417,18 +426,18 @@ export function addEngineHarness(add) {
     const name = s < 0 ? 'High tone horn' : 'Low tone horn'
     const horn = [-790, 363, 105 * s]
     const bracket = [-678, 353, 105 * s]
-    box(name + ' bracket', darkSteel, [-2063, (y + 917) / 2, z], [6, 917 - y, 24], bracket)
-    pin(name + ' bolt', zinc, [-2069, 907, z], 10, 7, [-730, 375, 105 * s], 6, true)
+    wiring.box(name + ' bracket', darkSteel, [-2063, (y + 917) / 2, z], [6, 917 - y, 24], bracket)
+    wiring.pin(name + ' bolt', zinc, [-2069, 907, z], 10, 7, [-730, 375, 105 * s], 6, true)
     const radius = s < 0 ? 45 : 49
-    pin(name, casing, [-2081, y, z], radius - 10, 34, horn, 24, true)
-    pin(name, darkSteel, [-2097, y, z], radius, 9, horn, 24, true)
-    pin(name, boot, [-2104, y, z], radius - 4, 8, horn, 24, true)
-    pin(name, zinc, [-2112, y, z], 6, 8, horn, 6, true)
+    wiring.pin(name, casing, [-2081, y, z], radius - 10, 34, horn, 24, true)
+    wiring.pin(name, darkSteel, [-2097, y, z], radius, 9, horn, 24, true)
+    wiring.pin(name, boot, [-2104, y, z], radius - 4, 8, horn, 24, true)
+    wiring.pin(name, zinc, [-2112, y, z], 6, 8, horn, 6, true)
     for (const r of [0.32, 0.46, 0.63, 0.76]) {
       const ring = new T.TorusGeometry(radius * r, 1.9, 5, 28)
-      piece(name, sleeve, ring.rotateY(Math.PI / 2).translate(-2108, y, z), horn)
+      wiring.piece(name, sleeve, ring.rotateY(Math.PI / 2).translate(-2108, y, z), horn)
     }
-    box(name + ' plug', ivory, [-2078, y + 39, z], [21, 16, 18], loom, 3)
+    wiring.box(name + ' plug', ivory, [-2078, y + 39, z], [21, 16, 18], loom, 3)
     cable(
       front,
       [
@@ -448,20 +457,20 @@ export function addEngineHarness(add) {
     cable(front, [split, [-1894, 850, 590 * s], apronEnd(s)], 7, forward)
     const end = [-1871, 813, 746 * s]
     cable(front, [split, [-1980, 813, 613 * s], [-1951, 801, 712 * s], end], 6, forward)
-    box(lamp + ' outer branch', boot, end, [27, 24, 24], loom, 3)
-    box(lamp + ' outer branch', forward, [-1861, 813, 746 * s], [6, 26, 28], loom)
-    box(lamp, casing, [-1910, 908, 615 * s], [31, 27, 43], loom, 3)
-    box(lamp, blue, [-1910, 923, 615 * s], [26, 5, 39], loom)
-    for (let k = -2; k <= 2; k++) box(lamp, brass, [-1910, 929, 615 * s + k * 6], [3, 9, 2], loom)
+    wiring.box(lamp + ' outer branch', boot, end, [27, 24, 24], loom, 3)
+    wiring.box(lamp + ' outer branch', forward, [-1861, 813, 746 * s], [6, 26, 28], loom)
+    wiring.box(lamp, casing, [-1910, 908, 615 * s], [31, 27, 43], loom, 3)
+    wiring.box(lamp, blue, [-1910, 923, 615 * s], [26, 5, 39], loom)
+    for (let k = -2; k <= 2; k++) wiring.box(lamp, brass, [-1910, 929, 615 * s + k * 6], [3, 9, 2], loom)
   }
 
-  function sensor(name, x, y, z, move, points) {
+  function sensor(mount, name, x, y, z, move, points) {
     const plug = name + ' plug'
-    pin(name, darkSteel, [x, y, z], 10, 25, move)
-    pin(name, zinc, [x, y + 9, z], 14, 7, move, 6)
-    box(name, casing, [x, y + 20, z], [24, 20, 24], move, 3)
-    box(plug, sleeve, [x, y + 36, z], [23, 16, 24], loom, 3)
-    box(plug, ivory, [x - 12, y + 36, z], [5, 12, 11], loom)
+    mount.pin(name, darkSteel, [x, y, z], 10, 25, move)
+    mount.pin(name, zinc, [x, y + 9, z], 14, 7, move, 6)
+    mount.box(name, casing, [x, y + 20, z], [24, 20, 24], move, 3)
+    wiring.box(plug, sleeve, [x, y + 36, z], [23, 16, 24], loom, 3)
+    wiring.box(plug, ivory, [x - 12, y + 36, z], [5, 12, 11], loom)
     cable(name + ' lead', [...points, [x, y + 68, z]], 5)
     for (const [i, color] of [green, yellow, boot].entries()) {
       const d = (i - 1) * 5
@@ -478,6 +487,7 @@ export function addEngineHarness(add) {
     }
   }
   sensor(
+    wiring,
     'Outside temperature sensor',
     -2086,
     690,
@@ -490,6 +500,7 @@ export function addEngineHarness(add) {
     ],
   )
   sensor(
+    hardware,
     'Intake cam position sensor',
     -1637,
     894,
@@ -502,6 +513,7 @@ export function addEngineHarness(add) {
     ],
   )
   sensor(
+    hardware,
     'Crankshaft position sensor',
     -1683,
     511,
@@ -514,6 +526,7 @@ export function addEngineHarness(add) {
     ],
   )
   sensor(
+    hardware,
     'Coolant temperature sensor',
     -1484,
     756,
@@ -525,6 +538,7 @@ export function addEngineHarness(add) {
     ],
   )
   sensor(
+    hardware,
     'Mass airflow sensor',
     -1913,
     929,

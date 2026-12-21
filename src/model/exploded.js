@@ -25,9 +25,10 @@ import { addUnderpinnings } from './underpinnings.js'
 const transmission = ['transaxle', 'powerSplit', 'MG1', 'MG2']
 // Component IDs are also the render-batch keys used by the part picker.
 const roofAssembly = ['roofSkin', 'moonroof', 'roofRailLeft', 'roofRailRight']
+const engineElectrical = ['engineHardware', 'engineWiring']
 const cabinElectrical = ['wiring', 'distribution', 'roofWiring', 'forwardCamera']
 const bodySections = new Set([
-  ...cargoSections, ...cabinElectrical, ...roofAssembly, 'engineWiring', 'underCover',
+  ...cargoSections, ...cabinElectrical, ...roofAssembly, ...engineElectrical, 'underCover',
   'backupCamera', 'frontRadar', 'leftRadar', 'rightRadar',
   'chassis', 'leftTrim', 'rightTrim', 'frontLeft', 'frontRight', 'rearLeft', 'rearRight',
   'frontBumper', 'rearBumper', 'hitch', 'liftgate', 'rearLampLeft', 'rearLampRight',
@@ -35,7 +36,8 @@ const bodySections = new Set([
 const systems = {
   ...Object.fromEntries([...bodySections].map((id) => [id, [id]])),
   roofSkin: roofAssembly,
-  wiring: [...cabinElectrical, 'engineWiring'],
+  wiring: [...cabinElectrical, ...engineElectrical],
+  engineWiring: engineElectrical,
   cabinWiring: cabinElectrical,
   frontBumper: ['frontBumper', 'frontRadar'],
   rearBumper: ['rearBumper', 'leftRadar', 'rightRadar'],
@@ -60,7 +62,7 @@ const systems = {
   exhaust: ['exhaust'],
   suspension: ['brakes', 'strut', 'suspension'],
   floor: ['floor', 'underCover'],
-  engine: ['engine', ...transmission, 'bay', 'inverter', 'engineWiring'],
+  engine: ['engine', ...transmission, 'bay', 'inverter', 'engineHardware'],
   hybrid: ['inverter', ...transmission, 'battery', 'cables', 'rear'],
   underside: ['chassis', 'sparePan', 'hitch', 'suspension', 'exhaust', 'floor', 'underCover', 'rear', 'brakes', 'strut'],
 }

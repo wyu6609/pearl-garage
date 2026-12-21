@@ -8,24 +8,39 @@ const components = new Map()
 const materials = new Set()
 const endpoints = new Map()
 addEngineHarness((section, name, geometry, color, move, metal, roughness) => {
-  assert.equal(section, 'engineWiring')
+  assert.ok(section === 'engineWiring' || section === 'engineHardware')
   assert.ok(geometry.attributes.position.array.every(Number.isFinite))
   assert.ok(geometry.attributes.normal.array.every(Number.isFinite))
   assert.ok(move.every(Number.isFinite))
   materials.add([metal, roughness].join('/'))
   const bounds = new Box3().setFromBufferAttribute(geometry.attributes.position)
-  if (!components.has(name)) components.set(name, { bounds, move })
+  if (!components.has(name)) components.set(name, { bounds, move, section })
   else {
     const old = components.get(name)
+    assert.equal(old.section, section, name)
     assert.deepEqual(old.move, move)
     old.bounds.union(bounds)
   }
   if (geometry.isTubeGeometry || geometry.type === 'TubeGeometry') {
+    assert.equal(section, 'engineWiring', name)
     if (!endpoints.has(color)) endpoints.set(color, [])
     for (const t of [0, 1])
       endpoints.get(color).push(geometry.parameters.path.getPoint(t).multiplyScalar(0.001))
   }
   geometry.dispose()
+})
+
+test('engine parts stay separate from detachable looms and plugs', () => {
+  for (const [part, plug] of [
+    ['Engine control module', 'ECM lever connector A'],
+    ['Engine room junction block', 'Auxiliary battery feed'],
+    ['Ignition coil 1', 'Coil connector 1'],
+    ['Crankshaft position sensor', 'Crankshaft position sensor plug'],
+    ['Mass airflow sensor', 'Mass airflow sensor lead'],
+  ]) {
+    assert.equal(components.get(part).section, 'engineHardware', part)
+    assert.equal(components.get(plug).section, 'engineWiring', plug)
+  }
 })
 
 test('12 V fuse insert, relays and both ECM plugs separate from their housings', () => {

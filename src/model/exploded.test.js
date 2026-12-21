@@ -60,11 +60,40 @@ test('inspection separates components, frames the subsystems and restores unmodi
         assert.ok(names.has('Auxiliary battery · 12 V'))
       }
       if (mode === 'wiring') {
-        assert.deepEqual(new Set(visible.map((m) => m.name)), new Set(['wiring', 'engineWiring','distribution','roofWiring','forwardCamera']))
+        assert.deepEqual(
+          new Set(visible.map((m) => m.name)),
+          new Set([
+            'wiring',
+            'engineHardware',
+            'engineWiring',
+            'distribution',
+            'roofWiring',
+            'forwardCamera',
+          ]),
+        )
         assert.ok(names.has('Cross-dash harness'))
         assert.ok(names.has('Windshield camera mounting shoe'))
       }
-      if (['wiring', 'all', 'engine'].includes(mode)) assert.ok(names.has('Engine room junction block'))
+      const showHarness = ['all', 'wiring', 'engineWiring'].includes(mode)
+      assert.equal(visible.some((m) => m.name === 'engineWiring'), showHarness, mode)
+      for (const part of [
+        'Engine room main harness',
+        'Front lighting and horn harness',
+        'Auxiliary battery feed',
+        'Ignition coil harness',
+        'ECM lever connector A',
+        'Left loom support',
+      ]) {
+        assert.equal(names.has(part), showHarness, mode + ' / ' + part)
+      }
+      for (const part of [
+        'Engine room junction block',
+        'Engine control module',
+        'Ignition coil 1',
+        'Coolant temperature sensor',
+      ]) {
+        assert.equal(names.has(part), showHarness || mode === 'engine', mode + ' / ' + part)
+      }
       if (['all', 'hybrid'].includes(mode)) {
         assert.ok(names.has('Battery air intake elbow'))
         assert.ok(names.has('PCU supply hose'))
