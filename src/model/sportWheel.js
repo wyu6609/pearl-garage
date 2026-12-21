@@ -2,9 +2,11 @@ import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { centerCap } from './wheelCap.js'
 
-// 255/45 R20. Dimensions below are millimetres in the stock axle frame.
+// Dimensions below are millimetres in the stock axle frame.
 // The hub pad lands directly on the 30 mm rotor face, without a spacer.
-export const sportRadius = (254 + 255 * 0.45) / 1000
+const size = '255/30 R20'
+const crown = 254 + 255 * 0.3
+export const sportRadius = crown / 1000
 const turn = Math.PI * 2
 const polar = (r, a, z) => [r * Math.cos(a), r * Math.sin(a), z]
 const spokeAngle = (i) => Math.PI / 2 + (i * turn) / 5
@@ -86,30 +88,30 @@ function tire(add) {
   // Section from the inner bead across the sidewall lettering land to
   // the shoulder. The inner liner stays visible when the tire slides off.
   const side = [
-    [345, 113],
-    [340, 118],
-    [335, 121],
-    [331, 123],
-    [330, 125],
-    [328, 125],
-    [327, 124],
-    [323, 125.7],
-    [286, 125.7],
-    [285, 127.5],
-    [282, 127.5],
-    [280, 125],
-    [271, 121],
-    [266, 118],
-    [260, 114],
+    [309, 113],
+    [305, 118],
+    [302, 121],
+    [299, 123],
+    [298, 125],
+    [296, 125],
+    [295, 124],
+    [294, 125.7],
+    [272, 125.7],
+    [271, 127.5],
+    [269, 127.5],
+    [267, 125],
+    [264, 121],
+    [261, 118],
+    [258, 114],
     [254, 109],
     [254, 97],
     [258, 96],
-    [276, 109],
-    [302, 115],
-    [323, 112],
-    [338, 101],
-    [350, 80],
-    [352, 0],
+    [271, 109],
+    [282, 115],
+    [298, 112],
+    [307, 101],
+    [312, 80],
+    [314, 0],
   ]
   const inward = side
     .slice(0, -1)
@@ -118,11 +120,11 @@ function tire(add) {
   add(lathe([...inward, ...side]), 0x27272a)
   add(
     lathe([
-      [345, -113],
-      [356, -94],
-      [360, 0],
-      [356, 94],
-      [345, 113],
+      [309, -113],
+      [318, -94],
+      [322, 0],
+      [318, 94],
+      [309, 113],
     ]),
     0x101113,
   )
@@ -135,7 +137,8 @@ function tire(add) {
     const pitch = turn / count
     for (let i = 0; i < count; i++) {
       let previous
-      for (const [z, r, skew, gap] of stations) {
+      for (const [z, drop, skew, gap] of stations) {
+        const r = crown - drop
         const angle = pitch * (i + phase + skew)
         const a = angle + gap / (2 * r),
           b = angle + pitch - gap / (2 * r)
@@ -158,36 +161,36 @@ function tire(add) {
     }
   }
   rib(72, 0, [
-    [-117, 341, -0.14, 3.6],
-    [-112, 352, -0.13, 4.5],
-    [-105, 361, -0.1, 4.8],
-    [-93, 365, -0.03, 4.4],
-    [-69, 367, 0.34, 2.3],
+    [-117, 23, -0.14, 3.6],
+    [-112, 13, -0.13, 4.5],
+    [-105, 7, -0.1, 4.8],
+    [-93, 3.75, -0.03, 4.4],
+    [-69, 1.75, 0.34, 2.3],
   ])
   rib(72, 0.5, [
-    [-59, 367, 0.01, 3.5],
-    [-42, 368, 0.32, 2.4],
-    [-34, 368.35, 0.56, 0],
-    [-24, 368.5, 0.56, 0],
+    [-59, 1.75, 0.01, 3.5],
+    [-42, 0.75, 0.32, 2.4],
+    [-34, 0.4, 0.56, 0],
+    [-24, 0.25, 0.56, 0],
   ])
   rib(66, 0, [
-    [-13, 368.6, -0.15, 2.7],
-    [-2, 368.75, 0.04, 1.4],
-    [5, 368.7, 0.19, 0],
-    [19, 368.5, 0.19, 0],
+    [-13, 0.15, -0.15, 2.7],
+    [-2, 0, 0.04, 1.4],
+    [5, 0.05, 0.19, 0],
+    [19, 0.25, 0.19, 0],
   ])
   rib(66, 0.35, [
-    [30, 368.4, 0, 0],
-    [42, 368, 0, 0],
-    [49, 367.7, 0.22, 1.7],
-    [61, 367, 0.42, 3.2],
+    [30, 0.35, 0, 0],
+    [42, 0.75, 0, 0],
+    [49, 1.05, 0.22, 1.7],
+    [61, 1.75, 0.42, 3.2],
   ])
   rib(60, 0, [
-    [68, 367, 0.4, 1.8],
-    [91, 365, 0.08, 3.8],
-    [105, 361, -0.02, 5],
-    [112, 352, -0.03, 4.8],
-    [117, 341, -0.03, 3.8],
+    [68, 1.75, 0.4, 1.8],
+    [91, 3.75, 0.08, 3.8],
+    [105, 7, -0.02, 5],
+    [112, 13, -0.03, 4.8],
+    [117, 23, -0.03, 3.8],
   ])
   add(top.build(), 0x333336)
   add(edges.build(), 0x1b1c1e)
@@ -214,18 +217,19 @@ function lettering(add) {
     7: ['006028'],
     2: ['01105061630868'],
     5: ['600003435465675808'],
-    4: ['5058', '500565'],
+    3: ['01105061635434', '546567581807'],
     '/': ['0860'],
     0: ['105061675818070110'],
   }
   const face = facets(),
     wall = facets()
+  const labelRadius = 283 // Centered on the flat 272–294 mm sidewall band.
   function word(text, angle, scale) {
     const width = (c) => (c === 'i' || c === 'l' ? 3.8 : c === 't' || c === 'r' ? 5.9 : 7.65)
     let cursor = -[...text].reduce((sum, c) => sum + width(c), 0) / 2
     for (const c of text) {
       const point = (x, y, z) =>
-        polar(305 + (4 - y) * scale, angle - ((cursor + x - 0.12 * y) * scale) / 305, z)
+        polar(labelRadius + (4 - y) * scale, angle - ((cursor + x - 0.12 * y) * scale) / labelRadius, z)
       for (const path of strokes[c] ?? [])
         for (let i = 2; i < path.length; i += 2) {
           const x = +path[i - 2],
@@ -252,9 +256,9 @@ function lettering(add) {
       cursor += width(c)
     }
   }
-  word('Continental', Math.PI / 2, 3.65)
-  word('SportContact 7', -Math.PI / 2, 3.12)
-  word('255/45 R20', 0.14, 1.74)
+  word('Continental', Math.PI / 2, 2.15)
+  word('SportContact 7', -Math.PI / 2, 1.87)
+  word(size, 0.14, 1.52)
   add(face.build(), 0x4d4d50)
   add(wall.build(), 0x141416)
 }
@@ -384,7 +388,7 @@ function alloy(add) {
 export function makeSportWheel() {
   const wheel = new T.Group()
   wheel.name = 'Continental SportContact 7'
-  const casing = part('tire', 'Continental SportContact 7 · 255/45 R20', 0.81, 0, 0.51)
+  const casing = part('tire', wheel.name + ' · ' + size, 0.81, 0, 0.51)
   const rim = part('rim', '20-inch gloss black five-spoke alloy', 0.19, 0.46, 1.32)
   const nuts = part('lugs', 'Lug nuts', 0.24, 0.7, 1.2)
   tire(casing.add)

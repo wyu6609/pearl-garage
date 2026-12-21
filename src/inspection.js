@@ -6,7 +6,7 @@ export const panels = {
   rearLeft: { label: 'Rear left', pivot: [0.22, 0, 0.822], axis: 'y', angle: -1.15 },
   rearRight: { label: 'Rear right', pivot: [0.22, 0, -0.822], axis: 'y', angle: 1.15 },
   hood: { label: 'Hood', pivot: [-1.035, 1.17, 0], axis: 'z', angle: -1.07 },
-  hatch: { label: 'Liftgate', pivot: [1.819, 1.584, 0], axis: 'z', angle: 1.6 },
+  hatch: { label: 'Liftgate', pivot: [1.69, 1.623, 0], axis: 'z', angle: 1.45 },
 }
 export const allPanels = Object.keys(panels)
 export const doors = allPanels.filter((key) => panels[key].axis === 'y')

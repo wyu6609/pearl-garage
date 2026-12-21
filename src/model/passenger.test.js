@@ -285,6 +285,28 @@ test('both faces stay in frame on the phone and desktop dashboard camera', () =>
   }
 })
 
+test('passenger walks on the road and sits in the lowered cabin in Sport', () => {
+  const body = new Group()
+  const actor = makePassenger(body)
+  const joints = [actor.root, actor.left.ankle, actor.right.ankle]
+  const sample = (time, height) => {
+    body.position.y = height
+    actor.pose(time, null, height)
+    return joints.map((part) => part.getWorldPosition(new Vector3()))
+  }
+  for (const t of [2, approachTime, aboardAt, aboardAt + 9.8]) {
+    const stock = sample(t, 0)
+    sample(t, -0.168).forEach((point, i) => {
+      if (t === aboardAt) stock[i].y -= 0.168
+      assert.ok(point.distanceTo(stock[i]) < 1e-6)
+    })
+  }
+  sample(approachTime + 2.97, -0.168)
+  assert.ok(actor.palms[0].distanceTo(new Vector3(0.046, 1.048, -0.929)) < 0.018)
+  const [, inside, outside] = sample(aboardAt + 2.43, -0.168)
+  assert.ok(Math.abs(outside.y - 0.071) < 0.001 && inside.y > 0.35)
+})
+
 test('passenger is five foot four with grounded steps and opposing arm swing', () => {
   const actor = makePassenger(new Group())
   const box = new Box3().setFromObject(actor.root, true)

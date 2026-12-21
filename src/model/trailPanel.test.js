@@ -33,7 +33,18 @@ test('the carrier leaves the rear door swing, fuel door and liftgate clear throu
     root.traverseVisible((m) => {
       if (!m.isMesh) return
       const b = new Box3().setFromObject(m, true)
-      assert.ok(b.min.x > sweep && b.max.x < panels.hatch.pivot[0], m.name)
+      assert.ok(b.min.x > sweep, m.name)
+      // The panel tapers outboard past the hinge. Separate it from the
+      // 800 mm half-width door and the narrower, forward-sweeping blade.
+      if (b.max.x > 1.64) {
+        const p = new Vector3()
+        const pos = m.geometry.attributes.position
+        for (let i = 0; i < pos.count; i++) {
+          p.fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld)
+          assert.ok(p.x - 2 * (p.z - 0.8) < panels.hatch.pivot[0], m.name)
+          assert.ok(p.x - 2 * (p.z - 0.77) < 1.64, m.name)
+        }
+      }
       assert.ok(b.min.y > 1.2 && b.min.z > 0.62, m.name)
     })
   }

@@ -47,7 +47,7 @@ test('the tilted rack and bikes clear the full liftgate sweep', () => {
   const hinge = new Vector3(...panels.hatch.pivot)
   const mast = body.getObjectByName('Tilting mast')
   const normal = new Vector3(1, 0, 0).transformDirection(mast.matrixWorld)
-  // The outermost liftgate vertex is 0.97833 m from its transverse axis.
+  // The lower hem stays within 1.08 m of the revised transverse axis.
   // One separating plane covers the whole swing, including between frames.
   const point = new Vector3()
   let nearest = Infinity
@@ -59,5 +59,5 @@ test('the tilted rack and bikes clear the full liftgate sweep', () => {
       nearest = Math.min(nearest, point.sub(hinge).dot(normal))
     }
   })
-  assert.ok(Number.isFinite(nearest) && nearest > 0.98)
+  assert.ok(Number.isFinite(nearest) && nearest > 1.08)
 })

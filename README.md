@@ -57,7 +57,7 @@ Tap either plate in the garage or choose **Edit plate** under **Controls**. Pick
 
 ### Rear spoiler
 
-Pearl starts with the gloss-black spoiler fitted. In Park, select **Accessories** > **Spoiler** to remove it or put it back. The roof cap and center brake light stay on the liftgate. The spoiler works independently of Sport, and **Exploded view** shows your selection.
+Pearl starts with the gloss-black spoiler fitted. In Park, select **Accessories** > **Spoiler** to remove it or put it back. The pearl-white factory cap curves over the rear glass, with the center brake light recessed into its dark underside. Both stay on the liftgate. The spoiler works independently of Sport, and **Exploded view** shows your selection.
 
 ### Off-road accessories
 
@@ -72,7 +72,7 @@ The light switch controls whichever lamps are fitted. The spare shares the recei
 
 ### Sport kit
 
-In Park, choose **Accessories** > **Sport** to lower Pearl by 52 mm (about 2 inches), fit gloss-black five-spoke 20-inch wheels with Continental SportContact 7 tires, and smoke the headlight lenses. The projector beams and running lights still work. The braced front splitter, winglets, side and rear skirts and finned rear diffuser share a gloss-black finish. Remove Sport to restore the original stance, wheels and clear lenses.
+In Park, choose **Accessories** > **Sport** to fit gloss-black five-spoke 20-inch wheels with 255/30 R20 Continental SportContact 7 tires and smoke the headlight lenses. The projector beams and running lights still work. Once the gloss-black splitter, skirts and diffuser are in place, the simulated air suspension settles Pearl 168 mm below stock, leaving 30 mm under the front splitter. The body rises slightly in motion and when tilting the bike rack. Remove Sport to restore the original stance, wheels and clear lenses.
 
 **Sport** and **Wheels + lift** replace each other at the hubs. Both work with the other roof, lighting and hitch accessories. These are visual models with illustrative dimensions. **Exploded view** shows the fitted build, with **Sport** and **Off-road** tabs for the installed hardware. Select a part and move the separation slider to trace it back to its mount. Drive and Free Drive retain your setup. Impact Lab uses the stock test car.
 

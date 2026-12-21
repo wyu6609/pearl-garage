@@ -6,7 +6,9 @@ const wheelStart = 0.78
 const wheelSeconds = 7.4
 // Both wheel sequences have bare hubs and identical jack heights here.
 const bareHubs = wheelStart + wheelSeconds * 0.45
-export const sportDuration = 15.3
+const lowerAt = 15.1
+const loweredAt = 16.55
+export const sportDuration = 17.65
 const fraction = (t, from, duration) => Math.max(0, Math.min(1, (t - from) / duration))
 
 export function sportPose(time) {
@@ -15,6 +17,8 @@ export function sportPose(time) {
     wheels: fraction(time, wheelStart, wheelSeconds),
     aero: fraction(time, 8.9, 5.15),
     tint: ease(time, 8.55, 9.58),
+    // Keep the car at working height until the last diffuser fin is fitted.
+    drop: ease(time, lowerAt, loweredAt),
   }
 }
 
@@ -47,6 +51,7 @@ const sidePack = [1.83, 0.22, 1.12, 1.61, 0.73, 2.17, 1.38, 1]
 const frontLip = [0.53, 0.14, -2.04, 0.54, 0.04, 2.85, 1.55, 1]
 const skirt = [1.44, 0.075, 0, 0.32, 0.85, 3.68, 1.34, 1]
 const diffuser = [2.82, 0.056, 2.08, 0.33, 0, 2.72, 1.38, 1]
+const stance = [1.26, 0.055, 0, 0.79, 0, 5.52, 2.15, 1]
 const liftgate = [2.53, 0.29, 1.91, 1.69, 0, 2.18, 1.13, 1]
 const wheelShots = [
   [0.94, socket],
@@ -94,6 +99,8 @@ const tracks = {
       [12.02, skirt],
       [12.94, diffuser],
       [14.01, diffuser],
+      [lowerAt, stance],
+      [loweredAt + 0.2, stance],
     ],
     cues: [...wheelCues, [9.4, 'lock'], [10.6, 'fit'], [12.1, 'fit'], [13.92, 'lock']],
   },
@@ -196,6 +203,7 @@ function caption(id, t, p, installing, lit) {
   }
   const sport = id === 'sport'
   if (sport && t > 8.15) {
+    if (t > 14.05) return installing ? 'Lowering Pearl on air suspension' : 'Raising Pearl for service'
     if (t > 12.18) return installing ? 'Fitting rear skirts and diffuser' : 'Removing rear aero'
     if (t > 10.7) return installing ? 'Securing side skirts' : 'Removing side skirts'
     if (t > 9.58)
@@ -206,7 +214,7 @@ function caption(id, t, p, installing, lit) {
     return !installing
       ? 'Raising Pearl'
       : sport
-        ? 'Lowering the suspension'
+        ? 'Removing the jacks'
         : 'Settling the 2-inch lift'
   if (p > 0.68) return installing ? 'Torquing the lug nuts' : 'Loosening the lug nuts'
   if (sport && p > 0.44)
@@ -417,6 +425,7 @@ export function trailSequence(camera, carrier, roof) {
         hood: ease(ditch, 0, 0.09) * (1 - ease(ditch, 0.3, 0.41)),
         lit,
         shot,
+        wheelJob,
       }
     },
     get caption() {

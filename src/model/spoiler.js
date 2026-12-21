@@ -60,7 +60,7 @@ function sweep(kit, finish, half) {
     .slice(1)
     .reverse()
     .map((row) => row.map(([x, y, z]) => [x, y, -z]))
-  kit.loft(finish, [...other, ...half])
+  kit.loft(finish, [...other, ...half], true)
 }
 
 // Sections in millimetres. Each row gives the distance off centre, the
@@ -147,16 +147,12 @@ export function addSpoiler(kit, optics) {
   lacquer.name = spoilerFinish
   lacquer.color.set(0x131519)
   lacquer.envMapIntensity = 0.86
-  // Batch the lower deck separately. It carries the stop lamp even when
-  // the accessory blade and both of its side returns have been removed.
-  const cap = lacquer.clone()
-  cap.name = 'Liftgate roof cap'
   kit.section('hatch', () => {
     kit.assembly('gateSpoiler', () => {
       addBladeSides(kit, lacquer)
       sweep(kit, lacquer, blade.map(bladeSection))
     })
-    kit.assembly('gateRoofCap', () => addDeck(kit, optics, cap))
+    kit.assembly('gateRoofCap', () => addDeck(kit, optics))
   })
 }
 
@@ -180,48 +176,74 @@ export function spoilerMotion(body) {
   }
 }
 
-function addDeck(kit, optics, lacquer) {
-  const { m, rear, strip } = kit
-  const lip = (w) => reach(2.012 - 0.027 * (w / 0.73) ** 2 - 0.022 * (w / 0.73) ** 10)
-  const deck = (w) => 1.611 - 0.016 * (w / 0.73) ** 2
+// The liftgate seam sits just behind the rails, well forward of the glass.
+export const roofCut = 1.726
 
-  // Carry the deck down the rake of the glass and tuck the outer edges
-  // under the swept supports. The inset strip below the lip houses the lamp.
+function addDeck(kit, optics) {
+  const { m, rear, strip } = kit
+  // The crown descends from the roof into a thin trailing edge. The ends
+  // sweep forward around the glass and the underside climbs towards the tip.
+  const lip = (w) => 1.982 - 0.018 * (w / 0.73) ** 2 - 0.026 * (w / 0.73) ** 10
+  const deck = (w) => 1.612 - 0.009 * (w / 0.73) ** 2 - 0.005 * (w / 0.73) ** 6
+  const skin = []
+  const underside = []
   const widths = [
-    0, 0.09, 0.16, 0.185, 0.205, 0.224, 0.25, 0.31, 0.4, 0.5, 0.58, 0.63, 0.66, 0.68, 0.7, 0.716,
-    0.723, 0.728, 0.73,
+    0, 0.09, 0.16, 0.185, 0.205, 0.224, 0.25, 0.31, 0.4, 0.5, 0.58, 0.63, 0.66,
+    0.68, 0.696, 0.71, 0.718, 0.723, 0.726, 0.728, 0.7295, 0.73,
   ]
-  const deckSections = widths.map((w) => {
-    const shoulder = Math.max(0, (w - 0.58) / 0.15)
-    const x = lip(w)
-    const y = deck(w) - 0.007 * shoulder ** 6
-    // The leading edge swings down past the fixed trim when the hatch rises.
-    const relief = 0.016 * Math.max(0, Math.min(1, (w - 0.656) / 0.04))
-    const front = rear(1.57, w) + 0.003 + relief
-    const low = 1.555 - 0.021 * Math.min(1, Math.max(0, (w - 0.185) / 0.039)) + 0.006 * shoulder
-    const heel = rear(low + 0.004, w) + 0.004 + relief
-    return [
-      [front, 1.57],
-      [front + 0.001, y - 0.014],
-      [front + 0.005, y - 0.006],
-      [front + 0.014, y - 0.002],
-      [mix(front, x, 0.55), y],
-      [x - 0.009, y + 0.001],
-      [x - 0.003, y],
-      [x, y - 0.003],
-      [x, y - 0.009],
-      [x - 0.004, y - 0.012],
-      [x - 0.009, y - 0.014],
-      [x - 0.0105, y - 0.016],
-      [x - 0.0105, y - 0.034],
-      [x - 0.013, y - 0.037],
-      [x - 0.026, y - 0.039],
-      [mix(heel, x - 0.026, 0.45), mix(low, y - 0.039, 0.34)],
-      [heel + 0.008, low],
-      [heel, low + 0.004],
-    ].map(([x, y]) => [x, y, w])
-  })
-  sweep(kit, lacquer, deckSections)
+  for (const w of widths) {
+    const u = w / 0.73
+    const side = MathUtils.smoothstep(w, 0.59, 0.716)
+    const round = 0.007 - Math.sqrt(Math.max(0, 0.007 ** 2 - Math.max(0, w - 0.723) ** 2))
+    const seam = roofCut + 0.005
+    const top = 1.654 - 0.025 * u ** 4 - 0.007 * u ** 2 - round
+    const x = lip(w) - round
+    const y = deck(w)
+    const tip = y - round
+    const edge = y - 0.014 + 0.004 * side
+    const front = 0.689 * u
+    // The shoulder flares from the roof into the D-pillar, then narrows
+    // again past the glass. Share the lower crease with the dark insert.
+    const root = [seam + 0.014 * (1 - side), mix(top - 0.026, 1.571, side), 0.717 * u]
+    const waist = [1.836, mix(1.61, 1.582, side), 0.726 * u]
+    const lower = [mix(1.836, x, 0.54), mix(waist[1], edge, 0.45), 0.729 * u]
+    const join = [x - 0.009, edge, w]
+    skin.push([
+      root,
+      [seam + 0.003 * (1 - side), top - 0.009, 0.697 * u],
+      [seam, top - 0.003, front],
+      [seam + 0.002, top - 0.001, front],
+      [seam + 0.009, top - 0.001, 0.69 * u],
+      [mix(seam, x, 0.27), mix(top, tip, 0.23), 0.702 * u],
+      [mix(seam, x, 0.55), mix(top, tip, 0.56), 0.715 * u],
+      [mix(seam, x, 0.8), mix(top, tip, 0.87), 0.725 * u],
+      [x - 0.012, tip, w],
+      [x - 0.004, tip - 0.0005, w],
+      [x, tip - 0.003, w],
+      [x - 0.002, edge + 0.001, w],
+      join, lower, waist,
+    ])
+    // Keep a full-depth lamp pocket in the centre. Fade the return into
+    // the glass at the outer corners so the side elevation ends in a wedge.
+    const corner = MathUtils.smoothstep(w, 0.696, 0.73)
+    const low = mix(1.555, 1.534, MathUtils.smoothstep(w, 0.185, 0.224)) + 0.029 * side
+    const heel = rear(low + 0.004, w) + 0.004 + 0.027 * side
+    const inset = 0.01 + 0.008 * side
+    const bottom = y - 0.039 + 0.021 * side
+    underside.push([
+      root, waist, lower, join,
+      [x - inset, edge - 0.002, w],
+      [x - inset - 0.001, bottom + 0.004, w],
+      [x - inset - 0.005, bottom, w],
+      [mix(heel, x - inset, 0.52), mix(low + 0.017 * corner, bottom, 0.46), 0.72 * u],
+      [heel + 0.008, low + 0.017 * corner, 0.702 * u],
+      [heel, low + 0.004 + 0.013 * corner, 0.699 * u],
+      [rear(1.57, w) + 0.017 * side + 0.005, 1.57 + 0.011 * side, 0.674 * u],
+      [seam + 0.025, 1.571 + 0.006 * side, 0.665 * u],
+    ])
+  }
+  sweep(kit, m.paint, skin)
+  sweep(kit, m.gloss, underside)
 
   // The center lamp shares the taillights' powered lens and brighter LED
   // guides, so it stays lit across Hybrid's EV and gas phases.

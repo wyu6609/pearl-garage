@@ -87,14 +87,16 @@ export function makeKit() {
     return mesh(mat, pts, T.ShapeUtils.triangulateShape(polygon, []).flat())
   }
   // Join closed sections with a shared wrap seam, keeping the caps sharp.
-  const loft = (finish, rows) => {
+  const loft = (finish, rows, mirrored = false) => {
     const n = rows[0].length
     const faces = []
     for (let r = 1; r < rows.length; r++) {
       for (let j = 0; j < n; j++) {
         const a = (r - 1) * n + j
         const b = (r - 1) * n + ((j + 1) % n)
-        faces.push(a, a + n, b, b, a + n, b + n)
+        // Match triangle diagonals on both halves of a crowned surface.
+        if (mirrored && r < rows.length / 2) faces.push(a, a + n, b + n, a, b + n, b)
+        else faces.push(a, a + n, b, b, a + n, b + n)
       }
     }
     mesh(finish, rows.flat(), faces)

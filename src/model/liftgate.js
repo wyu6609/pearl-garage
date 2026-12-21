@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { at, samples } from './parts.js'
 import { shape } from './surface.js'
+import { panels } from '../inspection.js'
 
 // Shared datum for the exterior skin, service panels and rear glass.
 export const rear = (y, z) =>
@@ -284,16 +285,17 @@ export function addLiftgateParts(add) {
     const hinge = [0.91, 1.77, 0.08 * s]
     const hingePin = [0.91, 1.77, 0.177 * s]
     const leaf = [1.067, 1.79, 0.08 * s]
-    block('Roof hinge leaf', alloy, [1.778, 1.578, z], [0.078, 0.009, 0.075], hinge)
-    block('Liftgate hinge leaf', paint, [1.852, 1.574, z], [0.072, 0.009, 0.067], leaf)
-    rod('Hinge knuckle', steel, [1.819, 1.584, z - 0.039], [1.819, 1.584, z + 0.039], 0.013, hinge)
-    rod('Hinge pin', alloy, [1.819, 1.584, z - 0.047], [1.819, 1.584, z + 0.047], 0.006, hingePin)
-    for (const x of [1.76, 1.872])
+    const [hx, hy] = panels.hatch.pivot
+    block('Roof hinge leaf', alloy, [hx - 0.041, hy - 0.006, z], [0.078, 0.009, 0.075], hinge)
+    block('Liftgate hinge leaf', paint, [hx + 0.044, hy - 0.01, z], [0.092, 0.009, 0.067], leaf)
+    rod('Hinge knuckle', steel, [hx, hy, z - 0.039], [hx, hy, z + 0.039], 0.013, hinge)
+    rod('Hinge pin', alloy, [hx, hy, z - 0.047], [hx, hy, z + 0.047], 0.006, hingePin)
+    for (const x of [hx - 0.059, hx + 0.072])
       for (const side of sides) {
         const w = z + 0.021 * side
-        const shift = [x < 1.8 ? hinge[0] : leaf[0], 1.84, hinge[2]]
-        rod('Hinge bolt', steel, [x, 1.561, w], [x, 1.584, w], 0.004, shift)
-        rod('Hinge bolt head', alloy, [x, 1.582, w], [x, 1.588, w], 0.008, shift, 6)
+        const shift = [x < hx ? hinge[0] : leaf[0], 1.84, hinge[2]]
+        rod('Hinge bolt', steel, [x, hy - 0.023, w], [x, hy, w], 0.004, shift)
+        rod('Hinge bolt head', alloy, [x, hy - 0.002, w], [x, hy + 0.004, w], 0.008, shift, 6)
       }
     const support = [0.83, 1.55, 0.27 * s]
     const anchor = v(shape(2.166, 1.124, 0.564 * s))

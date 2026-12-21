@@ -1,7 +1,7 @@
 import { MathUtils } from 'three'
 import { smokedPane } from './glazing.js'
 import { addWipers } from './wipers.js'
-import { addSpoiler } from './spoiler.js'
+import { addSpoiler, roofCut } from './spoiler.js'
 import { addDoorGlass } from './doors'
 import { roofWithOpening } from './moonroof'
 import { at, mix, samples } from './parts.js'
@@ -28,7 +28,7 @@ export function addCabin(kit, optics) {
     for (let i = 0; i < 5; i++) x = rear(y, width(x, y))
     return x
   }
-  const end = dPillar(1.57)
+  const end = roofCut
   const profile = [
     [nose, 1.55],
     [-0.264, 1.58],
@@ -40,18 +40,16 @@ export function addCabin(kit, optics) {
     [1.28, 1.655],
     [1.5, 1.646],
     [1.649, 1.632],
-    [1.765, 1.613],
-    [end, 1.57],
+    [end, 1.622],
   ]
   const roofY = (x) => at(x, profile)
   function roof(x, u, d = 0) {
     const crown = 1 - u ** 4,
       rise = 0.025 * crown + 0.007 * (1 - u * u)
     const front = Math.max(0, 1 - (x - nose) / 0.5)
-    const back = Math.max(0, 1 - (end - x) / 0.16)
     const y = roofY(x),
       z = u * width(x, y)
-    return [x - front * 0.072 * (1 - u * u) + back * (rear(1.57, z) - end), y + rise * (1 - back) + d, z]
+    return [x - front * 0.072 * (1 - u * u), y + rise + d, z]
   }
   // The roof and the upper body share the exact same edge stations.
   // Roll the last 16 mm of sheet metal down to the side of the car.
@@ -63,6 +61,11 @@ export function addCabin(kit, optics) {
   let roofEdge
   kit.assembly('roofSkin', () => {
     roofEdge = roofWithOpening(kit, m.paint, crown, nose, end)
+    // The painted return closes the roof above the glass when the gate lifts.
+    grid(m.paint, 52, 3, (u, v) => {
+      const [x, y, z] = roof(end, 2 * u - 1)
+      return [x, mix(y, 1.556, v), mix(z, (2 * u - 1) * width(x, 1.556), v)]
+    })
   })
 
   function wind(u, v, d = 0) {
@@ -121,7 +124,8 @@ export function addCabin(kit, optics) {
     const tailEdge = samples(16, (t) => mix(1.57, 1.29, t))
     const upper = [
       ...frontEdge.slice(0, -1).map((x) => side(x, aPillar(x), s)),
-      ...roofEdge.slice(0, -1).map((x) => side(x, shoulderY(x), s)),
+      ...roofEdge.map((x) => side(x, shoulderY(x), s)),
+      side(end + 0.001, 1.565, s),
       ...tailEdge.map((y) => side(dPillar(y), y, s)),
     ]
     const panel = addDoorGlass(kit, s, { side, aPillar, roofY: shoulderY, nose, upper })
@@ -143,7 +147,7 @@ export function addCabin(kit, optics) {
       [1.601, 1.518, 1.558],
       [1.704, 1.527, 1.564],
       [1.79, 1.534, 1.568],
-      [end, 1.538, 1.57],
+      [dPillar(1.57), 1.538, 1.57],
     ])
     grid(m.gloss, 8, 18, (u, v) => {
       const y = mix(1.29, 1.57 - 0.012 * u, v)

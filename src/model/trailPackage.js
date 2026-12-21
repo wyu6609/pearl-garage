@@ -69,10 +69,10 @@ export function makeTrailPackage(body, wheels) {
     get fitment() {
       return fitment
     },
-    update(pose, swing) {
+    update(pose, swing, bikeTilt = 0, travel = 0) {
       configure(pose)
       moveSpoiler(pose.spoiler)
-      const lift = sport?.update(pose) ?? running?.update(pose.wheels, pose.exchange) ?? 0
+      const lift = sport?.update(pose, bikeTilt, travel) ?? running?.update(pose.wheels, pose.exchange) ?? 0
       mount?.update(pose.carrier, swing, lift)
       platform?.update(pose.roof, pose.lit)
       ditch?.update(pose.ditch, pose.lit)

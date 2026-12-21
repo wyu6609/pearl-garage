@@ -1,7 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Box3, Group, Raycaster, Vector3 } from 'three'
-import { panels } from '../inspection.js'
 import { makeDitchLights, makeTrailRoof } from './trailRoof.js'
 
 const bounds = (part) => new Box3().setFromObject(part, true)
@@ -18,7 +17,8 @@ test('Prinsu rail clamps land on both flush rails and the last crossbars clear t
   const frame = root.getObjectByName('Prinsu platform')
   const rack = bounds(frame)
   const feet = root.getObjectByName('Prinsu feet')
-  assert.ok(rack.max.x < panels.hatch.pivot[0] - 0.21)
+  // The cap and blade stay aft of 1.64 m over the full swing (liftgate.test).
+  assert.ok(rack.max.x + 0.06 < 1.64)
   assert.ok(rack.min.x > -0.36 && rack.min.y > 1.6)
   for (const sign of [1, -1]) {
     for (const [x, y, z] of [

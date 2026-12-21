@@ -390,10 +390,7 @@ function makeLadder(root, metal) {
   const ladder = new T.Group()
   ladder.name = 'Telescoping ladder'
   root.add(ladder)
-  const height = barTop * 1000 + 84
-  const lean = Math.atan2(852, height),
-    yaw = 0.142
-  const reach = Math.hypot(height, 852),
+  const yaw = 0.142,
     tubeLength = 277
   const sections = []
   for (let i = 0; i < 8; i++) {
@@ -430,8 +427,12 @@ function makeLadder(root, metal) {
   )
   contact.layers.set(1)
   feet.add(contact)
-  return (t) => {
+  return (t, rideHeight) => {
     ladder.visible = t > 0.095
+    // Preserve the footprint as the roof moves on the suspension.
+    const height = (barTop + rideHeight) * 1000 + 84
+    const lean = Math.atan2(852, height),
+      reach = Math.hypot(height, 852)
     const pull = ease(t, 0.43, 0.63),
       hook = ease(t, 0.6, 0.74)
     const swing = ease(t, 0.67, 0.82)
@@ -466,7 +467,7 @@ export function makeRoofTent() {
   const frame = casework(root, metal),
     canvas = makeCanvas(root, metal),
     ladder = makeLadder(root, metal)
-  function pose(drop, lock, deploy = 0) {
+  function pose(drop, lock, deploy = 0, rideHeight = 0) {
     root.visible = drop > 0
     root.position.y = barTop + 0.5 * (1 - drop)
     root.rotation.z = 0.034 * (1 - drop)
@@ -478,7 +479,7 @@ export function makeRoofTent() {
     const angle = opening * ease(t, 0.095, 0.61)
     frame(lock, ease(t, 0, 0.105), angle)
     canvas(angle, ease(t, 0.45, 0.715))
-    ladder(t)
+    ladder(t, rideHeight)
   }
   pose(0, 0)
   return { root, pose }

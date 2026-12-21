@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { Box3, PerspectiveCamera, Vector3 } from 'three'
+import { Box3, Group, PerspectiveCamera, Vector3 } from 'three'
 import { makeWheels } from '../pearlWheels.js'
 import { sportDuration, sportPose } from '../trailKit.js'
 import { makeExploded } from './exploded.js'
 import { addHeadlamps } from './headlamps.js'
 import { batchParts, makeKit } from './parts.js'
-import { makeSportPackage, sportLift } from './sportPackage.js'
+import { limitSportMotion, makeSportPackage, sportLift, sportTravel } from './sportPackage.js'
 import { sportRadius } from './sportWheel.js'
 
 function garage() {
@@ -84,6 +84,54 @@ test('Sport lowers the body, rolls on four unspaced tires and restores the SE ha
   sport.dispose()
   assert.equal(aero.parent, null)
   checkStock()
+})
+
+test('Sport airs down after assembly and raises for service without unseating the wheels', (t) => {
+  const { wheels, sport } = garage()
+  t.after(sport.dispose)
+  const [kit] = sport.inspectionRoots
+  const heights = []
+  for (let i = 0; i <= 90; i++) {
+    const pose = sportPose(8.8 + i / 10)
+    const y = sport.update(pose)
+    heights.push(y)
+    if (pose.aero < 1) near(y, 0)
+    if (i) assert.ok(y <= heights[i - 1])
+    for (const hub of wheels.children) near(hub.position.y, sportRadius)
+    kit.updateMatrixWorld(true)
+    for (const part of kit.children) {
+      if (part.visible) assert.ok(new Box3().setFromObject(part).min.y + y > 0.029, part.name)
+    }
+  }
+  near(heights.at(-1), -0.168)
+  assert.ok(heights.some((y) => y < -0.05 && y > -0.12))
+  const gap = (section) => Math.min(...kit.children
+    .filter((part) => part.userData.sportPart.section === section)
+    .map((part) => new Box3().setFromObject(part, true).min.y + sportLift))
+  near(gap('sportFront'), 0.03)
+  near(gap('sportSides'), 0.037)
+  assert.ok(gap('sportRear') > 0.034 && gap('sportRear') < 0.036)
+  const done = sportPose(sportDuration)
+  near(sport.update(done, 1), -0.12)
+  near(sport.update(done, 0, sportTravel(10)), -0.152)
+  for (let i = heights.length - 1; i >= 0; i--) near(sport.update(sportPose(8.8 + i / 10)), heights[i])
+})
+
+test('Sport limits pitch, roll and heave together at parking and driving heights', () => {
+  const body = new Group()
+  for (const speed of [0, 1.5, 4, -5, 20]) {
+    const travel = sportTravel(speed)
+    assert.ok(travel >= 0 && travel <= 0.016)
+    for (const pitch of [-0.046, 0, 0.046]) {
+      body.rotation.set(0.057, 0, pitch)
+      body.position.set(0.46 * Math.sin(pitch), -0.014, -0.46 * Math.sin(0.057))
+      limitSportMotion(body, travel)
+      for (const x of [-1.345, 1.345]) for (const z of [-0.93, 0.93]) {
+        const liner = body.localToWorld(new Vector3(x, 0.835, z))
+        assert.ok(liner.y + sportLift + travel > 2 * sportRadius)
+      }
+    }
+  }
 })
 
 test('Sport inspection separates the installed aero, smoked optics and wheel stacks into pickable parts', (t) => {

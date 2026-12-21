@@ -426,7 +426,8 @@ export function makeTrailCarrier(spare) {
     opacity(frame, smoothstep(progress, 0, 0.04))
     const insert = smoothstep(progress, 0.015, 0.15)
     root.position.x = 0.46 * (1 - insert)
-    root.position.y = -0.043 * (1 - smoothstep(progress, 0, 0.066))
+    const room = Math.max(0, 0.202 + groundOffset - 0.01)
+    root.position.y = -Math.min(0.043, room) * (1 - smoothstep(progress, 0, 0.066))
     lock.visible = progress > 0.16
     lock.position.z = 0.148 * (1 - smoothstep(progress, 0.16, 0.205))
     collar.loose.position.z =

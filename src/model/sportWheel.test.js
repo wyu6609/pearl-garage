@@ -10,8 +10,8 @@ const front = (mesh, x, y) =>
   new Raycaster(new Vector3(x, y, 0.14), new Vector3(0, 0, -1)).intersectObject(mesh, false)[0]
     ?.point.z
 
-test('SportContact has the rolling envelope of a 255/45 R20 and four recessed rain channels', () => {
-  near(sportRadius, 0.254 + 0.255 * 0.45)
+test('SportContact has a 76.5 mm sidewall on the 20-inch bead and four deep rain channels', () => {
+  near(sportRadius, 0.3305)
   near(new Box3().setFromObject(tire).getSize(new Vector3()).z, 0.255)
   const { position } = tire.geometry.attributes
   let radius = 0,
@@ -23,14 +23,33 @@ test('SportContact has the rolling envelope of a 255/45 R20 and four recessed ra
   }
   near(bead, 0.254)
   near(radius, sportRadius)
+  near(radius - bead, 0.255 * 0.3)
   const crown = (z) =>
     new Raycaster(new Vector3(0.4, 0, z), new Vector3(-1, 0, 0)).intersectObject(tire, false)[0]
       .point.x
   for (const z of [-0.064, -0.018, 0.025, 0.0645]) {
-    assert.ok(crown(z) < 0.361)
-    assert.ok(crown(z - 0.009) > 0.364)
-    assert.ok(crown(z + 0.009) > 0.364)
+    const groove = crown(z)
+    for (const block of [crown(z - 0.009), crown(z + 0.009)]) {
+      assert.ok(block > sportRadius - 0.004)
+      assert.ok(block - groove > 0.007 && block - groove < 0.01)
+    }
   }
+})
+
+test('the raised brand, model and 255/30 R20 size fit on the shortened sidewall', () => {
+  assert.equal(tire.name, 'Continental SportContact 7 · 255/30 R20')
+  const { position } = tire.geometry.attributes
+  const labels = new Set()
+  for (let i = 0; i < position.count; i++) {
+    if (Math.abs(position.getZ(i) - 0.1272) > 1e-6) continue
+    const x = position.getX(i), y = position.getY(i)
+    const r = Math.hypot(x, y)
+    assert.ok(r >= 0.272 && r <= 0.294)
+    if (y > 0.25) labels.add('brand')
+    if (y < -0.25) labels.add('model')
+    if (x > 0.25) labels.add('size')
+  }
+  assert.equal(labels.size, 3)
 })
 
 test('five dished spokes join the barrel, the Toyota cap and nuts sit below the hub face', () => {

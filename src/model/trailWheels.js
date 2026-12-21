@@ -339,17 +339,19 @@ export function makeTrailWheels(wheels, template, fitment = trailFit) {
     return show
   })
   let previous = 0
+  let previousTarget = bodyLift
   let lift = 0
-  function update(progress, exchange = false) {
+  function update(progress, exchange = false, targetLift = bodyLift) {
     const t = clamp(progress, 0, 1)
-    if (previous === t) return lift
+    if (previous === t && previousTarget === targetLift) return lift
     previous = t
+    previousTarget = targetLift
     const rise = smoothstep(t, 0.025, 0.115)
     const settle = smoothstep(t, 0.885, 0.973)
     const raise = 0.1192 * (rise - settle) + (tireRadius - stockRadius) * settle
     // The jacks reach the same service height before settling onto the
     // selected suspension. Only the change in tire radius raises the hubs.
-    lift = (0.1192 + suspension) * (rise - settle) + bodyLift * settle
+    lift = (0.1192 + suspension) * (rise - settle) + targetLift * settle
     // A Sport/KO2 exchange has no stock tires rolling across the floor.
     const withdraw = exchange ? 1 : clamp((t - 0.32) / 0.17, 0, 1)
     const fit = clamp((0.68 - t) / 0.17, 0, 1)

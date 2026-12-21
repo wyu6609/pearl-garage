@@ -416,13 +416,22 @@ export function makeRoofKit(body) {
   const rack = makeRoofBars()
   const box = makeMotionBox()
   body.add(rack.root, box.root)
-  let prior, priorKind, priorDeploy, priorLid, tent
-  return (time, kind = 'box', deploy = 0, lid = 0) => {
-    if (time === prior && kind === priorKind && deploy === priorDeploy && lid === priorLid) return
+  let prior, priorKind, priorDeploy, priorLid, priorHeight, tent
+  return (time, kind = 'box', deploy = 0, lid = 0, rideHeight = 0) => {
+    const height = kind === 'tent' && deploy ? rideHeight : 0
+    if (
+      time === prior &&
+      kind === priorKind &&
+      deploy === priorDeploy &&
+      lid === priorLid &&
+      height === priorHeight
+    )
+      return
     prior = time
     priorKind = kind
     priorDeploy = deploy
     priorLid = lid
+    priorHeight = height
     const p = roofPose(time)
     rack.pose(p.front, p.rear, p.fasten)
     if (kind === 'tent' && !tent) {
@@ -430,6 +439,6 @@ export function makeRoofKit(body) {
       body.add(tent.root)
     }
     box.pose(kind === 'box' ? p.box : 0, p.lock, lid)
-    tent?.pose(kind === 'tent' ? p.box : 0, p.lock, deploy)
+    tent?.pose(kind === 'tent' ? p.box : 0, p.lock, deploy, height)
   }
 }

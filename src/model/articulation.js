@@ -40,6 +40,7 @@ export function frameCamera(
   kennel = null,
   boxLid = 0,
   trail = null,
+  rideHeight = 0,
 ) {
   const aspect = camera.aspect
   if (trail?.carrier) rack = 0.46 * ease(trail.carrier, 0, 0.24)
@@ -107,9 +108,14 @@ export function frameCamera(
     const roofSpan = Math.max(1.78, 2.84 / aspect)
     let framing = (carSpan + (roofSpan - carSpan) * roofCloseUp) / zoom
     const shot = trail?.shot
+    // Frame the midpoint between the roof and ground. Accessory close-ups
+    // follow the body, while the wheel change and air drop use a fixed camera.
+    const drop = Math.min(rideHeight, 0)
+    y += drop * (0.5 + 0.5 * roofCloseUp)
     if (shot) {
       x += (shot.x - x) * shot.weight
-      y += (shot.y - y) * shot.weight
+      const offset = trail.wheelJob ? 0 : drop
+      y += (shot.y + offset - y) * shot.weight
       z += (shot.z - z) * shot.weight
       framing += (Math.max(shot.height, shot.width / aspect) - framing) * shot.weight
     }

@@ -40,6 +40,22 @@ test('Motion 3 XL Low fits the published envelope including hardware below the l
   assert.ok(!box.visible && !bars.visible)
 })
 
+test('a deployed tent keeps its ladder feet and contact shadow planted as ride height changes', () => {
+  const car = new Group()
+  const pose = makeRoofKit(car)
+  let footprint
+  for (const height of [0, -0.168, -0.12, 0.075, 0]) {
+    car.position.y = height
+    pose(roofDuration, 'tent', 1, 0, height)
+    const feet = car.getObjectByName('Rubber feet')
+    const base = feet.getWorldPosition(new Vector3())
+    footprint ??= base
+    assert.ok(Math.abs(base.y) < 1e-6 && base.distanceTo(footprint) < 1e-6)
+    const shadow = feet.children[0]
+    assert.ok(shadow.visible && Math.abs(shadow.getWorldPosition(new Vector3()).y - 0.001) < 1e-6)
+  }
+})
+
 test('crossbars seat before bolts tighten, then box descends before clamps engage', () => {
   for (let t = 0; t < roofDuration; t += 0.01) {
     const { front, rear, fasten, box, lock } = roofPose(t)

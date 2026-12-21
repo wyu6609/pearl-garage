@@ -397,6 +397,23 @@ test('The outside grip hands off to the window edge on entry and pushes it shut 
   }
 })
 
+test('Sport lowers the driver’s grip, seat and pedals while planted shoes stay on the road', () => {
+  const actor = makeBoarding()
+  const height = -0.168
+  const y = (node) => node.getWorldPosition(new Vector3()).y
+  actor.pose(3.24, 0, null, false, height)
+  const palm = actor.right.wrist.localToWorld(new Vector3(0, -0.08, 0))
+  assert.ok(palm.distanceTo(new Vector3(0.046, 1.048 + height, 0.916)) < 0.018)
+  for (const leg of [actor.left, actor.right]) assert.ok(Math.abs(y(leg.ankle) - 0.083) < 1e-6)
+  actor.pose(4.45, 1, null, true, height)
+  assert.ok(Math.abs(y(actor.left.ankle) - 0.083) < 1e-6 && y(actor.right.ankle) > 0.32)
+  const joints = [actor.root, actor.left.ankle, actor.right.ankle, actor.left.wrist, actor.right.wrist]
+  actor.pose(seatedAt, 1)
+  const stock = joints.map(y)
+  actor.pose(seatedAt, 1, null, false, height)
+  joints.forEach((part, i) => assert.ok(Math.abs(y(part) - stock[i] - height) < 1e-6))
+})
+
 test('The exterior view frames the seated driver and the moving grip until the wheel is regripped', () => {
   const body = new Group()
   const wheel = new Group()

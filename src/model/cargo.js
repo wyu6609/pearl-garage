@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { at, mix, samples } from './parts'
 import { shape } from './surface'
+import { panels } from '../inspection.js'
 
 const sides = [-1, 1]
 const widthAt = (x) =>
@@ -314,8 +315,9 @@ export function addLiner(kit, skin) {
       [rim(0.01, -0.046).at(-1), rim(0.11, -0.077).at(-1)],
     )
     // Upper hinge covers and mounting bosses.
-    box(m.dark, [1.84, 1.55, s * 0.453], [0.075, 0.048, 0.097], 0.012)
-    box(m.black, [1.821, 1.567, s * 0.453], [0.074, 0.031, 0.065], 0.005)
+    const [hx, hy] = panels.hatch.pivot
+    box(m.dark, [hx + 0.09, hy - 0.051, s * 0.453], [0.084, 0.045, 0.097], 0.012)
+    box(m.black, [hx + 0.059, hy - 0.029, s * 0.453], [0.034, 0.032, 0.065], 0.005)
     line(
       m.black,
       [
@@ -384,7 +386,7 @@ export function addLiner(kit, skin) {
 // Ball joints stay attached to the body and moving gate respectively. The
 // rod slides into its barrel instead of scaling the entire support.
 export function addStruts(body) {
-  const origin = new T.Vector3(1.819, 1.584, 0)
+  const origin = new T.Vector3(...panels.hatch.pivot)
   const axis = new T.Vector3(0, 0, 1)
   const up = new T.Vector3(0, 1, 0)
   const dark = new T.MeshStandardMaterial({ color: 0x191a1e, metalness: 0.24, roughness: 0.38 })
@@ -405,8 +407,16 @@ export function addStruts(body) {
     const barrel = section(0.014, dark)
     const shaft = section(0.006, steel)
     const collar = section(0.016, dark)
+    // The flexible loom boots extend between the upper jamb and the two
+    // hinge covers as the long hatch header swings away from the roof.
+    const boot = section(0.014, dark)
+    const socket = new T.Vector3(...shape(1.755, 1.565, s * 0.453)).sub(origin)
+    boot.position.set(...shape(1.75, 1.555, s * 0.453))
     const vec = new T.Vector3()
     return (angle) => {
+      vec.copy(socket).applyAxisAngle(axis, angle).add(origin).sub(boot.position)
+      boot.scale.y = vec.length()
+      boot.quaternion.setFromUnitVectors(up, vec.normalize())
       vec.copy(pivot).applyAxisAngle(axis, angle).add(origin).sub(anchor)
       const distance = vec.length()
       vec.normalize()

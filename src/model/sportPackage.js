@@ -3,15 +3,32 @@ import { makeSportWheel, sportLugs, sportRadius } from './sportWheel.js'
 import { makeSportAero } from './sportAero.js'
 import { makeTrailWheels } from './trailWheels.js'
 
-// Body displacement includes the small increase in rolling radius. The
-// suspension takes up the difference while both axles stay on the floor.
-export const sportLift = -0.052
+// Total parked drop including the change in tire radius. This leaves
+// 30 mm under the front splitter and 6 mm at the inner wheel liners.
+export const sportLift = -0.168
 const fitment = {
   radius: sportRadius,
   offset: 0,
   bodyLift: sportLift,
   lugs: sportLugs,
   spacer: false,
+}
+
+// Leave room for suspension travel when rolling. At rest the arches sit
+// close to the tires, so limit the visual compression at the outer corners.
+export function sportTravel(speed) {
+  return 0.016 * MathUtils.smoothstep(Math.abs(speed), 0, 4)
+}
+
+export function limitSportMotion(body, travel) {
+  const compression =
+    1.65 * Math.abs(body.rotation.z) + 0.96 * Math.abs(body.rotation.x) + Math.max(0, -body.position.y)
+  const room = travel + 0.0045
+  if (compression <= room) return
+  const factor = room / compression
+  body.rotation.x *= factor
+  body.rotation.z *= factor
+  body.position.multiplyScalar(factor)
 }
 
 function lensTint(body) {
@@ -49,10 +66,13 @@ export function makeSportPackage(body, wheels) {
     sport: true,
     lift: sportLift,
     inspectionRoots: [aero.root],
-    update(pose) {
+    update(pose, rackTilt = 0, travel = 0) {
       tint(pose.tint)
       aero.update(pose.aero)
-      return running.update(pose.wheels, pose.exchange)
+      // Raise just enough for the outer bicycle to swing clear of the ground.
+      const clearance = Math.max(travel, 0.048 * MathUtils.smoothstep(rackTilt, 0.65, 1))
+      const target = (sportLift + clearance) * (pose.drop ?? 1)
+      return running.update(pose.wheels, pose.exchange, target)
     },
     dispose() {
       tint(0)

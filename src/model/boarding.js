@@ -160,7 +160,7 @@ export function makeBoarding() {
   const torsoInv = new T.Quaternion()
   const palm = new T.Quaternion()
   const handPose = new T.Euler()
-  function pose(t, open, speech, exit = false) {
+  function pose(t, open, speech, exit = false, rideHeight = 0) {
     const S = (start, end) => smooth(t, start, end)
     const band = (a, b, c, d) => S(a, b) * (1 - S(c, d))
     const leaving = exit && t < farewell
@@ -217,6 +217,9 @@ export function makeBoarding() {
       0.218 * sit -
       0.061 * duck -
       0.185 * band(3.98, 4.35, 4.43, 4.79)
+    // The walking rig is in world space. Bend down for the lowered handle,
+    // then duck under the roof before transferring weight to the seat.
+    height += mix(Math.min(0, rideHeight) * 0.6 * pull, rideHeight, S(3.58, 4.35))
     const footAngles = feet.map((f, i) =>
       leaving ? footprint(elapsed, away[i], f) : footprint(t, steps[i], f),
     )
@@ -227,11 +230,12 @@ export function makeBoarding() {
       const arc = sin(PI * lift)
       f.x = mix(f.x, i ? -0.575 : -0.565, lift) - 0.117 * arc
       f.z = mix(f.z, i ? 0.295 : 0.505, lift)
-      f.y += 0.448 * lift + 0.232 * arc
+      // A lower sill needs a smaller arc to keep the knee ahead of the ankle.
+      f.y += (0.448 + rideHeight) * lift + (0.232 + 0.5 * Math.min(0, rideHeight)) * arc
       footAngles[i][0] *= 1 - lift
       footAngles[i][1] -= 0.235 * lift + 0.21 * arc
       // Match the two heel pivots and pedal angles from the footwell.
-      f.lerp(aim.set(i ? -0.56135 : -0.56203, 0.5363, i ? 0.266 : 0.596), settle)
+      f.lerp(aim.set(i ? -0.56135 : -0.56203, 0.5363 + rideHeight, i ? 0.266 : 0.596), settle)
       footAngles[i][1] = mix(footAngles[i][1], i ? -0.803 : -0.7956, settle)
       const hip = i ? right.hip : left.hip
       const dx = f.x - x - sin(yaw) * hip.position.z,
@@ -357,6 +361,7 @@ export function makeBoarding() {
             .applyQuaternion(torsoInv)
         }
         handPose.set(0, (s * PI) / 2, -PI / 2, 'ZXY')
+        contact.y += rideHeight
         palm.setFromAxisAngle(up, angle + 1.233 * roll).multiply(c.setFromEuler(handPose))
         aim
           .copy(contact)

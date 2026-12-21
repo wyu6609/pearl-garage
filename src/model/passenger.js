@@ -83,7 +83,7 @@ export function makePassenger(body) {
   const rearSeat = [vec(0.69, 0.716, -0.31), vec(0.69, 0.714, -0.551)]
   const palmFlip = new T.Quaternion().setFromAxisAngle(up, PI)
   let lastSeated
-  function pose(time, motion) {
+  function pose(time, motion, rideHeight = 0) {
     const leaving = time > aboardAt
     group.visible = time > 0
     for (const helmet of helmets) helmet.visible = group.visible
@@ -155,6 +155,10 @@ export function makePassenger(body) {
         hipY = Math.min(hipY, f.y + Math.sqrt(Math.max(0.25, length * length - dx * dx - dz * dz)))
       })
     }
+    // This rig lives in body space. Keep the walk at street level, bending
+    // the knees to reach a lowered doorway before sitting on the cushion.
+    const crouch = Math.max(duck, bend, 0.5 * Math.max(reach, push, openRear, closeRear))
+    hipY -= (rideHeight - Math.min(0, rideHeight) * crouch) * (1 - sit)
     root.position.set(hipX, hipY, hipZ)
     root.rotation.y = yaw
     spine.rotation.set(
@@ -224,7 +228,7 @@ export function makePassenger(body) {
       }
       foot.lerp(temp.set(-0.615, 0.509, -0.394 + side * 0.088), lift)
       foot.x -= 0.061 * arc
-      foot.y += 0.263 * arc
+      foot.y += 0.263 * arc - rideHeight * (1 - lift)
       // Swing past the door sill before lowering the outside shoe.
       if (leaving) foot.y += (i ? 0.102 : 0.153) * arc * (1 - lift)
       aim.copy(foot).sub(root.position).applyQuaternion(inverse)

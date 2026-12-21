@@ -182,7 +182,7 @@ function bodyMotion(panel, assembly, center, extent, source) {
 // Keep the rotor, spacer, tire, rim and fasteners coaxial as they spread.
 // Travel is measured from the installed wider stance, not the stock rim.
 const sportTravel = {
-  tire: ['Continental SportContact 7 · 255/45 R20', 1.34],
+  tire: ['Continental SportContact 7 · 255/30 R20', 1.34],
   rim: ['20-inch gloss black five-spoke wheel', 1.745],
   lugs: ['Wheel lug nuts', 1.99],
 }

@@ -18,6 +18,7 @@ import { ridePanels, aboardAt } from './ride.js'
 import { makeRoofKit } from './model/roofBox.js'
 import { boxModel, roofDuration } from './roofKit.js'
 import { makeTrailPackage } from './model/trailPackage.js'
+import { limitSportMotion, sportTravel } from './model/sportPackage.js'
 import { makeBikeRack } from './model/bikeRack'
 import { rackAngle, rackDuration, ease } from './rack'
 import { makeExploded } from './model/exploded.js'
@@ -383,7 +384,7 @@ export function createScene(canvas) {
     dispose()
     throw error
   }
-  function showWalker(intro, open) {
+  function showWalker(intro, open, rideHeight) {
     if (!walker) {
       walker = highway.makeBoarding()
       walker.root.traverse((part) => part.layers.set(1))
@@ -395,7 +396,7 @@ export function createScene(canvas) {
       }
     }
     walker.root.visible = true
-    walker.pose(intro.time, open || 0, intro.speech, !!intro.parking)
+    walker.pose(intro.time, open || 0, intro.speech, !!intro.parking, rideHeight)
     footShadows(walker, 0.083)
   }
   function footShadows(actor, offset) {
@@ -513,6 +514,8 @@ export function createScene(canvas) {
     const road = intro ? roadMix(intro.time, intro.parking) : Number(!!drive)
     if (drive) rackTilt = introRackTilt(intro)
     if (intro) opened = panelPose(intro)
+    const travel = trail?.sport ? sportTravel(free?.speed ?? drive?.speed ?? 0) : 0
+    const rideHeight = trailKit?.update(trail, rackTilt, rackTime ? rackTilt : 0, travel) ?? 0
     if (passengerTime && !passenger) {
       passenger = makePassenger(body)
       for (const leg of [passenger.left, passenger.right]) {
@@ -527,17 +530,15 @@ export function createScene(canvas) {
       if (passenger.root.layers.isEnabled(1) !== boarding)
         passenger.root.traverse((part) => part.layers.set(boarding ? 1 : 0))
       if (boarding) opened = { ...opened, ...ridePanels(passengerTime) }
-      passenger.pose(passengerTime, drive ?? passengerIdle)
-      if (boarding) footShadows(passenger, 0.071)
-      else passenger.left.shadow.visible = passenger.right.shadow.visible = false
+      passenger.pose(passengerTime, drive ?? passengerIdle, rideHeight)
+      if (!boarding) passenger.left.shadow.visible = passenger.right.shadow.visible = false
     }
     const closeUp = cargo.update(cats)
     if (trail?.hood) opened = { ...opened, hood: Math.max(opened.hood || 0, trail.hood) }
     pose(exploded ? {} : opened)
-    if (walking && intro.time >= 0) showWalker(intro, opened.frontLeft)
+    if (walking && intro.time >= 0) showWalker(intro, opened.frontLeft, rideHeight)
     else if (walker)
       walker.root.visible = walker.left.shadow.visible = walker.right.shadow.visible = false
-    const rideHeight = trailKit?.update(trail, rackTilt) ?? 0
     const fitment = trailKit?.fitment ?? null
     if (inspection && inspection.trail !== fitment) {
       inspection.dispose()
@@ -564,7 +565,7 @@ export function createScene(canvas) {
     }
     rack?.(rackTime, rackTilt)
     if (roofTime && !roofKit) roofKit = makeRoofKit(body)
-    roofKit?.(roofTime, roofKind, tentDeploy, boxLid)
+    roofKit?.(roofTime, roofKind, tentDeploy, boxLid, rideHeight)
     // The driver looks into the corner. World heading can make many full turns.
     const pilot = free && !test
       ? {
@@ -692,6 +693,7 @@ export function createScene(canvas) {
         closeUp,
         Math.abs(boxLid),
         trail,
+        rideHeight,
       )
     }
     if (exploded) {
@@ -738,6 +740,7 @@ export function createScene(canvas) {
             opened,
             rackTime,
             trail,
+            rideHeight,
             rackTilt,
             rackCloseUp,
             roofTime,
@@ -794,7 +797,9 @@ export function createScene(canvas) {
       body.position.z = -0.46 * Math.sin(free.roll)
       body.position.y = free.suspension?.heave ?? 0
     }
+    if (trail?.sport) limitSportMotion(body, travel)
     body.position.y += rideHeight
+    if (passengerTime && passengerTime !== aboardAt) footShadows(passenger, 0.071)
     if (free && view === 'cabin') {
       // The seat and footwell are body-local. Follow turns, roll and pitch
       // in the same frame as the arms, dashboard and physical pedals.

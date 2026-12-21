@@ -43,6 +43,7 @@ export function parkingCamera(camera, free, scale, options) {
     null,
     0,
     options.trail,
+    options.rideHeight,
   )
   const endRadius = focus(garage, parkAim)
   parkAim.applyAxisAngle(up, yaw)

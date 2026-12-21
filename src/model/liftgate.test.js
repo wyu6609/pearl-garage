@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import * as T from 'three'
+import { panels } from '../inspection.js'
 import { addLiftgateParts, liftgateMotion, rear } from './liftgate.js'
 import { shape } from './surface.js'
 import { makeKit, batchParts } from './parts.js'
@@ -60,6 +61,36 @@ test('Spoiler and center stop lamp retain separate identities on one moving gate
   assert.ok(liftgateMotion('gateStopLamp').offset[0] > liftgateMotion('gateSpoiler').offset[0])
 })
 
+test('the factory wedge and add-on blade clear the cargo platform and side carrier', () => {
+  const kit = { ...makeKit(), rear }
+  addSpoiler(kit, smokedOptics(kit.m))
+  const gate = batchParts(kit.body).getObjectByName('hatch')
+  const { pivot, angle } = panels.hatch
+  const [x, y] = pivot
+  assert.ok(angle > 0 && angle < Math.PI / 2)
+  // Each vertex starts behind the pivot. Its minimum longitudinal
+  // coordinate over this arc occurs at one of the two endpoints.
+  gate.traverse((mesh) => {
+    if (!mesh.isMesh) return
+    const p = mesh.geometry.attributes.position
+    for (let i = 0; i < p.count; i++) {
+      const end = x + (p.getX(i) - x) * Math.cos(angle) - (p.getY(i) - y) * Math.sin(angle)
+      assert.ok(p.getX(i) > x && end > 1.64)
+      assert.ok(Math.abs(p.getZ(i)) < 0.77)
+    }
+    if (mesh.material === kit.m.paint) {
+      const bounds = new T.Box3().setFromObject(mesh, true)
+      assert.ok(bounds.max.x - bounds.min.x > 0.26)
+      const side = new T.Vector3(0, 0, -1)
+      const hit = (px, py) =>
+        new T.Raycaster(new T.Vector3(px, py, 1), side).intersectObject(mesh, false).length > 0
+      assert.ok(hit(1.775, 1.582))
+      assert.ok(!hit(1.929, 1.582))
+      assert.ok(hit(1.929, 1.597))
+    }
+  })
+})
+
 test('removing the spoiler leaves the roof cap and stop lamp visible in Park and inspection', () => {
   const kit = { ...makeKit(), rear }
   addSpoiler(kit, smokedOptics(kit.m))
@@ -87,6 +118,22 @@ test('removing the spoiler leaves the roof cap and stop lamp visible in Park and
   set(0)
   const bare = trail.fitment
   assert.equal(wing.visible, false)
+  const cap = gate.getObjectsByProperty('isMesh', true).filter((mesh) =>
+    mesh.geometry.userData.pieces.some((p) => p.assembly === 'gateRoofCap'))
+  // Check the actual surface facing the viewer, including both rolled corners.
+  const down = new T.Vector3(0, -1, 0)
+  const height = (z) => {
+    const ray = new T.Raycaster(new T.Vector3(1.922, 2, z), down)
+    const [hit] = ray.intersectObjects(cap, false)
+    assert.equal(hit.object.material, kit.m.paint)
+    assert.equal(hit.object.visible, true)
+    return hit.point.y
+  }
+  assert.ok(height(0) > height(0.5))
+  assert.ok(height(0.5) > height(0.67))
+  for (const z of [0.3, 0.5, 0.6, 0.67, 0.695])
+    assert.ok(Math.abs(height(z) - height(-z)) < 1e-6)
+  assert.ok(cap.some((part) => part.material === kit.m.gloss))
   inspectGate(false)
   set(1)
   assert.notEqual(trail.fitment, bare)

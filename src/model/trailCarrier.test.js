@@ -134,7 +134,7 @@ test('the receiver stays fixed, the loaded gate swings clear before the hatch ri
   }
   const [x, y] = panels.hatch.pivot
   const point = new T.Vector3()
-  // A liftgate vertex never sweeps farther than 0.979 m from the hinge.
+  // The lower hem stays within 1.08 m of the revised hinge.
   // Check all moving hardware within its width, including the inner rim.
   let closest = Infinity
   root.traverseVisible((m) => {
@@ -146,7 +146,7 @@ test('the receiver stays fixed, the loaded gate swings clear before the hatch ri
         closest = Math.min(closest, Math.hypot(point.x - x, point.y - y))
     }
   })
-  assert.ok(closest > 0.98)
+  assert.ok(closest > 1.08)
   assert.ok(pose(1, 0).distanceTo(closed) < 1e-7)
 })
 

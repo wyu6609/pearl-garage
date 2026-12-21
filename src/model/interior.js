@@ -32,7 +32,8 @@ export function addInterior(kit, roofEdge) {
     ])
   const roof = (x, z, h = 0) => [x, roofHeight(x) - 0.052 * Math.pow(z / 0.68, 4) + h, z]
   kit.assembly('roofSkin', () => {
-    const stations = roofWithOpening(kit, liner, (x, u, h) => roof(x, u * 0.665, h), -0.388, 1.798, true)
+    const end = roofEdge.header(false, 0)[0] - 0.035
+    const stations = roofWithOpening(kit, liner, (x, u, h) => roof(x, u * 0.665, h), -0.388, end, true)
     // Close the sides and both headers to the painted perimeter. The
     // headliner stays attached when the entire panel is lifted off.
     for (const s of [-1, 1]) {
