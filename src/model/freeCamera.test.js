@@ -46,6 +46,41 @@ test('Chase frames the road above Pearl, leaving clearance for the cargo and HUD
   }
 })
 
+test('Towing keeps both roofs, the turning trailer and the bumper in the chase frame', () => {
+  for (const [width, height] of viewports) {
+    const camera = new PerspectiveCamera(36, width / height)
+    camera.userData.viewportHeight = height
+    for (const azimuth of [0, -0.6, Math.PI / 2, Math.PI]) {
+      const car = { speed: 14, yaw: 1.2, looking: true, look: { azimuth, elevation: 0 } }
+      followPearl(camera, car, 0, 1, 1 / 60, true)
+      camera.updateMatrixWorld()
+      const project = (point) => point.applyAxisAngle(up, car.yaw).project(camera)
+      const inside = (point) => {
+        const p = project(point)
+        assert.ok(Math.abs(p.x) < 0.96 && Math.abs(p.y) < 0.85 && Math.abs(p.z) < 1)
+      }
+      for (const sign of [-1, 1]) {
+        inside(new Vector3(-2.32, 0, sign * 1.05))
+        inside(new Vector3(1.62, 2.22, sign * 1.05))
+        for (const turn of [-1, -0.3, 0, 0.3, 1]) {
+          for (const y of [0, 2.06]) {
+            const corner = new Vector3(3.74, y, sign * 1.03).applyAxisAngle(up, turn)
+            corner.x += 2.58
+            inside(corner)
+          }
+        }
+      }
+      if (azimuth === 0) {
+        const roof = project(new Vector3(1, 1.72, 0))
+        assert.ok(roof.y > project(new Vector3(3.5, 2.06, 0)).y)
+      }
+      car.zoom = 2.05
+      followPearl(camera, car, 0, 1, 1 / 60, true)
+      assert.ok(camera.position.distanceTo(new Vector3(2, 0.75, 0).applyAxisAngle(up, car.yaw)) > 5)
+    }
+  }
+})
+
 test('Chase follows bends across the heading wrap at low and high frame rates', () => {
   for (const hz of [24, 60, 120]) {
     const camera = new PerspectiveCamera(36, 390 / 844)

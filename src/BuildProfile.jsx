@@ -21,7 +21,7 @@ function Wheel({ x, sport, lifted }) {
 export function BuildProfile({ build }) {
   const { sport, wheels, roof, hitch, spoiler, ditch, lit } = build
   return (
-    <svg width="82" height="42" viewBox="0 0 178 90" aria-hidden="true" fill="#21262d" strokeLinejoin="round">
+    <svg width="82" height="42" viewBox={hitch === 'trailer' ? '0 -18 297 132' : '0 0 178 90'} aria-hidden="true" fill="#21262d" strokeLinejoin="round">
       <ellipse cx="85" cy="80" rx="76" ry="3" fill="#1a202c" opacity=".12" />
       <g transform={`translate(0 ${sport ? 6 : wheels ? -5 : 0})`}>
         <path d="M9 67l-1-13 4-7 10-3 26-4 20-13q5-3 14-3h50l10 2-4 4 14 13 1 13 4 4-2 7-14 4-117 1z"
@@ -54,7 +54,17 @@ export function BuildProfile({ build }) {
             <rect x="116" y="29" width="11" height="13" rx="2" fill="#ce2630" />
           </g>
         )}
-        {hitch !== 'none' && <path d="M151 66h11V40h4v30h-15z" />}
+        {hitch === 'trailer' && (
+          <g transform={`translate(0 ${sport ? -6 : wheels ? 5 : 0})`}>
+            <path d="M153 68h134v-4H153z"/>
+            <path d="M193 64V17q0-9 10-9h84v56z" fill="#f9fafc" stroke="#7c8691" strokeWidth="2"/>
+            <path d="M194 29h92v17h-92z" fill="#f06425"/>
+            <path d="M197 54h85v4h-85z" fill="#bbb"/>
+            <text x="199" y="25" fontSize="14" fontWeight="900">U-HAUL</text>
+            <circle cx="247" cy="69" r="11"/><circle cx="247" cy="69" r="6" fill="white"/>
+          </g>
+        )}
+        {(hitch === 'bikes' || hitch === 'spare') && <path d="M151 66h11V40h4v30h-15z" />}
         {hitch === 'spare' && <rect x="159" y="36" width="13" height="30" rx="4" stroke="#50565d" strokeDasharray="3 2" />}
         {hitch === 'bikes' && (
           <g fill="none" stroke="#161a1e" strokeWidth="2.6">

@@ -115,6 +115,14 @@ Inspection pauses the parked engine and hybrid audio. **Garage sounds** controls
 
 The mechanical model illustrates the layout and relationships between components. Individual shapes, placement and fastener counts are approximate.
 
+### U-Haul 5×8 trailer
+
+Choose **Accessories** (or **Build** on mobile), then **Parts** and **U-Haul 5×8 trailer**. It shares the receiver with the bike rack and hitch spare. Choosing one replaces the other. Save the trailer with any compatible roof, wheel and lighting setup.
+
+Tap the rear door or choose **Open door** to reveal a glass-sided gaming PC, curved ultrawide monitor, keyboard, headset, dresser and moving cartons. Tap the cargo to close it. The plate stays on the sill and shares Pearl's plate editor, design and number. Use **Brake check** to light both sets of brake lamps for three seconds. **Controls** > **Garage sounds** covers the drawbar, pin, retainer, rolling tires, coupler, safety chains, plug and overhead door.
+
+The [U-Haul 5×8 cargo trailer](https://www.uhaul.com/Trailers/5x8-Cargo-Trailer-Rental/AV/) and [CURT 56434](https://www.curtmfg.com/56434) informed the proportions, 2-inch ball and powered four-flat lighting connection. The lighting simulation combines stop and turn signals on each side. Drive and Free Drive animate the pivot and wheel rotation. The trailer is a visual accessory with no separate collision or braking physics. Exploded View and Impact Lab omit it.
+
 ### Bike rack
 
 Select **Accessories** > **Bike rack** to start a ride for two. The camera pans to the hitch as the **Yakima RidgeBack 2** slides into place, unfolds and takes two Trek bikes. The wider passenger-side view keeps the rack and doors in frame. While the rack goes on, the passenger puts both helmets on the rear seat behind her, closes the door and gets in up front. The second restraint locks as she settles into her seat, about 11.6 seconds after the pan begins. Starting **Drive** early finishes loading immediately.

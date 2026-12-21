@@ -1,7 +1,7 @@
 import React, { useState } from 'react'
 import {
   Bike, BookmarkPlus, Check, ChevronRight, Disc3, Ellipsis, Gauge, Grid3X3, Lightbulb,
-  MountainSnow, SkipForward, SunMedium, Tent, Wind, X,
+  MountainSnow, SkipForward, SunMedium, Tent, Wind, X, Warehouse,
 } from 'lucide-react'
 import { buildName, buildPresets, sameBuild } from './builds.js'
 import { BuildProfile } from './BuildProfile.jsx'
@@ -17,8 +17,9 @@ const packages = [
   ['roof', 'Prinsu rack', Grid3X3, 'Rack, LED flood bar, camp gear, window panel and red fuel pack'],
 ]
 
-function Parts({ build, controls, boxOpen, tentOpen }) {
+function Parts({ build, controls, boxOpen, tentOpen, trailerOpen, testingBrakes }) {
   const rackOn = build.hitch === 'bikes'
+  const towing = build.hitch === 'trailer'
   const roofOn = build.roof === 'box'
   const tentOn = build.roof === 'tent'
   const flood = build.roof === 'rack'
@@ -50,6 +51,29 @@ function Parts({ build, controls, boxOpen, tentOpen }) {
           <small>{equipment[id] ? 'Remove' : 'Install'}</small>
         </button>
       ))}
+      <div className="trailer-tools">
+        <button type="button" aria-label="U-Haul trailer" aria-pressed={towing}
+          title="5×8 enclosed cargo trailer with a 2-inch ball mount and 4-flat lighting harness"
+          onClick={controls.toggleTrailer}>
+          <svg width="34" height="23" viewBox="0 0 38 26" aria-hidden="true">
+            <path d="M1 21h35V4H12q-4 0-4 4v12" stroke="currentColor" fill="#fff" strokeWidth="1.6"/>
+            <path fill="#f06523" d="M9 11h26v6H9z"/>
+            <path fill="currentColor" d="M12 6h16v3H12zM9 18H2v2h7z"/>
+            <circle cx="24" cy="21" r="4.5" fill="#24292f" stroke="white"/>
+            <circle cx="24" cy="21" r="1.8" fill="white"/>
+          </svg>
+          <span>{towing ? 'U-Haul' : 'U-Haul 5×8 trailer'}</span>
+          <small>{towing ? 'Remove' : 'Install'}</small>
+        </button>
+        {towing && <>
+          <button type="button" onClick={controls.toggleTrailerDoor} aria-expanded={trailerOpen}>
+            <Warehouse size={17} aria-hidden="true" /> {trailerOpen ? 'Close door' : 'Open door'}
+          </button>
+          <button type="button" aria-pressed={testingBrakes} onClick={controls.testBrakes}>
+            <Lightbulb size={17} aria-hidden="true" /> {testingBrakes ? 'Braking' : 'Brake check'}
+          </button>
+        </>}
+      </div>
       {(build.ditch || flood) && (
         <button type="button" className="part-extra" aria-label="Off-road lights"
           aria-pressed={build.lit} onClick={controls.toggleTrailLights}>
@@ -126,6 +150,7 @@ function describeBuild(build) {
     build.roof === 'box' && 'Box',
     build.hitch === 'spare' && 'Spare',
     build.hitch === 'bikes' && 'Bikes',
+    build.hitch === 'trailer' && 'U-Haul',
     build.ditch && 'Ditch lights',
     !build.spoiler && 'No spoiler',
   ].filter(Boolean).join(' · ')
@@ -165,7 +190,7 @@ function BuildForm({ change, manage, done, cancel }) {
   )
 }
 
-export function BuildPanel({ library, boxOpen, tentOpen, installing, caption, controls, close }) {
+export function BuildPanel({ library, boxOpen, tentOpen, trailerOpen, testingBrakes, installing, caption, controls, close }) {
   const [tab, setTab] = useState('Parts')
   const [change, edit] = useState(null)
   const { current, saved, instant, temporary } = library
@@ -202,7 +227,8 @@ export function BuildPanel({ library, boxOpen, tentOpen, installing, caption, co
             </div>
             <div className="build-body" key={tab}>
               {tab === 'Parts' ? (
-                <Parts build={current} boxOpen={boxOpen} tentOpen={tentOpen} controls={controls} />
+                <Parts build={current} boxOpen={boxOpen} tentOpen={tentOpen} controls={controls}
+                  trailerOpen={trailerOpen} testingBrakes={testingBrakes} />
               ) : (
                 <BuildList items={tab === 'Presets' ? buildPresets : saved} current={current}
                   load={controls.loadBuild} edit={tab === 'My builds' ? edit : null} />

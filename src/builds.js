@@ -5,7 +5,7 @@ import { read, persist } from './storage.js'
 export function normalizeBuild(raw) {
   const b = raw ?? {}
   const roof = ['box', 'tent', 'rack'].includes(b.roof) ? b.roof : 'none'
-  const hitch = ['bikes', 'spare'].includes(b.hitch) ? b.hitch : 'none'
+  const hitch = ['bikes', 'spare', 'trailer'].includes(b.hitch) ? b.hitch : 'none'
   const sport = b.sport === true
   const ditch = b.ditch === true
   return {

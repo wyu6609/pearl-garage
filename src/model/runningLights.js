@@ -163,7 +163,7 @@ export function runningLights(body) {
   glow.frustumCulled = false
   glow.renderOrder = 3
   body.add(glow, flare)
-  return (on, high, angle, height, view, welcome, drive, night = 0, hazards = false) => {
+  return (on, high, angle, height, view, welcome, drive, night = 0, hazards = false, testing = false) => {
     // Only the front optics participate in the greeting. Let the projectors
     // follow the light guides, then ease back to the selected power state.
     const t = welcome ?? 1
@@ -173,7 +173,7 @@ export function runningLights(body) {
     edge.value = lerp(0.425, 0.955, smoothstep(t, 0, 0.52))
     for (const mat of rear) {
       const { runningIntensity, brakeIntensity } = mat.userData
-      mat.emissiveIntensity = !on ? 0 : drive?.braking ? brakeIntensity : runningIntensity
+      mat.emissiveIntensity = !on && !testing ? 0 : drive?.braking ? brakeIntensity : runningIntensity
     }
     if (reverse) {
       reverse.emissive.setHex(0xe5f3ff)

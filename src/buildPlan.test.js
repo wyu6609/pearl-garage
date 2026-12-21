@@ -93,6 +93,7 @@ for (const skip of [false, true]) {
       normalizeBuild({ hitch: 'spare', stowedBikes: true, roof: 'box', ditch: true, lit: false }),
       normalizeBuild({ spoiler: false, roof: 'rack', sport: true, lit: false }),
       normalizeBuild({ spoiler: false, roof: 'rack', ditch: true, lit: false }),
+      normalizeBuild({ hitch: 'trailer', roof: 'box', wheels: true }),
     ]
     for (const current of builds) {
       for (const target of builds) play(current, target, skip)

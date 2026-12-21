@@ -11,6 +11,7 @@ export function planBuild(current, target) {
   // Removing the spare restores its bikes. Installing it stows any fitted bikes.
   const hadBikes = current.hitch === 'bikes' || current.stowedBikes
   const needBikes = target.hitch === 'bikes' || target.stowedBikes
+  if (changeHitch && current.hitch === 'trailer') actions.push('trailer')
   if (changeHitch && current.hitch === 'spare') actions.push('carrier')
   if (hadBikes && !needBikes) actions.push('bike')
   if (changeRoof && current.roof !== 'none') {
@@ -29,6 +30,7 @@ export function planBuild(current, target) {
   if (changeRoof && target.roof !== 'none') actions.push(target.roof === 'rack' ? 'roof' : target.roof)
   if (!hadBikes && needBikes) actions.push('bike')
   if (changeHitch && target.hitch === 'spare') actions.push('carrier')
+  if (changeHitch && target.hitch === 'trailer') actions.push('trailer')
 
   // The first lamp fitted to a bare car always powers on.
   const keepPower = (current.ditch && target.ditch) || (!changeRoof && current.roof === 'rack')

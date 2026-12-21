@@ -2,6 +2,7 @@ import { panels, doors, isHeadlamp } from '../inspection'
 import { cabinCamera } from './driverCamera'
 import { addStruts } from '../pearlRear'
 import { ease } from '../rack.js'
+import { trailerFrame } from './trailerFrame.js'
 
 export function rig(body) {
   const updateStruts = addStruts(body)
@@ -41,6 +42,7 @@ export function frameCamera(
   boxLid = 0,
   trail = null,
   rideHeight = 0,
+  doorFocus = 0,
 ) {
   const aspect = camera.aspect
   if (trail?.carrier) rack = 0.46 * ease(trail.carrier, 0, 0.24)
@@ -112,14 +114,29 @@ export function frameCamera(
     // follow the body, while the wheel change and air drop use a fixed camera.
     const drop = Math.min(rideHeight, 0)
     y += drop * (0.5 + 0.5 * roofCloseUp)
+    if (trail?.trailer) {
+      const rig = trailerFrame(a, e, aspect)
+      const blend = ease(trail.trailer, 0, 0.34) * (1 - roofCloseUp) * (1 - camp)
+      x += (rig.x - x) * blend
+      y += (rig.y - y) * blend
+      framing += (rig.span / zoom - framing) * blend
+      if (doorFocus) {
+        x += (6.04 - x) * doorFocus
+        y += (1.21 - y) * doorFocus
+        framing += (Math.max(2.28, 2.03 / aspect) / zoom - framing) * doorFocus
+      }
+    }
     if (shot) {
       x += (shot.x - x) * shot.weight
-      const offset = trail.wheelJob ? 0 : drop
+      const offset = trail.wheelJob || trail.trailerJob ? 0 : drop
       y += (shot.y + offset - y) * shot.weight
       z += (shot.z - z) * shot.weight
       framing += (Math.max(shot.height, shot.width / aspect) - framing) * shot.weight
     }
     radius = framing / (2 * Math.tan((camera.fov * Math.PI) / 360))
+    // Preserve depth precision for the vinyl, door seams and plates when
+    // the long rig makes the camera back away on portrait screens.
+    if (trail?.trailer) camera.near = Math.max(0.024, (radius - 8) * 0.12)
     // A narrow portrait viewport can back the camera almost 60 m away.
     // Leave space beyond the car for the passenger's walk out of frame.
     camera.far = Math.max(camera.far, radius + 28)
@@ -154,7 +171,7 @@ export function frameCamera(
           1.812,
           1.095 - 0.024 * reveal,
           0,
-          1.97,
+          trail?.trailer ? 1.59 : 1.97,
           1.98 - 0.68 * reveal,
           1.148 - 0.25 * reveal,
         ]

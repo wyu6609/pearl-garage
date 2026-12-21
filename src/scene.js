@@ -18,6 +18,7 @@ import { ridePanels, aboardAt } from './ride.js'
 import { makeRoofKit } from './model/roofBox.js'
 import { boxModel, roofDuration } from './roofKit.js'
 import { makeTrailPackage } from './model/trailPackage.js'
+import { makeTrailer } from './model/trailer.js'
 import { limitSportMotion, sportTravel } from './model/sportPackage.js'
 import { makeBikeRack } from './model/bikeRack'
 import { rackAngle, rackDuration, ease } from './rack'
@@ -128,7 +129,7 @@ function studioGrid(pixelRatio) {
 }
 
 // A few soft contact shadows keep the wheels planted without a shadow pass.
-function groundShadow(carrier = false, foot = false) {
+function groundShadow(carrier = false, foot = false, trailer = false) {
   const surface = document.createElement('canvas')
   surface.width = 512
   surface.height = 256
@@ -147,7 +148,14 @@ function groundShadow(carrier = false, foot = false) {
     ctx.fillRect(-1, -1, 2, 2)
     ctx.restore()
   }
-  if (foot) {
+  if (trailer) {
+    spot(0, 0, 1.96, 1.21, 0.66)
+    spot(-1.65, 0, 0.99, 0.4, 0.22)
+    for (const z of [-0.884, 0.884]) {
+      spot(0.16, z, 0.46, 0.26, 0.88)
+      spot(0.16, z, 0.29, 0.19, 0.98)
+    }
+  } else if (foot) {
     spot(0, 0, 2.85, 1.42, 0.39)
     spot(0, 0, 1.85, 0.78, 0.63)
   } else if (carrier) {
@@ -204,6 +212,7 @@ export function createScene(canvas) {
     rackShadow,
     roofKit,
     trailKit,
+    trailer,
     inspection,
     carParts,
     cargo,
@@ -287,16 +296,23 @@ export function createScene(canvas) {
   function setPlate(plate) {
     repaintPlate(plates[0].material.map, plate)
   }
-  function panelAt(x, y, touch = false) {
-    pick.setFromCamera({ x, y }, camera)
+  function collectSurfaces() {
     hitSurfaces.length = 0
     let cover
     scene.traverseVisible((object) => {
-      if (object.isMesh && (object.userData.plate || !object.material.map?.isCanvasTexture))
+      if (object.isMesh && (object.userData.plate || object.userData.trailerBody || !object.material.map?.isCanvasTexture))
         hitSurfaces.push(object)
       if (object.material?.name === 'pearl-lens-cover') cover = object
     })
+    return cover
+  }
+  function panelAt(x, y, touch = false) {
+    pick.setFromCamera({ x, y }, camera)
+    const cover = collectSurfaces()
     const [hit] = pick.intersectObjects(hitSurfaces, false)
+    for (let node = hit?.object; node; node = node.parent) {
+      if (node.userData.trailerDoor) return 'trailerDoor'
+    }
     if (hit?.object.userData.plate || nearbyPlate(x, y, touch)) return 'plate'
     if (hit && hit.object === cover) return hit.point.z > 0 ? 'lampLeft' : 'lampRight'
     for (let current = hit?.object; current; current = current.parent) {
@@ -344,7 +360,9 @@ export function createScene(canvas) {
     })
     lighting?.dispose()
     renderer.dispose()
-    renderer.forceContextLoss()
+    // React Fast Refresh reuses the canvas for the next viewer. Forcing
+    // context loss here would also invalidate that new renderer.
+    if (!import.meta.hot || !canvas.isConnected) renderer.forceContextLoss()
   }
   try {
     const environment = studioMap()
@@ -445,6 +463,7 @@ export function createScene(canvas) {
       rackTilt = 0,
       rackCloseUp = 0,
       trail = null,
+      door = null,
       exploded = null,
       parkBlend = 0,
       roofTime = 0,
@@ -516,6 +535,8 @@ export function createScene(canvas) {
     if (intro) opened = panelPose(intro)
     const travel = trail?.sport ? sportTravel(free?.speed ?? drive?.speed ?? 0) : 0
     const rideHeight = trailKit?.update(trail, rackTilt, rackTime ? rackTilt : 0, travel) ?? 0
+    const towing = !!trail?.trailer
+    if (!towing) trailer?.hide()
     if (passengerTime && !passenger) {
       passenger = makePassenger(body)
       for (const leg of [passenger.left, passenger.right]) {
@@ -694,6 +715,7 @@ export function createScene(canvas) {
         Math.abs(boxLid),
         trail,
         rideHeight,
+        door?.focus ?? 0,
       )
     }
     if (exploded) {
@@ -733,7 +755,7 @@ export function createScene(canvas) {
     if (free) {
       if (view === 'cabin') freeCockpit(camera, free, dt)
       else {
-        followPearl(camera, free, rackTime ? 1 : spare * 0.46, roofTime ? 1 : platform, dt)
+        followPearl(camera, free, rackTime ? 1 : spare * 0.46, roofTime ? 1 : platform, dt, towing)
         if (returning)
           parkingCamera(camera, free, returning, {
             frameCamera,
@@ -753,7 +775,7 @@ export function createScene(canvas) {
       engine = shake = 0
       highBeams = false
     } else if (drive) {
-      highway.driveCamera(camera, view === 'cabin', a, e, zoom, drive, rackTime > 0 || !!spare, roofTime > 0 || !!platform)
+      highway.driveCamera(camera, view === 'cabin', a, e, zoom, drive, rackTime > 0 || !!spare, roofTime > 0 || !!platform, towing)
       const powerAt = startAt - 0.32
       if (!intro || intro.time >= powerAt) {
         poweredSeconds = !intro || mode !== 'off' ? 1 : intro.time - powerAt
@@ -815,6 +837,16 @@ export function createScene(canvas) {
         ? Math.atan2(camera.position.z, -camera.position.x)
         : a
     const night = road * Math.max(drive?.conditions.night ?? 0, drive?.cover ?? 0)
+    const signals = !pilot && door?.testing ? { braking: true } : pilot
+    if (towing) {
+      if (!trailer) {
+        trailer = makeTrailer(vehicle, groundShadow(false, false, true), plates[0].material)
+        plates.push(trailer.plate)
+      }
+      trailer.update(trail.trailer, door?.position ?? 0,
+        body.position.y + 2.173 * Math.sin(body.rotation.z), free ?? drive,
+        mode !== 'off' || !!door?.testing, signals, hazards)
+    }
     lights(
       mode !== 'off',
       highBeams,
@@ -822,9 +854,10 @@ export function createScene(canvas) {
       canvas.height,
       view,
       welcome,
-      pilot,
+      signals,
       night,
       hazards,
+      door?.testing,
     )
     const waking = updateDashboard(
       mode,
@@ -886,8 +919,10 @@ export function createScene(canvas) {
     pick.setFromCamera({ x, y }, camera)
     const hit = pick.intersectObjects(targets, false)[0]
     if (!hit) return false
+    // A trailer door can hide the roof box, even on the first click.
+    collectSurfaces()
     const panel = pick.intersectObjects(hitSurfaces, false)[0]
-    if (panel && panel.distance <= hit.distance) return false
+    if (panel && panel.distance < hit.distance && !targets.includes(panel.object)) return false
     // End-on, use the tapped half. Broadside, open toward the viewer.
     return (
       Math.sign(Math.abs(pick.ray.direction.z) < 0.18 ? hit.point.z : -pick.ray.direction.z) || 1

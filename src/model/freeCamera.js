@@ -76,7 +76,7 @@ function chaseOrbit(car, dt, portrait) {
 
 // Aim above the vehicle for a clear view of the next stretch of road.
 // Keep the wheels above the speedometer and widen the orbit for a side view.
-export function followPearl(camera, car, bikes, roof, dt) {
+export function followPearl(camera, car, bikes, roof, dt, trailer = false) {
   const { smoothstep, clamp, degToRad } = T.MathUtils
   const portrait = 1 - smoothstep(camera.aspect, 0.42, 1.24)
   const { pace, lead } = chaseOrbit(car, dt, portrait)
@@ -97,15 +97,19 @@ export function followPearl(camera, car, bikes, roof, dt) {
   )
   // Reserve the turn angle so steering alone cannot pump the zoom on phones.
   const side = Math.max(0.26, Math.abs(Math.sin(lead + pan)))
-  const halfLength = 2.32 + 0.4 * bikes
-  const aim = 0.26 + 0.43 * bikes
+  // Centre the tow combination near the hitch. Allow the trailer corners
+  // to swing through a turn without chasing the articulation with the lens.
+  const halfLength = trailer ? 4.5 : 2.32 + 0.4 * bikes
+  const aim = trailer ? 2 : 0.26 + 0.43 * bikes
   const x = aim * Math.cos(car.yaw)
   const z = -aim * Math.sin(car.yaw)
   const y = 0.65 + 0.1 * roof
-  const span = Math.max(
-    8.4 + 0.64 * pace + 0.94 * bikes + 0.25 * roof,
-    (4.37 + 0.5 * bikes + (2.27 + 0.51 * bikes) * side) / camera.aspect,
-  )
+  const span = trailer
+    ? Math.max(10.2 + 0.64 * pace + 3.4 * smoothstep(h, 0.49, 1.06), 10.8 / camera.aspect)
+    : Math.max(
+        8.4 + 0.64 * pace + 0.94 * bikes + 0.25 * roof,
+        (4.37 + 0.5 * bikes + (2.27 + 0.51 * bikes) * side) / camera.aspect,
+      )
   camera.fov = 40 + 20 * portrait
   camera.zoom = 1
   camera.near = 0.045
@@ -113,14 +117,14 @@ export function followPearl(camera, car, bikes, roof, dt) {
   const halfFov = Math.tan(degToRad(camera.fov / 2))
   const zoom = clamp(car.zoom ?? 1, 0.64, 2.05)
   const normal = span / (2 * halfFov)
-  const radius = Math.max(4.2, normal * ((1 - arrival) / zoom + 0.71 * arrival))
+  const radius = Math.max(trailer ? 6 : 4.2, normal * ((1 - arrival) / zoom + 0.71 * arrival))
   const distance = radius * Math.cos(h)
   const height = radius * Math.sin(h)
   camera.position.set(x + distance * Math.cos(angle), y + height, z - distance * Math.sin(angle))
   camera.lookAt(x, y, z)
   const hud = pixels <= 480 ? 65 : 120
   const bottom = clamp(1 - hud / pixels, 0.73, 0.865)
-  const rear = Math.atan2(height + y - 0.18, distance - halfLength) - h
+  const rear = Math.atan2(height + y - (trailer ? 0 : 0.18), distance - halfLength) - h
   const offset = (0.31 + pace * 0.04) * (1 - smoothstep(Math.abs(pan) + Math.abs(tilt), 0, 1.25))
   const clearance = Math.atan((2 * bottom - 1) * halfFov) - rear
   camera.rotateX((1 - 0.78 * arrival) * Math.min(Math.atan(offset * halfFov), clearance))

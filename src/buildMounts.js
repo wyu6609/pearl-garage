@@ -13,7 +13,7 @@ export function captureBuild(trail, carrier, roof) {
     wheels: gear.wheels,
     ditch: gear.ditch,
     roof: gear.roof ? 'rack' : next === 'tent' || next === 'box' ? next : payload,
-    hitch: gear.carrier ? 'spare' : bikes ? 'bikes' : 'none',
+    hitch: gear.trailer ? 'trailer' : gear.carrier ? 'spare' : bikes ? 'bikes' : 'none',
     stowedBikes: !!gear.carrier && trail.stowedBikes,
     lit: trail.lit,
   })
@@ -56,4 +56,5 @@ export function applyBuild(raw, trail, carrier, roof) {
     carrier.finish()
   }
   if (build.hitch === 'spare') trail.toggle('carrier', true)
+  if (build.hitch === 'trailer') trail.toggle('trailer', true)
 }

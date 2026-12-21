@@ -1,5 +1,6 @@
 import { impactSound } from './impactSound.js'
 import { makeExplodedBuffer } from './explodedSound.js'
+import { trailerSound } from './trailerSound.js'
 import { garageBase } from './routes.js'
 // Short sounds are driven by the same gestures as the visible parts. A
 // single noise buffer supplies independent samples of tread, latches and air.
@@ -519,6 +520,9 @@ export function createGarageAudio() {
       }
     })
   }
+  function trailer(cue, duration) {
+    if (ctx?.state === 'running') trailerSound(effect, cue, duration)
+  }
   function panel(key, open, duration, from = open ? 0 : 1) {
     if (from === Number(open)) return cancel(key)
     const latched = open && from < 0.02
@@ -690,6 +694,7 @@ export function createGarageAudio() {
     step,
     helmets,
     trail,
+    trailer,
     panel,
     remark,
     endRemark,

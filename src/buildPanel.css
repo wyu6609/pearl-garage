@@ -127,6 +127,32 @@
   min-height: 40px;
 }
 .parts-grid:has(.part-extra + .part-extra) .part-extra { grid-column: span 3; }
+.trailer-tools {
+  display: flex;
+  grid-column: 1 / -1;
+  gap: 5px;
+}
+.trailer-tools button {
+  flex: 1;
+  min-width: 0;
+  min-height: 46px;
+  border-radius: 14px;
+  font-size: 12px;
+}
+.trailer-tools button:first-child {
+  flex-direction: row;
+  flex-wrap: wrap;
+  column-gap: 6px;
+  row-gap: 0;
+}
+.trailer-tools button:only-child { column-gap: 10px; }
+.trailer-tools button:first-child:not(:only-child) small { width: 100%; }
+.trailer-tools button:first-child:not(:only-child) svg { width: 26px; }
+.trailer-tools button:last-child:not(:only-child)[aria-pressed=true] {
+  background: #ffedec;
+  color: #a82520;
+  box-shadow: inset 0 0 0 1px #edc5c1;
+}
 .part-extra b { font-size: 11px; }
 .build-row {
   display: flex;

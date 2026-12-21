@@ -47,6 +47,7 @@ import { roofSequence } from './roofKit.js'
 import { buildStore, editSaved, sameBuild } from './builds.js'
 import { applyBuild, captureBuild, isInstalling, skipInstall } from './buildMounts.js'
 import { createBuildSequence } from './buildSequence.js'
+import { trailerDoor } from './towing.js'
 import { BuildPanel } from './BuildPanel.jsx'
 import { rackAngle, ease } from './rack.js'
 import { createPassengerIdle, noticeCamera } from './model/passengerLife.js'
@@ -121,6 +122,7 @@ function connectViewer(
   let library = buildStore.open()
   applyBuild(library.current, trail, carrier, roof)
   const sequence = createBuildSequence(trail, carrier, roof)
+  const door = trailerDoor(camera)
   const installing = () => sequence.active || isInstalling(trail, carrier, roof)
   const passengerIdle = createPassengerIdle()
   const feedback = createLockFeedback(() => {
@@ -224,6 +226,8 @@ function connectViewer(
       catFocused: cats.selected != null,
       boxOpen: roof.boxOpen,
       tentOpen: roof.deployed,
+      trailerOpen: door.open,
+      testingBrakes: door.testing,
       exploded: exploded && { ...exploded },
       manual: free && {
         mph: Math.round(free.mph),
@@ -238,7 +242,10 @@ function connectViewer(
         test: free.test && { ...free.test, driverView: isDummyCamera(free) },
         staged: free.staged,
       },
-      rackCaption: sequence.progress ? sequence.progress + ' · ' + caption : caption,
+      rackCaption: sequence.progress ? sequence.progress + ' · ' + caption
+        : !installing() && library.current.hitch === 'trailer' && !roof.busy
+          ? door.testing ? 'Brake lights on' : door.open ? 'Tap cargo to close the trailer' : 'Tap the rear door to see the cargo'
+          : caption,
       cinematic: !!cinema,
       driveView: drive?.preset,
       entering: !!drive?.intro,
@@ -343,6 +350,8 @@ function connectViewer(
       )
         publish()
     }
+    const wasTesting = door.testing
+    const doorMoving = door.step(dt, effects ? garage : null)
     const wasInstalling = installing()
     const caption = carrier.caption
     const roofCaption = roof.caption
@@ -367,7 +376,7 @@ function connectViewer(
     )
     const nextStep = !loadingBikes && !fittingRoof && sequence.advance()
     if (
-      nextStep || wasInstalling !== installing() || carrier.caption !== caption ||
+      nextStep || wasTesting !== door.testing || wasInstalling !== installing() || carrier.caption !== caption ||
       roof.caption !== roofCaption || trail.caption !== trailCaption
     ) publish()
     if (drive) {
@@ -449,6 +458,7 @@ function connectViewer(
         drive,
         rackTime: carrier.time,
         trail: trail.pose,
+        door,
         roofTime: roof.time,
         roofKind: roof.kind,
         boxLid: roof.lid,
@@ -515,7 +525,8 @@ function connectViewer(
         }
       }
       placeSwitches()
-    } catch {
+    } catch (error) {
+      if (import.meta.env.DEV) console.error(error)
       if (drive) {
         finishPark()
         reportDriveError()
@@ -552,6 +563,7 @@ function connectViewer(
       feedback.active ||
       loadingBikes ||
       fittingRoof ||
+      doorMoving ||
       installing() ||
       (spinning && welcome.current !== 'waiting') ||
       animating ||
@@ -1225,6 +1237,7 @@ function connectViewer(
   function spin(value) {
     if (spinning === value) return
     if (value) {
+      door.cancelLook()
       trail.cancelLook()
       carrier.cancelLook()
       roof.cancelLook()
@@ -1236,6 +1249,7 @@ function connectViewer(
     if (spinning) requestDraw()
   }
   function adjust(horizontal, vertical, zoomFactor = 1) {
+    if (horizontal || vertical) door.cancelLook()
     if (exploded) {
       if (spreadMotion) spreadMotion.entry = null
       camera.azimuth += horizontal
@@ -1282,6 +1296,7 @@ function connectViewer(
     requestDraw()
   }
   function focus(name, { raised = false, restore } = {}) {
+    door.clear()
     trail.cancelLook()
     carrier.cancelLook()
     roof.cancelLook()
@@ -1323,14 +1338,17 @@ function connectViewer(
     if (drive || free || exploded || cinema) return
     if (sequence.active && !instant && sameBuild(build, library.current)) return
     garage.stop()
+    door.clear()
     feedback.cancel()
     assembly.closeImmediately(allPanels)
+    spin(false)
     if (instant || view !== 'exterior') focus('exterior')
-    else if (effects) garage.unlock()
+    if (!instant && effects) garage.unlock()
     // Save the destination once. A reload, Save build or route change in
     // the middle of fitting should never capture just the first few parts.
     if (!sameBuild(build, library.current)) library = buildStore.save({ current: build })
     sequence.start(build, instant)
+    if (instant && build.hitch === 'trailer') Object.assign(camera, { azimuth: 2.18, elevation: 0.18 })
     lastTime = null
     publish()
     requestDraw()
@@ -1346,6 +1364,7 @@ function connectViewer(
     sequence.finish()
   }
   function finishMounts() {
+    door.clear()
     finishBuild()
     skipInstall(trail, carrier, roof)
     carrier.finish()
@@ -1360,6 +1379,7 @@ function connectViewer(
     skipInstall(trail, carrier, roof)
     rememberEquipment()
     focus('exterior')
+    if (library.current.hitch === 'trailer') camera.azimuth = 2.18
   }
   function setInstant(instant) {
     library = buildStore.save({ instant, current: library.current })
@@ -1376,8 +1396,31 @@ function connectViewer(
   function finishOtherMount(id) {
     if (trail.busy && trail.moving !== id) installReplacement(trail.finish())
   }
+  function changeHitch(hitch) {
+    loadBuild({ ...library.current, hitch, stowedBikes: false })
+  }
+  function toggleTrailer() {
+    changeHitch(library.current.hitch === 'trailer' ? 'none' : 'trailer')
+  }
+  function useTrailer(test = false) {
+    if (drive || free || exploded || cinema || library.current.hitch !== 'trailer') return
+    if (installing()) skipFitting()
+    if (view !== 'exterior') focus('exterior')
+    spin(false)
+    roof.cancelLook()
+    if (test) door.testBrakes()
+    else {
+      if (effects) garage.unlock()
+      door.toggle(reduced.matches, effects ? garage : null)
+    }
+    lastTime = null
+    publish()
+    requestDraw()
+  }
   function toggleTrail(id, next = null) {
     if (drive || free || exploded || cinema) return
+    if (id === 'carrier' && library.current.hitch === 'trailer') return changeHitch('spare')
+    door.clear()
     finishBuild()
     finishOtherMount(id)
     feedback.cancel()
@@ -1432,6 +1475,7 @@ function connectViewer(
   }
   function toggleRoof(item = 'box', side) {
     if (drive || cinema || swapTrail(item)) return
+    door.clear()
     if (view !== 'exterior') leaveInspection()
     spin(false)
     carrier.cancelLook()
@@ -1447,6 +1491,7 @@ function connectViewer(
     requestDraw()
   }
   function toggleRack() {
+    if (library.current.hitch === 'trailer') return changeHitch('bikes')
     feedback.cancel()
     roof.cancelLook()
     if (drive || cinema || swapTrail('bike')) return
@@ -1518,6 +1563,7 @@ function connectViewer(
     }
     const key = scene.panelAt(u, v, touch && view === 'exterior')
     if (!key) return
+    if (key === 'trailerDoor') return useTrailer()
     if (key === 'plate') return editPlate()
     finishBuild()
     if (isHeadlamp(key)) {
@@ -1807,6 +1853,9 @@ function connectViewer(
     toggleRoof,
     toggleTrail,
     toggleTrailLights,
+    toggleTrailer,
+    toggleTrailerDoor: () => useTrailer(),
+    testBrakes: () => useTrailer(true),
     loadBuild,
     manageBuild,
     skipFitting,
@@ -2165,6 +2214,8 @@ export function PearlViewer({
       catFocused,
       boxOpen,
       tentOpen,
+      trailerOpen,
+      testingBrakes,
       exploded,
       rackCaption,
       driveMph,
@@ -2232,8 +2283,9 @@ export function PearlViewer({
       controls.current?.dispose()
       controls.current = null
     }
-    function fail() {
+    function fail(error) {
       if (closed) return
+      if (import.meta.env.DEV && error) console.error(error)
       disconnect()
       setState({ unavailable: true })
     }
@@ -2485,6 +2537,8 @@ export function PearlViewer({
               library={library}
               boxOpen={boxOpen}
               tentOpen={tentOpen}
+              trailerOpen={trailerOpen}
+              testingBrakes={testingBrakes}
               installing={installing}
               caption={rackCaption}
               controls={controls.current}
@@ -2682,7 +2736,7 @@ export function PearlViewer({
                   className="effects-switch"
                   aria-pressed={effects}
                   aria-label="Garage sounds"
-                  title="Door, liftgate, driver and exploded view sounds"
+                  title="Doors, driver, accessory installs, trailer and exploded view sounds"
                   onClick={() => controls.current.toggleEffects()}
                 >
                   {effects ? <Volume2 size={16} /> : <VolumeX size={16} />} Garage sounds

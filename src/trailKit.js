@@ -67,7 +67,27 @@ const settle = [
 
 // The short lead-in and tail on each track move the camera before handling
 // the part, and allow time to see the finished installation.
+const drawbar = [2.06, 0.25, 2.51, 0.34, 0, 1.19, 0.82, 1]
+const coupling = [1.33, 0.28, 2.54, 0.42, 0, 1.48, 0.97, 1]
+const towSide = [1.52, 0.18, 3.91, 1.04, 0, 6.9, 3.1, 1]
 const tracks = {
+  trailer: {
+    start: 0.85,
+    seconds: 8,
+    duration: 10.45,
+    angle: 2.18,
+    shots: [
+      [0.84, drawbar], [2.69, drawbar],
+      [3.68, towSide], [5.42, towSide],
+      [6.27, coupling], [7.22, coupling],
+      [7.92, drawbar], [8.98, drawbar],
+    ],
+    cues: [
+      [1.03, 'slide'], [2.17, 'pin'], [2.59, 'clip'],
+      [2.86, 'wheelsOn'], [6.2, 'wheelsOff'],
+      [7.19, 'couple', 'release'], [7.85, 'chains'], [8.58, 'plug', 'unplug'],
+    ],
+  },
   spoiler: {
     start: 0.86,
     seconds: 1.35,
@@ -179,6 +199,13 @@ const tracks = {
 }
 
 function caption(id, t, p, installing, lit) {
+  if (id === 'trailer') {
+    if (p > 0.92) return installing ? 'Connecting the 4-flat harness' : 'Unplugging the harness'
+    if (p > 0.8) return installing ? 'Crossing the safety chains' : 'Unhooking the chains'
+    if (p > 0.67) return installing ? 'Locking the coupler' : 'Releasing the coupler'
+    if (p > 0.25) return installing ? 'Aligning the trailer' : 'Rolling the trailer away'
+    return installing ? 'Fitting the 2-inch ball mount' : 'Removing the ball mount'
+  }
   if (id === 'spoiler') return installing ? 'Fitting the roof spoiler' : 'Removing the roof spoiler'
   if (id === 'ditch') {
     if (lit && p > 0.92) return installing ? 'Ditch lights on' : 'Disconnecting ditch lights'
@@ -358,7 +385,11 @@ export function trailSequence(camera, carrier, roof) {
       for (const [at, on, off = on] of track.cues) {
         if (on === 'power' && !lit) continue
         const crossed = installing ? before < at && time >= at : time < at && before >= at
-        if (crossed) sound.trail(installing ? on : off)
+        if (!crossed) continue
+        if (phase !== 'trailer') sound.trail(installing ? on : off)
+        else if (on === 'wheelsOn' || on === 'wheelsOff') {
+          if (installing === (on === 'wheelsOn')) sound.trailer('wheels', 3.36 / rate)
+        } else sound.trailer(installing ? on : off)
       }
     }
     frame()
@@ -415,6 +446,8 @@ export function trailSequence(camera, carrier, roof) {
         exchange: !!job?.outgoing,
         spoiler: progress('spoiler'),
         carrier: progress('carrier'),
+        trailer: progress('trailer'),
+        trailerJob: job?.id === 'trailer',
         roof: progress('roof'),
         ditch,
         // Expose the hinge bolts first. This uses the same clock on removal.

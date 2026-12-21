@@ -53,7 +53,7 @@ import { createDriveAudio } from './audio'
 const up = new T.Vector3(0, 1, 0)
 const smooth = T.MathUtils.smoothstep
 const windowAt = (s, lo, hi, fade) => smooth(s, lo - fade, lo) * (1 - smooth(s, hi, hi + fade))
-function driveCamera(camera, cabin, a, e, zoom, drive, rack = false, roof = false) {
+function driveCamera(camera, cabin, a, e, zoom, drive, rack = false, roof = false, trailer = false) {
   const aspect = camera.aspect
   let verticalOffset = 0
   camera.far = 600
@@ -131,9 +131,13 @@ function driveCamera(camera, cabin, a, e, zoom, drive, rack = false, roof = fals
         0.41 * windowAt(lap, palisadesAt + 1450, palisadesAt + 1720, 150) +
         0.2 * turnView)
     const side = Math.abs(Math.sin(a))
-    const radius = 7.16 + side * 0.63 + 1.55 * vista + (rack ? 1.24 : 0)
-    const center = rack ? 0.42 : 0
-    const pitch = Math.max(0.058 + side ** 4 * 0.19, e)
+    // Look over the trailer roof in chase. A flatter side angle keeps
+    // Pearl and the hitch visible as the player orbits the rig.
+    const radius = trailer
+      ? 12.8 + 1.55 * vista
+      : 7.16 + side * 0.63 + 1.55 * vista + (rack ? 1.24 : 0)
+    const center = trailer ? 2 : rack ? 0.42 : 0
+    const pitch = Math.max(trailer ? 0.35 - 0.12 * side ** 2 : 0.058 + side ** 4 * 0.19, e)
     camera.position.set(
       center - radius * Math.cos(a) * Math.cos(pitch),
       1 + radius * Math.sin(pitch),
@@ -163,10 +167,23 @@ function driveCamera(camera, cabin, a, e, zoom, drive, rack = false, roof = fals
       0.965 + 0.36 * lookAhead + 1.56 * vista + 0.65 * turnView * aim,
       0,
     )
-    camera.fov = T.MathUtils.radToDeg(
-      2 * Math.atan(Math.max(0.363 + 0.14 * vista, (0.29 + side * 0.155 + 0.12 * vista) / aspect)),
-    )
-    if (drive.intro) verticalOffset = arrivalCamera(camera, drive, rack, a, pitch, radius, roof)
+    let halfSpan = Math.max(0.363 + 0.14 * vista, (0.29 + side * 0.155 + 0.12 * vista) / aspect)
+    if (trailer) {
+      // Leave room for the swinging tail on phones. Inside the tunnel the
+      // walls shorten an orbit, so widen the lens instead of moving outside.
+      halfSpan = Math.max(
+        0.425 + 0.14 * smooth(pitch, 0.35, 0.85) + 0.16 * vista + 0.12 * lookAhead,
+        (0.4 + 0.06 * side + 0.03 * lookAhead) / aspect,
+      )
+      if (bore) {
+        const ground = Math.hypot(camera.position.x - center, camera.position.z)
+        const wall = (1 - smooth(ground, 7, 12)) * smooth(bore, 0, 0.7)
+        const fit = Math.max(6.3, 8.9 / aspect) / ground
+        halfSpan = T.MathUtils.lerp(halfSpan, Math.max(halfSpan, fit), wall)
+      }
+    }
+    camera.fov = T.MathUtils.radToDeg(2 * Math.atan(halfSpan))
+    if (drive.intro) verticalOffset = arrivalCamera(camera, drive, rack, a, pitch, radius, roof, trailer)
     if (drive.tour && drive.yaw) {
       camera.position.applyAxisAngle(up, drive.yaw)
       camera.rotateOnWorldAxis(up, drive.yaw)

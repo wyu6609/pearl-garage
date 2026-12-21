@@ -17,6 +17,7 @@ import {
   latchedAt,
   startAt,
   highwayAt,
+  returnPan,
 } from './entrance.js'
 import { jokes, farewells } from './lines.js'
 import { arrivalCamera } from './arrivalCamera.js'
@@ -149,13 +150,37 @@ test('The waving hand fits portrait and landscape, then the palm reaches the han
   assert.ok(center.distanceTo(new Vector3(0.046, 1.048, 0.916)) < 0.015)
 })
 
+test('The garage to Drive handoff fits the front bumper and the back of the trailer in both directions', () => {
+  for (const aspect of [320 / 740, 1, 1920 / 1080, 844 / 250]) {
+    for (const azimuth of [0, 0.64, Math.PI / 2, 2.55, Math.PI]) {
+      const d = trip()
+      d.intro.camera.azimuth = azimuth
+      for (const parking of [false, true]) {
+        d.intro.parking = parking
+        d.intro.time = parking ? -returnPan : 0
+        const lens = new PerspectiveCamera(40, aspect)
+        arrivalCamera(lens, d, false, presets.chase[0], 0.35, 12.8, false, true)
+        lens.updateProjectionMatrix()
+        lens.updateMatrixWorld()
+        for (const side of [-1, 1]) {
+          for (const [x, y, z] of [[-2.32, 0.26, 0.88], [6.32, 0.29, 0.92], [6.3, 2.06, 0.9]]) {
+            const p = new Vector3(x, y, z * side).project(lens)
+            assert.ok(Math.abs(p.x) < 0.96 && Math.abs(p.y) < 0.96 && Math.abs(p.z) < 1)
+          }
+        }
+      }
+    }
+  }
+})
+
 test('Drive and Park stay outside and pan continuously between the doorway and highway', () => {
   for (const parking of [false, true]) {
     for (const aspect of [390 / 844, 390 / 550, 1280 / 600, 844 / 250]) {
-      for (const rack of [false, true]) {
+      for (const [rack, trailer] of [[false, false], [true, false], [false, true]]) {
         const d = trip()
         d.intro.parking = parking
         const lens = new PerspectiveCamera(40, aspect)
+        const shot = trailer ? [presets.chase[0], 0.35, 12.8] : [...presets.chase, 7.28]
         // Sample each direction at 60 fps, crossing both changes of driver rig
         // and the transition to the normal chase lens.
         for (let i = 0; i <= Math.round((highwayAt - 2.8) * 60); i++) {
@@ -164,7 +189,7 @@ test('Drive and Park stay outside and pan continuously between the doorway and h
           const rotation = lens.quaternion.clone()
           const fov = lens.fov
           lens.fov = 40
-          arrivalCamera(lens, d, rack, ...presets.chase, 7.28)
+          arrivalCamera(lens, d, rack, ...shot, false, trailer)
           // The open door reaches 1.8 m out from the car's centre line.
           if (t <= startAt) assert.ok(lens.position.z > 2, 'left the doorway view at ' + t)
           else assert.ok(lens.position.length() > 3.5, 'entered the vehicle at ' + t)
