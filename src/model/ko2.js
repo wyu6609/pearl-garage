@@ -280,7 +280,7 @@ function alloy() {
 export function makeKo2Wheel() {
   const group = new T.Group()
   group.name = 'BFGoodrich All-Terrain T/A KO2'
-  function add(name, roughness, metalness, envMapIntensity, parts) {
+  function add(component, name, roughness, metalness, envMapIntensity, parts) {
     const geometries = parts.map(([g, hex]) => {
       const part = g.deleteAttribute('uv')
       if (!part.index) {
@@ -306,9 +306,11 @@ export function makeKo2Wheel() {
     })
     const mesh = new T.Mesh(geo, material)
     mesh.name = name
+    mesh.userData.ko2 = component
     group.add(mesh)
   }
   add(
+    'tire',
     'KO2 tread, casing and raised white letters',
     0.88,
     0,
@@ -327,6 +329,10 @@ export function makeKo2Wheel() {
     curveSegments: 10,
     bevelEnabled: false,
   }).translate(0, 0, 12)
+  // Seat the cap inside the 60 mm bore. The backing sits just below the
+  // bronze face at Z = 56, with room for the silver emblem's rolled edges.
+  const capFace = 54.9
+  const emblem = centerCap().scale(1, 1, 0.5).translate(0, 0, capFace - 96 * 0.5)
   const metal = [
     [alloy()],
     [
@@ -401,17 +407,17 @@ export function makeKo2Wheel() {
     [hub, satin],
     [
       lathe([
-        [0, 56],
-        [37, 56],
-        [36, 63],
-        [31, 70],
-        [31, 84],
-        [28, 87],
-        [0, 87],
+        [0, 44],
+        [29.5, 44],
+        [29.5, 55.5],
+        [29.2, 56],
+        [29, 56],
+        [29, capFace],
+        [0, capFace],
       ]),
       dark,
     ],
-    [centerCap().translate(0, 0, -9), 0xe1dfd7],
+    [emblem, 0xe1dfd7],
   ]
   // Recessed perimeter fasteners and one black valve stem.
   const washer = lathe(
@@ -491,7 +497,7 @@ export function makeKo2Wheel() {
     nut.computeVertexNormals()
     nuts.push([at(nut), 0x9f9b96])
   }
-  add('17-inch bronze alloy and bead ring', 0.36, 0.43, 1.35, metal)
-  add('Lug nuts', 0.23, 0.63, 1.5, nuts)
+  add('rim', '17-inch bronze alloy and bead ring', 0.36, 0.43, 1.35, metal)
+  add('lugs', 'Lug nuts', 0.23, 0.63, 1.5, nuts)
   return group
 }

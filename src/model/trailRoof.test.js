@@ -99,3 +99,48 @@ test('installation reverses cleanly, never passing the platform through the cabi
   assert.equal(resources, 0)
   assert.equal(car.children.length, 0)
 })
+
+test('rack hardware, optics and cargo separate into individually pickable parts above the roof', (t) => {
+  const { root } = installed(t)
+  const boxes = new Map()
+  const point = new Vector3()
+  root.traverseVisible((mesh) => {
+    if (!mesh.isMesh || mesh.userData.trailPart?.section === 'trailPanel') return
+    const { position } = mesh.geometry.attributes
+    const single = mesh.userData.trailPart
+    const ranges = mesh.geometry.userData.pieces
+    if (mesh.name === 'LED spill') {
+      assert.ok(!single && !ranges)
+      return
+    }
+    assert.equal(mesh.geometry.index, null)
+    let cursor = 0
+    for (const { assembly, end } of ranges ?? [{ assembly: single, end: position.count }]) {
+      const { section, name, offset } = assembly
+      assert.ok(['trailRoof', 'trailGear', 'trailLights'].includes(section))
+      assert.ok(end > cursor && end % 3 === 0, name)
+      assert.ok(!boxes.has(name), name)
+      const box = new Box3()
+      while (cursor < end) {
+        point.fromBufferAttribute(position, cursor++).applyMatrix4(mesh.matrixWorld)
+        box.expandByPoint(point)
+      }
+      box.translate(new Vector3(...offset))
+      // The original flush rails, moonroof and raised socket heads top out below 4 m.
+      assert.ok(box.min.y > 4, name)
+      for (const [other, bounds] of boxes) {
+        assert.ok(!box.intersectsBox(bounds), name + ' overlaps ' + other)
+      }
+      boxes.set(name, box)
+    }
+    assert.equal(cursor, position.count)
+  })
+  const names = [...boxes.keys()]
+  assert.equal(names.filter((n) => n.startsWith('Prinsu crossbar ')).length, 8)
+  assert.equal(names.filter((n) => n.endsWith('Prinsu side rail')).length, 2)
+  assert.equal(names.filter((n) => n.endsWith('Isolator')).length, 8)
+  assert.equal(names.filter((n) => n.endsWith('Reflector array')).length, 3)
+  assert.equal(names.filter((n) => n.endsWith('recovery board')).length, 2)
+  assert.ok(boxes.get('Camping case lid').min.y > boxes.get('Camping case').max.y)
+  assert.ok(boxes.get('Starlink Mini').min.y > boxes.get('Starlink tilt mount').max.y)
+})

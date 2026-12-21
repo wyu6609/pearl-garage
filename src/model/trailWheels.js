@@ -111,6 +111,7 @@ function tools() {
       for (let z = 27; z < 46; z += 3) pin(black, x * 1000, y * 1000, depth + z, 6.15, 0.8, 12)
     }
   })
+  spacer.userData.ko2 = 'spacer'
   // The knuckle and CV boot stay inboard with the stationary caliper as
   // the rim comes off. The rotor still turns with the five wheel studs.
   const knuckle = hardware('Hub carrier and half shaft', (box, pin) => {

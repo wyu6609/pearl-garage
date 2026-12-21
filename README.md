@@ -59,10 +59,11 @@ Tap either plate in the garage or choose **Edit plate** under **Controls**. Pick
 
 In Park, choose **Accessories** > **Off-road**. Four supports lift Pearl while impact wrenches remove the SE wheels and tighten the replacement wheels in a star pattern. The camera follows each stage. Drag to take over the view, or use reduced motion to skip the sequence.
 
-- The kit adds a **2-inch suspension lift** and five **BFGoodrich All-Terrain T/A KO2** tires on bronze 17-inch wheels. Each road wheel gets a **1-inch spacer** in addition to the 18 mm wheel offset, moving the tire 43.4 mm outward from stock. The hitch spare keeps its original mounting position. The taller tires add another 23 mm of ground clearance in the model. The dimensions are illustrative. Check fitment separately for a real vehicle.
+- The kit adds a **2-inch suspension lift** and five **BFGoodrich All-Terrain T/A KO2** tires on bronze 17-inch wheels with flush Toyota center caps. Each road wheel gets a **1-inch spacer** in addition to the 18 mm wheel offset, moving the tire 43.4 mm outward from stock. The hitch spare keeps its original mounting position. The taller tires add another 23 mm of ground clearance in the model. The dimensions are illustrative. Check fitment separately for a real vehicle.
 - Tap the spare or choose **Trunk** to swing the 2-inch hitch carrier and red can clear of the liftgate. The rear plate moves with the carrier. In Free Drive, the spare’s hub camera shows the reversing view and the guides account for the extra overhang.
-- The Prinsu-style rack carries an awning, a camp case, a bedroll, recovery boards and a Starlink Mini. **Accessories** > **Flood bar and ditch lights** switches all three lamps together.
-- Choose **Off-road** again to reverse the installation and restore any bikes, roof box or folded tent that used the same mounts. The kit stays with Pearl while driving and is set aside in Impact Lab and Exploded View.
+- The Prinsu-style rack carries an awning, a camp case, a bedroll, recovery boards and a Starlink Mini. A slotted black panel holds a removable red fuel pack over the driver’s side rear quarter window. **Accessories** > **Flood bar and ditch lights** switches all three lamps together.
+- **Exploded view** starts with the installed configuration. Use **Whole car** to separate the entire build or **Off-road** to inspect the rack, gear, side panel, carrier and wheels. Select a part and move the separation slider to trace it back to its mount.
+- Choose **Off-road** again to reverse the installation and restore any bikes, roof box or folded tent that used the same mounts. The kit stays with Pearl while driving and is set aside for the stock test car in Impact Lab.
 
 ### Roof accessories
 

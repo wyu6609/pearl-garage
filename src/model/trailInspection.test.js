@@ -1,0 +1,110 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { PerspectiveCamera, Vector3 } from 'three'
+import { makeWheels } from '../pearlWheels.js'
+import { makeTrailPackage } from './trailPackage.js'
+import { makeExploded } from './exploded.js'
+import { addCurtHitch } from './curtHitch.js'
+import { makeKit, batchParts } from './parts.js'
+
+const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-6, a + ' versus ' + b)
+
+test('the fitted build separates reversibly, including the receiver, wheel spacers and roof equipment', () => {
+  const kit = makeKit()
+  addCurtHitch(kit)
+  const body = batchParts(kit.body)
+  const wheels = makeWheels()
+  const trail = makeTrailPackage(body, wheels)
+  trail.update({ wheels: 1, roof: 1, carrier: 1, lit: true }, 0)
+  const view = makeExploded([body], wheels, trail)
+  const camera = new PerspectiveCamera(18, 1.4)
+
+  function show(mode, amount, part) {
+    view.frame(camera, 0.26, 0.16, 1, { mode, amount, part }, false, false)
+    camera.updateMatrixWorld(true)
+    view.root.updateMatrixWorld(true)
+    return view.root.children.filter((m) => m.visible && m.userData.ranges)
+  }
+  const sections = (list) => new Set(list.map((m) => m.name))
+  const parts = (list) => list.flatMap((m) => m.userData.ranges)
+  const whole = show('all', 0)
+  assert.ok(!sections(whole).has('wheels'))
+  const road = whole.filter((m) => m.name === 'trailWheels')
+  assert.equal(road.length, 16)
+  assert.equal(parts(road).filter((p) => p.name.startsWith('1-inch')).length, 4)
+  assert.equal(parts(whole).filter((p) => p.name === 'BFGoodrich KO2 spare tire').length, 1)
+  assert.ok(parts(whole).some((p) => p.name === 'Red fuel pack'))
+  assert.ok(parts(whole).some((p) => p.name === 'Prinsu crossbar 8'))
+  assert.deepEqual(
+    sections(show('trail', 1)),
+    new Set([
+      'trailWheels',
+      'trailRoof',
+      'trailLights',
+      'trailGear',
+      'trailPanel',
+      'trailCarrier',
+      'hitch',
+    ]),
+  )
+  assert.deepEqual(sections(show('trailRoof', 1)), new Set(['trailRoof', 'trailLights']))
+  assert.deepEqual(sections(show('trailGear', 1)), new Set(['trailGear']))
+  assert.deepEqual(sections(show('trailPanel', 1)), new Set(['trailPanel']))
+  assert.deepEqual(sections(show('hitch', 1)), new Set(['trailCarrier', 'hitch']))
+
+  // Sample the actual morphed vertices, in both directions. The lock pin
+  // must leave the receiver bore before the tongue can move rearward.
+  const carrier = show('trailCarrier', 0)
+  const find = (name) => carrier.find((m) => m.userData.ranges[0].name === name)
+  const tongue = find('2-inch tongue and swing pivot')
+  const pin = find('Receiver lock pin')
+  const point = (m) => m.getVertexPosition(0, new Vector3()).applyMatrix4(m.matrixWorld)
+  const start = point(tongue),
+    locked = point(pin)
+  for (const t of [0.15, 0.56, 1, 0.56, 0.15, 0]) {
+    show('trailCarrier', t)
+    const move = point(tongue).sub(start)
+    const pull = point(pin).sub(locked)
+    near(move.y, -0.52 * t)
+    near(move.x, 0.8 * t + (t >= 0.56 ? 0.52 : 0))
+    near(pull.x, move.x)
+    if (t) assert.ok(pull.z > 0.25)
+    else near(pull.length(), 0)
+  }
+  for (const mode of ['frontWheel', 'rearWheel']) {
+    const list = show(mode, 1)
+    assert.deepEqual(sections(list), new Set(['brakes', 'trailWheels']))
+    const items = list.filter((m) => m.name === 'trailWheels')
+    assert.equal(items.length, 4)
+    const [spacer, tire, rim, lugs] = items.sort(
+      (a, b) => a.userData.ranges[0].offset[2] - b.userData.ranges[0].offset[2],
+    )
+    assert.match(spacer.userData.ranges[0].name, /1-inch/)
+    assert.match(tire.userData.ranges[0].name, /KO2/)
+    assert.match(rim.userData.ranges[0].name, /bronze/)
+    assert.match(lugs.userData.ranges[0].name, /lug nuts/)
+    const p = spacer.userData.ranges[0]
+    const aim = p.bounds
+      .getCenter(new Vector3())
+      .add(new Vector3(...p.offset))
+      .project(camera)
+    assert.equal(view.pick(camera, aim.x, aim.y), p.name)
+    const highlight = view.root.children.at(-1)
+    assert.equal(highlight.geometry.attributes.position.count, p.until)
+    show(mode, 0, p.name)
+    near(highlight.position.z, -p.offset[2])
+  }
+  // Park owns the original buffers and materials across inspection changes.
+  let freed = 0
+  wheels.traverseVisible((m) => {
+    if (m.userData.ko2) {
+      m.geometry.addEventListener('dispose', () => freed++)
+      m.material.addEventListener('dispose', () => freed++)
+    }
+  })
+  view.dispose()
+  assert.equal(freed, 0)
+  trail.dispose()
+  assert.ok(freed > 0)
+  assert.ok(wheels.children.every((hub) => hub.getObjectByName('Black alloy').visible))
+})

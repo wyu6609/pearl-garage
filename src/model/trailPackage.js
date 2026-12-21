@@ -1,7 +1,7 @@
 import { makeKo2Wheel } from './ko2.js'
 import { makeTrailCarrier, carrierEye } from './trailCarrier.js'
 import { makeTrailRoof } from './trailRoof.js'
-import { makeTrailWheels } from './trailWheels.js'
+import { makeTrailWheels, trailLift } from './trailWheels.js'
 
 // The fifth wheel shares the road wheels' buffers. Keep the carrier and
 // platform on the sprung body while the wheels steer and roll on their hubs.
@@ -13,6 +13,8 @@ export function makeTrailPackage(body, wheels) {
   body.add(mount.root, platform.root)
   return {
     carrierEye,
+    lift: trailLift,
+    inspectionRoots: [platform.root, mount.root],
     update(pose, swing) {
       const lift = running.update(pose.wheels)
       mount.update(pose.carrier, swing, lift)

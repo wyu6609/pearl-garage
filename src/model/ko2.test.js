@@ -44,6 +44,22 @@ test('offset wheel seats at the original rotor face and all five stud bores open
   }
 })
 
+test('Toyota emblem sits inside a center cap flush with the bronze wheel face', () => {
+  const { position, color } = alloy.geometry.attributes
+  const front = (x) =>
+    new Raycaster(new Vector3(x, 0, 0.13), new Vector3(0, 0, -1)).intersectObject(alloy, false)[0]
+  const face = front(0.034).point.z
+  const emblem = front(0.021)
+  const backing = front(0.012)
+  assert.ok(color.getX(emblem.face.a) > 0.5 && emblem.point.z > backing.point.z)
+  let capDepth = -Infinity
+  for (let i = 0; i < position.count; i++) {
+    if (Math.hypot(position.getX(i), position.getY(i)) < 0.03)
+      capDepth = Math.max(capDepth, position.getZ(i))
+  }
+  assert.ok(Math.abs(capDepth - face) < 1e-6)
+})
+
 test('all five KO2s share the same three batches without duplicating brakes', () => {
   assert.equal(wheel.children.length, 3)
   for (const part of wheel.children) {

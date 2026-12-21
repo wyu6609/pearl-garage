@@ -25,24 +25,30 @@ import { addUnderpinnings } from './underpinnings.js'
 const transmission = ['transaxle', 'powerSplit', 'MG1', 'MG2']
 // Component IDs are also the render-batch keys used by the part picker.
 const roofAssembly = ['roofSkin', 'moonroof', 'roofRailLeft', 'roofRailRight']
+const trailRoof = ['trailRoof', 'trailLights']
+const trailSections = [...trailRoof, 'trailPanel', 'trailGear', 'trailCarrier', 'trailWheels']
 const engineElectrical = ['engineHardware', 'engineWiring']
 const cabinElectrical = ['wiring', 'distribution', 'roofWiring', 'forwardCamera']
 const bodySections = new Set([
-  ...cargoSections, ...cabinElectrical, ...roofAssembly, ...engineElectrical, 'underCover',
+  ...trailSections, ...cargoSections, ...cabinElectrical, ...roofAssembly, ...engineElectrical, 'underCover',
   'backupCamera', 'frontRadar', 'leftRadar', 'rightRadar',
   'chassis', 'leftTrim', 'rightTrim', 'frontLeft', 'frontRight', 'rearLeft', 'rearRight',
   'frontBumper', 'rearBumper', 'hitch', 'liftgate', 'rearLampLeft', 'rearLampRight',
 ])
 const systems = {
   ...Object.fromEntries([...bodySections].map((id) => [id, [id]])),
-  roofSkin: roofAssembly,
+  trail: [...trailSections, 'hitch'],
+  trailRoof,
+  trailCarrier: ['hitch', 'trailCarrier'],
+  hitch: ['hitch', 'trailCarrier'],
+  roofSkin: [...roofAssembly, ...trailRoof, 'trailGear', 'trailPanel'],
   wiring: [...cabinElectrical, ...engineElectrical],
   engineWiring: engineElectrical,
   cabinWiring: cabinElectrical,
   frontBumper: ['frontBumper', 'frontRadar'],
   rearBumper: ['rearBumper', 'leftRadar', 'rightRadar'],
   liftgate: ['liftgate', 'backupCamera'],
-  chassis: ['chassis', ...cargoSections, 'leftTrim', 'rightTrim', 'frontBumper', 'rearBumper', 'hitch',
+  chassis: ['chassis', ...cargoSections, 'leftTrim', 'rightTrim', 'frontBumper', 'rearBumper', 'hitch', 'trailCarrier',
     'frontRadar', 'leftRadar', 'rightRadar'],
   frame: ['chassis', ...cargoSections],
   powerSplit: ['powerSplit'],
@@ -169,8 +175,25 @@ function bodyMotion(panel, assembly, center, extent, source) {
   }
 }
 
-function wheelMotion(name, z) {
+// Keep the rotor, spacer, tire, rim and fasteners coaxial as they spread.
+// Travel is measured from the installed wider stance, not the stock rim.
+const ko2Travel = {
+  spacer: ['1-inch wheel spacer · 25.4 mm', 1.115],
+  tire: ['BFGoodrich All-Terrain T/A KO2', 1.395],
+  rim: ['17-inch bronze wheel', 1.76],
+  lugs: ['Wheel lug nuts', 1.99],
+}
+
+function wheelMotion(source, z) {
+  const { name, userData } = source
   const s = side(z)
+  const ko2 = ko2Travel[userData.ko2]
+  if (ko2) {
+    return {
+      ...layer('trailWheels', ko2[0], 0, -0.532, ko2[1] * s),
+      nuts: userData.ko2 === 'lugs',
+    }
+  }
   if (/strut|coil|damper/i.test(name)) return layer('strut', name, 0, -0.22, 0.65 * s)
   const out = /tire|casing/i.test(name) ? 1.24 : /cap|lug/i.test(name) ? 1.91 : 1.61
   return layer('wheels', name, 0, -0.49, out * s)
@@ -284,9 +307,12 @@ function bikeMotion(station, assembly, transform) {
   return layer(station, name, ...delta.add(stations[station]).toArray())
 }
 
-function copyAssembly(source, kind, output) {
+function copyAssembly(source, kind, output, lift = 0) {
   source.updateWorldMatrix(true, false)
-  const transform = source.matrixWorld
+  // Mechanical internals are built in body coordinates. Express the
+  // unsprung wheels in the same frame without moving the parked geometry.
+  const transform = source.matrixWorld.clone()
+  transform.elements[13] -= lift
   const g = source.geometry,
     position = g.attributes.position
   if (!position || !source.material.visible) return
@@ -310,7 +336,10 @@ function copyAssembly(source, kind, output) {
     if (kind === 'wheel') {
       motion =
         brakeMotion(assembly ?? source.name, side(center.z), center.x < 0) ??
-        wheelMotion(source.name, center.z)
+        wheelMotion(source, center.z)
+    } else if (kind === 'trail') {
+      motion = source.userData.trailPart ?? assembly
+      if (!motion) continue
     } else if (kind === 'rack') motion = rackMotion(source.name)
     else if (kind === 'inner' || kind === 'outer') motion = bikeMotion(kind, assembly, pose)
     else if (kind === 'bars') motion = layer('bars', source.name || 'Crossbar', 0, 2.59, 0)
@@ -362,11 +391,12 @@ function copyAssembly(source, kind, output) {
   }
 }
 
-export function makeExploded(parts, wheels) {
+export function makeExploded(parts, wheels, trail = null) {
   const root = new T.Group(),
     batches = [],
     extras = new Set()
   root.name = 'Exploded view'
+  const ownedMaterials = new Set()
   const point = vec(),
     direction = vec()
   function output(section, g, mat, pieces, transform) {
@@ -383,6 +413,7 @@ export function makeExploded(parts, wheels) {
     // entering the viewer with the car switched off or reversing.
     if (section === 'rearLampLeft' || section === 'rearLampRight') {
       mat = mat.clone()
+      ownedMaterials.add(mat)
       mat.color.multiplyScalar(1.5)
       if (mat.isMeshStandardMaterial) mat.envMapIntensity *= 1.6
       if (mat.userData.runningIntensity) mat.emissiveIntensity = mat.userData.runningIntensity * 0.16
@@ -402,7 +433,10 @@ export function makeExploded(parts, wheels) {
     batches.push(mesh)
     root.add(mesh)
   }
-  mechanicalBatches(output)
+  mechanicalBatches((section, geometry, material, pieces) => {
+    ownedMaterials.add(material)
+    output(section, geometry, material, pieces)
+  })
   for (const unit of parts) {
     const kind =
       unit.name === 'engine-bay' ? 'bay' : (unit.userData.panel ?? unit.userData.assembly)
@@ -410,9 +444,15 @@ export function makeExploded(parts, wheels) {
       if (mesh.isMesh) copyAssembly(mesh, kind, output)
     })
   }
-  wheels.traverse((mesh) => {
-    if (mesh.isMesh) copyAssembly(mesh, 'wheel', output)
+  wheels.traverseVisible((mesh) => {
+    if (mesh.isMesh) copyAssembly(mesh, 'wheel', output, trail?.lift)
   })
+  for (const assembly of trail?.inspectionRoots ?? []) {
+    assembly.traverseVisible((mesh) => {
+      if (mesh.isMesh && (mesh.userData.trailPart || mesh.geometry.userData.pieces))
+        copyAssembly(mesh, 'trail', output)
+    })
+  }
   function accessories(children) {
     for (const obj of children) {
       const kind = {
@@ -460,6 +500,26 @@ export function makeExploded(parts, wheels) {
       } else {
         mesh.position.copy(mesh.userData.origin).add(delta)
       }
+    } else if (mesh.name === 'trailCarrier') {
+      // Follow the CURT beam until the transverse pin clears the receiver.
+      // The complete carrier slides out before the arm and spare separate.
+      const release = T.MathUtils.smoothstep(amount, 0, 0.16)
+      const slide = T.MathUtils.smoothstep(amount, 0.16, 0.56)
+      const unpack = T.MathUtils.smoothstep(amount, 0.34, 1)
+      const { pin, offset } = mesh.userData.ranges[0]
+      delta.set(
+        0.8 * (amount - unpack) + 0.52 * (slide - unpack),
+        -0.52 * (amount - unpack),
+        pin ? offset[2] * (release - unpack) : 0,
+      )
+      mesh.position.copy(mesh.userData.origin).add(delta)
+      mesh.morphTargetInfluences[0] = unpack
+      return
+    } else if (mesh.name === 'trailWheels' && mesh.userData.ranges[0].nuts) {
+      // Unseat the lug nuts ahead of the rim. Stay on the hub axis.
+      const side = Math.sign(mesh.userData.ranges[0].offset[2])
+      delta.z = side * 0.085 * (T.MathUtils.smoothstep(amount, 0, 0.13) - amount)
+      mesh.position.copy(mesh.userData.origin).add(delta)
     } else if (base) {
       const release = T.MathUtils.smoothstep(amount, 0, 0.76)
       delta.copy(base).multiplyScalar(release - weight)
@@ -503,12 +563,13 @@ export function makeExploded(parts, wheels) {
     selected.quaternion.identity()
     // A service part may span several finishes. Follow the entire rigid
     // part but keep any identically named pieces on other layers separate.
-    const groupByName = bodySections.has(object.name) ||
+    const groupByName =
+      (object.name !== 'trailWheels' && bodySections.has(object.name)) ||
       (object.name === 'battery' && /^Li-ion cell C\d{3}$/.test(part.name))
     const spans = []
     let count = 0
     for (const mesh of groupByName ? batches : [object]) {
-      if (mesh.name !== object.name) continue
+      if (!mesh.visible || mesh.name !== object.name) continue
       let start = 0
       for (const range of mesh.userData.ranges) {
         const samePart = groupByName
@@ -562,7 +623,7 @@ export function makeExploded(parts, wheels) {
       if (wheel || brake) {
         const bounds = mesh.userData.ranges[0].bounds
         mesh.visible =
-          (mesh.name === 'brakes' || (wheel && mesh.name === 'wheels')) &&
+          (mesh.name === 'brakes' || (wheel && (mesh.name === 'wheels' || mesh.name === 'trailWheels'))) &&
           bounds.min.z > 0 &&
           bounds.min.x < 0 === mode.startsWith('front')
       } else {
@@ -646,5 +707,14 @@ export function makeExploded(parts, wheels) {
     project(guideStart, start, 1)
     project(focus, end, 2)
   }
-  return { root, frame, accessories, pick, guide }
+  // A wheel change invalidates the cached inspection. Only dispose the
+  // copies and inspection finishes. Park still owns the original materials.
+  function dispose() {
+    root.removeFromParent()
+    for (const mesh of batches) mesh.geometry.dispose()
+    for (const material of ownedMaterials) material.dispose()
+    selected.geometry.dispose()
+    selected.material.dispose()
+  }
+  return { root, frame, accessories, pick, guide, trail, dispose }
 }

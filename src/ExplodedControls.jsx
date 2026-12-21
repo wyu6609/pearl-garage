@@ -34,6 +34,14 @@ const tabs = {
     ['floor', 'Tank & shields'],
     ['underCover', 'Under cover'],
   ],
+  trail: [
+    'Off-road',
+    ['trailRoof', 'Prinsu rack'],
+    ['trailGear', 'Gear'],
+    ['trailPanel', 'Side panel'],
+    ['trailCarrier', 'Carrier'],
+    ['frontWheel', 'KO2 wheel'],
+  ],
   bikes: ['Bikes', ['rack', 'Rack'], ['inner', 'Inner Trek'], ['outer', 'Outer Trek']],
 }
 
@@ -83,6 +91,11 @@ const routes = {
   engineWiring: [['#82c6f4', '82111 · Engine'], ['#e8ad30', '82114 · Front'], ['#d83836', '12 V']],
 }
 const hints = {
+  trail: 'Off-road kit · Select a part to trace its mount',
+  trailRoof: 'Prinsu rack · Flood bar and ditch lights',
+  trailGear: 'Camp gear · Starlink Mini · Recovery boards',
+  trailPanel: 'Slotted side panel · Fuel can and lock',
+  trailCarrier: 'Swing-away carrier · KO2 spare and camera',
   roofSkin: 'Roof panel · Moonroof · Flush rails',
   rearLampLeft: 'Left · Quarter panel and liftgate',
   chassis: 'Body rails · Side trim · Bumpers · Hitch',
@@ -110,6 +123,13 @@ const hints = {
   outer: 'Trek Madone · Outer cradle',
   frontBrake: 'Front · Vented disc and floating caliper',
   rearBrake: 'Rear · Disc and parking brake actuator',
+}
+
+const trailHints = {
+  frontWheel: 'Front KO2 · 1-inch spacer and bronze wheel',
+  rearWheel: 'Rear KO2 · 1-inch spacer and bronze wheel',
+  roofSkin: 'Roof · Prinsu rack and side panel',
+  hitch: 'CURT receiver · Swing arm and KO2 spare',
 }
 
 export function ExplodedControls({ state, controls, stage, trigger, onDone }) {
@@ -141,6 +161,7 @@ export function ExplodedControls({ state, controls, stage, trigger, onDone }) {
   }, [])
   const { mode, amount, target, part } = state
   const level = Math.round(amount * 100)
+  const hint = state.trail ? trailHints[mode] ?? hints[mode] : hints[mode]
   const group = state.group
   const detail = [sensors, wiring, transmission, doors, bumpers, trim, wheels].find((items) =>
     items.some(([id]) => id === mode),
@@ -157,7 +178,7 @@ export function ExplodedControls({ state, controls, stage, trigger, onDone }) {
         </h2>
         <div role="group" className="assembly-tabs" aria-label="Vehicle systems">
           {Object.entries(tabs)
-            .filter(([id]) => id !== 'bikes' || state.bikes)
+            .filter(([id]) => (id !== 'bikes' || state.bikes) && (id !== 'trail' || state.trail))
             .map(([id, [label]]) => (
               <button
                 type="button"
@@ -207,7 +228,7 @@ export function ExplodedControls({ state, controls, stage, trigger, onDone }) {
                   </span>
                 ))}
               </span>
-            ) : (hints[mode] ?? 'Drag to rotate · Tap a part to trace it')
+            ) : (hint ?? 'Drag to rotate · Tap a part to trace it')
           )}
         </div>
         <div className="assembly-strip">

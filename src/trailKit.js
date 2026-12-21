@@ -45,6 +45,7 @@ function caption(t, installing, lit) {
     if (!lit) return installing ? 'Securing the roof gear' : 'Releasing the roof gear'
     return installing ? 'Off-road lights on' : 'Disconnecting lights'
   }
+  if (roof > 0.76) return installing ? 'Locking the side fuel pack' : 'Releasing the side fuel pack'
   if (roof > 0.57) return installing ? 'Loading camp gear and Starlink' : 'Unloading camp gear'
   if (roof > 0) return installing ? 'Fitting Prinsu rack and lights' : 'Removing rack and lights'
   if (carrier > 0.49) return installing ? 'Mounting the KO2 spare' : 'Unloading the spare'
@@ -64,6 +65,7 @@ const socket = [1.045, 0.14, -1.345, 0.52, 0.93, 1.36, 1.07, 1]
 const exchange = [1.29, 0.28, 0, 0.72, 0.68, 6.42, 2.92, 1]
 const hitch = [2.64, 0.21, 2.46, 0.79, 0.08, 3.4, 2.13, 1]
 const platform = [0.96, 0.49, 0.31, 1.87, 0, 3.72, 2.04, 1]
+const sidePack = [1.83, 0.22, 1.12, 1.61, 0.73, 2.17, 1.38, 1]
 const final = [0.88, 0.205, 0, 0, 0, 0, 0, 0]
 const shots = [
   [0.94, socket],
@@ -76,7 +78,9 @@ const shots = [
   [9.35, hitch],
   [12.16, hitch],
   [13.75, platform],
-  [16.06, platform],
+  [14.93, platform],
+  [15.9, sidePack],
+  [16.23, sidePack],
 ]
 
 function mixShot(a, b, f) {

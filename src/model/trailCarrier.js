@@ -15,10 +15,18 @@ const pivot = new T.Vector3(2.396, 0, -0.665)
 const hub = new T.Vector3(2.565, 0.901, 0.125)
 export const carrierEye = new T.Vector3(hub.x + 0.155, hub.y, hub.z)
 
+const part = (name, ...offset) => ({ section: 'trailCarrier', name, offset })
+
 // Build rigid assemblies in vehicle coordinates. Keep each moving piece
 // in a single draw, including its welds, bolts, reflectors and cast ribs.
 function casting(parent, name, material, build) {
   const parts = []
+  const pieces = []
+  let end = 0
+  // Preserve service boundaries inside a single draw in Park.
+  function finish(assembly) {
+    pieces.push({ end, assembly })
+  }
   function add(color, geometry, xyz) {
     const g = geometry.index ? geometry.toNonIndexed() : geometry
     g.deleteAttribute('uv')
@@ -27,6 +35,7 @@ function casting(parent, name, material, build) {
     const attribute = new T.BufferAttribute(new Float32Array(g.attributes.position.count * 3), 3)
     for (let i = 0; i < attribute.count; i++) attribute.setXYZ(i, tint.r, tint.g, tint.b)
     g.setAttribute('color', attribute)
+    end += g.attributes.position.count
     parts.push(g)
   }
   function box(color, xyz, size, radius = 0, roll = 0) {
@@ -49,9 +58,10 @@ function casting(parent, name, material, build) {
     )
     add(color, g.applyQuaternion(q), a.lerp(b, 0.5).toArray())
   }
-  build({ box, pin, beam })
+  build({ box, pin, beam, finish })
   const mesh = new T.Mesh(mergeGeometries(parts), material)
   for (const g of parts) g.dispose()
+  if (pieces.length) mesh.geometry.userData.pieces = pieces
   mesh.name = name
   parent.add(mesh)
   return mesh
@@ -86,7 +96,7 @@ function fixed({ box, pin, beam }) {
   box(graphite, [pivot.x, 0.287, 0.553], [0.077, 0.066, 0.048], 0.005)
 }
 
-function gate({ box, pin, beam }) {
+function gate({ box, pin, beam, finish }) {
   box(black, [pivot.x, 0.355, -0.027], [0.065, 0.062, 1.204], 0.005)
   box(graphite, [pivot.x, 0.355, 0.574], [0.063, 0.059, 0.01], 0.003)
   // Triangulate the load path between the hub flange and swing arm.
@@ -97,6 +107,7 @@ function gate({ box, pin, beam }) {
     for (const y of [0.403, 0.732])
       pin(steel, [2.43, y, hub.z + s * (y === 0.403 ? 0.32 : 0.027)], 0.01, 0.007, 'x', 6)
   }
+  finish(part('Swing arm and wheel support', 1.87, -0.28, 0))
   pin(black, [2.408, hub.y, hub.z], 0.062, 0.062)
   pin(graphite, [2.498, hub.y, hub.z], 0.037, 0.137)
   pin(black, [hub.x + 0.006, hub.y, hub.z], 0.078, 0.012, 'x', 32)
@@ -106,6 +117,7 @@ function gate({ box, pin, beam }) {
     pin(steel, [hub.x + 0.014, hub.y + y, hub.z - x], 0.011, 0.004)
     pin(zinc, [hub.x + 0.038, hub.y + y, hub.z - x], 0.006, 0.046, 'x', 10)
   }
+  finish(part('Five-stud spare flange', 2.11, -0.28, 0))
   // Can saddle, rubber pads and threaded retention boss.
   box(black, [2.395, 0.514, -0.446], [0.049, 0.29, 0.059], 0.004)
   box(graphite, [2.43, 0.629, -0.446], [0.021, 0.157, 0.233], 0.006)
@@ -113,6 +125,7 @@ function gate({ box, pin, beam }) {
   box(graphite, [2.485, 0.438, -0.446], [0.161, 0.012, 0.27], 0.004)
   for (const z of [-0.583, -0.309]) box(black, [2.485, 0.458, z], [0.172, 0.072, 0.009], 0.004)
   pin(steel, [2.468, 0.639, -0.446], 0.027, 0.063)
+  finish(part('Can cradle and saddle', 2.02, -0.24, -0.19))
   // Low, rear-facing plate bracket sits clear of the tire.
   for (const s of [-1, 1]) {
     box(black, [2.543, 0.363, hub.z + s * 0.105], [0.244, 0.035, 0.025], 0.003)
@@ -121,9 +134,10 @@ function gate({ box, pin, beam }) {
   box(black, [2.669, 0.393, hub.z], [0.016, 0.172, 0.327], 0.006)
   box(graphite, [2.677, 0.481, hub.z], [0.031, 0.011, 0.116], 0.003)
   box(0xe8ecea, [2.685, 0.474, hub.z], [0.012, 0.004, 0.091])
+  finish(part('Rear plate bracket and lamp', 2.12, -0.51, 0))
 }
 
-function recoveryCan({ box, pin, beam }) {
+function recoveryCan({ box, pin, beam, finish }) {
   // A molded red pack with open carry handle, crossed ribs, threaded
   // filler cap and the black quarter-turn fastener through its middle.
   const z = -0.446
@@ -150,6 +164,7 @@ function recoveryCan({ box, pin, beam }) {
   beam(red, [2.5, 0.811, z - 0.032], [2.5, 0.913, z - 0.032], 0.036)
   box(bright, [2.5, 0.91, z + 0.031], [0.044, 0.037, 0.166], 0.012)
   pin(red, [2.5, 0.844, z - 0.088], 0.033, 0.056, 'y')
+  finish(part('Rear recovery can', 2.37, -0.1, -0.38))
   pin(black, [2.5, 0.877, z - 0.088], 0.039, 0.033, 'y', 18)
   for (let i = 0; i < 12; i++) {
     const a = (i * Math.PI) / 6
@@ -163,12 +178,14 @@ function recoveryCan({ box, pin, beam }) {
     )
   }
   pin(graphite, [2.5, 0.896, z - 0.088], 0.029, 0.005, 'y')
+  finish(part('Rear can cap', 2.37, 0.035, -0.38))
   pin(darkRed, [2.579, 0.639, z], 0.068, 0.014, 'x', 28)
   pin(black, [2.593, 0.639, z], 0.05, 0.026, 'x', 20)
   box(black, [2.613, 0.639, z], [0.031, 0.038, 0.174], 0.01, 0.39)
   pin(graphite, [2.63, 0.639, z], 0.025, 0.011)
   pin(steel, [2.637, 0.639, z], 0.013, 0.005)
   box(black, [2.64, 0.639, z], [0.002, 0.014, 0.003])
+  finish(part('Rear can locking handle', 2.57, -0.1, -0.38))
 }
 
 // Share the editable plate faces with the car. Only the empty factory
@@ -187,6 +204,7 @@ function plateOnGate(root, arm) {
       if (!source) continue
       const copy = source.clone()
       copy.name = 'Carrier ' + name
+      copy.userData.trailPart = part('Carrier license plate and frame', 2.31, -0.51, 0)
       copy.position.set(2.678, y, hub.z)
       arm.add(copy)
       plates.push({ source, copy, visible: source.visible })
@@ -244,6 +262,18 @@ export function makeTrailCarrier(spare) {
     pin(graphite, [hub.x + 0.142, hub.y, hub.z], 0.019, 0.012)
     pin(0x233f59, [hub.x + 0.149, hub.y, hub.z], 0.011, 0.004)
   })
+  // First clear the welded CURT receiver, then separate the spare stack
+  // along its own rear-facing spindle. The lock pin withdraws sideways.
+  shank.userData.trailPart = part('2-inch tongue and swing pivot', 1.32, -0.52, 0)
+  lock.userData.trailPart = { ...part('Receiver lock pin', 1.32, -0.52, 0.27), pin: true }
+  latch.userData.trailPart = part('Swing arm latch', 1.87, -0.06, 0)
+  camera.userData.trailPart = part('Spare hub camera', 3.26, -0.28, 0)
+  const stack = {
+    tire: part('BFGoodrich KO2 spare tire', 2.51, -0.28, 0),
+    rim: part('Spare · 17-inch bronze wheel', 2.87, -0.28, 0),
+    lugs: part('Spare wheel lug nuts', 3.12, -0.28, 0),
+  }
+  for (const mesh of spare.children) mesh.userData.trailPart = stack[mesh.userData.ko2]
   const plate = plateOnGate(root, arm)
   arm.add(spare)
 

@@ -445,6 +445,7 @@ export function createScene(canvas) {
       rackCloseUp = 0,
       trail = null,
       exploded = null,
+      parkBlend = 0,
       roofTime = 0,
       roofKind = 'box',
       boxLid = 0,
@@ -497,11 +498,16 @@ export function createScene(canvas) {
       stage.dispose()
       stage = null
     }
-    // Inspection and instrumented tests always use the original chassis.
-    // Restore its meshes before either mode captures the wheels and panels.
-    if (test || exploded) trail = null
+    // Impact Lab uses the stock test car. Exploded View inspects the
+    // installed wheels and equipment with the carrier latched.
+    if (test) trail = null
+    if (exploded) rackTilt = 0
     if (trail && !trailKit) trailKit = makeTrailPackage(body, wheels)
     if (!trail && trailKit) {
+      if (inspection?.trail === trailKit) {
+        inspection.dispose()
+        inspection = null
+      }
       trailKit.dispose()
       trailKit = null
     }
@@ -666,19 +672,55 @@ export function createScene(canvas) {
     }
     vehicle.rotation.y = free?.yaw ?? drive?.yaw ?? 0
     wheels.userData.roll(free?.distance ?? drive?.wheelDistance ?? 0, free?.steer ?? 0, free)
+    function frameGarage() {
+      frameCamera(
+        camera,
+        view,
+        a,
+        e,
+        zoom,
+        opened,
+        consoleView,
+        ease(rackTime, 0, 1.4),
+        rackCloseUp,
+        rackTilt,
+        ease(roofTime, 2.61, 4.08),
+        roofCloseUp,
+        tentDeploy,
+        closeUp,
+        Math.abs(boxLid),
+        trail,
+      )
+    }
     if (exploded) {
       grid.visible = false
       // Clear any lingering exhaust before drawing the isolated parts.
       vapor.update(5, 0)
       body.rotation.set(0, 0, 0)
       body.position.set(0, 0, 0)
-      if (!inspection) {
+      if (!inspection || inspection.trail !== (trailKit ?? null)) {
+        inspection?.dispose()
         body.getObjectByName('engine-bay').visible = true
-        inspection = makeExploded(carParts, wheels)
+        inspection = makeExploded(carParts, wheels, trailKit)
         scene.add(inspection.root)
       }
       inspection.accessories(body.children)
+      // Recompute the parked framing for the full-screen canvas. Both
+      // cameras share the same orbit, but inspection uses body coordinates
+      // and fits each moving part instead of the parked car envelope.
+      if (parkBlend) {
+        frameGarage()
+        point.copy(camera.position)
+        point.y -= rideHeight
+      }
+      const parkFov = camera.fov
       inspection.frame(camera, a, e, zoom, exploded, rackTime > 0, roofTime > 0, roofKind)
+      if (parkBlend) {
+        camera.position.lerp(point, parkBlend)
+        camera.fov += (parkFov - camera.fov) * parkBlend
+        camera.zoom += (1 - camera.zoom) * parkBlend
+        camera.updateProjectionMatrix()
+      }
       fill.position.copy(camera.position)
       fill.intensity = 0.55
       renderer.render(scene, camera)
@@ -719,24 +761,7 @@ export function createScene(canvas) {
     } else {
       camera.near = 0.024
       camera.far = 60
-      frameCamera(
-        camera,
-        view,
-        a,
-        e,
-        zoom,
-        opened,
-        consoleView,
-        ease(rackTime, 0, 1.4),
-        rackCloseUp,
-        rackTilt,
-        ease(roofTime, 2.61, 4.08),
-        roofCloseUp,
-        tentDeploy,
-        closeUp,
-        Math.abs(boxLid),
-        trail,
-      )
+      frameGarage()
     }
     // Keep close inspection views and the driver's eyes attached to the lift.
     // Free Drive's cockpit already follows the entire body matrix below.

@@ -284,6 +284,12 @@ function connectViewer(
       const track = spreadMotion
       track.elapsed += dt
       const p = ease(track.elapsed, 0, track.duration)
+      if (track.entry) {
+        const { elevation, zoom } = track.entry
+        const pullBack = ease(track.elapsed, 0, track.duration * 0.56)
+        camera.zoom = zoom + (1 - zoom) * pullBack
+        camera.elevation = elevation + (Math.max(elevation, 0.34) - elevation) * p
+      }
       exploded.amount = track.from + (exploded.target - track.from) * p
       if (p === 1) spreadMotion = null
       publish()
@@ -439,6 +445,7 @@ function connectViewer(
         boxLid: roof.lid,
         tentDeploy: roof.deploy,
         exploded,
+        parkBlend: spreadMotion?.entry ? 1 - ease(exploded.amount, 0, 0.16) : 0,
         roofCloseUp: roof.closeUp,
         free,
         hazards,
@@ -1055,6 +1062,7 @@ function connectViewer(
     free.right = right
   }
   function inspectSystem(mode, group = exploded.group) {
+    if (spreadMotion) spreadMotion.entry = null
     const angles = {
       all: [1.01, 0.34],
       lampLeft: [1.23, 0.62],
@@ -1084,6 +1092,11 @@ function connectViewer(
       rearWheel: [0.26, 0.16],
       frontBrake: [0.97, 0.75],
       rearBrake: [2.17, 0.75],
+      trail: [2.21, 0.35],
+      trailRoof: [1.01, 0.41],
+      trailGear: [1.13, 0.59],
+      trailPanel: [2.43, 0.19],
+      trailCarrier: [2.21, 0.28],
       bikes: [2.26, 0.33],
       rack: [2.01, 0.21],
       inner: [Math.PI - 0.42, 0.27],
@@ -1146,10 +1159,16 @@ function connectViewer(
     savedView = { view, spinning, camera: { ...camera } }
     spinning = false
     view = 'exterior'
-    exploded = { amount: 0, target: 1, bikes: carrier.active }
+    exploded = { amount: 0, target: 1, bikes: carrier.active, trail: trail.active }
     lastTime = null
     inspectSystem('all', 'all')
     separate(1, true, false)
+    // Keep the same side of the parked build in view. Ease up from a low
+    // orbit as the parts clear the body, yielding immediately to manual input.
+    if (spreadMotion && savedView.view === 'exterior' && ready) {
+      spreadMotion.entry = savedView.camera
+      Object.assign(camera, savedView.camera)
+    }
   }
   function endInspection() {
     hybrid.setInspecting(false)
@@ -1208,6 +1227,7 @@ function connectViewer(
   }
   function adjust(horizontal, vertical, zoomFactor = 1) {
     if (exploded) {
+      if (spreadMotion) spreadMotion.entry = null
       camera.azimuth += horizontal
       camera.elevation = clamp(camera.elevation + vertical, -1.54, 1.54)
       camera.zoom = clamp(camera.zoom * zoomFactor, 0.65, 8)
@@ -2462,7 +2482,7 @@ export function PearlViewer({
                   type="button"
                   aria-label="Off-road"
                   aria-pressed={!!trailOn}
-                  title={trailOn ? 'Remove off-road equipment' : '2-inch lift, BFGoodrich KO2s, hitch spare, Prinsu rack and lights'}
+                  title={trailOn ? 'Remove off-road equipment' : '2-inch lift, BFGoodrich KO2s, hitch spare, Prinsu rack, side panel and lights'}
                   onClick={() => controls.current.toggleTrail()}
                 >
                   <MountainSnow size={20} aria-hidden="true" />
