@@ -229,7 +229,7 @@ function caption(id, t, p, installing, lit) {
 
 export function trailSequence(camera, carrier, roof) {
   const selected = new Set(['spoiler'])
-  let job, savedRoof, savedBikes, shot
+  let job, savedBikes, shot
   let lit = true
   const progress = (id) => {
     if (job?.phase !== id) return Number(selected.has(id))
@@ -244,21 +244,13 @@ export function trailSequence(camera, carrier, roof) {
     const { id, next } = job
     cancelLook()
     job = null
-    // Only restore the displaced accessory on the mount we just freed.
+    // Only the hitch spare temporarily stows its displaced accessory.
     if (id === 'carrier' && !selected.has(id)) {
       if (savedBikes && !next) {
         carrier.toggle(true)
         carrier.finish()
       }
       savedBikes = false
-    }
-    if (id === 'roof' && !selected.has(id)) {
-      if (savedRoof && !next) {
-        if (savedRoof === 'tent') roof.toggleTent(true)
-        else roof.toggle(true)
-        roof.finish()
-      }
-      savedRoof = null
     }
     return next
   }
@@ -273,10 +265,8 @@ export function trailSequence(camera, carrier, roof) {
         savedBikes = carrier.active
         carrier.clear()
       }
-      if (!job && id === 'roof') {
-        savedRoof = roof.tent ? 'tent' : roof.active ? 'box' : null
-        roof.clear()
-      }
+      // Prinsu replaces the bars and payload. Removing it leaves a bare roof.
+      if (!job && id === 'roof') roof.clear()
       if ((id === 'roof' || id === 'ditch') && !selected.has('roof') && !selected.has('ditch'))
         lit = true
       selected.add(id)
@@ -388,7 +378,7 @@ export function trailSequence(camera, carrier, roof) {
     clear() {
       selected.clear()
       selected.add('spoiler')
-      savedRoof = savedBikes = job = shot = null
+      savedBikes = job = shot = null
       lit = true
     },
     toggleLights() {

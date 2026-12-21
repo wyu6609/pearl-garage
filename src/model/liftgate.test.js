@@ -61,6 +61,37 @@ test('Spoiler and center stop lamp retain separate identities on one moving gate
   assert.ok(liftgateMotion('gateStopLamp').offset[0] > liftgateMotion('gateSpoiler').offset[0])
 })
 
+test('the black wrap sits flush along both shoulders and the rear lip, with two open slots', () => {
+  const kit = { ...makeKit(), rear }
+  addSpoiler(kit, smokedOptics(kit.m))
+  const gate = batchParts(kit.body).getObjectByName('hatch')
+  const parts = gate.getObjectsByProperty('isMesh', true)
+  const wing = parts.find((m) => m.geometry.userData.pieces[0].assembly === 'gateSpoiler')
+  const deck = parts.find((m) => m.material === kit.m.paint)
+  const down = (x, z) => new T.Raycaster(new T.Vector3(x, 2, z), new T.Vector3(0, -1, 0))
+  const fit = (ray, limit) => {
+    const [cap] = ray.intersectObject(deck, false)
+    const contact = ray.intersectObject(wing, false).at(-1)
+    const gap = cap.distance - contact.distance
+    assert.ok(gap > 0 && gap < limit, `Unexpected wrap clearance of ${gap * 1000} mm`)
+  }
+  // The middle stays white up to the sill. The black sides start at the roof seam.
+  assert.equal(down(1.82, 0).intersectObjects(parts, false)[0].object, deck)
+  fit(down(1.97, 0), 0.002)
+  for (const s of [-1, 1]) {
+    for (const x of [1.748, 1.785, 1.82]) fit(down(x, s * 0.62), 0.002)
+    fit(down(1.97, s * 0.38), 0.002)
+    const side = new T.Raycaster(new T.Vector3(1.785, 1.59, s), new T.Vector3(0, 0, -s), 0, 0.5)
+    fit(side, 0.008)
+    const rearView = (y) =>
+      new T.Raycaster(new T.Vector3(2.3, y, s * 0.38), new T.Vector3(-1, 0, 0), 0, 0.37)
+        .intersectObjects(parts, false)[0]?.object
+    assert.equal(rearView(1.603), wing)
+    assert.equal(rearView(1.635), undefined)
+    assert.equal(rearView(1.67), wing)
+  }
+})
+
 test('the factory wedge and add-on blade clear the cargo platform and side carrier', () => {
   const kit = { ...makeKit(), rear }
   addSpoiler(kit, smokedOptics(kit.m))

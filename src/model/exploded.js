@@ -364,11 +364,13 @@ function copyAssembly(source, kind, output, fitment = null) {
         bounds.getSize(vec()),
         source,
       )
-    if (assembly === 'lampCover' && fitment?.sport) {
-      motion.name = 'Smoked wraparound lens'
-      motion.sportLens = true
+    // Isolate upgraded finishes from the rest of each shared batch so the
+    // Sport filter can show them without pulling in unrelated hardware.
+    if (fitment?.sport && (assembly === 'lampCover' || assembly === 'Caliper')) {
+      motion.name = assembly === 'Caliper' ? 'Blue brake caliper' : 'Smoked wraparound lens'
+      motion.sportFinish = true
     }
-    const key = folded ? assembly : motion.section + (motion.onGate ? 'Gate' : motion.sportLens ? 'Cover' : '')
+    const key = folded ? assembly : motion.section + (motion.onGate ? 'Gate' : motion.sportFinish ? 'Sport' : '')
     if (!groups.has(key)) groups.set(key, { pose, pieces: [] })
     groups.get(key).pieces.push({ ...motion, bounds, first: start, end, until })
   }
@@ -653,7 +655,7 @@ export function makeExploded(parts, wheels, trail = null) {
           (mode === 'all'
             ? mesh.name !== 'roofWiring' && mesh.name !== 'wiring'
             : systems[mode].includes(mesh.name) ||
-              (mode === 'sport' && mesh.userData.ranges[0].sportLens === true) ||
+              (mode === 'sport' && mesh.userData.ranges[0].sportFinish === true) ||
               (mode === 'trail' && !!trail?.carrierEye && mesh.name === 'hitch') ||
               (mode === 'liftgate' && mesh.userData.ranges[0].onGate === true))
       }

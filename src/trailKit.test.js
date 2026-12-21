@@ -192,7 +192,7 @@ test('Sport replaces only the KO2 road wheels and lift, with reversible aero and
   for (const id of slots) assert.equal(kit.pose[id], 1)
 })
 
-test('stow and restore only the conflicting mount, retaining the other accessories', () => {
+test('the spare can restore bikes without bringing back displaced roof gear', () => {
   const { carrier, roof, kit } = garage()
   carrier.toggle(true)
   roof.toggleTent(true)
@@ -211,7 +211,8 @@ test('stow and restore only the conflicting mount, retaining the other accessori
   assert.equal(carrier.boarding, false)
   assert.equal(roof.tent, false)
   kit.toggle('roof', true)
-  assert.equal(roof.tent, true)
+  assert.equal(roof.tent, false)
+  assert.equal(roof.time, 0)
   assert.equal(roof.deployed, false)
   assert.deepEqual(kit.config, { spoiler: true, sport: true, ditch: true })
   kit.toggle('carrier', true)
@@ -220,6 +221,58 @@ test('stow and restore only the conflicting mount, retaining the other accessori
   assert.equal(kit.pose, null)
   assert.equal(roof.tent, false)
   assert.equal(carrier.active, false)
+})
+
+test('removing a replacement leaves no roof gear after any box, tent or Prinsu swap', () => {
+  const options = ['box', 'tent', 'roof']
+  for (const reduced of [false, true]) for (const first of options) for (const replacement of options) {
+    if (first === replacement) continue
+    const { roof, kit, step } = garage()
+    kit.toggle('ditch', true)
+    kit.toggleLights()
+    function install(item) {
+      if (item === 'roof') {
+        kit.toggle('roof', reduced)
+        step(10)
+      } else {
+        if (kit.config.roof) {
+          const next = kit.toggle('roof', reduced, item) ?? step(3)
+          assert.equal(next, item)
+        }
+        if (item === 'box') roof.toggle(reduced)
+        else roof.toggleTent(reduced)
+        roof.step(10)
+      }
+      assert.equal(roof.active, item === 'box')
+      assert.equal(roof.tent, item === 'tent')
+      assert.equal(kit.pose.roof, Number(item === 'roof'))
+    }
+    install(first)
+    install(replacement)
+    if (replacement === 'roof') kit.toggle('roof', reduced)
+    else if (replacement === 'box') roof.toggle(reduced)
+    else roof.removeTent(reduced)
+    step(10)
+    roof.step(10)
+    assert.equal(kit.busy || roof.busy || roof.active || roof.tent, false)
+    assert.equal(roof.time, 0)
+    assert.equal(kit.pose.roof, 0)
+    assert.equal(kit.pose.ditch, 1)
+    assert.equal(kit.pose.lit, false)
+  }
+})
+
+test('reversing a Prinsu installation does not remount the folded tent or its bars', () => {
+  const { roof, kit, step } = garage()
+  roof.toggleTent(true)
+  kit.toggle('roof', false)
+  step(2)
+  assert.ok(kit.pose.roof > 0 && kit.pose.roof < 1)
+  kit.toggle('roof', false)
+  step(10)
+  assert.equal(roof.tent, false)
+  assert.equal(roof.time, 0)
+  assert.equal(kit.pose, null)
 })
 
 test('changing a single mount hands off once and keeps the rest of the build intact', () => {

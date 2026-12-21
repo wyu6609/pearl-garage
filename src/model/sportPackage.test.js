@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { Box3, Group, PerspectiveCamera, Vector3 } from 'three'
+import { Box3, Color, Group, PerspectiveCamera, Vector3 } from 'three'
 import { makeWheels } from '../pearlWheels.js'
 import { sportDuration, sportPose } from '../trailKit.js'
 import { makeExploded } from './exploded.js'
@@ -8,6 +8,7 @@ import { addHeadlamps } from './headlamps.js'
 import { batchParts, makeKit } from './parts.js'
 import { limitSportMotion, makeSportPackage, sportLift, sportTravel } from './sportPackage.js'
 import { sportRadius } from './sportWheel.js'
+import { makeTrailPackage } from './trailPackage.js'
 
 function garage() {
   const kit = makeKit()
@@ -86,6 +87,49 @@ test('Sport lowers the body, rolls on four unspaced tires and restores the SE ha
   checkStock()
 })
 
+test('Sport paints only the four caliper castings strut blue and restores them on removal or a KO2 swap', (t) => {
+  const wheels = makeWheels()
+  const kit = makeTrailPackage(new Group(), wheels)
+  t.after(kit.dispose)
+  const blue = wheels.getObjectByName('Blue front damper and spring perch').material.color.getHex()
+  const brakes = wheels.children.map((hub) => {
+    const { attributes, userData } = hub.getObjectByName('Caliper').geometry
+    const rotor = hub.getObjectByName('Brake rotor').geometry.attributes.color
+    const i = userData.pieces.findIndex((p) => p.assembly === 'Caliper')
+    const start = userData.pieces[i - 1].end
+    const end = userData.pieces[i].end
+    const color = attributes.color
+    return { color, start, end, stock: color.clone(), rotor, disc: rotor.array.slice() }
+  })
+  const shade = new Color()
+  const read = (color, i) => shade.fromBufferAttribute(color, i).getHex()
+  const faces = () => brakes.map(({ color, start }) => read(color, start))
+  const stock = () => brakes.forEach(({ color, stock }) => assert.deepEqual(color.array, stock.array))
+  kit.update(sportPose(3.9))
+  stock()
+  kit.update(sportPose(4.45))
+  const partial = faces()
+  assert.ok(partial.every((v) => v !== blue && v !== 0x979a9b))
+  kit.update(sportPose(sportDuration))
+  assert.deepEqual(faces(), [blue, blue, blue, blue])
+  for (const { color, start, end, stock, rotor, disc } of brakes) {
+    assert.deepEqual(rotor.array, disc)
+    assert.deepEqual(color.array.subarray(0, start * 3), stock.array.subarray(0, start * 3))
+    assert.deepEqual(color.array.subarray(end * 3), stock.array.subarray(end * 3))
+    for (let i = start; i < end; i++) {
+      const before = read(stock, i)
+      assert.equal(read(color, i), before === 0x979a9b ? blue : before)
+    }
+  }
+  kit.update(sportPose(4.45))
+  assert.deepEqual(faces(), partial)
+  kit.update(sportPose(0))
+  stock()
+  kit.update(sportPose(sportDuration))
+  kit.update({ wheels: 1 })
+  stock()
+})
+
 test('Sport airs down after assembly and raises for service without unseating the wheels', (t) => {
   const { wheels, sport } = garage()
   t.after(sport.dispose)
@@ -160,6 +204,13 @@ test('Sport inspection separates the installed aero, smoked optics and wheel sta
   assert.equal(whole.filter((m) => m.name === 'sportWheels').length, 12)
   assert.ok(!whole.some((m) => ['trailWheels', 'wheels'].includes(m.name)))
   const list = show('sport', 1.02, 0.39)
+  const calipers = list.filter((m) => m.name === 'brakes')
+  assert.equal(calipers.length, 4)
+  const blue = wheels.getObjectByName('Blue front damper and spring perch').material.color.getHex()
+  for (const mesh of calipers) {
+    assert.deepEqual(mesh.userData.ranges.map((p) => p.name), ['Blue brake caliper'])
+    assert.equal(new Color().fromBufferAttribute(mesh.geometry.attributes.color, 0).getHex(), blue)
+  }
   const lenses = list.filter((m) => m.material.name === 'pearl-lens-cover')
   assert.deepEqual(new Set(lenses.map((m) => m.name)), new Set(['lampRight', 'lampLeft']))
   for (const lens of lenses) {
@@ -184,5 +235,11 @@ test('Sport inspection separates the installed aero, smoked optics and wheel sta
     assert.equal(stack.length, 3)
     assert.ok(stack.some((m) => m.userData.ranges[0].name.includes('Continental')))
     for (const m of stack) pick(m.userData.ranges[0])
+  }
+  for (const mode of ['frontBrake', 'rearBrake']) {
+    const brakes = show(mode, Math.PI / 2, 0.16)
+    const painted = brakes.filter((m) => calipers.includes(m))
+    assert.equal(painted.length, 1)
+    pick(painted[0].userData.ranges[0])
   }
 })

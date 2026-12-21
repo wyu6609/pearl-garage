@@ -1,60 +1,8 @@
 import { MathUtils } from 'three'
-import { mix, samples } from './parts.js'
+import { at, mix, samples } from './parts.js'
 
-// The side returns belong to the moving blade. The fixed roof corners
-// continue the pearl-white body all the way to the liftgate.
-const bladeSides = [
-  [1.781, 1.63, 1.588, 1.537, 0.754],
-  [1.784, 1.633, 1.588, 1.535, 0.758],
-  [1.794, 1.634, 1.589, 1.534, 0.761],
-  [1.821, 1.635, 1.593, 1.534, 0.763],
-  [1.85, 1.638, 1.601, 1.535, 0.764],
-  [1.864, 1.64, 1.607, 1.54, 0.764],
-  [1.89, 1.645, 1.618, 1.559, 0.763],
-  [1.923, 1.652, 1.633, 1.586, 0.762],
-  [1.949, 1.659, 1.645, 1.609, 0.761],
-  [1.971, 1.663, 1.655, 1.629, 0.76],
-  [1.983, 1.664, 1.658, 1.642, 0.758],
-  [1.991, 1.664, 1.659, 1.651, 0.755],
-]
-
-function addBladeSides(kit, finish) {
-  for (const side of [-1, 1]) {
-    const rows = bladeSides.map(([x, top, ridge, base, w]) => {
-      const at = (y, z) => [x, y, side * z]
-      const inner = w - 0.01
-      const above = top - ridge
-      const below = ridge - base
-      const radius = Math.min(1, above / 0.038)
-      const depth = Math.min(1, below / 0.038)
-      const roll = 0.005 * depth
-      return [
-        at(top - 0.008, inner),
-        at(top - 0.002, inner),
-        at(top - 0.0009, inner + 0.00067),
-        at(top, w - 0.009 * radius),
-        at(top - 0.001, w - 0.006 * radius),
-        at(top - 0.003, w - 0.004 * radius),
-        at(ridge + 0.6 * above, w - 0.002 * radius),
-        at(ridge + 0.12 * above, w),
-        at(ridge + 0.05 * above, w),
-        at(ridge, w - 0.002 * radius),
-        at(ridge - 0.05 * below, w - 0.002 * radius),
-        at(ridge - 0.1 * below, w + 0.0006 * depth),
-        at(ridge - 0.5 * below, w + 0.58 * roll),
-        at(base + 0.15 * below, w + roll),
-        at(base + 0.06 * below, w + 0.8 * roll),
-        at(base, w + 0.45 * roll),
-        at(base, w - 0.006),
-        at(ridge - 0.004, inner),
-      ]
-    })
-    kit.loft(finish, rows)
-  }
-}
-
-// Each station is a closed side profile. Mirror the stations so the two
-// tips, their bevels and the openings below them stay exactly symmetric.
+// Keep the two sides on matching triangle diagonals so the studio
+// reflections and the clearances at the corners are symmetric.
 function sweep(kit, finish, half) {
   const other = half
     .slice(1)
@@ -63,80 +11,149 @@ function sweep(kit, finish, half) {
   kit.loft(finish, [...other, ...half], true)
 }
 
-// Sections in millimetres. Each row gives the distance off centre, the
-// front and rear of the upper surface, the heel and the lower front edge.
-// The saddle lands on the deck, then the blade bridges two open slots.
-// Only the outer ribs run forward along the edge of the roof.
+// The slip-on moulding follows the same stations as the painted panel.
+// Run a narrow sill across the lip, then sweep its inside corners forward
+// to the roof cut. Leave the large white centre of the hatch exposed.
+function addWrap(kit, finish, skin) {
+  // Pairs of half-width and fractional index along the corresponding deck row.
+  const innerEdge = [
+    [0, 6.93], [0.5, 6.94], [0.56, 6.89], [0.58, 6.82], [0.597, 6.67],
+    [0.607, 6.43], [0.613, 6.14], [0.618, 5.57], [0.625, 4.91],
+    [0.632, 4.16], [0.635, 3.08], [0.638, 2], [0.73, 2],
+  ]
+  function section(row, flank = false) {
+    const width = row[10][2]
+    const start = at(width, innerEdge)
+    const bend = MathUtils.smoothstep(width, 0.723, 0.73)
+    const join = row[12]
+    const edge = [row[0], row[14], row[13], join]
+    const edgeWidth = edge.map(([x, , z]) => [x, z])
+    // Roll over the outside radius and continue down the same surface
+    // to the crease that follows the top of the D-pillar.
+    function point(i) {
+      const n = Math.floor(i)
+      const [x, y, z] = row[n].map((v, axis) => mix(v, row[n + 1][axis], i - n))
+      const lead = x - 0.001 * Math.max(0, 3 - i)
+      if (!flank) return [lead, y, z]
+      const drop = 0.004 * (1 - MathUtils.smoothstep(x, 1.796, 1.873))
+      return [lead, at(x, edge) - 0.002 - drop, at(x, edgeWidth) + 1.35 * drop]
+    }
+    const [x, y, z] = point(start)
+    const [bx, by, bz] = row[10]
+    const [, bottom] = row[11]
+    // A thin bond line follows the crown and curls around the trailing
+    // edge. Stop the bottom return above the lamp pocket.
+    const flare = (x) => 1 - MathUtils.smoothstep(x, 1.74, 1.81)
+    const outer = (x, y, z, height) => [
+      x,
+      y + (flank ? 0 : height * (1 - 0.58 * bend)),
+      z + (0.008 + 0.002 * flare(x)) * bend,
+    ]
+    const inner = (x, y, z) => [
+      x,
+      y + (flank ? 0 : 0.0012),
+      z + (0.0015 + 0.005 * flare(x)) * bend,
+    ]
+    const profile = [
+      inner(x, y, z),
+      outer(x, y, z, 0.004),
+      outer(x + 0.001, y, z, 0.006),
+      outer(x + 0.003, y, z, 0.007),
+    ]
+    const contact = []
+    for (let j = 1; j <= 12; j++) {
+      const p = point(mix(start, 8, j / 12))
+      // Ease the shoulder into the rising blade.
+      const rise = MathUtils.smoothstep(width, 0.633, 0.68) *
+        MathUtils.smoothstep(p[0], 1.78, 1.865) * (1 - MathUtils.smoothstep(p[0], 1.87, 1.916))
+      profile.push(outer(...p, 0.008 + 0.005 * rise))
+      contact.push(inner(...p))
+    }
+    const lip = flank ? join[1] - 0.002 : by
+    const base = flank ? lip - 0.001 : bottom
+    return [
+      ...profile,
+      outer(bx, lip, bz, 0.009),
+      outer(bx + 0.004, lip, bz, 0.008),
+      outer(bx + 0.006, lip, bz, 0.005),
+      outer(bx + 0.007, lip, bz, 0),
+      outer(bx + 0.007, base, bz, 0),
+      outer(bx + 0.006, base - 0.0015, bz, 0),
+      [bx + 0.002, base - 0.0015, bz + 0.002 * bend],
+      inner(bx + 0.001, lip, bz),
+      inner(bx - 0.003, flank ? lip : row[9][1], bz),
+      ...contact.reverse(),
+    ]
+  }
+  const half = skin.map((row) => section(row))
+  half.push(section(skin.at(-1), true))
+  sweep(kit, finish, half)
+}
+
+// Millimetres from the centre of the car. The low centre pad sits on
+// the sill above the brake light. Twin bridges turn into broad, swept
+// shoulders which meet the wrap well forward of the trailing edge.
+//   span  leading x/y  tip x/y   heel x/y  leading underside
 const blade = [
-  // z      front      tip        heel       base
-  [0, 1965, 1622, 2039, 1630, 2008, 1609, 1605],
-  [90, 1965, 1622, 2039, 1630, 2008, 1609, 1605],
-  [130, 1966, 1622, 2040, 1630, 2008, 1609, 1605],
-  [143, 1967, 1623, 2042, 1631, 2008, 1609, 1605],
-  [154, 1968, 1627, 2045, 1635, 2010, 1610, 1606],
-  [164, 1970, 1639, 2050, 1649, 2015, 1613, 1607],
-  [181, 1977, 1662, 2061, 1679, 2036, 1635, 1624],
-  [189, 1981, 1669, 2066, 1687, 2043, 1652, 1637],
-  [199, 1984, 1672, 2071, 1691, 2049, 1661, 1644],
-  [214, 1986, 1673, 2075, 1692, 2053, 1664, 1647],
-  [270, 1989, 1673, 2080, 1692, 2058, 1664, 1647],
-  [380, 1992, 1672, 2083, 1691, 2061, 1663, 1646],
-  [485, 1991, 1669, 2083, 1689, 2060, 1661, 1643],
-  [542, 1988, 1666, 2082, 1687, 2057, 1659, 1640],
-  [564, 1983, 1663, 2081, 1686, 2053, 1657, 1635],
-  [582, 1973, 1655, 2080, 1683, 2042, 1650, 1627],
-  [608, 1950, 1651, 2079, 1682, 2019, 1632, 1608],
-  [637, 1916, 1647, 2078, 1681, 1992, 1609, 1586],
-  [663, 1891, 1644, 2076, 1680, 1966, 1589, 1566],
-  [684, 1886, 1642, 2074, 1679, 1946, 1573, 1561],
-  [702, 1884, 1640, 2071, 1678, 1936, 1565, 1557],
-  [719, 1877, 1639, 2066, 1677, 1921, 1560, 1556],
-  [731, 1876, 1638, 2060, 1676, 1911, 1551, 1563],
-  [738, 1873, 1636, 2057, 1675, 1904, 1545, 1566],
-  [743, 1866, 1635, 2053, 1674, 1893, 1541, 1553],
-  [748, 1814, 1634, 2049, 1673, 1880, 1538, 1542],
-  [751, 1783, 1633, 2046, 1672, 1867, 1535, 1535],
-  [754, 1781, 1632, 2040, 1670, 1859, 1535, 1536],
-  [756, 1782, 1630, 2034, 1668, 1856, 1536, 1537],
-  [757, 1784, 1628, 2028, 1664, 1854, 1538, 1539],
+  [0,   1935, 1633, 2004, 1635, 1980, 1618, 1623],
+  [110, 1935, 1633, 2004, 1635, 1980, 1618, 1623],
+  [145, 1936, 1633, 2004, 1635, 1980, 1618, 1623],
+  [154, 1936, 1634, 2005, 1636, 1980, 1618, 1623],
+  [161, 1935, 1638, 2007, 1641, 1981, 1619, 1624],
+  [167, 1934, 1648, 2012, 1654, 1983, 1622, 1626],
+  [179, 1933, 1668, 2028, 1680, 1999, 1642, 1643],
+  [186, 1933, 1671, 2034, 1686, 2009, 1651, 1649],
+  [194, 1933, 1672, 2039, 1688, 2015, 1659, 1652],
+  [207, 1933, 1672, 2042, 1689, 2018, 1663, 1653],
+  [270, 1931, 1672, 2044, 1689, 2020, 1663, 1653],
+  [390, 1928, 1670, 2043, 1687, 2019, 1661, 1651],
+  [500, 1921, 1667, 2040, 1684, 2016, 1658, 1648],
+  [548, 1915, 1665, 2038, 1682, 2013, 1655, 1644],
+  [568, 1910, 1663, 2036, 1680, 2006, 1650, 1637],
+  [585, 1901, 1658, 2034, 1678, 1981, 1631, 1628],
+  [602, 1887, 1650, 2032, 1676, 1957, 1611, 1616],
+  [616, 1871, 1639, 2030, 1674, 1950, 1609, 1615],
+  [636, 1852, 1627, 2027, 1672, 1943, 1607, 1616],
+  [655, 1840, 1622, 2024, 1670, 1938, 1606, 1616],
+  [682, 1830, 1620, 2019, 1667, 1935, 1604, 1616],
+  [703, 1826, 1620, 2013, 1665, 1933, 1603, 1616],
+  [719, 1825, 1618, 2005, 1662, 1933, 1601, 1614],
+  [727, 1826, 1616, 1998, 1659, 1932, 1599, 1612],
+  [732, 1833, 1611, 1990, 1656, 1930, 1597, 1607],
+  [735, 1851, 1608, 1979, 1650, 1926, 1595, 1602],
+  [736, 1871, 1605, 1967, 1644, 1921, 1595, 1595],
 ]
 
-// Shorten the overhang from the forward edge of the black side rib.
-// Keep the mounting feet fitted to the hatch and retain the edge radii.
-const root = Math.min(...blade.map(([, front]) => front)) / 1000
-const reach = (x) => mix(x, root, 0.15 * MathUtils.smoothstep(x, 1.895, 1.965))
-
 function bladeSection(row) {
-  const [z, nose, low, end, high, foot, bottom, base] = row.map((mm) => mm / 1000)
-  const front = reach(nose)
-  const tip = reach(end)
-  const heel = reach(foot)
-  // The side rib starts nearly level with the belt of black D-pillar
-  // trim. It kicks up in a long diagonal, ending in a rolled back edge.
-  const ramp = Math.max(0, (z - 0.56) / 0.19)
-  const crown = (t, h) => [mix(front, tip, t), mix(low, high, h)]
+  const [z, front, low, tip, high, heel, bottom, base] = row.map((mm) => mm / 1000)
+  const ramp = MathUtils.smoothstep(z, 0.565, 0.68)
+  const top = (t, height) => [mix(front, tip, t), mix(low, high, height)]
+  const depth = Math.min(0.019, (high - bottom) * 0.68)
+  const radius = Math.min(0.005, (low - base) * 0.45)
   return [
-    [front, base + 0.008],
-    [front, low - 0.006],
-    [front + 0.002, low - 0.002],
-    [front + 0.006, low],
-    crown(0.16, 0.15 - 0.12 * ramp),
-    crown(0.29, 0.32 - 0.17 * ramp),
-    crown(0.55, 0.61 - 0.14 * ramp),
-    crown(0.82, 0.9 - 0.04 * ramp),
-    [tip - 0.012, high],
+    [front, base + radius * 0.8],
+    [front, low - radius],
+    [front + 0.001, low - radius * 0.4],
+    [front + 0.005, low],
+    top(0.2, 0.21 - 0.11 * ramp),
+    top(0.49, 0.55 - 0.14 * ramp),
+    top(0.78, 0.86 - 0.04 * ramp),
+    [tip - 0.012, high - 0.0005],
     [tip - 0.005, high],
-    [tip - 0.001, high - 0.002],
-    [tip, high - 0.005],
-    [tip - 0.003, high - 0.013],
-    [tip - 0.009, high - 0.023],
-    [mix(tip, heel, 0.52), mix(high - 0.023, bottom, 0.48)],
-    [heel + 0.006, bottom + 0.001],
+    [tip - 0.001, high - 0.001],
+    [tip, high - 0.004],
+    [tip - 0.002, high - 0.009],
+    [tip - 0.007, high - depth],
+    [mix(tip, heel, 0.6), mix(high - depth, bottom, 0.6)],
+    [heel + 0.004, bottom + 0.001],
     [heel, bottom],
-    [mix(front, heel, 0.42), mix(base, bottom, 0.26)],
-    [front + 0.011, base],
-    [front + 0.004, base + 0.002],
-  ].map(([x, y]) => [x, y, z])
+    [mix(front, heel, 0.44), mix(base, bottom, 0.45)],
+    [front + 0.005, base],
+    [front + 0.001, base + 0.001],
+  ].map(([x, y]) => {
+    const taper = MathUtils.smoothstep(z, 0.68, 0.74) * (1 - MathUtils.smoothstep(x, 1.81, 1.94))
+    return [x, y, z - 0.018 * taper]
+  })
 }
 
 const spoilerFinish = 'Gloss black roof spoiler'
@@ -148,11 +165,14 @@ export function addSpoiler(kit, optics) {
   lacquer.color.set(0x131519)
   lacquer.envMapIntensity = 0.86
   kit.section('hatch', () => {
+    let skin
+    kit.assembly('gateRoofCap', () => {
+      skin = addDeck(kit, optics)
+    })
     kit.assembly('gateSpoiler', () => {
-      addBladeSides(kit, lacquer)
+      addWrap(kit, lacquer, skin)
       sweep(kit, lacquer, blade.map(bladeSection))
     })
-    kit.assembly('gateRoofCap', () => addDeck(kit, optics))
   })
 }
 
@@ -188,8 +208,9 @@ function addDeck(kit, optics) {
   const skin = []
   const underside = []
   const widths = [
-    0, 0.09, 0.16, 0.185, 0.205, 0.224, 0.25, 0.31, 0.4, 0.5, 0.58, 0.63, 0.66,
-    0.68, 0.696, 0.71, 0.718, 0.723, 0.726, 0.728, 0.7295, 0.73,
+    0, 0.09, 0.16, 0.185, 0.205, 0.224, 0.25, 0.31, 0.4, 0.5, 0.56, 0.58, 0.597,
+    0.607, 0.613, 0.618, 0.625, 0.632, 0.635, 0.638, 0.65, 0.66, 0.68, 0.696,
+    0.71, 0.718, 0.723, 0.726, 0.728, 0.7295, 0.73,
   ]
   for (const w of widths) {
     const u = w / 0.73
@@ -270,4 +291,5 @@ function addDeck(kit, optics) {
       )
     }
   })
+  return skin
 }

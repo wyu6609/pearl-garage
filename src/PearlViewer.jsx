@@ -2020,7 +2020,7 @@ function CameraButton({ controls, onCapture }) {
 }
 
 const packages = [
-  ['sport', 'Sport', Gauge, 'Air suspension, low-profile Continental tires, gloss black wheels, aero and smoked headlights'],
+  ['sport', 'Sport', Gauge, 'Air suspension, low-profile Continental tires, gloss black wheels, blue calipers, aero and smoked headlights'],
   ['spoiler', 'Spoiler', Wind, 'Fit the gloss-black roof spoiler above the liftgate'],
   ['ditch', 'Ditch lights', SunMedium, 'Two adjustable LED pods on hood brackets'],
   ['wheels', 'Wheels + lift', MountainSnow, 'BFGoodrich KO2 tires, 2-inch lift and four 1-inch spacers'],

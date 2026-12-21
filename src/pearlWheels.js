@@ -325,6 +325,8 @@ function partBuilder(group) {
   }
 }
 
+const strutBlue = 0x0086f8
+
 // Front MacPherson strut, in millimetres relative to the axle. The tube runs
 // inboard of the tire, with the flared spring seat just above the tread.
 function frontStrut() {
@@ -352,7 +354,7 @@ function frontStrut() {
     const a = turn * (1.95 * t + 0.05)
     return new THREE.Vector3(67 * Math.cos(a), 411 + 64 * t, perchOffset + 67 * Math.sin(a))
   })
-  add('Blue front damper and spring perch', 0x0086f8, 0.24, 0.16, [
+  add('Blue front damper and spring perch', strutBlue, 0.24, 0.16, [
     profile([
       [0, 52],
       [28, 52],
@@ -463,9 +465,11 @@ function brakeSet(front) {
   // Two shared draws per corner. Metadata keeps the pads, sliding hardware
   // and rotor individually selectable when the assembly separates.
   const parts = [],
-    pieces = []
+    pieces = [],
+    paintRanges = []
   let end = 0
   function add(assembly, color, ...geometries) {
+    const start = end
     const tint = new THREE.Color(color).toArray().map((v) => Math.round(v * 255))
     for (const g of geometries) {
       const piece = (g.index ? g.toNonIndexed() : g).deleteAttribute('uv')
@@ -476,6 +480,7 @@ function brakeSet(front) {
       parts.push(piece)
       end += count
     }
+    if (assembly === 'Caliper' && color === casting) paintRanges.push([start, end])
     if (pieces.at(-1)?.assembly === assembly) pieces.at(-1).end = end
     else pieces.push({ assembly, end })
   }
@@ -695,7 +700,20 @@ function brakeSet(front) {
     )
   }
   const caliper = finish('Caliper', 0.4)
-  return { caliper, rotor }
+  // The stationary brake is one draw. Change only the casting, leaving
+  // the pads, shield, piston, actuator and exposed hardware untouched.
+  const colors = caliper.geometry.attributes.color
+  const stock = new THREE.Color(casting),
+    blue = new THREE.Color(strutBlue),
+    tint = new THREE.Color()
+  function paint(amount) {
+    tint.lerpColors(stock, blue, amount)
+    for (const [start, end] of paintRanges) {
+      for (let i = start; i < end; i++) colors.setXYZ(i, tint.r, tint.g, tint.b)
+    }
+    colors.needsUpdate = true
+  }
+  return { caliper, rotor, paint }
 }
 
 function buildWheel() {
@@ -887,8 +905,10 @@ export function makeWheels() {
   const strut = frontStrut()
   const rolling = []
   const steering = []
+  const paintByAxle = []
   for (const x of [-wheelbase / 2, wheelbase / 2]) {
-    const { caliper, rotor } = brakeSet(x < 0)
+    const { caliper, rotor, paint } = brakeSet(x < 0)
+    paintByAxle.push(paint)
     for (const side of [-1, 1]) {
       const hub = new THREE.Group()
       const brake = caliper.clone()
@@ -911,6 +931,13 @@ export function makeWheels() {
       }
       group.add(hub)
     }
+  }
+  // Both corners on each axle share their brake geometry.
+  let paintAmount = 0
+  group.userData.paintCalipers = (amount) => {
+    if (paintAmount === amount) return
+    paintAmount = amount
+    for (const paint of paintByAxle) paint(amount)
   }
   let previous = 0
   let previousSteer = 0

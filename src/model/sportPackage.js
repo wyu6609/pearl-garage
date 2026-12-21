@@ -67,6 +67,8 @@ export function makeSportPackage(body, wheels) {
     lift: sportLift,
     inspectionRoots: [aero.root],
     update(pose, rackTilt = 0, travel = 0) {
+      // The calipers are exposed between wheel sets, including a KO2 swap.
+      wheels.userData.paintCalipers(MathUtils.smoothstep(pose.wheels, 0.45, 0.54))
       tint(pose.tint)
       aero.update(pose.aero)
       // Raise just enough for the outer bicycle to swing clear of the ground.
@@ -75,6 +77,7 @@ export function makeSportPackage(body, wheels) {
       return running.update(pose.wheels, pose.exchange, target)
     },
     dispose() {
+      wheels.userData.paintCalipers(0)
       tint(0)
       aero.dispose()
       running.dispose()

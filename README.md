@@ -57,7 +57,7 @@ Tap either plate in the garage or choose **Edit plate** under **Controls**. Pick
 
 ### Rear spoiler
 
-Pearl starts with the gloss-black spoiler fitted. In Park, select **Accessories** > **Spoiler** to remove it or put it back. The pearl-white factory cap curves over the rear glass, with the center brake light recessed into its dark underside. Both stay on the liftgate. The spoiler works independently of Sport, and **Exploded view** shows your selection.
+Pearl starts with the gloss-black spoiler fitted. It wraps around the factory cap from the liftgate seam, with two raised sections and a low center above the brake light. In Park, select **Accessories** > **Spoiler** to remove it or put it back. The pearl-white factory cap curves over the rear glass, with the center brake light recessed into its dark underside. Both stay on the liftgate. The spoiler works independently of Sport, and **Exploded view** shows your selection.
 
 ### Off-road accessories
 
@@ -68,11 +68,11 @@ In Park, open **Accessories** and choose any combination of the four off-road up
 - **Hitch spare** seats the swing-away carrier in the 2-inch receiver, locks the pin, mounts the KO2 spare and fits its hub camera. Choose **Trunk** or tap the spare to swing the carrier away from the hatch. The plate travels with the arm. Free Drive uses the hub camera when reversing.
 - **Prinsu rack** installs the platform, flood bar, awning, camp case, bedroll, recovery boards and Starlink Mini. A slotted side panel carries a red fuel pack over the driver's side rear quarter window.
 
-The light switch controls whichever lamps are fitted. The spare shares the receiver with the bike rack. The Prinsu rack shares the roof with the box or tent. Removing the spare or roof rack restores equipment it displaced on that mount, unless you select a replacement.
+The light switch controls whichever lamps are fitted. The spare shares the receiver with the bike rack. Removing the spare restores the bike rack if it was previously fitted. The Prinsu rack, roof box and tent replace one another. Removing the current roof accessory leaves only the factory rails.
 
 ### Sport kit
 
-In Park, choose **Accessories** > **Sport** to fit gloss-black five-spoke 20-inch wheels with 255/30 R20 Continental SportContact 7 tires and smoke the headlight lenses. The projector beams and running lights still work. Once the gloss-black splitter, skirts and diffuser are in place, the simulated air suspension settles Pearl 168 mm below stock, leaving 30 mm under the front splitter. The body rises slightly in motion and when tilting the bike rack. Remove Sport to restore the original stance, wheels and clear lenses.
+In Park, choose **Accessories** > **Sport** to fit gloss-black five-spoke 20-inch wheels with 255/30 R20 Continental SportContact 7 tires, paint all four brake calipers to match the blue struts and smoke the headlight lenses. The projector beams and running lights still work. Once the gloss-black splitter, skirts and diffuser are in place, the simulated air suspension settles Pearl 168 mm below stock, leaving 30 mm under the front splitter. The body rises slightly in motion and when tilting the bike rack. Remove Sport to restore the original stance, wheels, caliper finish and clear lenses.
 
 **Sport** and **Wheels + lift** replace each other at the hubs. Both work with the other roof, lighting and hitch accessories. These are visual models with illustrative dimensions. **Exploded view** shows the fitted build, with **Sport** and **Off-road** tabs for the installed hardware. Select a part and move the separation slider to trace it back to its mount. Drive and Free Drive retain your setup. Impact Lab uses the stock test car.
 
@@ -80,7 +80,7 @@ In Park, choose **Accessories** > **Sport** to fit gloss-black five-spoke 20-inc
 
 Select **Accessories** > **Roof box** to fit the Thule crossbars, tighten all four mounts and lower the gloss-black **Thule Motion 3 XL Low**. The shell uses [Thule’s published dimensions](https://www.thule.com/en-us/cargo-carrier/car-top-carrier/thule-motion-3-xl-low-_-639450) of 84.8 × 35 × 14 inches, with 12 inches above the bars. Tap the box from either side or press **Roof box** again to lift the lid. Inside are two packing cubes, two duffels, a hard-shell suitcase and a sleeping bag. Tap again to close. **Remove** closes the box and takes it off with the crossbars.
 
-Tap **Roof tent** to install the folded hard shell. Tap the tent, a crossbar or its button again to deploy the wedge and ladder. Repeat to pack up. **Remove** takes the tent and bars off. Switching between accessories keeps the bars in place. Drag to take over the camera. Drive, Cinema and Exploded view fold the tent for travel. Either accessory can accompany the bikes. **Reset** restores the default setup with the spoiler fitted. These are visual simulations of fit and movement.
+Tap **Roof tent** to install the folded hard shell. Tap the tent, a crossbar or its button again to deploy the wedge and ladder. Repeat to pack up. **Remove** takes the tent and bars off. Switching between the roof tent and box keeps the bars in place. Drag to take over the camera. Drive, Cinema and Exploded view fold the tent for travel. Either accessory can accompany the bikes. **Reset** restores the default setup with the spoiler fitted. These are visual simulations of fit and movement.
 
 ### Exploded view
 
