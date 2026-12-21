@@ -71,9 +71,11 @@ export function runningLights(body) {
   // The hatch and both quarter panels share the same lens materials.
   const rear = new Set()
   const signals = new Set()
+  let reverse
   body.traverse(({ material }) => {
     if (material?.userData.runningIntensity) rear.add(material)
     if (material?.userData.turnSide) signals.add(material)
+    if (material?.name === 'reverse-lamp') reverse = material
   })
   const lens = body.children.find((o) => o.material?.name === 'pearl-drl')?.material
   if (!lens) return () => {}
@@ -132,7 +134,7 @@ export function runningLights(body) {
   glow.frustumCulled = false
   glow.renderOrder = 3
   body.add(glow, flare)
-  return (on, high, angle, height, view, welcome, drive, night = 0) => {
+  return (on, high, angle, height, view, welcome, drive, night = 0, hazards = false) => {
     // Only the front optics participate in the greeting. Let the projectors
     // follow the light guides, then ease back to the selected power state.
     const t = welcome ?? 1
@@ -144,11 +146,16 @@ export function runningLights(body) {
       const { runningIntensity, brakeIntensity } = mat.userData
       mat.emissiveIntensity = !on ? 0 : drive?.braking ? brakeIntensity : runningIntensity
     }
-    for (const mat of signals) mat.visible = on && drive?.blink === mat.userData.turnSide
+    if (reverse) {
+      reverse.emissive.setHex(0xe5f3ff)
+      reverse.emissiveIntensity = drive?.reverse ? 2.8 : 0
+    }
+    for (const mat of signals)
+      mat.visible = hazards || (on && drive?.blink === mat.userData.turnSide)
     for (const [mat, points] of spill) {
       const amber = mat.userData.turnSide
       points.visible =
-        on && view === 'exterior' && (amber ? mat.visible : drive?.braking || night > 0)
+        view === 'exterior' && (amber ? mat.visible : on && (drive?.braking || night > 0))
       if (!amber) points.material.uniforms.intensity.value = drive?.braking ? 0.21 : 0.063 * night
       points.material.uniforms.size.value = height * (amber ? 0.135 : 0.093 + 0.038 * night)
     }

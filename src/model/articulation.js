@@ -1,6 +1,7 @@
 import { panels, doors, isHeadlamp } from '../inspection'
 import { cabinCamera } from './driverCamera'
 import { addStruts } from '../pearlRear'
+import { ease } from '../rack.js'
 
 export function rig(body) {
   const updateStruts = addStruts(body)
@@ -35,6 +36,7 @@ export function frameCamera(
   rackTilt = 0,
   roof = 0,
   roofCloseUp = 0,
+  tentDeploy = 0,
 ) {
   const aspect = camera.aspect
   const verticalAngle = (span, distance) => (Math.atan(span / (2 * distance)) * 360) / Math.PI
@@ -75,11 +77,20 @@ export function frameCamera(
     y -= (0.07 * rack + 0.1 * rackTilt) * Math.max(0, Math.cos(a)) * (1 - closeUp)
     const loadedRoof = roof * (1 - closeUp)
     y += 0.216 * loadedRoof * (1 - tall)
+    // Rise with the wedge shell, leaving room on the driver's side for the ladder.
+    const camp = ease(tentDeploy, 0.025, 0.61) * (1 - closeUp)
+    y += (1.63 - y) * camp
+    x += 0.14 * camp
+    z += 0.16 * camp
     x += (0.51 - x) * roofCloseUp
     y += (1.96 - y) * roofCloseUp
     const span = Math.max(
       (4.28 + 1.21 * (1 - (1 - broadside) ** 2) + extraWidth + rack * 1.05 * broadside) / aspect,
-      2.63 + 0.22 * loadedRoof + 0.56 * tall + Math.max(0, Math.sin(e) - 0.105) * (3.94 + sides * 0.7 + rack),
+      2.63 +
+        0.22 * loadedRoof +
+        1.38 * camp +
+        0.56 * tall * (1 - camp) +
+        Math.max(0, Math.sin(e) - 0.105) * (3.94 + sides * 0.7 + rack),
     )
     camera.fov = 17.7
     const rackSpan = Math.max(2.68, 5.72 / aspect)

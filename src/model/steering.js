@@ -8,6 +8,7 @@ export const axis = new Vector3(Math.cos(columnTilt), Math.sin(columnTilt), 0)
 // the lane, unwind at the midpoint and countersteer to settle straight.
 export function steeringAngle(drive) {
   if (!drive) return 0
+  if (drive.free) return Math.max(-.94, Math.min(.94, drive.steer * 5))
   const { pass, speed, elapsed, yaw, distance } = drive
   const trim = drive.reduced
     ? 0

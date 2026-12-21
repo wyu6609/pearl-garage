@@ -229,6 +229,26 @@ export function createGarageAudio() {
     }
   }
 
+  // One exterior answer-back pulse. The piezo settles almost instantly,
+  // with a faint overtone and a short reflection off the garage walls.
+  function chirp() {
+    effect('chirp', 0, 0.58, (tone, band) => {
+      const pitch = [2870, 2932, 2930, 2929, 2928, 2928, 2927, 2926, 2922]
+      tone(0, 0.113, pitch, null, 0.096, 0.034, 0.895)
+      tone(
+        0,
+        0.106,
+        pitch.map((hz) => 2 * hz),
+        null,
+        0.009,
+        0.041,
+        0.84,
+      )
+      band(0, 0.026, 3440, 2420, 3.8, 0.035)
+      tone(0.036, 0.125, pitch, null, 0.011, 0.083, 0.57)
+    })
+  }
+
   function step(index = 0) {
     const side = index % 2 ? 1 : -1
     const pitch = 1 + side * 0.032 + (Math.random() - 0.5) * 0.115
@@ -498,6 +518,7 @@ export function createGarageAudio() {
     prepareRemarks,
     say,
     speechTime,
+    chirp,
     step,
     helmets,
     panel,

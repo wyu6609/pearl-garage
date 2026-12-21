@@ -39,6 +39,7 @@ export function smokedOptics(m) {
   return {
     smoke: lens(0x0d1017, 0.17),
     clear: lens(0x32343c, 0.25),
+    reverse: Object.assign(lens(0x32343c, 0.25), {name: 'reverse-lamp'}),
     ruby: lens(0x220b14, 0.19),
     red: lens(0x770a18, 0.19),
     tail: running(0x400d19, 0xff0012, 0.54, 1.38),
@@ -353,7 +354,7 @@ export function addRear(kit, optics, quarterRows) {
       [0.797, 1.128, 1.127, 0.047],
     ])
     const lens = (z, top, bottom, depth) => [z, top, bottom, depth, depth + 0.002]
-    band(clear, [
+    band(optics.reverse, [
       lens(0.431, 1.213, 1.206, 0.065),
       lens(0.5, 1.213, 1.185, 0.064),
       lens(0.55, 1.215, 1.181, 0.061),
@@ -751,7 +752,9 @@ export function addRear(kit, optics, quarterRows) {
         0.279 + r * 0.91 * Math.cos(t * Math.PI * 2),
         z + r * 1.11 * Math.sin(t * Math.PI * 2),
       ])
-    const pipe = (mat, from, to) => strip(mat, ring(...from), ring(...to))
+    const pipe = (mat, from, to) => {
+      strip(mat, ring(...from), ring(...to)).userData.assembly = 'outlet'
+    }
     pipe(m.dark, [-0.258, 0.029], [-0.12, 0.037])
     pipe(m.gunmetal, [-0.13, 0.038], [-0.08, 0.046])
     pipe(m.gunmetal, [-0.08, 0.046], [0.001, 0.046])

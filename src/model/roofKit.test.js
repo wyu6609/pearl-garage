@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { Box3, Group, Vector3 } from 'three'
+import { Box3, Group, Vector3, Raycaster } from 'three'
+import { panels } from '../inspection.js'
 import { barTop, barX, roofSequence, roofDuration, roofPose } from '../roofKit.js'
 import { makeRoofKit } from './roofBox.js'
 
-test('Motion 3 L fits the published envelope including hardware below the load face', () => {
+test('Motion 3 XL Low fits the published envelope including hardware below the load face', () => {
   const car = new Group(),
     pose = makeRoofKit(car)
-  const box = car.getObjectByName('Thule Motion 3 L')
+  const box = car.getObjectByName('Thule Motion 3 XL Low')
   const bars = car.getObjectByName('WingBar Edge')
   pose(0)
   assert.ok(!box.visible && !bars.visible)
@@ -18,13 +19,21 @@ test('Motion 3 L fits the published envelope including hardware below the load f
     bars.children.map((b) => b.position.x),
     barX,
   )
-  assert.ok(barX[1] - barX[0] > 0.554 && barX[1] - barX[0] < 0.929)
+  assert.ok(barX[1] - barX[0] >= 23 * 0.0254 && barX[1] - barX[0] <= 36.8 * 0.0254)
+  assert.ok(panels.hatch.pivot[0] - barX[0] > 52.1 * 0.0254)
   pose(roofDuration)
   assert.ok(box.visible)
   const bounds = new Box3().setFromObject(box, true)
   const size = bounds.getSize(new Vector3()).divideScalar(0.0254)
-  assert.ok(size.distanceTo(new Vector3(76.5, 16.5, 34.2)) < 0.001)
-  assert.ok(Math.abs(bounds.max.y - barTop - 0.381) < 1e-5)
+  assert.ok(size.distanceTo(new Vector3(84.8, 14, 35)) < 0.001)
+  assert.ok(Math.abs(bounds.max.y - barTop - 0.3048) < 1e-5)
+  // Sample the recessed tray above the roof antenna, including its raised tip.
+  const up = new Vector3(0, 1, 0)
+  for (const x of [1.414, 1.445, 1.476, 1.493]) {
+    const ray = new Raycaster(new Vector3(x, 1.756, 0), up)
+    const floor = ray.intersectObject(box, true)[0]
+    assert.ok(floor && floor.distance > 0.015 && floor.distance < 0.16)
+  }
   pose(1)
   assert.ok(!box.visible && bars.visible)
   pose(0)

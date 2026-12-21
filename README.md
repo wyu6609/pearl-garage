@@ -28,7 +28,7 @@ Use the **Cinematic mode** icon above Pearl to watch a slow exterior orbit. It f
 
 The overview opens directly into the interactive 3D view. Pearl’s name, model and caption fade in and out whenever you load or refresh the overview. Switching sections skips the intro. Hover over the area above the car or tab to the info button to bring them back. Touchscreens keep the info button visible. Mileage and next service sit below the viewer. Tap the circular arrow beside the camera to toggle 360° rotation. Dragging, zooming or opening a detail view pauses it. A red ring highlights **Drive** every 4.5 seconds until the first interaction, unless reduced motion is on. The phone slider icon opens the extra controls. Open **Controls** for the lights, hybrid simulation, audio, panel and camera controls. On touchscreens, swipe horizontally to rotate. A vertical swipe scrolls the page in the default exterior view. Open **Controls** to tilt and pinch freely. Keyboard controls include the arrow keys, plus, minus and Home. Home or **Reset** closes the openings and restores the starting view.
 
-- Tap a door, the hood or the liftgate to move it, or choose **Open all**. The **Doors** menu has individual views for both rows. Choose a door again to close it.
+- Tap a door, the hood or the liftgate to move it, or choose **Open all**. The **Doors** menu has individual views for both rows. Choose a door again to close it. **Open all** gives one exterior chirp and one hazard flash. Once the last panel latches, Pearl chirps once and flashes twice. Opening a door cancels a pending lock. The synthesized chirp follows the **Garage sounds** setting. The flashes work even with the hybrid system off.
 - Tap either front headlight or press **L** in the exterior view to inspect the bi-LED projector, stepped light guides and reflector facets. Drag to change the viewing angle or zoom to see the lens coating. Tap again or press **L** to return.
 - **Engine** opens the hood and centers the 2.5 L engine, inverter and orange high-voltage cables. **Trunk** raises the liftgate for a view of the cargo floor and seatbacks.
 - **Cabin** puts you behind the wheel. Pearl stays empty in Park, even with hybrid power on. Drag to look around. Tap the ignition beside the wheel to switch hybrid power on or off. The gauges show a small blue symbol only when **High beams** are on. The daytime running lights work without a dashboard icon. Use the toolbar to control the beams and **Sound**. **Exterior** returns to the outside without changing the openings or power state.
@@ -41,11 +41,21 @@ Pearl’s custom Three.js model approximates the RAV4 Hybrid SE using photos and
 
 Tap either plate in the garage or choose **Edit plate** under **Controls**. Pick New Jersey, New York, Delaware or California. **Randomize** generates a number in the selected state’s passenger format. You can also type one to seven letters or digits. **Save plate** updates both ends of Pearl and remembers the design in this browser. **Restore sample** selects the original New Jersey design. The editor does not check registration or availability.
 
-### Roof box
+### Roof accessories
 
-Tap **Roof box** beside the bicycle to fit two black crossbars, tighten the four mounts and lower the **Thule Motion 3 L** onto the bars. Tap again to reverse the installation. Drag to take over the camera. The box stays on in Drive and works independently of the bike rack. Reset removes both.
+Tap **Roof box** beside the bicycle to fit the Thule crossbars, tighten all four mounts and lower the gloss-black **Thule Motion 3 XL Low**. The shell uses [Thule’s published dimensions](https://www.thule.com/en-us/cargo-carrier/car-top-carrier/thule-motion-3-xl-low-_-639450) of 84.8 × 35 × 14 inches, with 12 inches above the bars. Tap again to remove it.
 
-The exterior uses [Thule’s published dimensions](https://www.thule.com/en-us/cargo-carrier/car-top-carrier/thule-motion-3-l-_-639750) of 76.5 × 34.2 × 16.5 inches, including the clamps, with 15 inches above the bars. The sculpted shell and mounting details are modeled from reference photos.
+Tap **Roof tent** to install the folded hard shell. Tap the tent, a crossbar or its button again to deploy the wedge and ladder. Repeat to pack up. **Remove** takes the tent and bars off. Switching between accessories keeps the bars in place. Drag to take over the camera. Drive, Cinema and Exploded view fold the tent for travel. Either accessory can accompany the bikes. Reset removes everything. These are visual simulations of fit and movement.
+
+### Exploded view
+
+Select **Explode** to separate the vehicle. Drag the separation slider or press **Assemble** to reverse the animation. Rotate and zoom as in the garage. Tap a part to highlight and identify it, then zoom toward it. **Fit to view** restores the system framing. **Done** or Escape returns to the garage.
+
+- **Engine** shows the inline four, intake, power electronics and transaxle.
+- **Hybrid** traces the orange cables between the inverter, front drive, battery under the rear seat and electric rear axle.
+- **Underside** isolates the suspension, brakes, exhaust, fuel tank and shields.
+
+The mechanical model illustrates the layout and relationships between components. Individual shapes, placement and fastener counts are approximate.
 
 ### Bike rack
 
@@ -58,6 +68,12 @@ Switch to **Driver** or turn toward her in **Cabin** to see her glance over. She
 Tap the bicycle again in the garage to unload. The camera centers on the rack as the bikes come off, the arms fold and the rack slides out of the hitch. While the bikes come off, she gets out, opens the rear passenger door and picks up both helmets by their straps. She closes the door and carries them past the front of the car and out of view. Drag to take over the view at any time. Reduced motion cuts directly to the hitch. The rack leaves the hitch as she clears the edge of the shot. Resetting the car clears the rack.
 
 With the bikes installed, tap the liftgate or choose **Trunk**. The mast tilts back on its lower hinge before the liftgate rises. Close the liftgate to bring the rack upright again. This loaded tilt is a simulation feature. The [RidgeBack instructions](https://assets.yakima.com/product/instructions/8002457/1) show unloading the bikes and folding the arms before tilting the real carrier.
+
+### Free drive
+
+Choose **Free drive** beside **Drive** to explore the endless studio grid. On a keyboard, hold ↑ to accelerate and steer with ← and →. Hold ↓ to brake, stop and reverse. W, A, S and D work too. On a phone or tablet, press anywhere and drag away from that point. Drag up to accelerate, left or right to steer and down to brake or reverse. Drag farther for stronger input and release to coast.
+
+The camera follows Pearl through turns. The steering angle decreases at higher speeds. This simulation caps speed at 43 mph forward and 12 mph in reverse. **Reset to start** returns to the origin. **Park** or Escape returns to the garage and restores page scrolling. Practice runs leave the saved odometer unchanged.
 
 ### Drive
 
@@ -97,7 +113,7 @@ The expressway has three lanes in each direction and ten signed interchanges ins
 
 Pearl pulls away quietly in electric mode. The engine recording fades in as she accelerates and fades out as she slows for a light or returns to **Park**. Tap the **speaker** next to Pause to mute or unmute the current trip, including both monologues. The road mix adds tire and wind noise and the sound of the front and rear wheels crossing uneven pavement. Traffic sounds follow each passing car’s position and relative speed. Both interior cameras soften the outside noise. Pausing, covering the viewer or leaving the tab silences the drive. **Park** releases the audio.
 
-Pearl checks for a gap in the left lane, signals, passes a slower vehicle, then signals right and merges once clear. The front, mirror and rear indicators flash in sync with the gauge arrows and relay clicks. The timing depends on traffic. Braking brightens all three rear lamps and dips the nose slightly before Pearl returns to cruising speed. The high center lamp stays dimly lit between braking events to match the garage.
+Pearl checks for a gap in the left lane, signals, passes a slower vehicle, then signals right and merges once clear. The front, mirror and rear indicators flash in sync with the gauge arrows and a soft pulse inside the cabin. The timing depends on traffic. Braking brightens all three rear lamps and dips the nose slightly before Pearl returns to cruising speed. The high center lamp stays dimly lit between braking events to match the garage.
 
 The highway moves relative to Pearl. Repeating road textures, instanced foliage, shared vehicle geometry and a reusable traffic pool keep the scene bounded. Lane spacing and relative speeds control traffic. The driving is automatic. Run `node --test src/drive/*.test.js src/model/*.test.js` to check spacing, indicators, braking, steering, hand placement, pedal travel, foot contact, head-turn limits, mirror alignment and pause behavior.
 

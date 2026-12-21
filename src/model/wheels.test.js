@@ -35,3 +35,19 @@ test('Four SE rims share their castings and roll with silver Toyota caps and fix
     assert.ok(brake.matrixWorld.equals(fixed))
   }
 })
+
+test('front tires track concentric turns, then straighten after free driving', () => {
+  const wheels = makeWheels()
+  const initial = wheels.children.map((h) => h.rotation.y)
+  for (const angle of [0.46, -0.39, 0]) {
+    wheels.userData.roll(2, angle)
+    for (const [i, hub] of wheels.children.entries()) {
+      const steer = hub.rotation.y - initial[i]
+      if (hub.position.x > 0 || !angle) assert.equal(steer, 0)
+      else {
+        const center = 2.69 / Math.tan(steer) + hub.position.z
+        assert.ok(Math.abs(center - 2.69 / Math.tan(angle)) < 1e-6)
+      }
+    }
+  }
+})

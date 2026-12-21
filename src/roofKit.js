@@ -4,13 +4,15 @@ import { ease } from './rack.js'
 export const barX = [0.145, 1.005]
 export const barTop = 1.801
 export const boxCenter = 0.51
-// Motion 3 L (639750). The PowerClick feet extend below the bar's load face.
+export const boxModel = 'Thule Motion 3 XL Low'
+// Model 639450. The PowerClick claws extend below the bar's load face.
+// https://www.thule.com/en-us/cargo-carrier/car-top-carrier/thule-motion-3-xl-low-_-639450
 const inch = 0.0254
 export const boxSize = {
-  length: 76.5 * inch,
-  width: 34.2 * inch,
-  height: 16.5 * inch,
-  rise: 15 * inch,
+  length: 84.8 * inch,
+  width: 35 * inch,
+  height: 14 * inch,
+  rise: 12 * inch,
 }
 
 export const roofDuration = 4.65
@@ -19,86 +21,191 @@ export function roofPose(t) {
     front: ease(t, 0, 0.84),
     rear: ease(t, 0.32, 1.16),
     fasten: ease(t, 1.16, 2.58),
-    box: ease(t, 2.61, 4.08),
+    box: ease(t, barsReady, 4.08),
     lock: ease(t, 4.08, roofDuration),
   }
 }
 
-// A single reversible clock keeps the order mechanical even on a second tap
-// during assembly. Taking over the camera leaves the clock alone.
+// The folded payload is clear of the bars at this point. For a swap, reverse
+// just the clamps and lift, change the hidden mesh and reuse the tightened bars.
+const barsReady = 2.61
+const deploymentSeconds = 4
+
 export function roofSequence(camera) {
-  let active = false,
+  let requested = null,
+    kind = 'box',
+    opened = false,
     time = 0,
-    closeUp = 0,
+    deploy = 0
+  let shot = null,
     pan = null,
+    closeUp = 0,
     hold = 0
-  function cancelLook() {
-    pan = null
-    closeUp = 0
-    hold = 0
+
+  function targetTime() {
+    if (!requested) return 0
+    return requested === kind ? roofDuration : barsReady
   }
-  function finish() {
-    time = active ? roofDuration : 0
+  function nextShot() {
+    // Fold and retract the ladder before releasing any tent mounts.
+    if (deploy && !opened) return 'camp'
+    if (time !== targetTime()) return 'mount'
+    return opened && deploy < 1 ? 'camp' : null
+  }
+
+  function cancelLook() {
+    // A manual orbit takes precedence even across a swap or queued opening.
+    shot = 'manual'
+    pan = null
+    closeUp = hold = 0
+  }
+  function settle(open) {
+    kind = requested ?? 'box'
+    time = requested ? roofDuration : 0
+    opened = open
+    deploy = Number(open)
     cancelLook()
   }
-  function toggle(reduced) {
-    active = !active
-    const angle = 1.12
-    if (reduced || time === (active ? roofDuration : 0)) {
-      finish()
-      if (reduced) Object.assign(camera, { azimuth: angle, elevation: 0.22, zoom: 1 })
+  function finish() {
+    // Drive and the other full-car views need the tent in its travel position.
+    settle(false)
+  }
+
+  function request(item, open, reduced) {
+    requested = item
+    opened = open
+    if (item && time <= barsReady) kind = item
+    if (reduced) {
+      const camp = item === 'tent' && (open || nextShot() === 'camp')
+      settle(open)
+      Object.assign(camera, { azimuth: camp ? 2.08 : 1.12, elevation: camp ? 0.2 : 0.22, zoom: 1 })
       return
     }
-    const delta = angle - camera.azimuth
-    const travel = Math.atan2(Math.sin(delta), Math.cos(delta))
-    const duration = (1 - closeUp) * (0.85 + (0.4 * Math.abs(travel)) / Math.PI)
-    pan = duration ? { ...camera, closeUp, travel, duration, elapsed: 0 } : null
-    hold = 1.18
-  }
-  function step(dt) {
-    if (pan) {
-      pan.elapsed += dt
-      const f = ease(pan.elapsed, 0, pan.duration)
-      camera.azimuth = pan.azimuth + f * pan.travel
-      camera.elevation = pan.elevation + (0.29 - pan.elevation) * f
-      camera.zoom = pan.zoom + (1 - pan.zoom) * f
-      closeUp = pan.closeUp + (1 - pan.closeUp) * f
-      if (f < 1) return true
-      dt = pan.elapsed - pan.duration
-      pan = null
+    if (!nextShot()) {
+      // A second tap can cancel a command during its initial camera pan.
+      cancelLook()
+      return
     }
-    const target = active ? roofDuration : 0
-    time = active ? Math.min(target, time + dt) : Math.max(0, time - dt)
-    if (time !== target) return true
+    if (shot === 'manual') shot = null
+    hold = 0
+  }
+
+  function frame(next) {
+    if (shot === 'manual' || shot === next) return
+    shot = next
+    const mount = shot === 'mount'
+    const delta = (mount ? 1.12 : 2.08) - camera.azimuth
+    const travel = Math.atan2(Math.sin(delta), Math.cos(delta))
+    const elevation = mount ? 0.29 : 0.2
+    const focus = Number(mount)
+    const move =
+      Math.abs(travel) +
+      Math.abs(elevation - camera.elevation) +
+      Math.abs(1 - camera.zoom) +
+      Math.abs(focus - closeUp)
+    const duration = Math.min(1, move * 2) * (0.85 + (0.4 * Math.abs(travel)) / Math.PI)
+    pan =
+      duration > 1e-6
+        ? { ...camera, closeUp, travel, elevationTo: elevation, focus, duration, elapsed: 0 }
+        : null
+  }
+
+  function step(dt) {
+    // Consume overshoot at every boundary. Changing direction preserves
+    // both clocks, including when a slow frame passes the payload handoff.
+    let next = nextShot()
+    while (next && dt > 0) {
+      frame(next)
+      if (pan) {
+        pan.elapsed += dt
+        const f = ease(pan.elapsed, 0, pan.duration)
+        camera.azimuth = pan.azimuth + f * pan.travel
+        camera.elevation = pan.elevation + (pan.elevationTo - pan.elevation) * f
+        camera.zoom = pan.zoom + (1 - pan.zoom) * f
+        closeUp = pan.closeUp + (pan.focus - pan.closeUp) * f
+        if (pan.elapsed < pan.duration) return true
+        dt = pan.elapsed - pan.duration
+        pan = null
+      }
+      const camp = next === 'camp'
+      const target = camp ? Number(opened) : targetTime()
+      const current = camp ? deploy : time
+      const rate = camp ? deploymentSeconds : 1
+      const seconds = Math.abs(target - current) * rate
+      const at = dt >= seconds ? target : current + (Math.sign(target - current) * dt) / rate
+      if (camp) deploy = at
+      else time = at
+      dt = Math.max(0, dt - seconds)
+      if (requested && time <= barsReady) kind = requested
+      next = nextShot()
+      if (!next) {
+        if (shot === 'mount') hold = 1.18
+        shot = null
+      }
+    }
+    if (next) return true
     hold = Math.max(0, hold - dt)
     closeUp = ease(hold, 0, 0.9)
     return hold > 0
   }
+
   return {
     step,
-    toggle,
     finish,
     cancelLook,
+    toggle(reduced) {
+      request(requested === 'box' ? null : 'box', false, reduced)
+    },
+    toggleTent(reduced) {
+      request('tent', requested === 'tent' && !opened, reduced)
+    },
+    removeTent(reduced) {
+      if (requested === 'tent') request(null, false, reduced)
+    },
     clear() {
-      active = false
+      requested = null
       finish()
     },
     get time() {
       return time
     },
+    get kind() {
+      return kind
+    },
     get active() {
-      return active
+      return requested === 'box'
+    },
+    get tent() {
+      return requested === 'tent'
+    },
+    get deployed() {
+      return opened
+    },
+    get deploy() {
+      return deploy
+    },
+    get busy() {
+      return !!nextShot() || hold > 0
     },
     get closeUp() {
       return closeUp
     },
     get caption() {
-      if (time === (active ? roofDuration : 0))
-        return hold && active ? 'Thule Motion 3 L fitted' : ''
-      if (time < 1.16) return active ? 'Fitting crossbars' : 'Removing crossbars'
-      if (time < 2.61) return active ? 'Tightening mounts' : 'Loosening mounts'
-      if (time < 4.08) return active ? 'Lowering Thule Motion 3 L' : 'Lifting off Thule Motion 3 L'
-      return active ? 'Securing cargo box' : 'Releasing cargo box'
+      const next = nextShot()
+      if (next === 'camp') return opened ? 'Opening roof tent' : 'Folding roof tent'
+      if (!next) {
+        if (requested === 'tent') return opened ? 'Tap tent to fold' : 'Tap tent to deploy'
+        return hold && requested ? `${boxModel} fitted` : ''
+      }
+      const fitting = targetTime() > time
+      if (time < 1.16) return fitting ? 'Fitting crossbars' : 'Removing crossbars'
+      if (time < barsReady) return fitting ? 'Tightening mounts' : 'Loosening mounts'
+      if (time < 4.08) {
+        const payload = kind === 'tent' ? 'roof tent' : boxModel
+        return fitting ? `Lowering ${payload}` : `Lifting off ${payload}`
+      }
+      const name = kind === 'tent' ? 'roof tent' : 'cargo box'
+      return fitting ? `Securing ${name}` : `Releasing ${name}`
     },
   }
 }

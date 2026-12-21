@@ -1,5 +1,6 @@
 import React, { useLayoutEffect, useRef, useState } from 'react'
 import {
+  Gamepad2,
   Maximize,
   Minimize,
   Pause,
@@ -62,7 +63,7 @@ function Wheel() {
     </svg>
   )
 }
-export function DriveButton({ trigger, start, load, pulse }) {
+export function DriveButton({ trigger, start, load, pulse, freeTrigger, startFree }) {
   const busy = load === 'loading'
   return (
     <div className="drive-entry">
@@ -77,6 +78,17 @@ export function DriveButton({ trigger, start, load, pulse }) {
       >
         {busy ? <LoaderCircle size={18} /> : <Wheel />}
         {busy ? 'Loading' : 'Drive'}
+      </button>
+      <button
+        type="button"
+        className="free-entry"
+        ref={freeTrigger}
+        onClick={startFree}
+        aria-label="Free drive"
+        title="Drive on the garage grid with arrow keys or drag"
+        disabled={busy}
+      >
+        <Gamepad2 size={19} aria-hidden="true" /> Free drive
       </button>
       {load === 'error' && <span role="alert">Road unavailable. Reload the page to retry.</span>}
     </div>

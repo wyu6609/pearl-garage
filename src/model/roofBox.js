@@ -1,36 +1,46 @@
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { barTop, barX, boxCenter, boxSize, roofPose } from '../roofKit.js'
+import { barTop, barX, boxCenter, boxSize, boxModel, roofPose } from '../roofKit.js'
 import { ease } from '../rack.js'
+import { makeRoofTent } from './roofTent.js'
 import { makeRoofBars } from './roofBars.js'
 
 // Longitudinal sections in mm from the nose. Half beam, crown, shoulder,
-// bottom edge of lid and floor. The raised ends clear the roof and antenna.
+// bottom edge of lid and floor. The ends drop below the bar tops.
 const L = boxSize.length * 1000
 const W = boxSize.width * 500
 const H = boxSize.rise * 1000
 const stations = [
-  [0, 0, 143, 141, 132, 130],
-  [5, 112, 149, 145, 123, 116],
-  [17, 221, 161, 151, 116, 27],
-  [35, 290, 174, 163, 110, 6],
-  [60, 325, 191, 170, 107, 5],
-  [172, 411, 248, 202, 102, 8],
-  [210, 420, 263, 213, 102, 18],
-  [320, 425, 299, 252, 101, 42],
-  [515, 430, 340, 296, 101, 43],
-  [810, 432, 370, 327, 101, 41],
-  [985, 432, 378, 336, 101, 41],
-  [1145, 432, H, 341, 101, 41],
-  [1420, 431, 375, 338, 101, 41],
-  [1590, 427, 366, 329, 101, 34],
-  [1700, 425, 357, 321, 102, 8],
-  [1780, 424, 347, 311, 104, 10],
-  [1830, 412, 330, 299, 109, 22],
-  [1904, 325, 263, 243, 136, 71],
-  [1923, 292, 237, 216, 154, 113],
-  [1937, 200, 217, 205, 173, 145],
-  [L, 0, 202, 200, 196, 194],
+  [0, 0, 91, 89, 80, 77],
+  [3, 88, 95, 91, 71, 66],
+  [14, 177, 103, 96, 62, 55],
+  [28, 235, 114, 105, 55, 47],
+  [38, 253, 122, 109, 53, 44],
+  [43, 257, 126, 110, 52, 37],
+  [46, 260, 128, 111, 52, -15],
+  [58, 275, 136, 117, 49, -26],
+  [149, 356, 192, 146, 37, -38],
+  [169, 373, 197, 148, 35, -42],
+  [203, 399, 199, 153, 33, -45],
+  [232, 410, 208, 163, 32, -47],
+  [327, 414, 234, 185, 38, -49],
+  [486, 420, 267, 213, 51, 10],
+  [724, 426, 293, 240, 52, 13],
+  [995, 429, 304, 253, 52, 13],
+  [1102, 429, H, 255, 52, 13],
+  [1352, 428, 301, 253, 52, 13],
+  [1580, 423, 292, 249, 52, 13],
+  [1662, 421, 288, 246, 52, -12],
+  [1815, 413, 278, 236, 52, -30],
+  [1912, 406, 270, 224, 58, -29],
+  [2012, 394, 256, 204, 81, -5],
+  [2057, 371, 248, 197, 117, 7],
+  [2069, 357, 245, 195, 132, 20],
+  [2119, 286, 220, 191, 152, 108],
+  [2136, 258, 211, 194, 156, 135],
+  [2138, 256, 210, 194, 157, 149],
+  [2148, 222, 204, 195, 158, 154],
+  [L, 0, 201, 194, 162, 158],
 ]
 
 // Slope-limited cubic interpolation avoids ripples along the silhouette
@@ -55,61 +65,69 @@ function profile(i, f) {
 }
 
 function section([x, w, top, edge, seam, floor]) {
-  const factor = Math.min(1, w / 406, (top - seam) / 95, (seam - floor) / 19)
-  // The molded side recess sweeps up at both ends of the grip.
-  const panel = ease(x, 300, 345) * (1 - ease(x, 1715, 1763))
-  const cut = ease(x, 320, 467) * (1 - ease(x, 1570, 1735))
-  const lower = 0.75 - 0.51 * cut
+  const factor = Math.min(1, w / 340, (top - seam) / 65)
+  const overhang = ease(x, 20, 95) * (1 - ease(x, 2058, 2143))
+  // The side scallop rises to a point at the nose, levels off along
+  // the handle, then climbs into the short second facet ahead of the tail.
+  const ramp = (a, b) => T.MathUtils.clamp((x - a) / (b - a), 0, 1)
+  const panel = ease(x, 326, 358) * (1 - ease(x, 1845, 1918))
+  const belt = 0.774 - 0.3 * ramp(347, 454) + 0.35 * ramp(1590, 1838)
+  const lower = belt - 0.36 * (1 - ramp(206, 340)) - 0.4 * ramp(1866, 1990)
   const flank = (from, depth) => [T.MathUtils.lerp(seam, edge, from), w - depth * factor]
   const lip = (height, depth) => [seam + height * factor, w - depth * factor]
   const crown = (fraction, depth = 0) => [
     top - (top - edge) * fraction ** 2.5 - depth * factor,
     fraction * w,
   ]
-  // Twin stiffening ridges kink outward toward the squared-off rear.
-  const rib = 0.21 + 0.11 * ease(x, 1230, 1310)
-  const rise = 3.8 * ease(x, 808, 926) * (1 - ease(x, 1830, 1910))
+  // The nose has a flat cap ahead of the two outer shoulders. Sweep the
+  // returns diagonally into the narrower tail. The paired grooves on
+  // top split around the middle of the lid and meet on the rear cap.
+  const shoulder = 0.632 - 0.041 * ease(x, 1940, 2040)
+  const cap = ease(x, 155, 203) * (1 - ease(x, 2032, 2100))
+  const rib = 0.194 + 0.104 * ease(x, 1410, 1490)
+  const depth = 3.3 * ease(x, 806, 939) * (1 - ease(x, 2060, 2072))
   const lid = [
     crown(0),
-    crown(0.13),
-    crown(rib - 0.016),
-    crown(rib, rise),
-    crown(rib + 0.019),
-    crown(0.46),
-    crown(0.56),
-    crown(0.64),
-    crown(0.653, 2.1),
-    crown(0.69, 5),
-    crown(0.75, 8),
-    crown(0.82, 10),
-    crown(0.87, 11),
-    flank(0.91, 30),
-    flank(0.875, 24),
-    flank(0.85, 21),
-    flank(0.843, 21 + panel * 5),
-    flank(0.815, 20 + panel * 11),
-    flank(lower + 0.04, 6 + panel * 20),
-    flank(lower + 0.015, 6 + panel * 17),
-    flank(lower, 5 + panel * 10),
-    flank(lower - 0.022, 4),
-    flank(lower - 0.046, 3),
-    flank(0.14, 2),
-    lip(5, 1),
-    lip(2, 3),
-    lip(0, 6),
+    crown(0.129),
+    crown(rib - 0.012),
+    crown(rib, depth),
+    crown(rib + 0.014),
+    crown(0.43),
+    crown(0.55),
+    crown(shoulder - 0.017),
+    crown(shoulder, cap * 3.9),
+    crown(shoulder + 0.021, cap * 7.5),
+    crown(0.77, cap * 10),
+    crown(0.917, cap * 11),
+    flank(0.99, 22),
+    flank(0.958, 19),
+    flank(0.937, 19),
+    flank(0.923, 18 + panel * 5),
+    flank(0.902, 17 + panel * 11),
+    flank(lower + 0.059, 7 + panel * 25),
+    flank(lower + 0.045, 6 + panel * 24),
+    flank(lower, 5 + panel * 4),
+    flank(lower - 0.009, 3),
+    flank(lower - 0.026, 2),
+    flank(0.14, 1),
+    lip(5, 0),
+    lip(2, 1),
+    lip(0, 4),
   ]
+  const tubEdge = (part, depth) => [T.MathUtils.lerp(floor, seam, part), w - factor * depth]
+  const bevel = 1 - 0.79 * overhang
   const tub = [
-    lip(0, 6),
-    lip(-2, 11),
-    lip(-5, 11),
-    lip(-7, 8),
-    lip(-11, 8),
-    [floor + (seam - floor) * 0.52, w - 15 * factor],
-    [floor + (seam - floor) * 0.27, w - 30 * factor],
-    [floor + (seam - floor) * 0.13, w - 48 * factor],
-    [floor + (seam - floor) * 0.05, w - 73 * factor],
-    [floor, w * 0.73],
-    [floor, 0],
+    lip(0, 4),
+    tubEdge(0.964, 10),
+    tubEdge(0.915, 13),
+    tubEdge(0.897, 11),
+    tubEdge(0.878, 12 + 13 * bevel),
+    tubEdge(0.62, 20 + 10 * bevel),
+    tubEdge(0.28, 35 + 5 * bevel),
+    tubEdge(0.08, 68),
+    [floor, w * 0.69],
+    [floor + 3 * factor, w * 0.32],
+    [floor + 4 * factor, 0],
   ]
   return { x, lid, tub }
 }
@@ -162,16 +180,16 @@ function fittings() {
     piece.setAttribute('color', new T.BufferAttribute(rgb, 3))
     parts.push(piece)
   }
-  const dark = 0x111216
+  const dark = 0x101114
   add(
     emboss(
       [
-        [-270, 133],
-        [-246, 155],
-        [249, 155],
-        [272, 132],
-        [227, 82],
-        [-222, 82],
+        [-291, 144],
+        [-252, 168],
+        [252, 168],
+        [289, 144],
+        [240, 88],
+        [-237, 88],
       ],
       19,
       2,
@@ -179,17 +197,17 @@ function fittings() {
     dark,
     0,
     0,
-    412,
+    W - 22,
   )
   add(
     emboss(
       [
-        [-258, 135],
-        [-234, 151],
-        [232, 151],
-        [259, 135],
-        [240, 121],
-        [-242, 121],
+        [-278, 146],
+        [-250, 164],
+        [245, 164],
+        [274, 146],
+        [246, 128],
+        [-248, 128],
       ],
       10,
       2,
@@ -202,10 +220,12 @@ function fittings() {
   add(
     emboss(
       [
-        [-208, 87],
-        [-156, 11],
-        [161, 11],
-        [201, 87],
+        [-211, 44],
+        [-146, -35],
+        [-138, -36],
+        [140, -36],
+        [148, -35],
+        [202, 44],
       ],
       36,
       4,
@@ -213,15 +233,15 @@ function fittings() {
     0x17191c,
     0,
     0,
-    369,
+    365,
   )
   add(
     emboss(
       [
-        [-112, 76],
-        [-93, 28],
-        [96, 28],
-        [112, 76],
+        [-114, 35],
+        [-93, -12],
+        [95, -12],
+        [112, 35],
       ],
       6,
       2,
@@ -229,14 +249,14 @@ function fittings() {
     0x08090c,
     0,
     0,
-    412,
+    402,
   )
-  add(new T.BoxGeometry(65, 26, 5), 0x40434a, 7, 52, 419)
-  add(new T.BoxGeometry(10, 22, 3), 0xa7afb7, 46, 52, 419)
-  add(new T.CylinderGeometry(8, 8, 4, 16).rotateX(Math.PI / 2), 0xbcc2cb, -75, 52, 420)
-  add(new T.BoxGeometry(2, 10, 1), dark, -75, 52, 422)
+  add(new T.BoxGeometry(65, 26, 5), 0x40434a, 7, 11, 409)
+  add(new T.BoxGeometry(10, 22, 3), 0xa7afb7, 46, 11, 409)
+  add(new T.CylinderGeometry(8, 8, 4, 16).rotateX(Math.PI / 2), 0xbcc2cb, -75, 11, 410)
+  add(new T.BoxGeometry(2, 10, 1), dark, -75, 11, 412)
   // Strokes on the grip, in units of a millimetre.
-  for (const [u, v, w, h] of [
+  const strokes = [
     [0, 12, 13, 3],
     [5, 0, 4, 14],
     [15, 0, 4, 15],
@@ -251,18 +271,49 @@ function fittings() {
     [60, 12, 8, 3],
     [60, 6, 7, 3],
     [60, 0, 8, 3],
-  ])
-    add(new T.BoxGeometry(w, h, 0.9), 0xf6f7fb, 129 + u + w / 2, 96 + v + h / 2, 433.4)
-  for (const x of [-740, -686, 692, 742]) {
-    add(new T.CylinderGeometry(3.5, 3.5, 6, 10).rotateX(Math.PI / 2), 0x555962, x, 133, 422)
+  ]
+  for (const [u, v, w, h] of strokes)
+    add(new T.BoxGeometry(w, h, 0.9), 0xf6f7fb, 145 + u + w / 2, 101 + v + h / 2, W - 0.9)
+  for (const [x, y, z] of [
+    [-805, 111, 413],
+    [-744, 111, 415],
+    [722, 119, 412],
+    [787, 119, 409],
+  ]) {
+    add(new T.CylinderGeometry(3.7, 3.7, 5, 12).rotateX(Math.PI / 2), 0x64676b, x, y, z)
   }
   const half = mergeGeometries(parts)
-  return mergeGeometries([half, half.clone().rotateY(Math.PI)])
+  parts.length = 0
+  // The small rear badge follows the cutback below the trailing lip.
+  add(
+    emboss(
+      [
+        [-86, 21],
+        [-64, -25],
+        [64, -25],
+        [86, 21],
+      ],
+      17,
+      3,
+    ),
+    dark,
+    0,
+    0,
+    -17,
+  )
+  add(new T.BoxGeometry(164, 5, 11), 0x30343c, 0, 18, 1)
+  for (const [u, v, w, h] of strokes)
+    add(new T.BoxGeometry(w, h, 0.95), 0xf6f7fb, u + w / 2 - 34, v + h / 2 - 10, 3.4)
+  const rear = mergeGeometries(parts)
+    .rotateX(0.49)
+    .rotateY(Math.PI / 2)
+    .translate(L / 2 - 24, 118, 0)
+  return mergeGeometries([half, half.clone().rotateY(Math.PI), rear])
 }
 
 export function makeMotionBox() {
   const root = new T.Group()
-  root.name = 'Thule Motion 3 L'
+  root.name = boxModel
   root.position.set(boxCenter, barTop, 0)
   root.scale.setScalar(0.001)
   const rows = []
@@ -271,15 +322,19 @@ export function makeMotionBox() {
     for (let j = 0; j < count; j++) rows.push(section(profile(i, j / count)))
   }
   rows.push(section(stations.at(-1)))
-  const gloss = new T.MeshStandardMaterial({
-    color: 0x16171a,
-    roughness: 0.177,
-    metalness: 0.36,
+  const gloss = new T.MeshPhysicalMaterial({
+    name: 'Gloss black lid',
+    color: 0x101114,
+    roughness: 0.145,
+    metalness: 0.32,
+    clearcoat: 0.5,
+    clearcoatRoughness: 0.08,
+    envMapIntensity: 0.84,
     side: T.DoubleSide,
   })
   const base = new T.MeshStandardMaterial({
-    color: 0x191a1e,
-    roughness: 0.44,
+    color: 0x141517,
+    roughness: 0.32,
     metalness: 0.17,
     side: T.DoubleSide,
   })
@@ -296,12 +351,12 @@ export function makeMotionBox() {
     [
       [0, 8],
       [10, 8],
-      [10, -24],
-      [5, -32],
+      [10, -26],
+      [4, -38],
       [-18, -jawDepth + 1],
       [-30, -jawDepth + 1],
-      [-30, -32],
-      [-5, -25],
+      [-30, -34],
+      [-5, -29],
       [0, -16],
     ],
     27,
@@ -349,15 +404,22 @@ export function makeMotionBox() {
 }
 
 export function makeRoofKit(body) {
-  const rack = makeRoofBars(),
-    box = makeMotionBox()
+  const rack = makeRoofBars()
+  const box = makeMotionBox()
   body.add(rack.root, box.root)
-  let prior
-  return (time) => {
-    if (time === prior) return
+  let prior, priorKind, priorDeploy, tent
+  return (time, kind = 'box', deploy = 0) => {
+    if (time === prior && kind === priorKind && deploy === priorDeploy) return
     prior = time
+    priorKind = kind
+    priorDeploy = deploy
     const p = roofPose(time)
     rack.pose(p.front, p.rear, p.fasten)
-    box.pose(p.box, p.lock)
+    if (kind === 'tent' && !tent) {
+      tent = makeRoofTent()
+      body.add(tent.root)
+    }
+    box.pose(kind === 'box' ? p.box : 0, p.lock)
+    tent?.pose(kind === 'tent' ? p.box : 0, p.lock, deploy)
   }
 }

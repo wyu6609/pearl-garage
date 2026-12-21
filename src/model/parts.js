@@ -199,6 +199,7 @@ function batchGroup(body) {
     }
     const geo = obj.geometry.index ? obj.geometry.toNonIndexed() : obj.geometry
     geo.deleteAttribute('uv')
+    geo.userData.assembly = obj.userData.assembly
     groups.get(obj.material).push(geo)
   }
   // Join only the matching vertices of the fixed fender sheets. Moving
@@ -219,6 +220,14 @@ function batchGroup(body) {
   }
   for (const [mat, batch] of groups) {
     const finalGeometry = mergeGeometries(batch)
+    // Preserve part boundaries without adding draw calls to the garage.
+    // The inspection view can separate a panel from its glass or hardware
+    // even when both use the same finish as the rest of the car.
+    let end = 0
+    finalGeometry.userData.pieces = batch.map((g) => {
+      end += g.attributes.position.count
+      return { end, assembly: g.userData.assembly }
+    })
     body.add(new T.Mesh(finalGeometry, mat))
     for (const geom of batch) geom.dispose()
   }

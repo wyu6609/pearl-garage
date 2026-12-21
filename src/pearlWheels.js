@@ -625,29 +625,44 @@ export function makeWheels() {
   const group = new THREE.Group()
   group.name = '18-inch SE wheels'
   const radius = 0.364
+  const wheelbase = 2.69
+  const halfTrack = 0.805
   const wheel = buildWheel()
   const mount = wheelMount()
   const strut = frontStrut()
   const rolling = []
-  for (const x of [-1.345, 1.345]) {
+  const steering = []
+  for (const x of [-wheelbase / 2, wheelbase / 2]) {
     for (const side of [-1, 1]) {
       const hub = mount.clone()
       const rim = wheel.clone()
       hub.add(rim)
+      hub.position.set(x, radius, halfTrack * side)
+      if (side < 0) hub.rotation.y = Math.PI
       rolling.push({ rim, side })
       if (x < 0) {
+        steering.push({ hub, straight: hub.rotation.y })
         const front = strut.clone()
         // Positive caster sets both top mounts slightly aft of the hubs.
         front.rotation.z = -side * 0.112
         hub.add(front)
       }
-      hub.position.set(x, radius, 0.805 * side)
-      if (side < 0) hub.rotation.y = Math.PI
       group.add(hub)
     }
   }
   let previous = 0
-  group.userData.roll = (distanceMeters) => {
+  let previousSteer = 0
+  group.userData.roll = (distanceMeters, steer = 0) => {
+    if (steer !== previousSteer) {
+      // Ackermann steering. Both front axles point to the same turn centre
+      // on the rear axle line. Positive steer turns toward +Z (driver side).
+      const sin = Math.sin(steer)
+      const cos = Math.cos(steer)
+      for (const { hub, straight } of steering) {
+        hub.rotation.y = straight + Math.atan2(sin, cos - (hub.position.z / wheelbase) * sin)
+      }
+      previousSteer = steer
+    }
     if (distanceMeters === previous) return
     previous = distanceMeters
     // Forward is -X. The mirrored hubs have opposite local Z axes.

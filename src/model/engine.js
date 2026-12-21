@@ -145,8 +145,17 @@ function buildBay(kit, hood) {
   const resin = finish(0xe4dfd2, 0.38)
   const yellow = finish(0xfab315, 0.42)
 
+  // The inspection model replaces the solid occlusion volumes with
+  // machined internals. Keep the upper assemblies and their fasteners.
+  let start = 0
+  function mark(section) {
+    for (const mesh of kit.body.children.slice(start)) mesh.userData.assembly = section
+    start = kit.body.children.length
+  }
+
   // Engine cradle, firewall, strut towers and wiring loom.
   block(m.black, 0, 525, 576, 1240, 1010, 326)
+  mark('occlusion')
   block(m.black, 0, 925, 857, 1240, 86, 401)
   block(m.dark, 0, 921, 1079, 1184, 82, 24, 6)
   block(plastic, 0, 892, 1042, 1095, 80, 66, 5)
@@ -181,9 +190,11 @@ function buildBay(kit, hood) {
     ])
   }
 
+  mark('bulkhead')
   // A25A engine block, intake runners and alternately staggered fasteners.
   block(m.gunmetal, -132, 552, 810, 498, 412, 211, 22)
   block(alloy, -145, 567, 885, 472, 304, 138, 16)
+  mark('occlusion')
   block(m.dark, -147, 600, 962, 416, 272, 66, 14)
   block(alloy, -383, 507, 902, 71, 116, 62, 12)
   for (let i = 0; i < 4; i++) {
@@ -201,6 +212,7 @@ function buildBay(kit, hood) {
     bolt(z, 317, 912)
   }
   block(m.black, -133, 334, 886, 389, 47, 47, 9)
+  mark('intake')
   // Moulded V face, oil recess, embossed Toyota ovals and dipstick loop.
   const cover = [
     [-351, 475],
@@ -277,14 +289,18 @@ function buildBay(kit, hood) {
     0.005,
   )
 
+  mark('cover')
   // Hybrid power control unit. The ribbed orange cable turns into the
   // raised high-voltage connector shield beside the engine.
   block(m.gunmetal, 241, 549, 814, 312, 380, 218, 25)
+  mark('occlusion')
   block(alloy, 255, 613, 930, 260, 307, 76, 14)
   block(m.gunmetal, 256, 621, 968, 247, 273, 9)
   block(alloy, 256, 621, 973, 240, 266, 13, 6)
   for (let j = 0; j < 6; j++) block(m.metal, 164 + j * 16, 613, 981, 6, 154, 6)
+  mark('inverterLid')
   for (const z of [149, 359]) for (const d of [510, 731]) bolt(z, d, 979, 8)
+  mark('inverterBolts')
   block(m.black, 300, 602, 994, 91, 218, 36, 15)
   hose(
     orange,
@@ -349,6 +365,7 @@ function buildBay(kit, hood) {
     24,
   )
 
+  mark('inverter')
   // Reservoirs with pink coolant, mould lines and warning caps.
   block(coolant, -463, 403, 882, 101, 129, 125, 19)
   block(resin, -463, 403, 962, 106, 134, 59, 17)
@@ -369,6 +386,7 @@ function buildBay(kit, hood) {
       block(z > 0 ? m.black : m.red, z, d, y + 24, 18, 4, 2)
     }
   }
+  mark('coolant')
   // Fuses, intake air filter, resonator, bellows and throttle assembly.
   for (const [z, d, y, w, l] of [
     [-466, 568, 994, 115, 124],
@@ -540,6 +558,7 @@ function buildBay(kit, hood) {
   block(resin, 269, 337, 1002, 84, 29, 2)
   block(orange, 269, 346, 1004, 84, 10, 1)
   for (const d of [329, 334, 339]) block(m.gunmetal, 262, d, 1004, 62, 2, 1)
+  mark('airbox')
   // Radiator top trim and central release catch.
   block(m.paint, 0, 133, 916, 1113, 68, 46, 6)
   block(m.dark, 0, 137, 962, 818, 148, 52, 10)

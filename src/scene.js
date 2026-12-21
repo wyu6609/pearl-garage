@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { panelPose, introRackTilt, seatedAt, startAt, roadMix } from './drive/entrance.js'
 import { engineMix } from './drive/trip.js'
 import { isHeadlamp } from './inspection'
+import { followPearl, makeTracks } from './model/freeCamera.js'
 import { frameCamera, rig } from './model/articulation'
 import { addDriver } from './model/driver'
 import { makePassenger } from './model/passenger.js'
@@ -11,6 +12,7 @@ import { makeRoofKit } from './model/roofBox.js'
 import { roofDuration } from './roofKit.js'
 import { makeBikeRack } from './model/bikeRack'
 import { rackAngle, rackDuration, ease } from './rack'
+import { makeExploded } from './model/exploded.js'
 import { makePearl } from './model/body'
 import { switches } from './model/dashboard'
 import { createVapor } from './model/vapor'
@@ -70,7 +72,13 @@ function studioGrid(pixelRatio) {
     transparent: true,
     depthWrite: false,
     toneMapped: false,
-    uniforms: { pixelRatio: { value: pixelRatio }, strength: { value: 1 } },
+    uniforms: {
+      pixelRatio: { value: pixelRatio },
+      strength: { value: 1 },
+      phase: { value: new THREE.Vector2() },
+      travel: { value: 0 },
+      speed: { value: 0 },
+    },
     vertexShader: `
       varying vec2 tile;
       void main() {
@@ -78,17 +86,29 @@ function studioGrid(pixelRatio) {
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
       }`,
     fragmentShader: `
-      uniform float pixelRatio, strength;
+      uniform float pixelRatio, strength, travel, speed;
+      uniform vec2 phase;
       varying vec2 tile;
       void main() {
-        vec2 pixel = max(fwidth(tile), vec2(.00001)) * pixelRatio;
-        vec2 dist = abs(fract(tile + .5) - .5) / pixel;
+        vec2 uv = tile * mix(1.,6.,travel) + phase;
+        vec2 pixel = max(fwidth(uv), vec2(.00001)) * pixelRatio;
+        vec2 dist = abs(fract(uv + .5) - .5) / pixel;
         vec2 line = (1. - smoothstep(vec2(.04), vec2(.91), dist))
                   * (1. - smoothstep(vec2(.065), vec2(.2), pixel));
         float fade = 1. - smoothstep(6., 21., length(tile));
         // Fade only the grid at the controls, never the tires or paint.
         fade *= smoothstep(0., 42. * pixelRatio, gl_FragCoord.y);
-        gl_FragColor = vec4(.21, .25, .29, .128 * strength * fade * max(line.x, line.y));
+        float ink = .128 * max(line.x, line.y);
+        if (travel > 0.) {
+          // A 4 m grid remains readable when fine lines approach the horizon.
+          vec2 spacing = abs(fract(uv / 8. + .5) - .5)*8./pixel;
+          vec2 major = (1.-smoothstep(vec2(.28),vec2(1.24),spacing)) *
+                        (1.-smoothstep(vec2(.7),vec2(1.4),pixel));
+          float crosshair = 1.-smoothstep(1.4,2.4,length(spacing));
+          ink = ink*(1.-.65*smoothstep(7.,18.,speed)) +
+                .19*max(major.x,major.y) + .22*crosshair;
+        }
+        gl_FragColor = vec4(.21, .25, .29, strength * fade * ink);
       }`,
   })
   const grid = new THREE.Mesh(new THREE.PlaneGeometry(22, 22), material)
@@ -171,6 +191,8 @@ export function createScene(canvas) {
     rack,
     rackShadow,
     roofKit,
+    inspection,
+    carParts,
     passenger,
     lighting,
     body,
@@ -309,6 +331,7 @@ export function createScene(canvas) {
     environment.dispose()
     pmrem.dispose()
     ;({ body, updateDashboard } = makePearl())
+    carParts = body.children.slice()
     tablet = body.getObjectByName('Infotainment')
     pose = rig(body)
     updateDriver = addDriver(body)
@@ -383,6 +406,7 @@ export function createScene(canvas) {
     projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
     return frustum.setFromProjectionMatrix(projection).intersectsSphere(bounds)
   }
+  let tracks
   let width, height
   function draw(
     a,
@@ -390,10 +414,15 @@ export function createScene(canvas) {
     zoom,
     {
       drive = null,
+      free = null,
+      hazards = false,
       rackTime = 0,
       rackTilt = 0,
       rackCloseUp = 0,
+      exploded = null,
       roofTime = 0,
+      roofKind = 'box',
+      tentDeploy = 0,
       roofCloseUp = 0,
       passengerTime = 0,
       passengerIdle = null,
@@ -410,19 +439,20 @@ export function createScene(canvas) {
       opened = {},
     } = {},
   ) {
-    if (drive && !drive.paused && dt > 0) {
+    if ((free || (drive && !drive.paused)) && dt > 0) {
       slow = dt > 0.041 ? slow + 1 : Math.max(0, slow - 1)
       if (slow >= 24 && driveRatio > 0.8) {
         driveRatio = Math.max(0.8, driveRatio - 0.25)
         slow = 0
       }
     }
-    const ratio = drive
-      ? Math.min(
-          driveRatio,
-          Math.sqrt(1900000 / Math.max(1, canvas.clientWidth * canvas.clientHeight)),
-        )
-      : studioRatio
+    const ratio =
+      drive || free
+        ? Math.min(
+            driveRatio,
+            Math.sqrt(1900000 / Math.max(1, canvas.clientWidth * canvas.clientHeight)),
+          )
+        : studioRatio
     if (renderer.getPixelRatio() !== ratio) renderer.setPixelRatio(ratio)
     if (width !== canvas.clientWidth || height !== canvas.clientHeight) {
       width = canvas.clientWidth
@@ -455,7 +485,7 @@ export function createScene(canvas) {
       if (boarding) footShadows(passenger, 0.071)
       else passenger.left.shadow.visible = passenger.right.shadow.visible = false
     }
-    pose(opened)
+    pose(exploded ? {} : opened)
     if (walking && intro.time >= 0) showWalker(intro, opened.frontLeft)
     else if (walker)
       walker.root.visible = walker.left.shadow.visible = walker.right.shadow.visible = false
@@ -477,9 +507,18 @@ export function createScene(canvas) {
     }
     rack?.(rackTime, rackTilt)
     if (roofTime && !roofKit) roofKit = makeRoofKit(body)
-    roofKit?.(roofTime)
+    roofKit?.(roofTime, roofKind, tentDeploy)
+    // The driver looks into the corner. World heading can make many full turns.
+    const pilot = free
+      ? {
+          ...free,
+          yaw: free.steer,
+          foot: Number(free.brake),
+          braking: free.brake,
+        }
+      : drive
     updateDriver(
-      walking ? null : drive,
+      walking ? null : pilot,
       view === 'cabin' && drive?.preset !== 'driver',
       consoleView,
     )
@@ -492,11 +531,48 @@ export function createScene(canvas) {
     // Keep the half-metre grid near the car after a long trip, with the
     // same phase at rest as the stationary showroom floor.
     grid.position.x = intro ? (drive.distance - (intro.stopDistance ?? 0)) % 0.5 : 0
-    grid.material.uniforms.strength.value = 1 - road
+    const floor = grid.material.uniforms
+    floor.strength.value = 1 - road
+    floor.pixelRatio.value = ratio
+    floor.travel.value = Number(!!free)
+    floor.speed.value = Math.abs(free?.speed ?? 0)
+    floor.phase.value.set(free ? (2 * free.x) % 8 : 0, free ? (-2 * free.z) % 8 : 0)
+    grid.scale.setScalar(free ? 6 : 1)
+    if (free && !tracks) {
+      tracks = makeTracks()
+      scene.add(tracks.mesh)
+    }
+    tracks?.update(free)
     shadow.position.y = drive ? 0.01 : 0
-    vehicle.rotation.y = drive?.yaw ?? 0
-    wheels.userData.roll(drive?.wheelDistance ?? 0)
-    if (drive) {
+    vehicle.rotation.y = free?.yaw ?? drive?.yaw ?? 0
+    wheels.userData.roll(free?.distance ?? drive?.wheelDistance ?? 0, free?.steer ?? 0)
+    vehicle.visible = !exploded
+    if (inspection) inspection.root.visible = !!exploded
+    if (exploded) {
+      grid.visible = false
+      // Clear any lingering exhaust before drawing the isolated parts.
+      vapor.update(5, 0)
+      body.rotation.set(0, 0, 0)
+      body.position.y = 0
+      if (!inspection) {
+        body.getObjectByName('engine-bay').visible = true
+        inspection = makeExploded(carParts, wheels)
+        scene.add(inspection.root)
+      }
+      inspection.accessories(body.children)
+      inspection.frame(camera, a, e, zoom, exploded, rackTime > 0, roofTime > 0, roofKind)
+      fill.position.copy(camera.position)
+      fill.intensity = 0.55
+      renderer.render(scene, camera)
+      return false
+    }
+    if (free) {
+      followPearl(camera, free, Number(rackTime > 0), Number(roofTime > 0), dt)
+      mode = engineMix(pilot) < 0.5 ? 'ev' : 'gas'
+      poweredSeconds = 1
+      engine = shake = 0
+      highBeams = false
+    } else if (drive) {
       highway.driveCamera(camera, view === 'cabin', a, e, zoom, drive, rackTime > 0, roofTime > 0)
       const powerAt = startAt - 0.32
       if (!intro || intro.time >= powerAt) {
@@ -522,6 +598,7 @@ export function createScene(canvas) {
         rackTilt,
         ease(roofTime, 2.61, 4.08),
         roofCloseUp,
+        tentDeploy,
       )
     }
     fill.position.copy(camera.position)
@@ -543,14 +620,32 @@ export function createScene(canvas) {
       body.rotation.x = 0.0022 * Math.sin(drive.distance * 0.32)
       body.rotation.z = drive.pitch
     }
-    const lightAngle = intro ? Math.atan2(camera.position.z, -camera.position.x) : a
+    if (free && !free.reduced) {
+      body.rotation.x = free.roll
+      body.rotation.z = free.pitch
+    }
+    const lightAngle = free
+      ? Math.PI + free.chase - free.yaw
+      : intro
+        ? Math.atan2(camera.position.z, -camera.position.x)
+        : a
     const night = road * Math.max(drive?.conditions.night ?? 0, drive?.cover ?? 0)
-    lights(mode !== 'off', highBeams, lightAngle, canvas.height, view, welcome, drive, night)
+    lights(
+      mode !== 'off',
+      highBeams,
+      lightAngle,
+      canvas.height,
+      view,
+      welcome,
+      pilot,
+      night,
+      hazards,
+    )
     const waking = updateDashboard(
       mode,
       poweredSeconds,
       highBeams,
-      drive?.mph ?? null,
+      pilot?.mph ?? null,
       drive?.blink,
       drive?.navigation && drive.preset === 'cabin' && !intro ? drive : null,
     )
@@ -561,7 +656,7 @@ export function createScene(canvas) {
         camera,
         opened,
         view === 'cabin',
-        !!drive && !walking,
+        !!pilot && !walking,
         rackTime === rackDuration,
         drive?.preset === 'cabin' && !intro,
         passengerTime === aboardAt,
@@ -570,6 +665,7 @@ export function createScene(canvas) {
     mirrors.setRoad(road > 0 ? highway.draw(renderer, camera, view, drive) : null)
     // Wheels start rolling before the highway appears and stop after it fades.
     drive?.audio?.update(drive, camera, road)
+    free?.audio?.update(pilot, camera, 1)
     renderer.autoClear = !road
     try {
       renderer.render(scene, camera)
@@ -578,12 +674,29 @@ export function createScene(canvas) {
     }
     return dissipating || waking
   }
+  function tentAt(x, y) {
+    const tent = body.getObjectByName('Wedge roof tent')
+    if (!tent?.visible) return false
+    const targets = []
+    for (const root of [tent, body.getObjectByName('WingBar Edge')]) {
+      root?.traverseVisible((item) => {
+        if (item.isMesh) targets.push(item)
+      })
+    }
+    pick.setFromCamera({ x, y }, camera)
+    const hit = pick.intersectObjects(targets, false)[0]
+    if (!hit) return false
+    const panel = pick.intersectObjects(hitSurfaces, false)[0]
+    return !panel || panel.distance > hit.distance
+  }
   function prepareDrive(make) {
     highway ??= make(scene.environment)
     return highway.createAudio
   }
   return {
     draw,
+    tentAt,
+    pickPart: (x, y) => inspection?.pick(camera, x, y),
     passengerInFrame,
     passengerExitAt,
     dispose,

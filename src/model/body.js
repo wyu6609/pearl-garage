@@ -360,17 +360,23 @@ function shell(k, optics) {
 export function makePearl() {
   const kit = { ...makeKit(), front, rear, belt, sill, cowl, side, quarterEnd }
   const optics = smokedOptics(kit.m)
-  shell(kit, optics)
-  addCabin(kit, optics)
-  addNose(kit)
-  addPlate(kit, 'front')
+  function build(name, make) {
+    const first = kit.body.children.length
+    const result = make()
+    for (const part of kit.body.children.slice(first)) part.userData.assembly ??= name
+    return result
+  }
+  build('body', () => shell(kit, optics))
+  build('roof', () => addCabin(kit, optics))
+  build('nose', () => addNose(kit))
+  build('nose', () => addPlate(kit, 'front'))
   // Continue the flank rows through the first three shoulder rows, ending
   // underneath the wraparound lamp. The rear stamping meets this same edge.
   const quarterRows = levels.filter((y) => y >= 0.522)
   for (let i = 1; i <= 3; i++) quarterRows.push(mix(levels.at(-1), belt(2.152), i / 10))
-  addRear(kit, optics, quarterRows)
-  addInterior(kit)
-  const updateDashboard = addDashboard(kit)
-  addSeats(kit)
+  build('tail', () => addRear(kit, optics, quarterRows))
+  build('trim', () => addInterior(kit))
+  const updateDashboard = build('dash', () => addDashboard(kit))
+  build('seats', () => addSeats(kit))
   return { body: batchParts(kit.body), updateDashboard }
 }

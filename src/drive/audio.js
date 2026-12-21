@@ -131,28 +131,35 @@ export function createDriveAudio(lanes, onError, ctx) {
     voice.body.setTargetAtTime((215 * doppler) / size, now, 0.035)
   }
 
-  // Two damped impacts across a pavement joint, separated by the wheelbase.
-  const impact = gain(0, road)
-  band(85, 1.5, 1.45, impact)
-  band(350, 0.85, 0.32, impact)
+  // Front and rear tires can meet a joint only 75 ms apart at 80 mph.
+  // Give each axle its own envelope so the second hit never cuts the
+  // first one off mid-wave. Both taps share the same low road rumble.
+  const axles = [gain(0, road), gain(0, road)]
+  const joint = filter('lowpass', 285, 0, axles[0])
+  joint.connect(axles[1])
+  band(85, 1.5, 0.86, joint)
+  band(205, 0.85, 0.18, joint)
+  function pulse(node, t, peak, rise, tail) {
+    const level = node.gain
+    level.setValueAtTime(0, t)
+    level.linearRampToValueAtTime(peak, t + rise)
+    level.exponentialRampToValueAtTime(0.0001, t + tail)
+    level.linearRampToValueAtTime(0, t + tail + 0.01)
+  }
   let nextJoint
   function bump(distance, velocity, now) {
     nextJoint ??= distance + 45 + Math.random() * 55
     if (distance < nextJoint || velocity < 6) return
     nextJoint = distance + 110 + Math.random() * 165
     const strength = ((0.46 + Math.random() * 0.46) * velocity) / (highwayLimitMph * 0.44704)
-    for (const axle of [0, 1]) {
-      const t = now + (axle * 2.69) / velocity
-      impact.gain.setValueAtTime(0, t)
-      impact.gain.linearRampToValueAtTime(strength * (axle ? 0.76 : 1), t + 0.006)
-      impact.gain.exponentialRampToValueAtTime(0.0001, t + 0.114)
-    }
+    pulse(axles[0], now, strength, 0.018, 0.148)
+    pulse(axles[1], now + 2.69 / velocity, strength * 0.76, 0.018, 0.148)
   }
 
-  // Relay click on both edges, quieter outside the cabin. Keep one filtered
-  // noise source rather than scheduling a new sample on every flash.
+  // The dash relay is inside the cabin. Ease in one soft pulse per
+  // flash rather than snapping the gain open on both signal edges.
   const relay = gain(0, road)
-  const pitch = band(1350, 3.5, 1, relay)
+  band(690, 2.4, 1, relay)
   let revealing = true,
     last = -1,
     lit = false,
@@ -179,7 +186,7 @@ export function createDriveAudio(lanes, onError, ctx) {
     }
     const speed = mph / highwayLimitMph
     const load =
-      elapsed < 7.5 && !drive.braking
+      !drive.free && elapsed < 7.5 && !drive.braking
         ? Math.sin(Math.PI * speed)
         : Math.max(-0.45, acceleration / 3)
     const cabin = preset === 'cabin' || preset === 'driver' || preset === 'pedals'
@@ -194,12 +201,8 @@ export function createDriveAudio(lanes, onError, ctx) {
       engine.gain.setTargetAtTime(level * Math.sin((gas * Math.PI) / 2), now, gas ? 0.16 : 0.065)
     }
     if (!roadLevel) return
-    if (lit !== !!blink) {
-      lit = !!blink
-      pitch.value = lit ? 1450 : 980
-      relay.gain.setValueAtTime(cabin ? 0.38 : 0.17, now)
-      relay.gain.exponentialRampToValueAtTime(0.0001, now + 0.057)
-    }
+    if (blink && !lit && cabin) pulse(relay, now, 0.062, 0.012, 0.078)
+    lit = !!blink
     const tunnel = drive.cover ?? 0
     outside.frequency.setTargetAtTime((cabin ? 930 : 5500) * (1 - 0.4 * tunnel), now, 0.09)
     const bustle = drive.routeLabel === 'Midtown' ? 0.86 + 0.14 * Math.sin(1.3 * elapsed) : 0
@@ -213,7 +216,7 @@ export function createDriveAudio(lanes, onError, ctx) {
     air.gain.setTargetAtTime(speed ** 2 * (cabin ? 0.35 : 0.8), now, 0.1)
     const velocity = mph * 0.44704
     for (const voice of voices) pass(voice, camera, velocity, now)
-    bump(distance, velocity, now)
+    if (!drive.free) bump(distance, velocity, now)
   }
   function fade(volume, duration) {
     const now = ctx.currentTime
@@ -234,8 +237,14 @@ export function createDriveAudio(lanes, onError, ctx) {
       fade(0.82, 0.15)
     } else {
       fade(0, 0.035)
-      impact.gain.cancelScheduledValues(ctx.currentTime)
-      impact.gain.value = 0
+      for (const node of [...axles, relay]) {
+        const level = node.gain
+        const now = ctx.currentTime
+        const current = level.value
+        level.cancelScheduledValues(now)
+        level.setValueAtTime(current, now)
+        level.linearRampToValueAtTime(0, now + 0.02)
+      }
       suspension = setTimeout(() => ctx.suspend().catch(() => {}), 55)
     }
   }

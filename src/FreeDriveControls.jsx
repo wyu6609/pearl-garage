@@ -1,0 +1,190 @@
+import React, { useLayoutEffect, useRef } from 'react'
+import { CircleParking, Navigation2, RotateCcw, Volume2, VolumeX } from 'lucide-react'
+import './freeDrive.css'
+
+const driveKeys = new Set(['w', 'a', 's', 'd', 'arrowup', 'arrowleft', 'arrowdown', 'arrowright'])
+const clamp = (n) => Math.max(-1, Math.min(1, n))
+
+export function FreeDriveControls({ controls, stage, trigger, mph, gear, sound }) {
+  const hud = useRef(null)
+  const stick = useRef(null)
+
+  useLayoutEffect(() => {
+    const overlay = hud.current
+    const pad = stick.current
+    const viewer = controls.current
+    const button = trigger.current
+    const background = []
+    const keys = new Set()
+    const events = new AbortController()
+    const { signal } = events
+    let drag = null
+
+    for (let node = overlay; node && node !== document.body; node = node.parentElement) {
+      for (const sibling of node.parentElement.children) {
+        if (sibling === node || sibling.inert) continue
+        background.push(sibling)
+        sibling.inert = true
+      }
+    }
+    overlay.focus({ preventScroll: true })
+
+    function send() {
+      const up = keys.has('w') || keys.has('arrowup')
+      const down = keys.has('s') || keys.has('arrowdown')
+      const left = keys.has('a') || keys.has('arrowleft')
+      const right = keys.has('d') || keys.has('arrowright')
+      viewer.freeInput(clamp(up - down + (drag?.gas ?? 0)), clamp(right - left + (drag?.turn ?? 0)))
+    }
+    function release() {
+      const id = drag?.id
+      drag = null
+      pad.hidden = true
+      if (id !== undefined && overlay.hasPointerCapture(id)) overlay.releasePointerCapture(id)
+      send()
+    }
+    function stop() {
+      keys.clear()
+      release()
+    }
+    function keyboard(event) {
+      const key = event.key.toLowerCase()
+      const down = event.type === 'keydown'
+      if (down && (event.metaKey || event.altKey || event.ctrlKey)) return
+      if (down && key === 'escape') {
+        event.preventDefault()
+        if (!event.repeat) viewer.endFreeDrive()
+      } else if (down && key === 'tab') {
+        event.preventDefault()
+        const buttons = [...overlay.querySelectorAll('button')]
+        const index = buttons.indexOf(document.activeElement)
+        const next = event.shiftKey
+          ? index <= 0
+            ? buttons.length - 1
+            : index - 1
+          : (index + 1) % buttons.length
+        buttons[next].focus({ preventScroll: true })
+      } else if (driveKeys.has(key)) {
+        event.preventDefault()
+        if (event.repeat) return
+        if (down) keys.add(key)
+        else keys.delete(key)
+        send()
+      }
+    }
+    function start(event) {
+      if (event.button !== 0 || drag || event.target.closest('button')) return
+      event.preventDefault()
+      const { left, top, width, height } = stage.current.getBoundingClientRect()
+      const radius = Math.max(46, Math.min(76, Math.min(width, height) * 0.14))
+      drag = { id: event.pointerId, x: event.clientX, y: event.clientY, radius }
+      overlay.setPointerCapture(drag.id)
+      pad.style.left = drag.x - left + 'px'
+      pad.style.top = drag.y - top + 'px'
+      pad.style.width = radius * 2 + 'px'
+    }
+    function move(event) {
+      if (event.pointerId !== drag?.id) return
+      const x = event.clientX - drag.x
+      const y = event.clientY - drag.y
+      const { radius } = drag
+      // Ignore tap jitter. Independent axes allow full acceleration while steering.
+      const axis = (v) => Math.sign(v) * Math.min(1, Math.max(0, Math.abs(v) - 7) / (radius - 7))
+      drag.gas = axis(-y)
+      drag.turn = axis(x)
+      if (pad.hidden && !drag.gas && !drag.turn) return
+      const scale = Math.min(1, radius / Math.hypot(x, y))
+      pad.hidden = false
+      pad.firstElementChild.style.transform = 'translate(' + x * scale + 'px,' + y * scale + 'px)'
+      send()
+    }
+    function end(event) {
+      if (event.pointerId !== drag?.id) return
+      if (event.type === 'pointercancel') stop()
+      else release()
+    }
+
+    window.addEventListener('keydown', keyboard, { capture: true, signal })
+    window.addEventListener('keyup', keyboard, { capture: true, signal })
+    window.addEventListener('blur', stop, { signal })
+    window.addEventListener('pagehide', stop, { signal })
+    document.addEventListener('visibilitychange', stop, { signal })
+    overlay.addEventListener('pointerdown', start, { signal })
+    overlay.addEventListener('pointermove', move, { signal })
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+      overlay.addEventListener(type, end, { signal })
+    }
+    overlay.addEventListener('contextmenu', (event) => event.preventDefault(), { signal })
+    return () => {
+      events.abort()
+      stop()
+      for (const sibling of background) sibling.inert = false
+      queueMicrotask(() => {
+        if (!overlay.isConnected) (trigger.current || button)?.focus({ preventScroll: true })
+      })
+    }
+  }, [controls, stage, trigger])
+
+  const soundLabel = sound ? 'Mute sound' : 'Unmute sound'
+  return (
+    <div
+      ref={hud}
+      className="free-drive-hud"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Free drive"
+      aria-describedby="free-drive-help"
+      tabIndex={-1}
+    >
+      <p className="orbit-keyboard" id="free-drive-help">
+        Drag anywhere, or use WASD or the arrow keys. Up accelerates, down brakes then reverses.
+        Move left or right to steer. Release to coast. Escape parks.
+      </p>
+      <div className="free-drive-top">
+        <div className="free-drive-title">
+          <Navigation2 size={17} aria-hidden="true" />
+          Free drive
+        </div>
+        <div className="free-drive-actions">
+          <button
+            type="button"
+            aria-label={soundLabel}
+            title={soundLabel}
+            onClick={() => controls.current.toggleFreeSound()}
+          >
+            {sound ? <Volume2 size={18} /> : <VolumeX size={18} />}
+          </button>
+          <button
+            type="button"
+            aria-label="Reset to start"
+            title="Reset to start"
+            onClick={() => controls.current.resetFreeDrive()}
+          >
+            <RotateCcw size={17} />
+          </button>
+          <button
+            type="button"
+            className="free-drive-park"
+            title="Park (Esc)"
+            onClick={() => controls.current.endFreeDrive()}
+          >
+            <CircleParking size={18} aria-hidden="true" />
+            Park
+          </button>
+        </div>
+      </div>
+      <div className="free-drive-bottom">
+        <div className="free-drive-speed">
+          <b>{Math.round(mph)}</b> mph <span>{gear}</span>
+        </div>
+        <div className="free-drive-help" aria-hidden="true">
+          <span>WASD, arrows or drag</span>
+          <span>Drag ↑ to go</span> · ↓ Brake / reverse · ← → Steer
+        </div>
+      </div>
+      <div ref={stick} className="free-drive-stick" aria-hidden="true" hidden>
+        <i />
+      </div>
+    </div>
+  )
+}

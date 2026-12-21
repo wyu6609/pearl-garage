@@ -1,4 +1,5 @@
 import React from 'react'
+import { boxModel } from './roofKit.js'
 
 export function RoofBoxButton({ active, onClick }) {
   return (
@@ -9,8 +10,8 @@ export function RoofBoxButton({ active, onClick }) {
       aria-pressed={!!active}
       title={
         active
-          ? 'Remove Thule Motion 3 L roof box and crossbars'
-          : 'Install crossbars and Thule Motion 3 L roof box'
+          ? `Remove ${boxModel} roof box and crossbars`
+          : `Install crossbars and ${boxModel} roof box`
       }
       onClick={onClick}
     >
@@ -25,7 +26,7 @@ export function RoofBoxButton({ active, onClick }) {
         strokeLinejoin="round"
         aria-hidden="true"
       >
-        <path d="M2 10.5C4.5 7 10 5.5 16 5.5c3.8 0 5.4 1.2 6 4.5l-.7 2.1a2 2 0 0 1-1.9 1.4H4.6a2 2 0 0 1-1.9-1.4Z" />
+        <path d="M1.6 10.5C5 7.6 10 6.8 16.6 6.8c2.7 0 4.7.6 5.8 1.6l-.2 1.9-2.5 2.9H4l-1.8-.8Z" />
         <path d="M2 10.5 22 10M7.5 13.5l-1 4.5m10-4.5 1 4.5M2 19q10-2.5 20 0" />
       </svg>
     </button>
