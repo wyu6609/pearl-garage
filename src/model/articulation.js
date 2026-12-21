@@ -131,7 +131,7 @@ export function frameCamera(
         const reveal = ease(opened.hatch ?? 0, 0.48, 1)
         ;[x, y, z, radius, width, height] = [
           1.812,
-          1.095,
+          1.095 - 0.024 * reveal,
           0,
           1.97,
           1.98 - 0.68 * reveal,
@@ -144,8 +144,10 @@ export function frameCamera(
         y += (center.y - y) * amount
         z += (center.z - z) * amount
         radius += (0.88 - radius) * amount
-        width += (0.54 - width) * amount
-        height += (0.37 - height) * amount
+        // Keep the opening in frame on narrow screens, just above eye level.
+        e -= 0.058 * amount
+        width += (0.405 - width) * amount
+        height += (0.322 - height) * amount
       }
     } else {
       const front = view.startsWith('front')
