@@ -229,6 +229,47 @@ export function createGarageAudio() {
     }
   }
 
+  // The short plastic gate click is followed by the sprung detent
+  // seating in its stop. Both are inside the cabin, by the right hand.
+  function shift(gear, cabin) {
+    effect('selector', 0.2, cabin ? 0.69 : 0.38, (tone, band) => {
+      const stop = gear === 'P' ? 0.067 : 0.043
+      band(0, 0.081, 1720, 920, 1.2, 0.23, 0.06)
+      band(0.008, stop, 560, 290, 2.2, 0.12, 0.1, 0.6)
+      tone(stop, 0.128, 192, 105, 0.088, 0.025)
+      band(stop, 0.125, 820, 440, 1.45, 0.45)
+      band(stop + 0.009, 0.029, 2990, 2140, 1.6, 0.1, 0.08)
+    })
+  }
+
+  function impact(kind, speed, cabin) {
+    const power = Math.min(1, 0.31 + Math.sqrt(speed / 14))
+    if (kind === 'cone') {
+      // Hollow plastic shell, then the rubber base hitting the ground.
+      effect('cone', 0, power * (cabin ? 0.49 : 0.65), (tone, band) => {
+        band(0, 0.18, 2140, 610, 1.1, 0.54)
+        tone(0.003, 0.22, 380, 142, 0.145)
+        band(0.014, 0.25, 425, 186, 2.5, 0.72)
+        band(0.155, 0.128, 1240, 430, 1.5, 0.28)
+        tone(0.16, 0.15, 132, 71, 0.088)
+      })
+      return
+    }
+    // A hard transient, two low body resonances, then a loose panel rattle.
+    effect('impact', 0, power * (cabin ? 0.86 : 0.94), (tone, band) => {
+      band(0, 0.158, cabin ? 2130 : 3300, 800, 0.68, 0.81, 0.013)
+      tone(0.002, 0.41, 98, 42, 0.24)
+      tone(0.005, 0.256, 184, 86, 0.133)
+      band(0.003, 0.37, 440, 110, 0.85, 1.63, 0.017)
+      band(0.021, 0.56, 172, 69, 1.6, 1.05)
+      band(0.056, 0.3, 1170, 230, 1.3, 0.49)
+      for (const t of [0.083, 0.128, 0.199]) {
+        band(t, 0.153, 1250, 870, 3.6, 0.094 / (t + 0.1))
+        band(t + 0.013, 0.12, 2430, 1940, 4, 0.027 / (t + 0.1))
+      }
+    })
+  }
+
   // One exterior answer-back pulse. The piezo settles almost instantly,
   // with a faint overtone and a short reflection off the garage walls.
   function chirp() {
@@ -519,6 +560,8 @@ export function createGarageAudio() {
     say,
     speechTime,
     chirp,
+    shift,
+    impact,
     step,
     helmets,
     panel,

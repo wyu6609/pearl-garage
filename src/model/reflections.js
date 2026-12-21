@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { frameMirror, mirrorTarget, mirrorWindow } from './mirrorCapture.js'
+import { shape } from './surface.js'
 import { allPanels } from '../inspection.js'
 import { mirrorCenter, mirrorNormal, mirrorSpan as halfHeight } from './sightlines.js'
 
@@ -15,6 +16,8 @@ export function mirrorGlass(side) {
     side: T.DoubleSide,
     uniforms: {
       center: { value: center },
+      inset: { value: new T.Vector4() },
+      glassCenter: { value: new T.Vector3(...shape(center.x, center.y, center.z)) },
       wing: { value: side },
       aim: { value: mirrorNormal(side) },
       span: { value: new T.Vector2(halfHeight * aspect, halfHeight) },
@@ -24,14 +27,31 @@ export function mirrorGlass(side) {
       onRoad: { value: false },
     },
     vertexShader: `
+      #include <morphtarget_pars_vertex>
       uniform vec3 center;
+      uniform vec3 glassCenter;
+      uniform float wing;
+      uniform vec4 inset;
+      varying vec2 border;
       varying vec3 toEye;
       varying vec3 offset;
       void main() {
-        vec4 eye = modelViewMatrix * vec4(position, 1.);
+        #include <begin_vertex>
+        #include <morphtarget_vertex>
+        vec4 eye = modelViewMatrix * vec4(transformed, 1.);
         toEye = -eye.xyz * mat3(modelViewMatrix);
         offset = position - center;
         gl_Position = projectionMatrix * eye;
+        // Match the rounded rim in mirrors.js while preserving the real
+        // eye ray for the reflection. Only the on-screen placement changes.
+        if (inset.z > 0.) {
+          vec3 face = position - glassCenter;
+          float v = face.y / .074;
+          float u = (face.z * wing - .006 * v) / (.119 - .006 * v);
+          v = (face.y - .004 * u) / (.074 - .009 * u);
+          border = vec2(u,v) / .86;
+          gl_Position = vec4(inset.xy + vec2(-face.z,face.y) * inset.zw, -.999, 1.);
+        }
       }
     `,
     fragmentShader: `
@@ -42,6 +62,8 @@ export function mirrorGlass(side) {
       uniform sampler2D reflection;
       uniform sampler2D rearRoad;
       uniform bool onRoad;
+      uniform vec4 inset;
+      varying vec2 border;
       varying vec3 toEye;
       varying vec3 offset;
 
@@ -78,6 +100,12 @@ export function mirrorGlass(side) {
         vec3 color = mix(sky, view.rgb + sky * (1. - view.a), inside);
         float glint = pow(1. - abs(dot(normalize(toEye),normalize(normal))), 4.);
         color = color * vec3(.80,.89,.98) + vec3(.014,.020,.028) + .14 * glint;
+        if (inset.z > 0.) {
+          vec2 q = abs(border);
+          float r = dot(q*q,q);
+          color = mix(color, vec3(.008,.01,.016), smoothstep(.73,.82,r));
+          color += .085 * smoothstep(.9,.99,r);
+        }
         gl_FragColor = vec4(color, 1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -104,7 +132,16 @@ export function createMirrors(body, scene, renderer) {
     reflection.value = target.texture
     mirrors.push({ mesh, center: center.value, target, wing: wing.value })
   })
-  function update(eye, opened, cabin, occupied, loaded, seated = false, passenger = false, roof = false) {
+  function update(
+    eye,
+    opened,
+    cabin,
+    occupied,
+    loaded,
+    seated = false,
+    passenger = false,
+    roof = false,
+  ) {
     // Cache in the vehicle's frame of reference. Idling, zooming and orbiting
     // do not require any additional passes over the car.
     let pose =
@@ -152,6 +189,72 @@ export function createMirrors(body, scene, renderer) {
       mesh.material.uniforms.onRoad.value = !!texture
     }
   }
+  // Draw only the two glass meshes over the headliner. Reuse the captured
+  // textures and the seated eye, without rendering either environment again.
+  function drawInsets(eye, width, height, header = 106) {
+    const size = Math.min(0.265 * width, 0.196 * height, 155)
+    const top = Math.max(height * 0.198, header + 9 + size * 0.32)
+    for (const { mesh, wing } of mirrors) {
+      if (!wing) continue
+      const inset = mesh.material.uniforms.inset.value
+      const cull = mesh.frustumCulled
+      try {
+        mesh.frustumCulled = false
+        inset.set(
+          -wing * (0.92 - size / width),
+          1 - (2 * top) / height,
+          size / (0.103 * width),
+          size / (0.103 * height),
+        )
+        renderer.render(mesh, eye)
+      } finally {
+        inset.set(0, 0, 0, 0)
+        mesh.frustumCulled = cull
+      }
+    }
+  }
+  // Layer 1 contains the grid, course and tire tracks. Use the same crop
+  // as the cached body reflections, but refresh the surroundings as Pearl
+  // moves. The fixed captures stay in vehicle coordinates.
+  let practice
+  function practiceView(car) {
+    if (!practice) {
+      const lens = new T.PerspectiveCamera(camera.fov, aspect, 0.06, 145)
+      lens.layers.set(1)
+      practice = { lens, background: new T.Color(0xe2e5e8), textures: {}, time: -1 }
+      for (const m of mirrors) {
+        m.practice = mirrorTarget(m.wing ? 288 : 384, m.wing ? 180 : 144)
+        practice.textures[m.wing] = m.practice.texture
+      }
+    }
+    const { lens, textures, time } = practice
+    if (
+      car.elapsed >= time &&
+      (car.elapsed - time < 1 / 14 ||
+        (practice.x === car.x &&
+          practice.z === car.z &&
+          practice.yaw === car.yaw &&
+          car.elapsed - time < 0.4))
+    )
+      return textures
+    const background = scene.background
+    const previous = renderer.getRenderTarget()
+    try {
+      scene.background = practice.background
+      for (const m of mirrors) {
+        lens.position.copy(m.center).applyMatrix4(m.mesh.matrixWorld)
+        lens.rotation.set(0, car.yaw - Math.PI / 2, 0)
+        frameMirror(lens, mirrorWindow(m.wing, true))
+        renderer.setRenderTarget(m.practice)
+        renderer.render(scene, lens)
+      }
+      Object.assign(practice, { time: car.elapsed, x: car.x, z: car.z, yaw: car.yaw })
+    } finally {
+      renderer.setRenderTarget(previous)
+      scene.background = background
+    }
+    return textures
+  }
   function sideAt(raycaster) {
     for (const { mesh, wing } of mirrors) {
       if (raycaster.intersectObject(mesh, false).length) return wing
@@ -161,7 +264,14 @@ export function createMirrors(body, scene, renderer) {
   return {
     update,
     setRoad,
+    drawInsets,
+    practiceView,
     sideAt,
-    dispose: () => mirrors.forEach(({ target }) => target.dispose()),
+    dispose() {
+      for (const m of mirrors) {
+        m.target.dispose()
+        m.practice?.dispose()
+      }
+    },
   }
 }

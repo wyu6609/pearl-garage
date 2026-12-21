@@ -1,6 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
+import { makeKit, batchParts } from './parts.js'
+import { addSeats } from './seats.js'
 import { makeExploded } from './exploded.js'
 import { makeRoofKit } from './roofBox.js'
 import { roofDuration } from '../roofKit.js'
@@ -73,4 +75,51 @@ test('inspection separates components, frames the subsystems and restores unmodi
   pose('all', 0)
   assert.ok(hood.position.equals(new T.Vector3(-1, 1, 0)))
   assert.equal(hood.geometry.morphAttributes.position, undefined)
+})
+
+test('inspection keeps both rear seatbacks upright while the loaded car stays folded', () => {
+  const kit = makeKit()
+  addSeats(kit)
+  for (const mesh of kit.body.children) mesh.userData.assembly ??= 'seats'
+  batchParts(kit.body)
+  const folded = kit.body.children.find((m) => m.userData.assembly === 'foldedBackrest')
+  const cargoPose = new T.Box3().setFromObject(folded, true)
+  assert.ok(cargoPose.max.y < 0.9)
+  const view = makeExploded(kit.body.children, new T.Group())
+  const camera = new T.PerspectiveCamera(18, 1.5)
+  const point = new T.Vector3()
+  for (const amount of [0, 0.47, 1, 0.25, 0]) {
+    view.frame(camera, 1.07, 0.26, 1, { mode: 'all', amount })
+    view.root.updateMatrixWorld()
+    const inserts = []
+    const headrests = []
+    for (const mesh of view.root.children) {
+      if (mesh.name !== 'shell') continue
+      for (const part of mesh.userData.ranges) {
+        if (part.name !== 'Rear seat') continue
+        // Match the textured backrest inserts and the wide outer head
+        // restraints in the plain trim batches. Compare actual posed vertices.
+        const size = part.bounds.getSize(point)
+        const insert = mesh.material.map && size.y > 0.3
+        const headrest = part.bounds.min.y > 1.19 && size.y > 0.16 && size.z > 0.21
+        if (!insert && !headrest) continue
+        const bounds = new T.Box3()
+        for (let i = part.first; i < part.end; i++) {
+          mesh.getVertexPosition(i, point)
+          bounds.expandByPoint(point.applyMatrix4(mesh.matrixWorld))
+        }
+        if (insert) inserts.push(bounds)
+        if (headrest) headrests.push(bounds)
+      }
+    }
+    for (const pair of [inserts, headrests]) {
+      assert.equal(pair.length, 2)
+      assert.ok(pair[0].min.z * pair[1].min.z < 0)
+      for (const axis of ['x', 'y']) {
+        assert.ok(Math.abs(pair[0].min[axis] - pair[1].min[axis]) < 0.001)
+        assert.ok(Math.abs(pair[0].max[axis] - pair[1].max[axis]) < 0.001)
+      }
+    }
+  }
+  assert.ok(new T.Box3().setFromObject(folded, true).equals(cargoPose))
 })

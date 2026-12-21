@@ -538,7 +538,7 @@ function tube(path, r, steps, n = 8) {
 // windings slide off the permanent-magnet rotor along each shaft.
 function electricMachine(put, label, x, y, z, dx, dy, r, length) {
   const axis = (name, g, c, X, Y, Z, shift, spreadX = 0, spreadY = 0) =>
-    put(label + ' ' + name, g, c, x + X, y + Y, z + Z, dx + spreadX, dy + spreadY, shift)
+    put(label + ' ' + name, g, c, x + X, y + Y, z + Z, dx + spreadX, dy + spreadY, shift, label)
   const n = label === 'MG1' ? 24 : 32
   const rotor = r * 0.57
   axis('shaft', disk(17, 225), polished, 0, 0, -16, 130)
@@ -667,10 +667,23 @@ function electricMachine(put, label, x, y, z, dx, dy, r, length) {
 function transaxle(put) {
   const x = -1583,
     y = 511
+  // P710 tooth counts from Toyota's transaxle specification. Place the
+  // countershaft at the intersection of the two pitch circles, then size
+  // the final pair to meet the existing differential on the front axle.
+  // The four axes are parallel. Casing dimensions and profiles are illustrative.
+  const motorX = x + 244
+  const midX = (x + motorX) / 2
+  const pitch = 1.66
+  const primary = (53 + 49) * pitch
+  const secondary = (16 + 49) * pitch
+  const dx = (primary ** 2 - secondary ** 2) / (2 * (motorX - x)) + (motorX - x) / 2
+  const cx = x + dx
+  const cy = y - Math.sqrt(primary ** 2 - dx ** 2)
+  const finalPitch = Math.hypot(cx + 1345, cy - 364) / (20 + 78)
   // Engine input drives the carrier. MG1 drives the sun, and the ring
   // supplies the counter gear that also accepts MG2's reduced output.
   const split = (name, g, c, z, dz, X = 0, Y = 0, sx = 0, sy = 0) =>
-    put(name, g, c, x + X, y + Y, z, 222 + sx, -617 + sy, dz)
+    put(name, g, c, x + X, y + Y, z, 222 + sx, -617 + sy, dz, 'powerSplit')
   split('Torsional damper', annulus(120, 32, 19, 36), steel, 93, -22)
   split('Damper rim', annulus(124, 113, 21, 36), polished, 93, -22)
   split('Damper hub', annulus(41, 18, 27), aluminum, 93, -22)
@@ -681,25 +694,26 @@ function transaxle(put) {
   }
   split('Planet carrier', annulus(62, 24, 8), cast, 123, 42)
   split('Input hub', disk(24, 32), steel, 114, 42)
-  split('Power split sun gear', gear(24, 30, 29, 16), polished, 150, 157)
-  split('Internal ring gear', gear(62, 77.5, 33, 87, true), steel, 150, 157)
-  split('Output gear', gear(72, 93, 26, 86), cast, 150, 157)
+  split('MG1 sun gear', gear(30, 29.25, 29, 16), polished, 150, 80)
+  split('Internal ring gear', gear(78, 76.05, 33, 83.5, true), steel, 150, 157)
+  split('Compound output gear', gear(53, 53 * pitch, 26, 83.5), cast, 150, 211)
   for (let i = 0; i < 4; i++) {
     const a = (tau * i) / 4
-    const X = 53.75 * cos(a),
-      Y = 53.75 * sin(a)
-    split('Planet pinion', gear(19, 23.75, 28, 9).rotateZ(a * 0.5), brass, 150, 157, X, Y)
-    split('Carrier pin', disk(8, 42, 16), polished, 150, 85, X, Y)
-    split('Pinion retainer', annulus(14, 8, 3, 16), polished, 167, 184, X, Y)
+    const X = 52.65 * cos(a),
+      Y = 52.65 * sin(a)
+    split('Planet pinion', gear(23, 23.4, 28, 9).rotateZ(a * 0.5), brass, 150, 108, X, Y)
+    split('Carrier pin', disk(8, 42, 16), polished, 150, 68, X, Y)
+    split('Pinion retainer', annulus(14, 8, 3, 16), polished, 167, 113, X, Y)
   }
-  split('Ring thrust washer', annulus(85, 71, 5, 32), brass, 170, 204)
-  put('MG2 reduction gear', gear(35, 46, 30, 15), steel, -1827, 510, 150, 152, -695, 157)
-  put('Counter gear', gear(65, 89, 33, 28), steel, -1626, 337, 149, 250, -745, 169)
-  put('Counter gear hub', annulus(32, 17, 78), aluminum, -1626, 337, 167, 250, -745, 169)
-  put('Countershaft', disk(16, 105), polished, -1626, 337, 167, 250, -745, 169)
-  put('Final drive pinion', gear(25, 35, 29, 16), brass, -1626, 337, 187, 250, -745, 222)
-  put('Differential ring gear', gear(65, 97, 31, 69), steel, -1345, 364, 155, 240, -744, 175)
-  put('Front differential', annulus(70, 26, 104), cast, -1345, 364, 155, 240, -744, 175)
+  split('Ring thrust washer', annulus(83, 71, 5, 32), brass, 170, 230)
+  split('Parking lock gear', gear(15, 86, 11, 72), steel, 179, 262)
+  put('MG2 reduction gear', gear(16, 16 * pitch, 30, 15), steel, motorX, y, 150, 292, -695, 157)
+  put('Counter gear', gear(49, 49 * pitch, 33, 28), steel, cx, cy, 149, 250, -842, 169)
+  put('Counter gear hub', annulus(28, 17, 68), aluminum, cx, cy, 152, 250, -842, 169)
+  put('Countershaft', disk(16, 105), polished, cx, cy, 148, 250, -842, 169)
+  put('Final drive pinion', gear(20, 20 * finalPitch, 29, 16), brass, cx, cy, 110, 250, -842, 115)
+  put('Differential ring gear', gear(78, 78 * finalPitch, 31, 69), steel, -1345, 364, 110, 390, -850, 115)
+  put('Front differential', annulus(70, 26, 104), cast, -1345, 364, 155, 390, -850, 175)
   for (let i = 0; i < 10; i++) {
     const a = (tau * i) / 10
     put(
@@ -708,9 +722,9 @@ function transaxle(put) {
       polished,
       -1345 + 80 * cos(a),
       364 + 80 * sin(a),
-      175,
-      240,
-      -744,
+      131,
+      390,
+      -850,
       215,
     )
   }
@@ -722,8 +736,8 @@ function transaxle(put) {
       -1345,
       364,
       155 + sign * 57,
-      240,
-      -744,
+      390,
+      -850,
       175 + sign * 90,
     )
     put(
@@ -733,19 +747,19 @@ function transaxle(put) {
       -1345,
       364,
       155 + sign * 66,
-      240,
-      -744,
+      390,
+      -850,
       175 + sign * 55,
     )
   }
   electricMachine(put, 'MG1', x, y, 294, 222, -617, 90, 98)
-  electricMachine(put, 'MG2', -1827, 510, 294, 152, -695, 107, 124)
+  electricMachine(put, 'MG2', motorX, y, 294, 292, -695, 107, 124)
   // Three-phase leads link each stator to its own socket below the PCU.
   for (const sign of [-1, 1]) {
-    const end = -1705 + sign * 122
-    const socket = -1696 + sign * 50
-    const y0 = sign < 0 ? 655 : 641
-    const y1 = sign < 0 ? 722 : 709
+    const end = midX + sign * 122
+    const socket = -1587 + sign * 50
+    const y0 = sign > 0 ? 655 : 641
+    const y1 = sign > 0 ? 722 : 709
     for (const lane of [-1, 0, 1]) {
       const run = [
         [end + lane * 17, y0, 294],
@@ -760,8 +774,8 @@ function transaxle(put) {
         0,
         0,
         0,
-        187 + sign * 35,
-        sign < 0 ? -539 : -494,
+        257 + sign * 35,
+        sign > 0 ? -539 : -494,
         535,
       )
     }
@@ -772,8 +786,8 @@ function transaxle(put) {
       socket,
       y1,
       360,
-      187 + sign * 35,
-      sign < 0 ? -531 : -488,
+      257 + sign * 35,
+      sign > 0 ? -531 : -488,
       535,
     )
     put(
@@ -783,38 +797,65 @@ function transaxle(put) {
       socket,
       y1 + 16,
       360,
-      187 + sign * 35,
-      sign < 0 ? -524 : -481,
+      257 + sign * 35,
+      sign > 0 ? -524 : -481,
       535,
     )
   }
+  // Offset lobes of the shaft-driven oil pump sit inside the end casting.
+  const pump = (name, g, color, z, dz, eccentricity = 0) =>
+    put(name, g, color, x + eccentricity, y, z, 222, -617, dz)
+  const lobes = (count, r) => {
+    const outline = new T.Shape()
+    for (let i = 0; i < 96; i++) {
+      const a = (i * tau) / 96
+      const radius = r + 3.1 * cos(count * a)
+      if (!i) outline.moveTo(radius, 0)
+      else outline.lineTo(radius * cos(a), radius * sin(a))
+    }
+    outline.closePath()
+    return outline
+  }
+  const inner = lobes(7, 27)
+  hole(inner, 0, 0, 17)
+  const outerRotor = new T.Shape()
+  outerRotor.absarc(0, 0, 39, 0, tau, false)
+  outerRotor.holes.push(lobes(8, 31))
+  pump('Oil pump inner rotor', plate(inner, 11), steel, 399, 882)
+  pump('Oil pump outer rotor', plate(outerRotor, 11), polished, 399, 918, 3)
+  pump('Oil pump housing', annulus(53, 40, 15), cast, 399, 955, 3)
+  pump('Oil pump cover', disk(54, 7, 48), aluminum, 411, 993, 3)
+  for (let i = 0; i < 5; i++) {
+    const a = tau * i / 5
+    pump('Oil pump cover bolt', disk(5, 12, 6).translate(47 * cos(a), 47 * sin(a), 0), steel, 417, 1024, 3)
+  }
   // A cutaway end cover exposes both motor stacks and their bearings.
   const outer = machinedCase(506, 296, 107)
-  for (const off of [-122, 122]) hole(outer, off, 0, off < 0 ? 75 : 57)
-  put('Transaxle end cover', plate(outer, 14), cast, -1705, 511, 402, 187, -654, 827)
+  for (const off of [-122, 122]) hole(outer, off, 0, off > 0 ? 75 : 57)
+  put('Transaxle end cover', plate(outer, 14), cast, midX, 511, 402, 257, -654, 827)
   for (const off of [-122, 122]) {
     put(
       'Machined bearing seat',
-      annulus(off < 0 ? 87 : 69, off < 0 ? 75 : 57, 24, 32),
+      annulus(off > 0 ? 87 : 69, off > 0 ? 75 : 57, 24, 32),
       aluminum,
-      -1705 + off,
+      midX + off,
       511,
       403,
-      187,
+      257,
       -654,
       827,
     )
     for (let i = -3; i <= 3; i++) {
-      const half = off < 0 ? 75 : 57
+      const half = off > 0 ? 75 : 57
       const h = Math.round(Math.sqrt(half * half - i * i * 19 * 19))
       put(
         'Casting rib',
         box(7, 130 - h, 15),
         aluminum,
-        -1705 + off + i * 19,
+        midX + off + i * 19,
         511 + (130 + h) / 2,
         415,
-        187,
+        257,
         -654,
         827,
       )
@@ -826,10 +867,10 @@ function transaxle(put) {
         'Cover screw',
         disk(8, 23, 6),
         polished,
-        -1705 + i * 46,
+        midX + i * 46,
         511 + sign * 127,
         416,
-        187,
+        257,
         -654,
         861,
       )
@@ -841,7 +882,7 @@ function transaxle(put) {
     'Transaxle lower casting',
     plate(sump, 46).rotateX(PI / 2),
     cast,
-    -1679,
+    midX,
     251,
     241,
     167,
@@ -852,7 +893,7 @@ function transaxle(put) {
     'Transaxle baffle',
     plate(machinedCase(478, 234, 37), 10).rotateX(PI / 2),
     steel,
-    -1679,
+    midX,
     224,
     241,
     167,
@@ -865,7 +906,7 @@ function transaxle(put) {
         'Lower case bolt',
         disk(7, 27, 6).rotateX(PI / 2),
         polished,
-        -1679 + 63 * i,
+        midX + 63 * i,
         265,
         241 + s * 109,
         167,
@@ -879,7 +920,7 @@ function transaxle(put) {
       'Lower case stiffener',
       box(16, 21, 199),
       aluminum,
-      -1679 + 87 * i,
+      midX + 87 * i,
       233,
       241,
       167,
@@ -887,9 +928,9 @@ function transaxle(put) {
       393,
     )
   }
-  put('Magnetic plug', disk(11, 15, 6).rotateX(PI / 2), brass, -1459, 217, 247, 167, -869, 393)
+  put('Magnetic plug', disk(11, 15, 6).rotateX(PI / 2), brass, midX + 220, 217, 247, 167, -869, 393)
   for (let i = -5; i <= 5; i++)
-    put('Tray fin', box(400, 11, 8), steel, -1679, 216, 241 + i * 18, 167, -841, 393)
+    put('Tray fin', box(400, 11, 8), steel, midX, 216, 241 + i * 18, 167, -841, 393)
 }
 
 // Replace the opaque lower PCU casting with a stack of removable trays.
@@ -1025,11 +1066,11 @@ export function addEngineInternals(add) {
     ['transaxle', transaxle],
     ['inverter', inverter],
   ]) {
-    build((name, g, color, x, y, z, dx, dy, dz) => {
+    build((name, g, color, x, y, z, dx, dy, dz, subsystem = section) => {
       g.translate(x, y, z).scale(0.001, 0.001, 0.001)
       const metallic = color !== seal && color !== orange && color !== dark
       add(
-        section,
+        subsystem,
         name,
         g,
         color,

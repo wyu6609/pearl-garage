@@ -1,8 +1,9 @@
 .pearl-viewer {
   position: relative;
+  --studio-mid: #e1e3e5;
   background: linear-gradient(
     var(--studio-top),
-    #e1e3e5 calc(var(--stage) * 0.42),
+    var(--studio-mid) calc(var(--stage) * 0.42),
     var(--studio-base) var(--stage)
   );
 }
@@ -78,6 +79,30 @@
   color: #525861;
   min-height: 20px;
   line-height: 20px;
+}
+.orbit-media {
+  grid-area: spin;
+  justify-self: start;
+  justify-content: center;
+}
+.camera-button[aria-busy='true'] {
+  opacity: 0.55;
+  cursor: progress;
+}
+.camera-error {
+  position: absolute;
+  z-index: 4;
+  top: calc(var(--heading) + var(--stage) - 48px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 95%;
+  padding: 8px 14px;
+  background: var(--ink);
+  color: white;
+  font-size: 13px;
+  border-radius: 20px;
+  pointer-events: none;
 }
 .orbit-guide {
   display: inline-flex;

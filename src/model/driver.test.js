@@ -246,3 +246,69 @@ test('The rearview mirror housing clears the frame and controls in both forward 
     }
   }
 })
+
+test('Free Drive moves the selector only in the right hand while the left keeps steering', () => {
+  const {
+    update,
+    hands: [left, right],
+    checkGrips,
+  } = driverRig()
+  const car = { ...createFreeDrive(), elapsed: 0, preset: 'cabin', gear: 'P' }
+  const pose = () => update(car, true, false)
+  assert.deepEqual(pose(), { reach: 0, travel: 0 })
+  const hand = new Vector3(),
+    lever = new Vector3()
+  let previous = 0
+  for (const [gear, detent] of [
+    ['R', 0.018],
+    ['D', 0.054],
+    ['P', 0],
+  ]) {
+    car.gear = gear
+    const start = car.elapsed
+    let moved = false,
+      released = false
+    for (let f = 0; f <= 100; f++) {
+      car.elapsed = start + f * 0.01
+      car.steer = 0.51 * Math.sin(car.elapsed * 6)
+      const { reach, travel } = pose()
+      assert.ok(Math.abs(left.getWorldPosition(hand).distanceTo(hub) - 0.174) < 1e-7)
+      if (right.morphTargetInfluences[0] > 0.95) released = true
+      assert.ok(Math.abs(travel - previous) <= 0.005)
+      if (travel !== previous) {
+        moved = true
+        assert.equal(reach, 1)
+        // Centre of the padded grip on the console's sloping slide.
+        const x = -0.41 + (0.065 + travel) * Math.cos(0.235) + 0.121 * Math.sin(0.235)
+        const y = 0.753 - (0.065 + travel) * Math.sin(0.235) + 0.121 * Math.cos(0.235)
+        lever.set(x, y, -0.046)
+        assert.ok(right.getWorldPosition(hand).distanceTo(lever) < 1e-6)
+      }
+      previous = travel
+    }
+    assert.equal(previous, detent)
+    assert.ok(moved && released)
+    assert.equal(right.morphTargetInfluences[0], 0)
+    checkGrips()
+  }
+})
+
+test('Gear reversals, reset and reduced motion cannot strand a hand on the console', () => {
+  const { update, checkGrips } = driverRig()
+  const car = { ...createFreeDrive(), elapsed: 0, preset: 'cabin', gear: 'P' }
+  const step = (elapsed, gear) => update({ ...car, gear, elapsed }, true, false)
+  step(0, 'P')
+  step(0.1, 'D')
+  const mid = { ...step(0.57, 'D') }
+  assert.ok(mid.travel > 0 && mid.travel < 0.054)
+  assert.deepEqual(step(0.57, 'R'), mid)
+  assert.deepEqual(step(0.81, 'R'), { reach: 1, travel: 0.018 })
+  const returning = { ...step(1.05, 'R') }
+  assert.ok(returning.reach > 0 && returning.reach < 1)
+  assert.deepEqual(step(1.05, 'P'), returning)
+  assert.deepEqual(step(0, 'P'), { reach: 0, travel: 0 })
+  checkGrips()
+  car.reduced = true
+  assert.deepEqual(step(0.1, 'D'), { reach: 0, travel: 0.054 })
+  checkGrips()
+})

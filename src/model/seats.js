@@ -2,6 +2,14 @@ import * as T from 'three'
 import { at, mix, samples } from './parts.js'
 import { foldedDeck } from './duffels.js'
 
+// The 40% seatback is modeled upright. This rigid transform aligns its
+// carpet face with the luggage deck in the loaded car.
+export const backrestFold = foldedDeck
+  .clone()
+  .multiply(new T.Matrix4().makeTranslation(0, -0.0195, 0))
+  .multiply(new T.Matrix4().makeRotationZ(Math.PI / 2 + 0.254))
+  .multiply(new T.Matrix4().makeTranslation(-1.101, -0.925, -0.402))
+
 // The SE has patterned fabric inserts framed by darker, plain bolsters.
 // Generate a repeatable jacquard tile so the seat cloth stays sharp up close.
 function clothInsert() {
@@ -406,12 +414,10 @@ export function addSeats(kit) {
       // and lowered head restraint. The shoulder belt stays on the pillar.
       bench(carpet, 1.101, 0.925, 0.402, 0.511, 0.557, 0.039, 0.017)
       anchor(0.43)
-      const fold = foldedDeck
-        .clone()
-        .multiply(new T.Matrix4().makeTranslation(0, -0.0195, 0))
-        .multiply(new T.Matrix4().makeRotationZ(Math.PI / 2 + 0.254))
-        .multiply(new T.Matrix4().makeTranslation(-1.101, -0.925, -0.402))
-      for (const part of kit.body.children.slice(first)) part.applyMatrix4(fold)
+      for (const part of kit.body.children.slice(first)) {
+        part.userData.assembly = 'foldedBackrest'
+        part.applyMatrix4(backrestFold)
+      }
       // Trim cap over the outboard hinge and the small ramp to the cargo floor.
       box(m.dark, [0.952, 0.723, 0.643], [0.13, 0.125, 0.043], 0.02)
       box(carpet, [1.051, 0.781, 0.399], [0.148, 0.029, 0.503], 0.012).rotation.z = -0.61

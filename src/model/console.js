@@ -1,9 +1,9 @@
 import * as T from 'three'
+import { selectorTilt as tilt, selectorTravel } from './selector.js'
 import { batchParts, mix, samples } from './parts'
 
 // Driver's side is on the left on the US car. Use a single plane for the
 // raked switch deck, with measurements in mm from the lip of the storage tray.
-const tilt = 0.235
 const sin = Math.sin(tilt),
   cos = Math.cos(tilt)
 const point = (u, v, h = 0) => [
@@ -124,8 +124,7 @@ function gearSelector(body, firstPart) {
   }))
   const n = new T.Vector3()
   let displacement = 0
-  return (gear) => {
-    const next = gear === 'D' ? 0.054 : gear === 'R' ? 0.018 : 0
+  return (next) => {
     if (displacement === next) return
     displacement = next
     lever.children.forEach(({ geometry }, i) => {
@@ -290,8 +289,8 @@ export function addConsole(kit, { pad, trim, thread, knob }) {
   tray()
   cupholders()
   const labels = consoleLabels(kit.body)
-  return (gear) => {
-    shift(gear)
+  return (gear, travel = selectorTravel(gear)) => {
+    shift(travel)
     labels(gear)
   }
 

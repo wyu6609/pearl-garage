@@ -310,3 +310,25 @@ body:has(.pearl-viewer[data-free='true']) {
     font-size: 13px;
   }
 }
+
+.free-drive-hud .drive-remark {
+  pointer-events: none;
+  color: white;
+  bottom: calc(var(--edge) + 66px + env(safe-area-inset-bottom));
+}
+@media (max-width: 699px) {
+  .free-drive-hud .drive-remark {
+    bottom: calc(var(--edge) + 103px + env(safe-area-inset-bottom));
+  }
+}
+@media (max-height: 470px) {
+  .free-drive-hud .drive-remark {
+    bottom: calc(var(--edge) + 56px + env(safe-area-inset-bottom));
+    padding: 6px 12px;
+    font-size: 13px;
+  }
+  .free-drive-hud .drive-remark b {
+    display: inline;
+    margin-right: 8px;
+  }
+}

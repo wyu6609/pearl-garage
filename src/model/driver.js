@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { closeAt, latchedAt, panelPose, seatedAt, startAt } from '../drive/entrance.js'
 import { addFootwell } from './footwell.js'
+import { makeSelector } from './selector.js'
 import { makeArms } from './driverArms.js'
 import { makeDriverHead } from './driverHead.js'
 import { makeDriverBody } from './driverBody.js'
@@ -23,13 +24,17 @@ export function addDriver(body) {
   neck.add(face)
   body.add(neck, torso, arms.pair)
 
+  const selector = makeSelector()
   let lastAngle, lastOffset, lastReach
   return (drive, pov, consoleView) => {
     const steering = steeringAngle(drive)
+    const shift = selector(drive)
     torso.userData.firstPerson(pov)
     // The wide cabin lens looks down past the collar in portrait. Keep
     // the sleeves and lap visible without the chest filling the frame.
     jacket.visible = !(pov && drive?.free && drive.preset === 'cabin')
+    // The shoulder caps sit on the jacket, behind the first-person lens.
+    for (const shoulder of arms.shoulders) shoulder.visible = jacket.visible
     const seatOffset = torso.position.x
     // The same clock runs backwards when parking. First press the inside
     // release, then slide onto the upright pull before the door swings out.
@@ -41,12 +46,12 @@ export function addDriver(body) {
         ? T.MathUtils.smoothstep(t, seatedAt, closeAt) *
           (1 - T.MathUtils.smoothstep(t, intro.parking ? releaseAt : latchedAt + 0.03, startAt))
         : 0
-    if (lastAngle !== steering || lastOffset !== seatOffset || reach || lastReach) {
+    if (lastAngle !== steering || lastOffset !== seatOffset || reach || shift?.reach || lastReach) {
       wheel.quaternion.setFromAxisAngle(axis, steering)
       const open = reach ? panelPose(intro).frontLeft : 0
       const release = intro?.parking ? T.MathUtils.smoothstep(t, latchedAt, releaseAt) : 0
-      arms.update(seatOffset, reach, open, release)
-      lastReach = reach
+      arms.update(seatOffset, reach, open, release, shift)
+      lastReach = reach || shift?.reach
       lastOffset = seatOffset
       lastAngle = steering
     }
@@ -67,9 +72,14 @@ export function addDriver(body) {
           Math.sin(Math.PI * Math.min(1, (time - pass.started) / pass.warning)) ** 2
         : 0
     const look = (drive?.yaw || 0) * 0.46 + 0.017 * Math.sin(time * 0.79) + 0.22 * glance
-    neck.rotation.y = look + 0.5 * reach
+    const glanceDown = shift?.reach ?? 0
+    neck.rotation.y = look + 0.5 * reach - 0.135 * glanceDown
     neck.rotation.z =
-      0.024 + 0.009 * Math.sin(time * 1.4) + (drive?.pitch || 0) * 1.6 + 0.16 * reach
+      0.024 +
+      0.009 * Math.sin(time * 1.4) +
+      (drive?.pitch || 0) * 1.6 +
+      0.16 * reach +
+      0.088 * glanceDown
     const phase = (time + 0.52 * Math.sin(0.83 * time)) % 4.1
     face.userData.blink(1 - T.MathUtils.smoothstep(Math.abs(phase - 2.2), 0.012, 0.114))
     // Park is an empty car, including in mirror captures.
@@ -77,5 +87,6 @@ export function addDriver(body) {
     neck.visible = seated && !pov
     torso.visible = arms.pair.visible = arms.hands.visible = seated
     feet(drive, seatOffset, !seated)
+    return shift
   }
 }

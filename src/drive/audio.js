@@ -30,12 +30,16 @@ export function createDriveAudio(lanes, onError, ctx) {
   const noise = ctx.createBuffer(1, ctx.sampleRate * 4, ctx.sampleRate)
   const data = noise.getChannelData(0)
   for (let i = 0; i < data.length; i++) data[i] = 2 * Math.random() - 1
-  function loop(buffer, destination, offset = 0) {
+  function loop(buffer, destination, offset = 0, padding = 0) {
     const source = ctx.createBufferSource()
     source.buffer = buffer
     source.loop = true
+    if (padding) {
+      source.loopStart = padding
+      source.loopEnd = buffer.duration - padding
+    }
     source.connect(destination)
-    source.start(0, offset)
+    source.start(0, offset + padding)
     sources.push(source)
     return source
   }
@@ -73,19 +77,55 @@ export function createDriveAudio(lanes, onError, ctx) {
   // of the moving road so selecting Drive or Park never plays a tone.
   const engine = gain(0, master)
   const intake = filter('lowpass', 710, 0, engine)
-  let idle
-  fetch(import.meta.env.BASE_URL + 'audio/idle.mp3?mix=2', { signal: controller.signal })
-    .then((r) => {
-      if (!r.ok) throw Error('Missing engine recording')
-      return r.arrayBuffer()
+  async function recording(file) {
+    const response = await fetch((import.meta.env?.BASE_URL ?? './') + 'audio/' + file, {
+      signal: controller.signal,
     })
-    .then((data) => ctx.decodeAudioData(data))
+    if (!response.ok) throw Error('Missing recording ' + file)
+    return ctx.decodeAudioData(await response.arrayBuffer())
+  }
+  let idle
+  recording('idle.mp3?mix=2')
     .then((buffer) => {
       if (!disposed) idle = loop(buffer, intake)
     })
     .catch(() => {
       if (!disposed) onError()
     })
+
+  // Preload once on entering Free Drive. Keep one fixed-pitch loop behind
+  // the exterior filter so the same sound is muffled inside the cabin.
+  let speaker,
+    loading = false,
+    requested,
+    playing = 0
+  function mixReverse() {
+    if (!speaker || playing === requested) return
+    playing = requested
+    speaker.gain.setTargetAtTime(playing, ctx.currentTime, playing ? 0.067 : 0.032)
+  }
+  function reverseSound(inReverse, cabin) {
+    const previous = requested
+    requested = inReverse ? (cabin ? 0.108 : 0.15) : 0
+    if (speaker) return mixReverse()
+    const enteredReverse = inReverse && previous === 0
+    if (loading || (previous !== undefined && !enteredReverse)) return
+    loading = true
+    recording('reverse.wav')
+      .then((buffer) => {
+        if (disposed) return
+        speaker = gain(0, outside)
+        // 125 ms of wrapped audio on both ends protects the seam when
+        // decoding to the device's sample rate.
+        loop(buffer, speaker, 0, 0.125)
+        mixReverse()
+      })
+      .catch(() => {
+        // A missing warning track must not disable the engine or voices.
+        // Retry on the next shift to R, never every animation frame.
+        loading = false
+      })
+  }
 
   // Fixed cost even after thousands of overtakes. Track the nearest car in
   // each lane. Attenuation falls to zero before the next slot takes over.
@@ -165,16 +205,16 @@ export function createDriveAudio(lanes, onError, ctx) {
     lit = false,
     rollingElectric = true
   function update(drive, camera, roadLevel) {
+    if (!active || disposed) return
     const { mph, distance, elapsed, preset, blink, load: acceleration, intro, conditions } = drive
+    const cabin = preset === 'cabin' || preset === 'driver' || preset === 'pedals'
+    // Gear changes and Reset can arrive before the next road audio tick.
+    // Keep the speaker on while stopped in R, even with the pedal released.
+    if (drive.free) reverseSound(drive.gear === 'R', cabin)
     // The electric transition and the final stop take priority over
     // throttling the more expensive passing-car audio updates.
     const gas = engineMix(drive)
-    if (
-      !active ||
-      disposed ||
-      elapsed === last ||
-      (mph > 0 && elapsed - last < 1 / 40 && rollingElectric === (gas === 0))
-    )
+    if (elapsed === last || (mph > 0 && elapsed - last < 1 / 40 && rollingElectric === (gas === 0)))
       return
     rollingElectric = gas === 0
     last = elapsed
@@ -189,7 +229,6 @@ export function createDriveAudio(lanes, onError, ctx) {
       !drive.free && elapsed < 7.5 && !drive.braking
         ? Math.sin(Math.PI * speed)
         : Math.max(-0.45, acceleration / 3)
-    const cabin = preset === 'cabin' || preset === 'driver' || preset === 'pedals'
     if (idle) {
       idle.playbackRate.setTargetAtTime(
         (1200 + 340 * speed + 980 * load + 28 * Math.sin(elapsed * 0.91)) / 1110,

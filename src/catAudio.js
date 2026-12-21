@@ -97,7 +97,7 @@ export function createCatAudio() {
       const level = context.createGain()
       const gain = level.gain
       gain.setValueAtTime(0, now)
-      const volume = (cabin ? 0.21 : 0.17) + 0.085 * panic
+      const volume = 0.7 * ((cabin ? 0.21 : 0.17) + 0.085 * panic)
       gain.linearRampToValueAtTime(volume, now + 0.018)
       gain.setValueAtTime(volume, end - 0.04)
       gain.linearRampToValueAtTime(0, end)

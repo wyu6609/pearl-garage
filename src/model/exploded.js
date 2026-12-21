@@ -1,23 +1,37 @@
 import * as T from 'three'
+import { brakeMotion } from '../pearlWheels.js'
+import { headlampMotion } from './headlamps.js'
+import { trekComponents } from './trek.js'
 import { boxModel } from '../roofKit.js'
 import { addEngineInternals } from './engineInternals.js'
 import { addHybrid } from './hybridLayout.js'
+import { backrestFold } from './seats.js'
 import { addUnderpinnings } from './underpinnings.js'
 
 // The garage batches by finish. Inspection keeps those batches, with one
 // translation vector per vertex. Every triangle in a part moves rigidly.
+const transmission = ['transaxle', 'powerSplit', 'MG1', 'MG2']
 const systems = {
+  powerSplit: ['powerSplit'],
+  MG1: ['MG1'],
+  MG2: ['MG2'],
+  lampLeft: ['lampLeft'],
+  lampRight: ['lampRight'],
+  bikes: ['rack', 'inner', 'outer'],
+  rack: ['rack'],
+  inner: ['inner'],
+  outer: ['outer'],
   engineCore: ['engine'],
-  transaxle: ['transaxle'],
+  transaxle: transmission,
   inverter: ['inverter'],
   battery: ['battery'],
   rear: ['rear'],
   exhaust: ['exhaust'],
-  suspension: ['brakes', 'suspension'],
+  suspension: ['brakes', 'strut', 'suspension'],
   floor: ['floor'],
-  engine: ['engine', 'transaxle', 'bay', 'inverter'],
-  hybrid: ['inverter', 'transaxle', 'battery', 'cables', 'rear'],
-  underside: ['suspension', 'exhaust', 'floor', 'rear', 'brakes'],
+  engine: ['engine', ...transmission, 'bay', 'inverter'],
+  hybrid: ['inverter', ...transmission, 'battery', 'cables', 'rear'],
+  underside: ['suspension', 'exhaust', 'floor', 'rear', 'brakes', 'strut'],
 }
 const doors = {
   frontRight: 'Front passenger door',
@@ -34,18 +48,35 @@ function bodyMotion(panel, assembly, center, extent, source) {
   const name = source.name
   if (panel === 'hood') return layer('shell', 'Hood and insulation', -0.43, 2.02, 0)
   if (panel === 'hatch') return layer('shell', 'Liftgate', 1.15, 1.55, 0)
-  if (doors[panel]) {
-    const forward = panel.startsWith('front')
-    const glass = (y > 1.24 && !forward) || y > 1.28
-    const mirror = Math.abs(z) > 0.965
-    const trim = Math.abs(z) < 0.824 && !glass
+  const lamp = headlampMotion(assembly, s)
+  if (lamp) return lamp
+  if (assembly === 'visor')
     return layer(
       'shell',
-      mirror ? 'Door mirror' : doors[panel] + (glass ? ' glass' : trim ? ' trim' : ''),
-      forward ? -0.23 : 0.29,
-      1.02 + (glass ? 0.24 : 0),
-      s * (mirror ? 1.68 : trim ? 0.69 : 1.1),
+      'Auto Clover rain guard',
+      doors[panel] ? (panel.startsWith('front') ? -0.23 : 0.29) : 0.12,
+      doors[panel] ? 1.32 : 1.63,
+      s * (doors[panel] ? 1.35 : 0.4),
     )
+  if (doors[panel]) {
+    const dx = panel.startsWith('front') ? -0.23 : 0.29
+    const unit = (label, dz, dy = 0) => layer('shell', label, dx, 1.02 + dy, s * dz)
+    switch (assembly) {
+      case 'mirror':
+        return unit('Door mirror', 1.64)
+      case 'doorCard':
+        return unit(doors[panel] + ' trim', 0.72)
+      case 'doorPane':
+        return unit(doors[panel] + ' glass', 0.92, 0.27)
+      case 'handle':
+        return unit('Exterior handle', 1.38)
+      case 'sideMolding':
+        return unit('Body side molding', 1.23)
+      case 'awd':
+        return unit('AWD emblem', 1.31)
+      default:
+        return unit(doors[panel], 1.1)
+    }
   }
   switch (assembly) {
     case 'bulkhead':
@@ -68,6 +99,7 @@ function bodyMotion(panel, assembly, center, extent, source) {
       return layer('bay', 'Radiator support', -0.65, 0.13, 0)
     case 'outlet':
       return layer('exhaust', 'Exhaust outlet', 0, -1.44, 0)
+    case 'foldedBackrest':
     case 'seats':
       return layer(
         'shell',
@@ -123,9 +155,7 @@ function bodyMotion(panel, assembly, center, extent, source) {
 
 function wheelMotion(name, z) {
   const s = side(z)
-  if (/strut|coil|damper/i.test(name)) return layer('brakes', name, 0, -0.22, 0.65 * s)
-  if (/caliper|rotor/i.test(name))
-    return layer('brakes', name, 0, -0.52, (name === 'Caliper' ? 0.8 : 0.92) * s)
+  if (/strut|coil|damper/i.test(name)) return layer('strut', name, 0, -0.22, 0.65 * s)
   const out = /tire|casing/i.test(name) ? 1.24 : /cap|lug/i.test(name) ? 1.91 : 1.61
   return layer('wheels', name, 0, -0.49, out * s)
 }
@@ -198,26 +228,53 @@ function mechanicalBatches(output) {
   }
 }
 
+// First detach the tongue from the receiver, then lift the mast, fork
+// the two bikes apart and unpack each in its own handed coordinate frame.
+function rackMotion(name) {
+  if (name === 'Fixed hitch tongue') return layer('rack', name, 1.43, 0.1, 0)
+  if (name === 'RidgeBack mast and tilt hinge') return layer('rack', name, 1.64, 0.38, 0)
+  if (name === 'Upper cradle straps') return layer('rack', name, 1.77, 0.93, 0)
+  return layer('rack', name, 1.77, 0.67, 0)
+}
+const stations = {
+  inner: new T.Vector3(2.89, 0.87, 0.33),
+  outer: new T.Vector3(3.78, 0.87, -0.33),
+}
+function bikeMotion(station, assembly, transform) {
+  const { name, offset } = trekComponents[assembly]
+  const delta = vec().fromArray(offset).applyMatrix3(new T.Matrix3().setFromMatrix4(transform))
+  return layer(station, name, ...delta.add(stations[station]).toArray())
+}
+
 function copyAssembly(source, kind, output) {
   source.updateWorldMatrix(true, false)
   const transform = source.matrixWorld
   const g = source.geometry,
     position = g.attributes.position
   if (!position || !source.material.visible) return
-  const ranges = g.userData.pieces ?? [{ end: position.count }]
+  const ranges = g.userData.pieces ?? [{ end: position.count, assembly: source.userData.assembly }]
   const groups = new Map()
-  let first = 0
-  for (const { end, assembly } of ranges) {
+  let first = 0,
+    upright
+  for (const { end, assembly, until } of ranges) {
     const start = first
     first = end
     if (assembly === 'occlusion' || start === end) continue
-    const bounds = measure(position, start, end, transform)
+    // Inspection omits trip luggage and shows the complete bench upright.
+    // Keep this split local to inspection, even for finishes shared with
+    // the body. Apply it before measuring so both backrests spread alike.
+    const folded = assembly === 'foldedBackrest'
+    if (folded) upright ??= backrestFold.clone().invert().multiply(transform)
+    const pose = folded ? upright : transform
+    const bounds = measure(position, start, end, pose)
     const center = bounds.getCenter(vec())
     let motion
-    if (kind === 'wheel') motion = wheelMotion(source.name, center.z)
-    else if (kind === 'rack') motion = layer('bike', 'Yakima hitch carrier', 1.66, 0.35, 0)
-    else if (kind === 'bike')
-      motion = layer('bike', 'Trek road bike', center.x > 2.86 ? 2.24 : 1.85, 0.67, 0)
+    if (kind === 'wheel') {
+      motion =
+        brakeMotion(assembly ?? source.name, side(center.z), center.x < 0) ??
+        wheelMotion(source.name, center.z)
+    } else if (kind === 'rack') motion = rackMotion(source.name)
+    else if (kind === 'inner' || kind === 'outer') motion = bikeMotion(kind, assembly, pose)
     else if (kind === 'bars') motion = layer('bars', source.name || 'Crossbar', 0, 2.2, 0)
     else if (kind === 'box') motion = layer('roofkit', boxModel, 0, 2.56, 0)
     else if (kind === 'tent') motion = layer('tentkit', 'Roof tent', 0, 2.56, 0)
@@ -229,17 +286,20 @@ function copyAssembly(source, kind, output) {
         bounds.getSize(vec()),
         source,
       )
-    if (!groups.has(motion.section)) groups.set(motion.section, [])
-    groups.get(motion.section).push({ ...motion, bounds, first: start, end })
+    const key = folded ? assembly : motion.section
+    if (!groups.has(key)) groups.set(key, { pose, pieces: [] })
+    groups.get(key).pieces.push({ ...motion, bounds, first: start, end, until })
   }
-  for (const [section, pieces] of groups) {
+  for (const { pose, pieces } of groups.values()) {
     // Share the original positions, normals, UVs and finishes. The ordinary
     // car and its panel hinges never receive an exploded transform.
     const copy = new T.BufferGeometry()
     for (const [key, attribute] of Object.entries(g.attributes)) copy.setAttribute(key, attribute)
     if (g.index) {
       copy.setIndex(g.index)
-      pieces[0].until = g.index.count
+      // Indexed bike batches store both vertex and index boundaries.
+      // Picking receives a triangle index, while morph targets use vertices.
+      if (pieces.length === 1) pieces[0].until = g.index.count
     } else {
       let length = 0
       for (const p of pieces) p.until = length += p.end - p.first
@@ -250,7 +310,7 @@ function copyAssembly(source, kind, output) {
         copy.setIndex(new T.BufferAttribute(indices, 1))
       }
     }
-    output(section, copy, source.material, pieces, transform)
+    output(pieces[0].section, copy, source.material, pieces, pose)
   }
 }
 
@@ -274,6 +334,8 @@ export function makeExploded(parts, wheels) {
     const mesh = new T.Mesh(g, mat)
     if (transform) mesh.applyMatrix4(transform)
     mesh.name = section
+    mesh.userData.origin = mesh.position.clone()
+    mesh.userData.travel = vec()
     mesh.frustumCulled = false
     mesh.userData.ranges = pieces
     batches.push(mesh)
@@ -297,7 +359,7 @@ export function makeExploded(parts, wheels) {
         [boxModel]: 'box',
         'Wedge roof tent': 'tent',
         'Yakima RidgeBack 2': 'rack',
-        'Trek Madone road bike': 'bike',
+        'Trek Madone road bike': obj.userData.station,
       }[obj.name]
       if (!kind || extras.has(obj) || !obj.visible) continue
       extras.add(obj)
@@ -322,9 +384,32 @@ export function makeExploded(parts, wheels) {
   selected.visible = false
   selected.frustumCulled = false
   root.add(selected)
+  // Keep the CPU picking surface, projected bounds and the GPU morph
+  // in the same space. Lift the bikes off the cradles before disassembly.
+  function spread(mesh, amount) {
+    const base = stations[mesh.name]
+    const delta = mesh.userData.travel
+    const weight = base ? T.MathUtils.smoothstep(amount, 0.28, 1) : amount
+    if (base) {
+      const release = T.MathUtils.smoothstep(amount, 0, 0.76)
+      delta.copy(base).multiplyScalar(release - weight)
+      delta.x += 1.77 * (amount - release)
+      delta.y += 0.26 * Math.sin(Math.PI * release)
+      mesh.position.copy(mesh.userData.origin).add(delta)
+    }
+    mesh.morphTargetInfluences[0] = weight
+  }
+  const shift = (mesh, p) =>
+    direction
+      .fromArray(p.offset)
+      .multiplyScalar(mesh.morphTargetInfluences[0])
+      .add(mesh.userData.travel)
   const ray = new T.Raycaster(),
-    focus = vec()
+    focus = vec(),
+    home = vec()
+  let selection
   function pick(camera, x, y) {
+    selection = null
     selected.visible = false
     ray.setFromCamera({ x, y }, camera)
     const hit = ray.intersectObjects(
@@ -336,7 +421,10 @@ export function makeExploded(parts, wheels) {
     const part = object.userData.ranges.find((p) => p.until > faceIndex * 3)
     if (!part) return null
     const g = object.geometry
+    selection = { object, part, picked: hit.point.clone() }
     focus.copy(hit.point)
+    home.copy(hit.point).sub(shift(object, part))
+    selected.position.set(0, 0, 0)
     const ranges = object.userData.ranges
     const previous = ranges[ranges.indexOf(part) - 1]
     const start = previous?.until ?? 0
@@ -353,26 +441,42 @@ export function makeExploded(parts, wheels) {
     selected.visible = true
     return part.name
   }
-  let previousMode, previousAmount
-  const center = vec()
+  let previousMode
+  const center = vec(),
+    guideStart = vec(),
+    assembled = new T.Box3()
   function frame(camera, a, e, zoom, { mode, amount, part }, bike, roof, kind = 'box') {
-    if (!part || mode !== previousMode || amount !== previousAmount) selected.visible = false
+    if (!part || mode !== previousMode) selection = null
+    selected.visible = !!selection
     previousMode = mode
-    previousAmount = amount
     const extents = new T.Box3()
+    assembled.makeEmpty()
     const installed = {
-      bike: !!bike,
+      rack: !!bike,
+      inner: !!bike,
+      outer: !!bike,
       bars: !!roof,
       roofkit: roof && kind === 'box',
       tentkit: roof && kind === 'tent',
     }
+    const wheel = mode === 'frontWheel' || mode === 'rearWheel'
+    const brake = mode === 'frontBrake' || mode === 'rearBrake'
     for (const mesh of batches) {
-      mesh.visible =
-        mode === 'all' ? (installed[mesh.name] ?? true) : systems[mode].includes(mesh.name)
+      if (wheel || brake) {
+        const bounds = mesh.userData.ranges[0].bounds
+        mesh.visible =
+          (mesh.name === 'brakes' || (wheel && mesh.name === 'wheels')) &&
+          bounds.min.z > 0 &&
+          bounds.min.x < 0 === mode.startsWith('front')
+      } else {
+        mesh.visible =
+          (installed[mesh.name] ?? true) && (mode === 'all' || systems[mode].includes(mesh.name))
+      }
       if (!mesh.visible) continue
-      mesh.morphTargetInfluences[0] = amount
+      spread(mesh, amount)
       for (const p of mesh.userData.ranges) {
-        direction.fromArray(p.offset).multiplyScalar(amount)
+        if (selection) assembled.union(p.bounds)
+        shift(mesh, p)
         extents.expandByPoint(point.copy(p.bounds.min).add(direction))
         extents.expandByPoint(point.copy(p.bounds.max).add(direction))
       }
@@ -400,14 +504,40 @@ export function makeExploded(parts, wheels) {
             for (const p of mesh.userData.ranges) {
               const { min, max } = p.bounds
               point.set(n.x < 0 ? min.x : max.x, n.y < 0 ? min.y : max.y, n.z < 0 ? min.z : max.z)
-              point.addScaledVector(direction.fromArray(p.offset), amount).sub(center)
+              point.add(shift(mesh, p)).sub(center)
               radius = Math.max(radius, point.dot(n))
             }
       }
-    if (selected.visible) center.lerp(focus, T.MathUtils.smoothstep(zoom, 1, 2.5))
+    if (selection) {
+      // The fit camera recenters an isolated system as it leaves the car.
+      // Trace local travel within that system, cancelling the camera pan.
+      guideStart.copy(home).add(center).sub(assembled.getCenter(point))
+      focus.copy(home).add(shift(selection.object, selection.part))
+      selected.position.copy(focus).sub(selection.picked)
+      center.lerp(focus, T.MathUtils.smoothstep(zoom, 1, 2.5))
+    }
     camera.position.copy(center).addScaledVector(out, radius)
     camera.lookAt(center)
     camera.updateProjectionMatrix()
   }
-  return { root, frame, accessories, pick }
+  // Screen-space witness line from the assembled mounting point to the
+  // exact spot touched. Project it again after each orbit and separation.
+  function guide(svg, camera, width, height) {
+    if (!svg) return
+    svg.style.visibility = selection ? 'visible' : 'hidden'
+    if (!selection) return
+    const [line, start, end] = svg.children
+    const project = (world, circle, i) => {
+      point.copy(world).project(camera)
+      const x = ((1 + point.x) * width) / 2
+      const y = ((1 - point.y) * height) / 2
+      circle.setAttribute('cx', x)
+      circle.setAttribute('cy', y)
+      line.setAttribute('x' + i, x)
+      line.setAttribute('y' + i, y)
+    }
+    project(guideStart, start, 1)
+    project(focus, end, 2)
+  }
+  return { root, frame, accessories, pick, guide }
 }

@@ -404,6 +404,300 @@ function frontStrut() {
   return strut
 }
 
+// Explosion travel in metres, measured from each axle. Keep the disc
+// coaxial with the bearing and withdraw pads in opposite directions.
+const brakeTravel = {
+  'Brake dust shield': [0, 0.87],
+  'Brake rotor': [0, 0.96],
+  'Inboard brake pad': [0.09, 0.9],
+  'Outboard brake pad': [0.09, 1.02],
+  'Caliper bracket': [0.14, 0.81],
+  Caliper: [0.19, 0.96],
+  'Caliper piston': [0.19, 0.86],
+  'Caliper guide pins': [0.14, 0.73],
+  'Parking brake actuator': [0.19, 0.8],
+}
+
+export function brakeMotion(name, side, front) {
+  if (!Object.hasOwn(brakeTravel, name)) return null
+  const [x, z] = brakeTravel[name]
+  const label =
+    name === 'Brake rotor'
+      ? front
+        ? 'Front brake disc · 305 mm'
+        : 'Rear brake disc · 281 mm'
+      : name
+  return { section: 'brakes', name: label, offset: [front ? -x : x, -0.532, side * z] }
+}
+
+// The axle is local Z, positive outboard. Match the non-Prime SE rotor
+// envelopes (diameter, thickness, hat height) and five-stud pattern in mm.
+// Sources: R1 Concepts 2581281 / 2581071. Small castings are illustrative.
+function brakeSet(front) {
+  const [diameter, thickness, height] = front ? [305, 28, 49.6] : [281, 12, 44.3]
+  const r = diameter / 2
+  const back = 30 - height,
+    face = back + thickness
+  const center = r - 28,
+    radius = front ? 30 : 20
+  const steel = 0x888c91,
+    iron = 0x646970,
+    casting = 0x979a9b,
+    dark = 0x30333b
+  const box = (x, y, z, w, h, d, bevel = 0) =>
+    (bevel ? new RoundedBoxGeometry(w, h, d, 1, bevel) : new THREE.BoxGeometry(w, h, d)).translate(
+      x,
+      y,
+      z,
+    )
+  const pin = (x, y, z, rad, length, n = 16) =>
+    new THREE.CylinderGeometry(rad, rad, length, n).rotateX(Math.PI / 2).translate(x, y, z)
+  const band = (inner, outer, z, depth, gap, span) =>
+    new THREE.ExtrudeGeometry(
+      new THREE.Shape()
+        .absarc(0, 0, outer, gap, gap + span, false)
+        .absarc(0, 0, inner, gap + span, gap, true),
+      { depth, bevelEnabled: false, curveSegments: Math.ceil(span * 5) },
+    ).translate(0, 0, z)
+
+  // Two shared draws per corner. Metadata keeps the pads, sliding hardware
+  // and rotor individually selectable when the assembly separates.
+  const parts = [],
+    pieces = []
+  let end = 0
+  function add(assembly, color, ...geometries) {
+    const tint = new THREE.Color(color).toArray().map((v) => Math.round(v * 255))
+    for (const g of geometries) {
+      const piece = (g.index ? g.toNonIndexed() : g).deleteAttribute('uv')
+      const count = piece.attributes.position.count
+      const rgb = new Uint8Array(3 * count)
+      for (let i = 0; i < rgb.length; i += 3) rgb.set(tint, i)
+      piece.setAttribute('color', new THREE.BufferAttribute(rgb, 3, true))
+      parts.push(piece)
+      end += count
+    }
+    if (pieces.at(-1)?.assembly === assembly) pieces.at(-1).end = end
+    else pieces.push({ assembly, end })
+  }
+  function finish(name, metalness) {
+    const geometry = mergeGeometries(parts).scale(0.001, 0.001, 0.001)
+    geometry.userData.pieces = pieces.splice(0)
+    parts.length = end = 0
+    const mesh = new THREE.Mesh(
+      geometry,
+      new THREE.MeshStandardMaterial({
+        vertexColors: true,
+        metalness,
+        roughness: 0.41,
+        side: THREE.DoubleSide,
+      }),
+    )
+    mesh.name = name
+    return mesh
+  }
+
+  // Open the pilot and stud holes right through the bell. The hat face
+  // sits between the hub flange at 823 mm and the rim pad at 835 mm.
+  const hat = new THREE.Shape().absarc(0, 0, 86, 0, turn, false)
+  hat.holes.push(new THREE.Path().absarc(0, 0, 31, 0, turn, true))
+  for (let i = 0; i < 5; i++) {
+    const [x, y] = polar(boltCircle, lugAngle(i), 0)
+    hat.holes.push(new THREE.Path().absarc(x, y, 7.25, 0, turn, true))
+  }
+  const disc = 'Brake rotor'
+  add(
+    disc,
+    iron,
+    new THREE.ExtrudeGeometry(hat, {
+      depth: 12,
+      curveSegments: 10,
+      bevelEnabled: false,
+    }).translate(0, 0, 18),
+    lathe(
+      [
+        [80, 18],
+        [80, face - 5],
+        [92, face - 5],
+        [92, face],
+        [88, face + 2],
+        [86, 27],
+        [86, 30],
+        [80, 18],
+      ],
+      64,
+    ),
+  )
+  // Recess a row of radial cooling vanes between the two swept faces.
+  const ring = (a, b) =>
+    lathe(
+      [
+        [91, a],
+        [r - 1, a],
+        [r, a + 1],
+        [r, b - 1],
+        [r - 1, b],
+        [r - 4, b],
+        [r - 5, b - 0.3],
+        [r - 6, b],
+        [r - 20, b],
+        [r - 20.5, b - 0.12],
+        [r - 21, b],
+        [94, b],
+        [92, b - 1],
+        [91, a],
+      ],
+      64,
+    )
+  if (front) {
+    add(disc, steel, ring(back, back + 8), ring(face - 8, face))
+    for (let i = 0; i < 40; i++) {
+      add(disc, dark, box(121, 0, back + 14, 56, 4, 12).rotateZ((turn * i) / 40))
+    }
+  } else add(disc, steel, ring(back, face))
+  const rotor = finish(disc, 0.64)
+
+  // The cut-out in the stamped splash shield follows the fixed carrier.
+  const gap = 0.77,
+    wrap = turn - gap * 2
+  add(
+    'Brake dust shield',
+    dark,
+    band(81, r + 11, back - 7, 2, gap, wrap),
+    band(r + 8, r + 11, back - 5, 6, gap, wrap),
+    band(r - 14, r - 10, back - 5, 1.4, gap, wrap),
+  )
+
+  const padDepth = front ? 55 : 45
+  const arc = front ? 0.49 : 0.42
+  for (const sign of [-1, 1]) {
+    const pad = sign > 0 ? 'Outboard brake pad' : 'Inboard brake pad'
+    const z = sign > 0 ? face + 0.25 : back - 0.25
+    const start = (d) => z + sign * d
+    add(pad, 0x514d4c, band(r - padDepth, r - 4, start(sign > 0 ? 0 : 9), 9, -arc, arc * 2))
+    add(
+      pad,
+      dark,
+      band(r - padDepth - 3, r - 1, start(sign > 0 ? 9 : 14), 5, -arc - 0.04, arc * 2 + 0.08),
+    )
+  }
+
+  // Floating single-piston caliper with an open inspection window, two
+  // cast bridges over the disc, slide pins, bellows and a rear EPB motor.
+  const bore = lathe(
+    [
+      [0, -56],
+      [radius + 2, -56],
+      [radius + 5, -53],
+      [radius + 5, -19],
+      [radius + 2, -16],
+      [radius + 0.3, -16],
+      [radius + 0.3, -47],
+      [0, -47],
+    ],
+    24,
+  ).translate(center, 0, back)
+  const half = front ? 39 : 32
+  add(
+    'Caliper',
+    casting,
+    bore,
+    box(center - 6, 0, face + 22, 26, half * 2, 15, 6),
+    band(center - 14, center + 3, face + 29, 2, -0.24, 0.48),
+  )
+  add('Caliper', iron, pin(center, 0, back - 55, radius * 0.72, 5))
+  for (const dir of [-1, 1]) {
+    add(
+      'Caliper',
+      casting,
+      box(r + 9, dir * 22, (face + back) / 2, 17, 27, thickness + 52, 6),
+      box(r - 11, dir * 22, face + 22, 54, 28, 16, 6),
+      box(r - 10, dir * 22, back - 26, 46, 27, 22, 6),
+      box(center - 12, dir * 45, back - 40, 28, front ? 54 : 45, 17, 6),
+    )
+    add(
+      'Caliper',
+      iron,
+      pin(center - 6, dir * (half - 7), face + 29.5, 4, 2, 12),
+      box(r - 6, dir * 21, face + 30, 33, 5, 2, 1),
+    )
+    add('Caliper', casting, pin(center - 6, dir * (half - 7), face + 30.6, 2.5, 1, 8))
+  }
+  add(
+    'Caliper piston',
+    steel,
+    lathe(
+      [
+        [0, -44],
+        [radius, -44],
+        [radius, -14.2],
+        [radius - 4, -14.2],
+        [radius - 4, -37],
+        [0, -37],
+      ],
+      24,
+    ).translate(center, 0, back),
+  )
+  add(
+    'Caliper piston',
+    dark,
+    lathe(
+      [
+        [radius - 1, -3],
+        [radius + 2, -3],
+        [radius + 3, 0],
+        [radius + 2, 3],
+        [radius - 1, 3],
+      ],
+      24,
+    ).translate(center, 0, back - 18),
+  )
+
+  const dy = front ? 69 : 56
+  const boltX = center - 13
+  add('Caliper bracket', iron, box(boltX - 24, 0, back - 26, 17, 2 * dy, 16, 5))
+  for (const dir of [-1, 1]) {
+    add(
+      'Caliper bracket',
+      iron,
+      box(boltX - 13, dir * dy, back - 25, 48, 20, 23, 4),
+      box(boltX + 21, dir * dy, back - 12, 59, 18, 18, 4),
+      box(boltX + 40, dir * dy, (face + back) / 2, 17, 18, thickness + 34, 4),
+      box(boltX + 13, dir * dy, face + 11, 45, 18, 14, 4),
+    )
+  }
+  for (const dir of [-1, 1]) {
+    add(
+      'Caliper bracket',
+      steel,
+      box(boltX + 6, dir * (dy - 9), face + 13, 29, 6, 5, 1),
+      box(boltX + 12, dir * (dy - 4), face + 15, 13, 6, 4, 1),
+      pin(boltX - 19, dir * dy, back - 39, 9.5, 12, 6),
+    )
+  }
+  for (const dir of [-1, 1]) {
+    add(
+      'Caliper guide pins',
+      steel,
+      pin(boltX, dir * dy, back - 34, 5.5, 49),
+      pin(boltX, dir * dy, back - 58, 8.5, 9, 6),
+    )
+    for (let j = 0; j < 3; j++)
+      add('Caliper guide pins', dark, pin(boltX, dir * dy, back - 36 - j * 5, 10, 4))
+  }
+  if (!front) {
+    add(
+      'Parking brake actuator',
+      dark,
+      pin(center, 0, back - 69, 23, 26),
+      box(center, 19, back - 76, 42, 52, 14, 6),
+      pin(center, 44, back - 59, 16, 42),
+      box(center, 60, back - 57, 20, 14, 23, 2),
+    )
+  }
+  const caliper = finish('Caliper', 0.4)
+  return { caliper, rotor }
+}
+
 function buildWheel() {
   const wheel = new THREE.Group()
   const add = partBuilder(wheel)
@@ -523,7 +817,8 @@ function buildWheel() {
   add('Black alloy', 0x23252a, 0.145, 0.29, alloy, { envMapIntensity: 2.18 })
   add('Lug nuts', 0x85848a, 0.235, 0.61, metal, { envMapIntensity: 1.3 })
   add('Toyota center cap and bezel', 0xe3e5e8, 0.19, 0.45, [centerCap()])
-  // Keep the recessed barrel and brake shield in the shadow of the lip.
+  // Retain the original barrel label for inspection. The actual splash
+  // shield now mounts on the knuckle and stays still as the rim turns.
   add(
     'Inner barrel and brake shield',
     0x191b20,
@@ -544,81 +839,10 @@ function buildWheel() {
         ],
         80,
       ),
-      lathe(
-        [
-          [0, -7],
-          [166, -7],
-          [170, -5],
-          [170, -3],
-          [166, 0],
-          [0, 0],
-        ],
-        64,
-      ),
     ],
     { envMapIntensity: 0.38 },
   )
-  add('Brake rotor', 0x666668, 0.5, 0.65, [
-    lathe(
-      [
-        [0, 3],
-        [150, 3],
-        [151, 6],
-        [151, 26],
-        [148, 28],
-        [144, 28],
-        [143, 27],
-        [141, 27],
-        [139, 28],
-        [130, 28],
-        [129.2, 27.86],
-        [128.4, 28],
-        [117, 28],
-        [116.35, 27.9],
-        [115.7, 28],
-        [107, 28],
-        [106.3, 27.92],
-        [105.6, 28],
-        [96, 28],
-        [95, 27],
-        [94, 26],
-        [89, 27],
-        [86, 28],
-        [78, 28],
-        [72, 35],
-        [0, 35],
-      ],
-      48,
-    ),
-  ])
   return wheel
-}
-
-// The caliper and suspension stay on the upright as the disc and rim turn.
-function wheelMount() {
-  const mount = new THREE.Group()
-  const add = partBuilder(mount)
-  const casting = [
-    new RoundedBoxGeometry(42, 108, 59, 2, 9).translate(150, 0, 14),
-    new RoundedBoxGeometry(38, 84, 18, 2, 6).translate(136, 0, 40),
-  ]
-  for (const sign of [-1, 1]) {
-    casting.push(
-      new RoundedBoxGeometry(46, 26, 50, 1, 5).rotateZ(0.28 * sign).translate(133, 51 * sign, 14),
-      lathe(
-        [
-          [0, 33],
-          [9, 33],
-          [8.5, 44],
-          [7, 46],
-          [0, 46],
-        ],
-        12,
-      ).translate(123, 51 * sign, 0),
-    )
-  }
-  add('Caliper', 0x646668, 0.5, 0.44, casting)
-  return mount
 }
 
 export function makeWheels() {
@@ -628,14 +852,19 @@ export function makeWheels() {
   const wheelbase = 2.69
   const halfTrack = 0.805
   const wheel = buildWheel()
-  const mount = wheelMount()
   const strut = frontStrut()
   const rolling = []
   const steering = []
   for (const x of [-wheelbase / 2, wheelbase / 2]) {
+    const { caliper, rotor } = brakeSet(x < 0)
     for (const side of [-1, 1]) {
-      const hub = mount.clone()
+      const hub = new THREE.Group()
+      const brake = caliper.clone()
+      // Both front calipers face the nose and both rears face the tail.
+      brake.rotation.z = x * side < 0 ? Math.PI : 0
+      hub.add(brake)
       const rim = wheel.clone()
+      rim.add(rotor.clone())
       hub.add(rim)
       hub.position.set(x, radius, halfTrack * side)
       if (side < 0) hub.rotation.y = Math.PI

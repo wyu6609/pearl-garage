@@ -2,8 +2,12 @@ import * as T from 'three'
 import { pedalCamera } from './driverCamera.js'
 import { seatedEye, tabletFocus, drivingSpan } from './sightlines.js'
 
-// Rotate about the driver's eye, never through the steering wheel. First
-// glance toward the display in R, then let a tap bring it into close focus.
+// Portrait phones cannot fit both wings through a single perspective lens
+// without stretching the lap and sleeves. Draw the glass separately there.
+export const useMirrorInsets = (aspect) => aspect < 1.18
+
+// The dashboard can switch feeds without moving the driver's eye.
+// Only an explicit monitor request should zoom in on the display.
 export function freeCockpit(camera, car, pedalAngles, dt) {
   camera.near = 0.024
   camera.far = 145
@@ -14,20 +18,24 @@ export function freeCockpit(camera, car, pedalAngles, dt) {
   const { aspect } = camera
   const { lerp, smoothstep, radToDeg } = T.MathUtils
   const narrow = 1 - smoothstep(aspect, 0.7, 1.65)
-  const rear = Number(car.reverse)
   const focus = Number(!!car.monitor && (car.reverse || !!car.navigation))
   const mix = car.reduced ? 1 : 1 - Math.exp(-dt * 9)
-  car.glance = lerp(car.glance ?? rear, rear, mix)
   car.focus = lerp(car.focus ?? focus, focus, mix)
   const display = tabletFocus(aspect)
-  // Aim between the two outer mirror rims. Zoom out about the same eye so
-  // the reflections stay aligned and the headrest stays behind the lens.
-  const pitch = -0.06 - 0.165 * smoothstep(aspect, 0.7, 2.35)
-  const forwardSpan = Math.max(0.95, 2.06 / aspect)
-  const a = lerp(lerp(-0.16, -0.37, car.glance), display.azimuth, car.focus)
-  const e = lerp(lerp(pitch, -0.363, car.glance), display.elevation, car.focus)
+  // Limit vertical coverage to 118 degrees on tall screens. Keep the wheel
+  // and console in front of the same seated eye as the landscape camera.
+  const compact = useMirrorInsets(aspect)
+  // Frame the instrument binnacle and the shift path together. Leave
+  // enough headroom for the road and both mirrors throughout a shift.
+  const pitch = compact ? -0.305 : -0.255
+  const yaw = compact ? -0.16 - 0.103 * smoothstep(aspect, 0.38, 0.465) : -0.16
+  const forwardSpan = compact
+    ? T.MathUtils.clamp(0.772 / aspect, 1.03, 1.66)
+    : Math.max(0.95, 2.06 / aspect)
+  const a = lerp(yaw, display.azimuth, car.focus)
+  const e = lerp(pitch, display.elevation, car.focus)
   const span = lerp(
-    lerp(forwardSpan, Math.max(0.455, 0.525 / aspect), car.glance),
+    forwardSpan,
     drivingSpan(aspect) / (display.zoom * (1.1 + 0.12 * narrow)),
     car.focus,
   )
@@ -59,7 +67,8 @@ export function followPearl(camera, car, bikes, roof, dt) {
   camera.zoom = 1
   camera.near = 0.045
   camera.far = 145
-  const radius = span / (2 * Math.tan((Math.PI * camera.fov) / 360))
+  // Leave room around the car on both axes without changing the lens or chase angle.
+  const radius = (1.28 * span) / (2 * Math.tan((Math.PI * camera.fov) / 360))
   const y = 0.64 + 0.12 * roof
   camera.position.set(
     x + radius * Math.cos(car.chase) * Math.cos(h),

@@ -137,7 +137,10 @@ body:has([data-exploded='true']) {
   border-radius: 0;
   --top-room: calc(106px + env(safe-area-inset-top));
   --foot-room: calc(104px + env(safe-area-inset-bottom));
-  background: radial-gradient(ellipse at 47% 38%, #f7f8fa 0, #e4e7eb 68%, #d9dde1);
+  background:
+    linear-gradient(#47627a08 1px, transparent 1px) center / 32px 32px,
+    linear-gradient(90deg, #47627a08 1px, transparent 1px) center / 32px 32px,
+    radial-gradient(ellipse at 47% 38%, #fafbfd 0, #e9edf1 68%, #dfe4ea);
 }
 .pearl-viewer[data-exploded='true'] .orbit-stage[data-view] canvas {
   position: absolute;
@@ -231,6 +234,28 @@ body:has([data-exploded='true']) {
   text-decoration-thickness: 2px;
   text-underline-offset: 6px;
 }
+.assembly-guide {
+  position: absolute;
+  top: var(--top-room);
+  left: 0;
+  width: 100%;
+  height: calc(100% - var(--top-room) - var(--foot-room));
+  visibility: hidden;
+  pointer-events: none;
+  stroke: #df3e1d;
+  stroke-width: 1.5;
+  filter: drop-shadow(0 0 2px white);
+}
+.assembly-guide line {
+  stroke-dasharray: 5 4;
+}
+.assembly-guide circle {
+  fill: white;
+}
+.assembly-guide circle:last-child {
+  fill: #df3e1d;
+  stroke: white;
+}
 .assembly-foot {
   display: grid;
   justify-items: center;
@@ -251,6 +276,7 @@ body:has([data-exploded='true']) {
   align-items: center;
   gap: 8px;
   color: #14191d;
+  text-align: center;
   font-weight: 660;
   font-size: 15px;
 }
@@ -291,6 +317,11 @@ body:has([data-exploded='true']) {
 .assembly-zoom button {
   width: 40px;
 }
+@media (min-width: 831px) and (max-width: 1000px) {
+  .assembly-tabs button {
+    padding-inline: 12px;
+  }
+}
 @media (max-width: 830px) {
   .pearl-viewer[data-exploded='true'] .orbit-stage[data-view] {
     --top-room: calc(152px + env(safe-area-inset-top));
@@ -317,6 +348,10 @@ body:has([data-exploded='true']) {
     padding-inline: 3px;
     font-size: clamp(11px, 3.36vw, 14px);
   }
+  .assembly-tabs button {
+    white-space: nowrap;
+    flex: 1 0 auto;
+  }
   .assembly-detail {
     gap: 1px;
   }
@@ -326,6 +361,14 @@ body:has([data-exploded='true']) {
   }
 }
 @media (max-width: 520px) {
+  .assembly-detail[data-count='5'] button {
+    font-size: clamp(10px, 2.9vw, 13px);
+    padding-inline: clamp(3px, 1.35vw, 8px);
+    white-space: nowrap;
+  }
+  .assembly-tabs button {
+    font-size: clamp(10px, 3.15vw, 14px);
+  }
   .assembly-strip {
     gap: 8px;
     width: 100%;

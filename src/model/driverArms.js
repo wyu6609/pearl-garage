@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { fleece, fleeceMaterial, knitSleeve } from './driverFleece.js'
 import { panels } from '../inspection.js'
+import { selectorTilt } from './selector.js'
 import { columnTilt, hub } from './steering.js'
 
 const { sin, cos, PI } = Math
@@ -10,6 +11,7 @@ const vector = (x, y, z) => new T.Vector3(x, y, z)
 // millimetres from the centreline of the leather rim. +Z is radially out.
 function grip() {
   const positions = [],
+    relaxed = [],
     colors = [],
     indices = []
   const skin = new T.Color(0xd99e7e)
@@ -17,8 +19,9 @@ function grip() {
     const start = positions.length / 3
     for (let i = 0; i <= rows; i++) {
       for (let j = 0; j < cols; j++) {
-        const [p, shade, pigment = skin] = surface(i / rows, (2 * PI * j) / cols)
+        const [p, shade, pigment = skin, loose = p] = surface(i / rows, (2 * PI * j) / cols)
         positions.push(p.x / 1000, p.y / 1000, p.z / 1000)
+        relaxed.push(loose.x / 1000, loose.y / 1000, loose.z / 1000)
         colors.push(pigment.r * shade, pigment.g * shade, pigment.b * shade)
         if (i === rows) continue
         const a = start + i * cols + j,
@@ -81,6 +84,23 @@ function grip() {
     const path = curve(points)
     const widths = curve(radii.map((r) => [r, 0, 0]))
     const transverse = thumb ? vector(1, 0, 0) : vector(0, 1, 0)
+    // Open the middle and distal joints while the hand is in transit.
+    // A partial release wraps the broader selector knob.
+    const unfurl = curve(
+      thumb
+        ? points.map((p, i) => [i, 0, -0.85 * i])
+        : [
+            [0, 0, 0],
+            [0, 0, 0],
+            [0, 0, 0],
+            [-3, 0, 4],
+            [-8, 0, 12],
+            [-17, 0, 19],
+            [-31, 0, 26],
+            [-47, 0, 29],
+            [-57, 0, 28],
+          ],
+    )
     rings(32, 16, (t, a) => {
       const p = path.getPoint(t)
       const tangent = path.getTangent(t)
@@ -89,7 +109,12 @@ function grip() {
       const fold = Math.exp(-((t - 0.43) ** 2) / 0.00039) + Math.exp(-((t - 0.7) ** 2) / 0.0004)
       const r = widths.getPoint(t).x * (1 - 0.036 * fold)
       p.addScaledVector(u, r * cos(a)).addScaledVector(v, r * sin(a))
-      return [p, (0.77 + 0.13 * sin(a) ** 2 - 0.07 * fold) * (thumb ? 1 : 1 - 0.26 * t)]
+      return [
+        p,
+        (0.77 + 0.13 * sin(a) ** 2 - 0.07 * fold) * (thumb ? 1 : 1 - 0.26 * t),
+        skin,
+        unfurl.getPoint(t).add(p),
+      ]
     })
   }
   for (const [y, dx, size, length] of [
@@ -146,6 +171,7 @@ function grip() {
   })
   const g = new T.BufferGeometry()
   g.setAttribute('position', new T.Float32BufferAttribute(positions, 3))
+  g.morphAttributes.position = [new T.Float32BufferAttribute(relaxed, 3)]
   g.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
   g.setIndex(indices)
   g.computeVertexNormals()
@@ -247,6 +273,14 @@ export function makeArms(wheel) {
     pole = vector(),
     wrist = vector()
   const hinge = vector(...panels.frontLeft.pivot)
+  // Palm down over the leather upper grip, fingers curled around its front.
+  const grasp = new T.Quaternion().setFromEuler(new T.Euler(1.2, -0.86, -0.15, 'YXZ'))
+  const deck = vector(cos(selectorTilt), -sin(selectorTilt), 0)
+  const knob = vector(-0.41, 0.753, -0.046)
+    .addScaledVector(deck, 0.065)
+    .addScaledVector(vector(sin(selectorTilt), cos(selectorTilt), 0), 0.121)
+  const lift = vector(0.134, 0.072, -0.041)
+  const hover = vector(0.03, 0.15, 0.012)
   const handle = vector()
   const frame = new T.Quaternion()
   const inverse = new T.Quaternion()
@@ -258,6 +292,7 @@ export function makeArms(wheel) {
     obj.scale.y = dir.length()
     obj.quaternion.setFromUnitVectors(up, dir.normalize())
   }
+  const shoulders = []
   const arms = [-1, 1].map((side) => {
     const gripFrame = new T.Group()
     gripFrame.rotation.z = columnTilt
@@ -277,11 +312,36 @@ export function makeArms(wheel) {
     const lower = forearm.clone(),
       upper = bicep.clone()
     pair.add(lower, upper)
-    return (seatOffset, reach, open, release) => {
+    shoulders.push(upper)
+    return (seatOffset, reach, open, release, shift) => {
       frame.multiplyQuaternions(wheel.quaternion, rest)
       fingers.position.copy(rim)
       fingers.quaternion.identity()
       shoulder.set(-0.105 + seatOffset, 1.157, hub.z + side * 0.18)
+      const transfer = side === -1 ? (shift?.reach ?? 0) : 0
+      fingers.morphTargetInfluences[0] = 0
+      if (transfer) {
+        // Express the steering grip and the moving knob in body space.
+        // A cubic path pulls away from the rim before descending onto the
+        // selector. Convert back through the turning wheel for the wrist.
+        const u = 1 - transfer
+        handle.copy(knob).addScaledVector(deck, shift.travel)
+        inverse.copy(frame).invert()
+        fingers.position
+          .applyQuaternion(frame)
+          .add(hub)
+          .multiplyScalar(u * u * (1 + 2 * transfer))
+          .addScaledVector(lift, 3 * u * u * transfer)
+          .addScaledVector(handle, transfer * transfer * (1 + 2 * u))
+          .addScaledVector(hover, 3 * u * transfer * transfer)
+          .sub(hub)
+          .applyQuaternion(inverse)
+        hold.multiplyQuaternions(inverse, grasp)
+        fingers.quaternion.slerp(hold, transfer)
+        fingers.morphTargetInfluences[0] =
+          T.MathUtils.smoothstep(transfer, 0, 0.27) *
+          (1 - 0.74 * T.MathUtils.smoothstep(transfer, 0.62, 1))
+      }
       if (side === 1 && reach) {
         // Match the upright silver pull and the chrome release in doorTrim.
         // Move the grasp point with the door, then convert back to wheel space.
@@ -307,8 +367,8 @@ export function makeArms(wheel) {
         shoulder.y -= 0.032 * lean
         shoulder.z += 0.049 * lean
       }
-      // Solve both sleeve segments from the animated wrist. The right hand
-      // stays anchored on the leather rim throughout the reach.
+      // Solve both sleeve segments from the wrist. Draw the shifting
+      // elbow back beside the rib cage so it clears the driver's thigh.
       wrist
         .copy(cuff)
         .applyQuaternion(fingers.quaternion)
@@ -318,7 +378,7 @@ export function makeArms(wheel) {
       dir.subVectors(wrist, shoulder)
       const length = dir.length()
       dir.normalize()
-      pole.set(0, -1, side * 0.13)
+      pole.set(1.15 * transfer, -1, side * (0.13 + 0.09 * transfer))
       pole.addScaledVector(dir, -dir.dot(pole)).normalize()
       const upperLength = 0.287,
         lowerLength = 0.26
@@ -334,8 +394,9 @@ export function makeArms(wheel) {
   return {
     pair,
     hands,
-    update: (seatOffset = 0, reach = 0, open = 0, release = 0) => {
-      for (const pose of arms) pose(seatOffset, reach, open, release)
+    shoulders,
+    update: (seatOffset = 0, reach = 0, open = 0, release = 0, shift) => {
+      for (const pose of arms) pose(seatOffset, reach, open, release, shift)
     },
   }
 }

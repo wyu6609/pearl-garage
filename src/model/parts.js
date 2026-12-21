@@ -1,6 +1,6 @@
 // Dimensions are in metres. The nose points down -X, with Y up.
 import * as T from 'three'
-import { finishSurface } from './surface'
+import { finishSurface } from './surface.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
 
@@ -32,6 +32,7 @@ export function makeKit() {
   const m = {
     paint: standard(0xebebea, 0.34, 0.265, { name: 'pearl-paint', vertexColors: true }),
     gloss: standard(0x151617, 0.31, 0.135),
+    visor: standard(0x090b0f, 0.14, 0.105, { name: 'gloss-black-rain-guards', envMapIntensity: 1.3 }),
     dark: standard(0x212328, 0.18, 0.47),
     black: standard(0x090a0e, 0.05, 0.64),
     smoke: standard(0x191d24, 0.35, 0.21),

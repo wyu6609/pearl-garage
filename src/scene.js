@@ -2,9 +2,10 @@ import * as THREE from 'three'
 import { panelPose, introRackTilt, seatedAt, startAt, roadMix } from './drive/entrance.js'
 import { engineMix, presets } from './drive/trip.js'
 import { isHeadlamp } from './inspection'
+import { makePracticeCourse } from './model/practiceCourse.js'
 import { makeRearCamera } from './model/rearCamera.js'
 import { parkingCamera } from './model/parkingCamera.js'
-import { followPearl, freeCockpit, makeTracks } from './model/freeCamera.js'
+import { followPearl, freeCockpit, makeTracks, useMirrorInsets } from './model/freeCamera.js'
 import { frameCamera, rig } from './model/articulation'
 import { addDriver } from './model/driver'
 import { addTripCargo } from './model/tripCargo.js'
@@ -190,7 +191,8 @@ export function createScene(canvas) {
   const scene = new THREE.Scene()
   const vehicle = new THREE.Group()
   const camera = new THREE.PerspectiveCamera(17.7, 1, 0.024, 60)
-  let updateDriver,
+  let practice,
+    updateDriver,
     rack,
     rackShadow,
     roofKit,
@@ -305,6 +307,10 @@ export function createScene(canvas) {
     return null
   }
   const dispose = () => {
+    if (practice) {
+      scene.remove(practice.root)
+      practice.dispose()
+    }
     rearCamera?.dispose()
     highway?.dispose()
     mirrors?.dispose()
@@ -413,7 +419,7 @@ export function createScene(canvas) {
     projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
     return frustum.setFromProjectionMatrix(projection).intersectsSphere(bounds)
   }
-  let tracks
+  let tracks, insetTop
   let width, height
   function draw(
     a,
@@ -464,6 +470,7 @@ export function createScene(canvas) {
         : studioRatio
     if (renderer.getPixelRatio() !== ratio) renderer.setPixelRatio(ratio)
     if (width !== canvas.clientWidth || height !== canvas.clientHeight) {
+      insetTop = undefined
       width = canvas.clientWidth
       height = canvas.clientHeight
       renderer.setSize(width, height, false)
@@ -527,11 +534,12 @@ export function createScene(canvas) {
           braking: free.brake,
         }
       : drive
-    updateDriver(
+    const shift = updateDriver(
       walking ? null : pilot,
       view === 'cabin' && drive?.preset !== 'driver',
       consoleView,
     )
+    if (free) free.selectorTravel = shift?.travel
     for (const glass of glazing) {
       const cabin = view === 'cabin'
       glass.userData.studio.value = cabin ? 0 : 1 - road
@@ -564,6 +572,11 @@ export function createScene(canvas) {
       tracks = makeTracks()
       scene.add(tracks.mesh)
     }
+    if (free && !practice) {
+      practice = makePracticeCourse()
+      scene.add(practice.root)
+    }
+    practice?.update(free)
     tracks?.update(free)
     if (tracks) tracks.mesh.material.opacity = 1 - returning
     if (rearCamera && !free?.reverse) rearCamera.update(null)
@@ -588,6 +601,7 @@ export function createScene(canvas) {
       fill.position.copy(camera.position)
       fill.intensity = 0.55
       renderer.render(scene, camera)
+      inspection.guide(canvas.parentElement?.querySelector('.assembly-guide'), camera, width, height)
       return false
     }
     if (free) {
@@ -700,6 +714,8 @@ export function createScene(canvas) {
         ? pilot
         : null,
       free?.gear,
+      shift?.travel,
+      pilot,
     )
     const dissipating = vapor.update(dt, view === 'cabin' ? 0 : engine)
     // Capture the upright rack again once the closed gate has latched.
@@ -714,7 +730,11 @@ export function createScene(canvas) {
         passengerTime === aboardAt,
         roofTime === roofDuration,
       )
-    mirrors.setRoad(road > 0 ? highway.draw(renderer, camera, view, drive) : null)
+    const cabinPractice = free?.preset === 'cabin'
+    mirrors.setRoad(
+      road > 0 ? highway.draw(renderer, camera, view, drive)
+        : cabinPractice ? mirrors.practiceView(free) : null,
+    )
     if (free?.reverse) {
       rearCamera ??= makeRearCamera(renderer, scene, body, tablet, grid)
       rearCamera.update(free)
@@ -725,6 +745,13 @@ export function createScene(canvas) {
     renderer.autoClear = !road
     try {
       renderer.render(scene, camera)
+      if (cabinPractice && !free.monitor && useMirrorInsets(camera.aspect)) {
+        // The control rows include the phone safe area. Measure once on entry
+        // or rotation so the glass never tucks underneath the buttons.
+        insetTop ??= canvas.parentElement?.querySelector('.free-drive-top')?.getBoundingClientRect().bottom
+        renderer.autoClear = false
+        mirrors.drawInsets(camera, width, height, insetTop)
+      } else insetTop = undefined
     } finally {
       renderer.autoClear = true
     }
@@ -755,6 +782,13 @@ export function createScene(canvas) {
   }
   return {
     draw,
+    renderStill() {
+      // Repaint the last pose without ticking the simulation. The browser
+      // can discard the WebGL buffer as soon as this task finishes.
+      renderer.render(scene, camera)
+      if (gl.isContextLost()) throw new Error('WebGL context lost')
+      return canvas
+    },
     roofAt,
     kennelAt(x, y) {
       pick.setFromCamera({ x, y }, camera)

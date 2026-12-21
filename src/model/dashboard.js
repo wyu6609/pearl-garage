@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { addInstruments } from './instrumentCluster.js'
 import { addConsole } from './console'
 import { batchParts, mix, samples } from './parts'
 import { hub, columnTilt } from './steering.js'
@@ -54,55 +55,27 @@ function display(kit, center, width, height, tilt, draw, name = '', resolution =
   kit.body.add(panel)
   // Reuse the same mesh and texture, even when switching cameras or restarting.
   // The fade is a material change. Only new content needs a GPU upload.
-  let previousMode, previousHighBeams, previousMinute, previousDrive, previousBlink, previousFrame, previousGear
-  return (mode, highBeams, brightness, minute, drive, blink = 0, navigation = null, gear) => {
+  let previousMode, previousMinute, previousDrive, previousFrame
+  return (mode, brightness, minute, drive, navigation = null) => {
     const frame = navigation && navigationFrame(navigation)
     const powered = mode !== 'off'
     material.color.setScalar(powered ? brightness : 1)
     if (
       mode === previousMode &&
-      highBeams === previousHighBeams &&
       minute === previousMinute &&
       drive === previousDrive &&
-      blink === previousBlink &&
-      gear === previousGear &&
       frame === previousFrame
     )
       return
     previousMode = mode
-    previousHighBeams = highBeams
     previousMinute = minute
     previousDrive = drive
-    previousBlink = blink
-    previousGear = gear
     previousFrame = frame
     if (!powered) rect(0, 0, canvas.width, canvas.height, glass)
     else if (navigation) drawNavigation(ctx, navigation)
-    else draw(surface, mode, drive, blink, gear)
-    if (powered && highBeams) highBeamIndicator(ctx, canvas.height * 0.54 - 42)
+    else draw(surface, mode, drive)
     map.needsUpdate = true
   }
-}
-
-function highBeamIndicator(ctx, y) {
-  ctx.save()
-  ctx.translate(501, y)
-  ctx.scale(0.76, 0.76)
-  ctx.strokeStyle = '#5c9feb'
-  ctx.shadowColor = '#216ac7'
-  ctx.shadowBlur = 2
-  ctx.lineCap = 'round'
-  ctx.lineWidth = 5
-  ctx.beginPath()
-  ctx.moveTo(-2, -17)
-  ctx.bezierCurveTo(38, -17, 38, 17, -2, 17)
-  ctx.closePath()
-  for (const dy of [-15, -5, 5, 15]) {
-    ctx.moveTo(-33, dy)
-    ctx.lineTo(-12, dy)
-  }
-  ctx.stroke()
-  ctx.restore()
 }
 
 function clock() {
@@ -182,76 +155,6 @@ function navigationKey({ ctx, rect }, mode, active) {
   }
 }
 
-function instrumentFace({ ctx, rect, label, stroke, h }, mode, driveMph, blink, gear) {
-  const ev = mode === 'ev'
-  const mph = driveMph ?? 0
-  const speedAngle = ((mph / 120) * 1.46 - 0.23) * Math.PI
-  const powerAngle = (ev ? -0.28 : 0.44) + mph * 0.013
-  rect(0, 0, 640, h, '#090d12')
-  const cy = h * 0.54
-  ;[139, 501].forEach((cx, i) => {
-    const radial = (angle, r) => [cx - r * Math.cos(angle), cy - r * Math.sin(angle)]
-    for (const [r, c, w] of [
-      [97, '#35465c', 7],
-      [91, '#98cbff', 2],
-      [85, '#1e76df', 3],
-    ]) {
-      ctx.strokeStyle = c
-      ctx.lineWidth = w
-      ctx.beginPath()
-      ctx.arc(cx, cy, r, Math.PI * 0.77, Math.PI * 2.23)
-      ctx.stroke()
-    }
-    for (let n = 0; n <= 60; n++) {
-      const a = ((n / 60) * 1.46 - 0.23) * Math.PI
-      stroke([radial(a, 92), radial(a, n % 5 ? 88 : 81)], '#e4f3ff', n % 5 ? 1 : 3)
-      if (i && !(n % 10)) label(String(2 * n), ...radial(a, 64), 14)
-    }
-    stroke([[cx, cy], radial(i ? speedAngle : powerAngle, 81)], '#f2ffff', 4)
-    label(
-      i ? 'MPH' : ev ? 'EV' : 'ECO',
-      cx,
-      cy + 23,
-      i ? 13 : 25,
-      i ? '#88b7ed' : ev ? '#63ffbd' : '#ffbc74',
-    )
-  })
-  label('CHG', 72, cy + 28, 11)
-  label('PWR', 194, cy - 41, 11)
-  label('READY', 138, cy + 53, 17, '#6befa7')
-  label(gear, 276, cy - 76, 18)
-  label(clock(), 349, cy - 76, 14)
-  if (blink) {
-    // Mirror the driver's left arrow across the cluster for a right turn.
-    ctx.save()
-    ctx.translate(320 - blink * 85, cy - 76)
-    ctx.scale(blink, 1)
-    ctx.fillStyle = '#66ff98'
-    ctx.shadowColor = '#18e869'
-    ctx.shadowBlur = 5
-    ctx.beginPath()
-    ctx.moveTo(-21, 0)
-    ctx.lineTo(-2, -16)
-    ctx.lineTo(-2, -7)
-    ctx.lineTo(19, -7)
-    ctx.lineTo(19, 7)
-    ctx.lineTo(-2, 7)
-    ctx.lineTo(-2, 16)
-    ctx.closePath()
-    ctx.fill()
-    ctx.restore()
-  }
-  label(String(mph), 320, cy - 9, 57)
-  label('MPH', 320, cy + 28, 14)
-  stroke(
-    [
-      [263, cy + 47],
-      [377, cy + 47],
-    ],
-    '#4598de',
-  )
-  for (let n = 0; n < 8; n++) rect(278 + 11 * n, cy + 62, 8, 14, n < 6 ? '#9cecfb' : '#2b4357')
-}
 function climateFace({ label, rect, stroke, h }) {
   rect(0, 0, 640, h, '#0c1015')
   for (const s of [-1, 1]) {
@@ -446,7 +349,7 @@ export function addDashboard(kit) {
   strip(pad, b, d)
   strip(rubber, d, e)
   patch(rubber, e)
-  const cluster = display(kit, [-0.622, 1.108, c], 0.315, 0.111, 0, instrumentFace)
+  const cluster = addInstruments(kit.body, c, clock)
   const illumination = satin.clone()
   const indicator = rubber.clone()
   illumination.emissive.setHex(0x509aff)
@@ -546,6 +449,8 @@ export function addDashboard(kit) {
     blink = 0,
     navigation = null,
     gear = driveMph === null ? 'P' : 'D',
+    selectorPosition,
+    pilot,
   ) => {
     const powered = mode !== 'off'
     const minute = powered ? Math.floor(Date.now() / 60000) : 0
@@ -554,21 +459,18 @@ export function addDashboard(kit) {
     illumination.emissiveIntensity = brightness * 1.5
     indicator.emissiveIntensity = brightness
     const driving = powered && driveMph !== null
-    updateConsole(powered ? gear : null)
-    // Only the cluster refreshes on speed, signal or gear changes.
+    updateConsole(powered ? gear : null, selectorPosition)
     cluster(
       mode,
       highBeams,
       brightness,
       minute,
-      driving ? Math.round(Math.abs(driveMph)) : null,
-      driving ? blink : 0,
-      null,
       gear,
+      pilot ?? (driving ? { mph: driveMph, blink } : null),
     )
-    climate(powered ? 'on' : 'off', false, brightness, 0)
-    infotainment(mode, false, tablet, minute, driving, 0, navigation)
-    shortcut(driving ? 'on' : 'off', false, tablet, 0, !!navigation)
+    climate(powered ? 'on' : 'off', brightness, 0)
+    infotainment(mode, tablet, minute, driving, navigation)
+    shortcut(driving ? 'on' : 'off', tablet, 0, !!navigation)
     return powered && poweredSeconds < 0.42
   }
   function steeringWheel() {

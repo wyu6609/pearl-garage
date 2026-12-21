@@ -211,7 +211,7 @@ function buildMast(group, material) {
   box(red, [mast + 0.005, pivot + 0.094, 0], [0.077, 0.023, 0.103], 0.008)
   for (let i = -2; i <= 2; i++)
     box(0xff4234, [mast + 0.008 * i, pivot + 0.106, 0], [0.003, 0.002, 0.071])
-  finishPart()
+  finishPart('RidgeBack mast and tilt hinge')
 }
 
 // A rubber strap wraps over the top tube. Anchor the scale origin at the
@@ -238,7 +238,7 @@ function restraint(parent, x, material) {
       add(graphite, rib.translate(x + 0.023 * Math.sin(a), pivot + 0.059 + 0.023 * Math.cos(a), z))
     }
   }
-  finishPart()
+  finishPart('Upper cradle straps')
   return group
 }
 
@@ -307,7 +307,7 @@ export function makeYakima() {
       }
     }
   }
-  finishPart()
+  finishPart('Support arms and cradles')
   const straps = supports.map((x) => restraint(arms, x, finish))
   // Build in vehicle space first, then locate the folding head on the mast.
   arms.position.sub(upright.position)

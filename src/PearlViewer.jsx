@@ -22,7 +22,6 @@ import {
 import { Photo } from './ui'
 import { PlateEditor, savedPlate } from './PlateEditor'
 import { persist } from './storage'
-import { PearlGallery } from './PearlGallery'
 import { CinemaControls } from './CinemaControls'
 import { DriveControls, DriveButton } from './DriveControls'
 import {
@@ -59,7 +58,9 @@ import './viewer.css'
 import { ExplodedControls } from './ExplodedControls'
 import { FreeDriveControls } from './FreeDriveControls'
 import { beginFreePark, createFreeDrive, freeMapFrame, stepFreeDrive } from './freeDrive.js'
+import { shiftDuration } from './model/selector.js'
 import { createLockFeedback } from './lockFeedback.js'
+import { practiceFeedback, resumePracticeVoice, selectorSound } from './practiceFeedback.js'
 import { createDriveAudio } from './drive/audio.js'
 
 const views = { exterior: 'Exterior', cabin: 'Cabin', hood: 'Engine', hatch: 'Trunk' }
@@ -187,6 +188,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
       manual: free && {
         mph: Math.round(free.mph),
         gear: free.gear,
+        remark: free.remark,
         sound: !!free.audio,
         preset: free.preset,
         monitor: free.monitor,
@@ -255,17 +257,24 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     if (free) {
       const before = Math.round(free.mph)
       const gear = free.gear
+      const previousRemark = free.remark
       const gps = freeMapFrame(free)
       stepFreeDrive(free, dt, free.forward, free.right)
       free.elapsed += dt
       free.mph = Math.abs(free.speed) / 0.44704
       free.gear = free.reverse ? 'R' : free.speed || free.forward > 0 || free.shiftDelay ? 'D' : 'P'
       if (free.parking) {
-        free.parking.pan = clamp((free.parking.rest - 0.18) / 1.5, 0, 1)
+        free.parking.pan = clamp((free.parking.rest - free.parking.hold) / 1.5, 0, 1)
         free.parking.blend = ease(free.parking.pan)
       }
       free.load = free.brake ? -1 : free.throttle * 3
-      if (before !== Math.round(free.mph) || gear !== free.gear || gps !== freeMapFrame(free))
+      practiceFeedback(free, garage)
+      if (
+        previousRemark !== free.remark ||
+        before !== Math.round(free.mph) ||
+        gear !== free.gear ||
+        gps !== freeMapFrame(free)
+      )
         publish()
     }
     const caption = carrier.caption
@@ -332,7 +341,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
       rack: carrier.active,
       travelling,
       mph: free?.mph ?? drive?.mph ?? 0,
-      quiet: !!(drive?.paused || drive?.intro || drive?.remark || free?.parking),
+      quiet: !!(drive?.paused || drive?.intro || drive?.remark || free?.remark || free?.parking),
       reduced: reduced.matches,
     })
     // Reuse Drive's return sequence so a loaded carrier tips away
@@ -370,13 +379,14 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
         consoleView: !drive && !free && view === 'cabin' && !!cabinCamera,
         opened: restorePanels ? panelPose(restorePanels) : drive || free ? {} : assembly.positions,
       })
+      if (free) selectorSound(free, garage)
       if (free?.parking) {
         if (free.reduced || returning === 1) {
           if (!free.reduced && savedView.view !== 'exterior') dissolveView()
           finishFreePark()
           return
         }
-        if (view === 'cabin' && free.parking.stopped) {
+        if (view === 'cabin' && free.parking.stopped && free.parking.rest >= free.parking.hold) {
           dissolveView()
           free.preset = 'chase'
           view = 'exterior'
@@ -580,6 +590,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     }
     drive?.audio?.setActive(active)
     free?.audio?.setActive(active)
+    if (active && free?.audio) resumePracticeVoice(free, garage)
     if (!active) feedback.cancel()
     const intro = drive?.intro
     if (active && drive?.audio) {
@@ -660,9 +671,12 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
   }
   function resetFreeDrive() {
     if (free?.parking) return
+    garage.stop()
     const audio = free?.audio
     free = {
       ...createFreeDrive(),
+      bikes: carrier.active,
+      lastTravel: 0,
       preset: free?.preset ?? (view === 'cabin' ? 'cabin' : 'chase'),
       reduced: reduced.matches,
       audio,
@@ -681,6 +695,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
   function toggleFreeSound() {
     if (!free) return
     if (free.audio) {
+      garage.stop()
       meows.stop()
       free.audio.close()
       free.audio = null
@@ -689,6 +704,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
       function failSound() {
         player?.close()
         if (!disposed && free && free.audio === player) {
+          garage.stop()
           free.audio = null
           publish()
         }
@@ -716,7 +732,6 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     feedback.cancel()
     carrier.finish()
     roof.finish()
-    garage.stop()
     meows.stop()
     hybrid.setDriving(true)
     resetFreeDrive()
@@ -728,7 +743,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     free.preset = preset ?? views[(views.indexOf(free.preset) + 1) % views.length]
     view = free.preset === 'chase' ? 'exterior' : 'cabin'
     free.monitor = false
-    free.glance = free.focus = undefined
+    free.focus = undefined
     publish()
     requestDraw()
   }
@@ -763,6 +778,8 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     if (!free) return
     if (free.reduced || free.parking) return finishFreePark()
     const park = beginFreePark(free)
+    // Keep the seated shot through the final shift before dissolving to the garage.
+    park.hold = free.preset === 'cabin' && free.gear !== 'P' ? shiftDuration : 0.18
     park.camera =
       savedView.view === 'exterior'
         ? savedView.camera
@@ -772,6 +789,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     requestDraw()
   }
   function finishFreePark() {
+    garage.stop()
     free.audio?.close()
     free = null
     meows.stop()
@@ -783,12 +801,25 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     free.forward = forward
     free.right = right
   }
-  function inspectSystem(mode) {
+  function inspectSystem(mode, group = exploded.group) {
     const angles = {
-      all: [1.05, 0.24],
+      all: [1.01, 0.34],
+      lampLeft: [1.23, 0.62],
+      lampRight: [-1.23, 0.62],
+      frontWheel: [0.26, 0.16],
+      rearWheel: [0.26, 0.16],
+      frontBrake: [0.97, 0.75],
+      rearBrake: [2.17, 0.75],
+      bikes: [2.26, 0.33],
+      rack: [2.01, 0.21],
+      inner: [Math.PI - 0.42, 0.27],
+      outer: [-0.42, 0.27],
       engine: [-0.69, 0.38],
       engineCore: [0.65, 0.19],
       transaxle: [0.5, 0.4],
+      MG1: [0.59, 0.3],
+      MG2: [0.59, 0.3],
+      powerSplit: [0.71, 0.33],
       hybrid: [-0.87, 0.48],
       battery: [0.44, 0.41],
       rear: [0.73, 0.39],
@@ -800,6 +831,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     }
     ;[camera.azimuth, camera.elevation] = angles[mode]
     camera.zoom = 1
+    exploded.group = group
     exploded.mode = mode
     exploded.part = null
     publish()
@@ -807,7 +839,6 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
   }
   function separate(amount, animate) {
     exploded.target = amount
-    exploded.part = null
     const distance = Math.abs(exploded.amount - amount)
     spreadMotion =
       animate && distance && !reduced.matches
@@ -829,9 +860,9 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     savedView = { view, spinning, camera: { ...camera } }
     spinning = false
     view = 'exterior'
-    exploded = { amount: 0, target: 1 }
+    exploded = { amount: 0, target: 1, bikes: carrier.active }
     lastTime = null
-    inspectSystem('all')
+    inspectSystem('all', 'all')
     separate(1, true)
   }
   function endInspection() {
@@ -1321,10 +1352,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     reset,
     group,
     inspect,
-    matchPhoto({ azimuth, elevation }) {
-      for (const key of allPanels) assembly.set(key, false)
-      focus('exterior', { restore: { azimuth, elevation, zoom: 1 } })
-    },
+    renderStill: scene.renderStill,
     stopSpin: () => spin(false),
     toggle: () => spin(!spinning),
     hybrid,
@@ -1456,12 +1484,7 @@ function chooseIntro() {
 }
 const openingLine = chooseIntro()
 
-function pearlSays(view, consoleView, photos, photoIndex) {
-  if (photos) {
-    return photoIndex === 0
-      ? 'I drove. They got the Strava kudos.'
-      : 'They booked a cabin. I slept outside.'
-  }
+function pearlSays(view, consoleView) {
   if (consoleView) return 'Two cupholders. Three iced coffees.'
   if (isHeadlamp(view)) return 'A little close for an eye exam.'
   if (view === 'hood') return 'My gas engine works part-time.'
@@ -1517,11 +1540,83 @@ function LampIcon() {
   )
 }
 
+// The WebGL canvas is transparent. Recreate the studio behind its pixels,
+// including the heading offset and the inset around detail views.
+function studioPng(canvas) {
+  const image = document.createElement('canvas')
+  image.width = canvas.width
+  image.height = canvas.height
+  const context = image.getContext('2d', { alpha: false })
+  const stage = canvas.parentElement
+  const css = getComputedStyle(stage)
+  const scale = image.height / stage.getBoundingClientRect().height
+  const top = -stage.offsetTop * scale
+  const height = image.height + parseFloat(css.marginBottom) * scale
+  const background = context.createLinearGradient(0, top, 0, top + height)
+  background.addColorStop(0, css.getPropertyValue('--studio-top'))
+  background.addColorStop(0.42, css.getPropertyValue('--studio-mid'))
+  background.addColorStop(1, css.getPropertyValue('--studio-base'))
+  context.fillStyle = background
+  context.fillRect(0, 0, image.width, image.height)
+  context.drawImage(canvas, 0, 0)
+  return new Promise((resolve, reject) => {
+    image.toBlob(
+      (blob) => (blob ? resolve(blob) : reject(new Error('PNG encoding failed'))),
+      'image/png',
+    )
+  })
+}
+
+function CameraButton({ controls }) {
+  const [status, setStatus] = useState('idle')
+  useEffect(() => {
+    if (status !== 'error') return
+    const timer = setTimeout(() => setStatus('idle'), 5000)
+    return () => clearTimeout(timer)
+  }, [status])
+  async function download() {
+    if (!controls.current || status === 'saving') return
+    setStatus('saving')
+    try {
+      const blob = await studioPng(controls.current.renderStill())
+      const link = document.createElement('a')
+      link.download = 'pearl-' + Date.now() + '.png'
+      link.href = URL.createObjectURL(blob)
+      document.body.append(link)
+      try {
+        link.click()
+      } finally {
+        link.remove()
+        setTimeout(() => URL.revokeObjectURL(link.href), 10000)
+      }
+      setStatus('idle')
+    } catch {
+      setStatus('error')
+    }
+  }
+  return (
+    <>
+      <button
+        type="button"
+        className="camera-button"
+        aria-label="Download current view as PNG"
+        title="Download current view as PNG"
+        aria-busy={status === 'saving'}
+        onClick={download}
+      >
+        <Camera size={18} aria-hidden="true" />
+      </button>
+      {status === 'error' && (
+        <span className="camera-error" role="alert">
+          Couldn’t save the image. Try again.
+        </span>
+      )}
+    </>
+  )
+}
+
 export function PearlViewer({ intro, covered, onDetails }) {
   const [expanded, setExpanded] = useState(false)
-  const [photos, setPhotos] = useState(false)
-  const [photoIndex, selectPhoto] = useState(0)
-  const viewer = useRef(null)
   const stage = useRef(null)
   const cinemaButton = useRef(null)
   const explodeButton = useRef(null)
@@ -1531,7 +1626,7 @@ export function PearlViewer({ intro, covered, onDetails }) {
   const driveFailed = () => setDriveLoad('error')
   const [plate, setPlate] = useState(savedPlate)
   const [editingPlate, setEditingPlate] = useState(false)
-  const suspended = covered || photos || editingPlate
+  const suspended = covered || editingPlate
   function editPlate() {
     controls.current?.stopSpin()
     setEditingPlate(true)
@@ -1544,9 +1639,9 @@ export function PearlViewer({ intro, covered, onDetails }) {
   }
   const [hint, setHint] = useState(true)
   const welcome = useRef(intro ? 'waiting' : null)
-  function dismissHint() {
+  function dismissHint(event) {
     if (hint) setHint(false)
-    if (welcome.current !== null) {
+    if (welcome.current !== null && !event.target.closest('.camera-button')) {
       welcome.current = null
       controls.current?.requestDraw()
     }
@@ -1567,12 +1662,6 @@ export function PearlViewer({ intro, covered, onDetails }) {
     coveredRef.current = suspended
     controls.current?.setCovered(suspended)
   }, [suspended])
-  const previousMode = useRef(false)
-  useEffect(() => {
-    if (previousMode.current === photos) return
-    previousMode.current = photos
-    viewer.current.querySelector('.photo-toggle')?.focus({ preventScroll: true })
-  }, [photos])
   const [
     {
       ready,
@@ -1617,17 +1706,6 @@ export function PearlViewer({ intro, covered, onDetails }) {
     setState,
   ] = useState({})
   const allOpen = ready && allPanels.every((key) => opened[key])
-  const photoButton = (
-    <button
-      type="button"
-      className="photo-toggle"
-      title="Photos of Pearl"
-      aria-label="Photos of Pearl"
-      onClick={() => setPhotos(true)}
-    >
-      <Camera size={18} /> <span>Photos</span>
-    </button>
-  )
   useEffect(() => {
     let closed = false
     function disconnect() {
@@ -1690,9 +1768,8 @@ export function PearlViewer({ intro, covered, onDetails }) {
 
   return (
     <section
-      ref={viewer}
       className="pearl-viewer"
-      aria-label={photos ? 'Real photos' : 'Interactive 3D view'}
+      aria-label="Interactive 3D view"
       data-expanded={expanded}
       data-cinematic={!!cinematic}
       data-exploded={!!exploded}
@@ -1709,7 +1786,6 @@ export function PearlViewer({ intro, covered, onDetails }) {
           !exploded &&
           !manual &&
           !driveView &&
-          !photos &&
           e.key === 'Escape' &&
           expanded &&
           !e.target.closest('.door-picker')
@@ -1724,7 +1800,7 @@ export function PearlViewer({ intro, covered, onDetails }) {
           <h1>Pearl</h1>
           <p className="vehicle-model">2022 Toyota RAV4 Hybrid SE AWD</p>
           <p className="pearl-quote">
-            <q>{pearlSays(view, consoleView, photos, photoIndex)}</q>
+            <q>{pearlSays(view, consoleView)}</q>
           </p>
         </div>
         <button
@@ -1737,7 +1813,7 @@ export function PearlViewer({ intro, covered, onDetails }) {
           <Info size={19} />
         </button>
       </div>
-      {ready && !photos && !cinematic && (
+      {ready && !cinematic && (
         <DriveButton
           trigger={driveButton}
           freeTrigger={freeDriveButton}
@@ -1747,7 +1823,7 @@ export function PearlViewer({ intro, covered, onDetails }) {
           pulse={hint && !intro && !covered}
         />
       )}
-      {ready && !photos && (
+      {ready && (
         <button
           type="button"
           ref={cinemaButton}
@@ -1762,7 +1838,6 @@ export function PearlViewer({ intro, covered, onDetails }) {
       <div
         ref={stage}
         className="orbit-stage"
-        hidden={photos}
         data-mode={mode}
         data-drl={drl}
         data-high-beams={highBeams}
@@ -1893,24 +1968,9 @@ export function PearlViewer({ intro, covered, onDetails }) {
           </div>
         )}
       </div>
-      {photos ? (
-        <PearlGallery
-          index={photoIndex}
-          select={selectPhoto}
-          onClose={() => setPhotos(false)}
-          onMatch={
-            ready
-              ? (photo) => {
-                  controls.current.matchPhoto(photo)
-                  setPhotos(false)
-                }
-              : undefined
-          }
-        />
-      ) : !ready ? (
+      {!ready ? (
         <p role="status" className="viewer-loading">
           {unavailable ? '3D view unavailable · Showing Pearl’s photo' : 'Loading 3D view…'}
-          {unavailable && photoButton}
         </p>
       ) : (
         <>
@@ -1954,7 +2014,7 @@ export function PearlViewer({ intro, covered, onDetails }) {
               >
                 <RotateCw size={18} aria-hidden="true" />
               </button>
-              {photoButton}
+              <CameraButton controls={controls} />
               <button
                 type="button"
                 className="rack-button"

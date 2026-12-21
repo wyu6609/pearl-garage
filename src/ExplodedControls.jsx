@@ -3,15 +3,51 @@ import { Layers3, Minus, Plus, RotateCcw, X, Scan } from 'lucide-react'
 import './exploded.css'
 
 const tabs = {
-  all: ['Whole car'],
-  engine: ['Engine', ['engineCore', 'Inline four'], ['transaxle', 'Transaxle']],
-  hybrid: ['Hybrid', ['battery', 'Battery'], ['rear', 'Rear drive'], ['inverter', 'Inverter']],
+  all: [
+    'Whole car',
+    ['lampLeft', 'Left lamp'],
+    ['lampRight', 'Right lamp'],
+    ['frontWheel', 'Wheels & brakes'],
+  ],
+  engine: ['Engine', ['engineCore', 'Inline four'], ['transaxle', 'eCVT']],
+  hybrid: [
+    'Hybrid',
+    ['transaxle', 'eCVT'],
+    ['battery', 'Battery'],
+    ['rear', 'Rear drive'],
+    ['inverter', 'Inverter'],
+  ],
   underside: [
     'Underside',
     ['suspension', 'Suspension'],
     ['exhaust', 'Exhaust'],
     ['floor', 'Tank & shields'],
   ],
+  bikes: ['Bikes', ['rack', 'Rack'], ['inner', 'Inner Trek'], ['outer', 'Outer Trek']],
+}
+
+const transmission = [
+  ['transaxle', 'eCVT'],
+  ['MG1', 'MG1'],
+  ['MG2', 'MG2'],
+  ['powerSplit', 'Power split'],
+]
+const wheels = [
+  ['frontWheel', 'Front wheel'],
+  ['frontBrake', 'Front brake'],
+  ['rearWheel', 'Rear wheel'],
+  ['rearBrake', 'Rear brake'],
+]
+
+const hints = {
+  transaxle: 'P710 eCVT · Four parallel shafts',
+  MG1: 'MG1 · Starter and generator',
+  MG2: 'MG2 · Front traction motor',
+  powerSplit: 'Power split · Sun, planets, carrier and ring',
+  inner: 'Trek Madone · Inner cradle',
+  outer: 'Trek Madone · Outer cradle',
+  frontBrake: 'Front · Vented disc and floating caliper',
+  rearBrake: 'Rear · Disc and parking brake actuator',
 }
 
 export function ExplodedControls({ state, controls, stage, trigger }) {
@@ -43,10 +79,12 @@ export function ExplodedControls({ state, controls, stage, trigger }) {
   }, [])
   const { mode, amount, target, part } = state
   const level = Math.round(amount * 100)
-  const group = Object.keys(tabs).find(
-    (k) => k === mode || tabs[k].slice(1).some(([id]) => id === mode),
-  )
-  const change = (id) => controls.current.inspectSystem(id)
+  const group = state.group
+  const detail = [transmission, wheels].find((items) => items.some(([id]) => id === mode))
+  const options = detail
+    ? [[group, 'Back'], ...detail]
+    : [[group, 'Overview'], ...tabs[group].slice(1)]
+  const change = (id, tab = group) => controls.current.inspectSystem(id, tab)
   return (
     <div className="exploded-tools">
       <div className="assembly-head">
@@ -54,11 +92,18 @@ export function ExplodedControls({ state, controls, stage, trigger }) {
           <Layers3 size={21} aria-hidden="true" /> Exploded view
         </h2>
         <div role="group" className="assembly-tabs" aria-label="Vehicle systems">
-          {Object.entries(tabs).map(([id, [label]]) => (
-            <button type="button" key={id} aria-pressed={group === id} onClick={() => change(id)}>
-              {label}
-            </button>
-          ))}
+          {Object.entries(tabs)
+            .filter(([id]) => id !== 'bikes' || state.bikes)
+            .map(([id, [label]]) => (
+              <button
+                type="button"
+                key={id}
+                aria-pressed={group === id}
+                onClick={() => change(id, id)}
+              >
+                {label}
+              </button>
+            ))}
         </div>
         <button
           className="assembly-done"
@@ -68,15 +113,23 @@ export function ExplodedControls({ state, controls, stage, trigger }) {
           <X size={17} /> Done
         </button>
       </div>
-      {group !== 'all' && (
-        <div role="group" className="assembly-detail" aria-label="Inspect components">
-          {[[group, 'Overview'], ...tabs[group].slice(1)].map(([id, label]) => (
-            <button type="button" key={id} aria-pressed={mode === id} onClick={() => change(id)}>
-              {label}
-            </button>
-          ))}
-        </div>
-      )}
+      <div
+        role="group"
+        className="assembly-detail"
+        data-count={options.length}
+        aria-label="Inspect components"
+      >
+        {options.map(([id, label]) => (
+          <button type="button" key={id} aria-pressed={mode === id} onClick={() => change(id)}>
+            {label}
+          </button>
+        ))}
+      </div>
+      <svg className="assembly-guide" aria-hidden="true">
+        <line />
+        <circle r="4" />
+        <circle r="5" />
+      </svg>
       <div className="assembly-foot">
         <div id="part-help" role="status" aria-live="polite" className={part ? 'part-label' : ''}>
           {part ? (
@@ -85,7 +138,7 @@ export function ExplodedControls({ state, controls, stage, trigger }) {
               {part}
             </>
           ) : (
-            'Drag to rotate · Tap a part to identify it'
+            (hints[mode] ?? 'Drag to rotate · Tap a part to trace it')
           )}
         </div>
         <div className="assembly-strip">

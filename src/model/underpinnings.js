@@ -114,18 +114,21 @@ function axle(add, x, s) {
     barrel('Shaft clip', bright, z + dir * 89, z + dir * 96, 23, shift(spread))
   }
   barrel('Outer CV joint', iron, 620, 672, 53, shift(112), 20)
-  barrel('Axle stub', steel, 658, 762, 23, shift(133))
-  const knuckle = shift(168)
+  barrel('Axle stub', steel, 658, 833, 23, shift(62))
+  const knuckle = shift(118)
   box('Hub carrier', iron, [x, 363, s * 685], [112, 130, 64], 24, knuckle)
   link('Ball joint support', steel, [x, 363, s * 690], [x, 265, s * 658], 30, knuckle)
-  barrel('Wheel bearing', bright, 714, 745, 55, shift(213), 24)
-  barrel('Hub flange', iron, 745, 759, 78, shift(255), 28)
-  barrel('Axle nut', bright, 761, 784, 22, shift(300), 6)
+  // Align the mating stack to the wheel centreline at 805 mm. The
+  // 12 mm disc hat brings the flange out to the 835 mm rim seat.
+  barrel('Bearing carrier', iron, 714, 771, 58, knuckle, 24)
+  barrel('Wheel bearing', bright, 771, 809, 55, shift(143), 24)
+  barrel('Hub flange', iron, 809, 823, 78, shift(165), 28)
+  barrel('Axle nut', bright, 833, 856, 22, shift(224), 6)
   for (let i = 0; i < 5; i++) {
-    const a = (i / 5) * 2 * Math.PI,
-      u = x + 57 * Math.sin(a),
-      v = 364 + 57 * Math.cos(a)
-    link('Wheel stud', bright, [u, v, s * 744], [u, v, s * 789], 6, shift(273), 10)
+    const a = ((i + 0.5) / 5) * 2 * Math.PI,
+      u = x + 57.15 * Math.sin(a),
+      v = 364 + 57.15 * Math.cos(a)
+    link('Wheel stud', bright, [u, v, s * 808], [u, v, s * 874], 6, shift(191), 10)
   }
 }
 

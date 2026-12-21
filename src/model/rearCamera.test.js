@@ -43,7 +43,7 @@ test('mirrored monitor shows left as left, with fixed stop and width markers in 
   assert.ok(project(0, 1).y > project(0, 3).y)
 })
 
-test('the reverse glance and screen focus pivot around one eye and frame the complete display', () => {
+test('the whole backup display stays in frame before and after a manual tap to zoom', () => {
   for (const aspect of [320 / 740, 390 / 844, 1, 16 / 9, 844 / 390]) {
     const camera = new PerspectiveCamera(36, aspect)
     const car = { preset: 'cabin', reverse: false, monitor: false }

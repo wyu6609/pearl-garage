@@ -24,6 +24,10 @@ export function makeBikeRack(body) {
   outer.traverse((obj) => {
     if (obj.isMesh) obj.material = obj.material.clone()
   })
+  // Use rack position, never individual mesh bounds, to distinguish the
+  // opposite-facing bikes in inspection. Their handlebars overlap in X.
+  inner.userData.station = 'inner'
+  outer.userData.station = 'outer'
   const bikes = [inner, outer]
   const reveal = bikes.map(fade)
   const showRack = fade(rack)

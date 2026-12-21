@@ -1,3 +1,5 @@
+import { moveOnCourse } from './practiceCourse.js'
+
 export const wheelbase = 2.69
 const maxForward = 43 * 0.44704
 const maxReverse = 12 * 0.44704
@@ -10,6 +12,11 @@ const move = (from, to, step) => from + Math.max(-step, Math.min(step, to - from
 export function createFreeDrive() {
   return {
     free: true,
+    courseTime: 0,
+    contact: -1,
+    impact: null,
+    knockedCones: new Set(),
+    coneHits: new Map(),
     navigation: true,
     monitor: false,
     gpsTime: 0,
@@ -137,11 +144,27 @@ function integrate(car, dt, forward, right) {
   // Trace the rear axle's arc, then rotate the 1.345 m offset to body centre.
   const arc = halfTurn ? (travel * Math.sin(halfTurn)) / halfTurn : travel
   const swing = wheelbase * Math.sin(halfTurn)
-  car.x += -arc * c + swing * s
-  car.z += arc * s + swing * c
-  car.yaw += 2 * halfTurn
-  car.distance += travel
-  car.pitch = approach(car.pitch, (-0.0036 * (car.speed - v)) / dt, dt, 8)
+  const blocked = moveOnCourse(
+    car,
+    -arc * c + swing * s,
+    arc * s + swing * c,
+    2 * halfTurn,
+    travel,
+    dt,
+  )
+  // Use pedal acceleration for the suspension. Feeding an instantaneous
+  // stop into it would pitch the bumper through the road.
+  const acceleration = blocked ? 0 : (car.speed - v) / dt
+  car.pitch = approach(car.pitch, -0.0036 * acceleration, dt, 8)
+  if (blocked) {
+    car.speed = 0
+    car.pitch += 0.033 * clamp(v / 10)
+    if (car.parking) {
+      car.parking.duration = car.parking.elapsed
+      car.parking.stopped = true
+      car.reverse = false
+    }
+  }
   car.roll = approach(car.roll, -0.006 * v * v * curvature, dt, 7)
 }
 

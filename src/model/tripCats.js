@@ -3,21 +3,21 @@ import * as T from 'three'
 // Measurements in mm, facing the hatch (+X). Each coat has its own pattern,
 // including the length of the blaze between the eyes and the front socks.
 const coats = [
-  { fur: 0x5a5654, bib: 0xfffaf0, blaze: 34, eyes: 0xb8b88d, stripes: 0, socks: 144, tilt: -0.034 },
+  { fur: 0x57545a, bib: 0xfffaf0, blaze: 34, eyes: 0xbebd8f, stripes: 0, socks: 144, tilt: -0.034 },
   {
     fur: 0x958980,
     bib: 0xfff7e8,
     blaze: 20,
-    eyes: 0xb7c079,
+    eyes: 0xb6c38a,
     stripes: 0.82,
     socks: 123,
-    tilt: -0.264,
+    tilt: -0.207,
   },
   {
     fur: 0x746e68,
     bib: 0xe0d4bf,
     blaze: 0,
-    eyes: 0xb2b476,
+    eyes: 0xbbc495,
     stripes: 0.94,
     socks: 223,
     tilt: -0.065,
@@ -26,7 +26,7 @@ const coats = [
     fur: 0x908883,
     bib: 0xfffcf5,
     blaze: 24,
-    eyes: 0xbfb882,
+    eyes: 0xcbbc91,
     stripes: 0.84,
     socks: 168,
     tilt: 0.035,
@@ -67,10 +67,10 @@ function furMap() {
 // Radial iris fibers, the dark limbus, a pair of window reflections, and
 // a different pupil dilation for each of the four cats.
 function irisTexture(eye, pupil) {
-  const n = 96
+  const n = 128
   const data = new Uint8Array(n * n * 4)
   const tint = rgb(eye)
-  const dark = rgb(0x222022),
+  const dark = rgb(0x151413),
     glint = rgb(0xffffff)
   const tone = new T.Color()
   for (let j = 0; j < n; j++)
@@ -84,23 +84,31 @@ function irisTexture(eye, pupil) {
         0.052 * cos(64 * angle + sin(r * 1.55)) +
         0.047 * cos(109 * angle + r) +
         0.04 * cos(23 * angle + 0.5 * r)
+      const opening = Math.hypot(x / pupil, y / 8.85)
       tone
         .copy(tint)
-        .multiplyScalar(fibers * (1.11 - 0.63 * smooth(y, -6, 6)))
-        .lerp(dark, smooth(r, 7.8, 11.3))
-        .lerp(dark, 1 - smooth(Math.hypot(x / pupil, y / 8.5), 0.9, 1))
+        .multiplyScalar(
+          fibers * (1.23 - 0.52 * smooth(y, -4, 8)) * (0.73 + 0.27 * smooth(opening, 0.82, 1.44)),
+        )
+        .lerp(dark, smooth(r, 7.82, 10.72))
+        .lerp(dark, 1 - smooth(opening, 0.937, 1))
+      // The same high window is reflected in both corneas. A soft upper
+      // reflection sits behind the two much smaller, sharper catchlights.
       const shine =
-        gaussian((x - 3.3) / 0.85) * gaussian((y - 3.3) / 1.2) +
-        0.34 * gaussian((x - 1.2) / 0.72) * gaussian((y - 2.8) / 0.95) +
-        0.15 * gaussian((x - 1.2) / 4.7) * gaussian((y - 3.3) / 1.6)
-      tone.lerp(glint, Math.min(1, shine * 1.2))
+        0.93 * gaussian((x - 3.05) / 0.88) * gaussian((y - 3.7) / 1.04) +
+        0.48 * gaussian((x - 0.86) / 0.58) * gaussian((y - 3.41) / 0.88) +
+        0.064 * gaussian((x - 2.2) / 6) * gaussian((y - 4.22) / 2.7) +
+        0.12 * gaussian((x + 4.8) / 0.99) * gaussian((y + 3.3) / 0.84)
+      tone.lerp(glint, Math.min(1, shine))
       const k = 4 * (j * n + i)
-      data[k] = 255 * tone.r
-      data[k + 1] = 255 * tone.g
-      data[k + 2] = 255 * tone.b
+      tone.convertLinearToSRGB()
+      data[k] = Math.min(255, 255 * tone.r)
+      data[k + 1] = Math.min(255, 255 * tone.g)
+      data[k + 2] = Math.min(255, 255 * tone.b)
       data[k + 3] = 255
     }
   const map = new T.DataTexture(data, n, n)
+  map.colorSpace = T.SRGBColorSpace
   map.minFilter = T.LinearMipmapLinearFilter
   map.magFilter = T.LinearFilter
   map.generateMipmaps = map.needsUpdate = true
@@ -201,8 +209,8 @@ export function makeTripCat(index) {
   const chest = batch(root, 'Breathing chest', coatMaterial)
   const head = batch(root, 'Head and whiskers', coatMaterial)
   const ears = []
-  const restingTurn = [0.047, -0.045, 0.015, -0.072][index]
-  const earAngle = [0.015, 0.14, 0.28, 0.48][index]
+  const restingTurn = [-0.068, -0.035, 0.064, -0.034][index]
+  const earAngle = [0.072, 0.045, 0.155, 0.356][index]
   function color(level = 1, bib = 0, dark = 0) {
     return slate
       .clone()
@@ -219,7 +227,7 @@ export function makeTripCat(index) {
     const width = [53, 44, 28, 52][index] - 0.39 * (129 - y) + 4 * sin(y * 0.13 + z * 0.1)
     const bib = (1 - smooth(abs(z), width - 11, width + 8)) * smooth(x, 78, 104)
     return color(
-      0.54 + 0.36 * smooth(y, 10, 100) - 0.2 * smooth(y, 98, 132),
+      0.54 + 0.36 * smooth(y, 10, 100) - 0.38 * smooth(y, 83, 116) * gaussian(z / 53),
       bib,
       0.44 * smooth(cos(y * 0.35 + abs(z) * 0.069), 0.25, 1),
     )
@@ -286,35 +294,38 @@ export function makeTripCat(index) {
   // Fit the forehead, cheek, nasal bridge and both whisker pads to one
   // continuous surface. Eyes, lids, nose leather and whiskers all use
   // that same surface for their attachment points.
-  const broad = [59, 53, 52, 56][index]
-  const eyeGap = [24, 21, 22, 22.5][index]
-  const height = [13, 16.1, 18.8, 19.2][index]
-  const width = [10.2, 11.5, 11.1, 11.9][index]
+  const broad = [58, 54, 51, 56][index]
+  const eyeGap = [21.2, 20.6, 20.1, 21.1][index]
+  const height = [14.2, 16.9, 18.2, 19.1][index]
+  const width = [10.5, 10.9, 10.3, 11.2][index]
+  const cheek = [2.9, 1, 0, 2.1][index]
+  const dome = (y) => sqrt(Math.max(0, 1 - ((y + 4) / 45) ** 2))
+  // Broad temples taper down to the jaw. Slide the centre of successive
+  // sections forward below the mouth so the chin sits under the nose.
   const skullWidth = (y) =>
-    sqrt(Math.max(0, 1 - ((y + 2) / 50) ** 2)) *
-    (broad + 2.1 * gaussian((y + 11) / 14) - 12 * gaussian((y + 40) / 14))
+    dome(y) ** 0.88 * (broad + cheek * gaussian((y + 12) / 12) - 19 * smooth(-y, 16, 46))
+  const centerX = (y) => 30 * smooth(-y, 25, 49) - 8 * smooth(y, 21, 41)
   function profile(y, z) {
     const a = abs(z)
-    const base = sqrt(Math.max(0, 1 - ((y + 2) / 50) ** 2))
-    const depth = base * sqrt(Math.max(0, 1 - (z / Math.max(0.001, skullWidth(y))) ** 2))
-    const brow = 3.8 * gaussian((y - 12 - 0.16 * (a - 24)) / 6.8) * gaussian((a - 24) / 19)
-    const orbit = 3.2 * gaussian((a - eyeGap) / 11) * gaussian(y / 8.5)
-    const bridge = 15 * gaussian(z / 11) * gaussian((y + 12) / 16)
-    const pad = 23 * gaussian((a - 10) / 16) * gaussian((y + 23.5) / 10)
-    const chin = 11 * gaussian(z / 19) * gaussian((y + 35) / 8.8)
-    return (
-      52 * depth +
-      (brow - orbit + Math.max(pad, bridge) + 0.26 * Math.min(pad, bridge) + chin) *
-        smooth(depth, 0, 0.45)
-    )
+    const cross = Math.max(0, 1 - (z / Math.max(0.001, skullWidth(y))) ** 2)
+    const depth = dome(y) * cross ** 0.43
+    const brow = 3.1 * gaussian((y - 14 - 0.17 * (a - eyeGap)) / 8) * gaussian((a - eyeGap) / 19)
+    const orbit = 3.3 * gaussian((a - eyeGap) / 10.9) * gaussian((y - 2) / 8)
+    // A short stop between the eyes runs into a sloping nasal bridge.
+    const bridge =
+      (6.4 * gaussian((y + 5) / 15) + 22 * gaussian((y + 20) / 10.2)) * gaussian(z / 11.7)
+    const pads = 23.7 * gaussian((a - 10.6) / 15.7) * gaussian((y + 26.3) / 10.5)
+    const muzzle =
+      Math.hypot(0.89 * bridge, 0.88 * pads) + 2.8 * gaussian(a / 21) * gaussian((y + 24) / 11)
+    const chin = 12 * gaussian(z / 17.8) * gaussian((y + 39) / 6.9)
+    return centerX(y) + 51 * depth + (brow - orbit + muzzle + chin) * smooth(depth, 0, 0.4)
   }
   function skullPoint(u, v) {
-    // Concentrate edge loops around the front of the head.
     const t = (u - 0.5) * tau
-    const angle = t * (0.53 + 0.47 * (t / PI) ** 2)
-    const y = -2 + 50 * sin((v - 0.5) * PI)
+    const angle = t * (0.5 + 0.5 * (t / PI) ** 2)
+    const y = -4 + 45 * sin((v - 0.5) * PI)
     const z = skullWidth(y) * sin(angle)
-    return [cos(angle) >= 0 ? profile(y, z) : 56 * cos(angle) * sin(v * PI), y, z]
+    return [cos(angle) >= 0 ? profile(y, z) : centerX(y) + 57 * cos(angle) * sin(v * PI), y, z]
   }
   function mask(x, y, z) {
     const a = abs(z)
@@ -337,14 +348,14 @@ export function makeTripCat(index) {
         0.66 * gaussian((cheekSlope + 19) / 4),
       )
     const stripe = Math.max(cheek, brow, temple, crown) * (0.96 + 0.04 * sin(0.28 * y + 0.41 * z))
-    const eyelid = gaussian((a - eyeGap) / 14) * gaussian(y / 10.5)
+    const eyelid = gaussian((a - eyeGap) / 14) * gaussian((y - 1) / 10.9)
     const cheekLight = gaussian((y + 10 - 0.14 * (a - 30)) / 4) * gaussian((a - 31) / 13)
     const browLight = gaussian((y - 11 - 0.2 * (a - 20)) / 4.9) * gaussian((a - 21) / 13)
     const bridge = abs(z + [1, -1.1, 0, 0.25][index] + noise)
     const blazeHalf =
-      [11, 10, 0, 6.7][index] * Math.pow(Math.max(0, (coat.blaze - y) / (coat.blaze + 1)), 0.77)
+      [10.4, 9, 0, 7.2][index] * Math.pow(Math.max(0, (coat.blaze - y) / (coat.blaze + 1)), 0.77)
     const patchEdge =
-      [-8, -9, -22, -9][index] - [0.12, 0.21, 0.32, 0.29][index] * a + noise + 3.7 * sin(0.158 * a)
+      [-8, -10, -21, -10][index] - [0.17, 0.23, 0.33, 0.25][index] * a + noise + 2.5 * sin(0.17 * a)
     const blaze =
       (1 - smooth(bridge, blazeHalf - 2, blazeHalf + 2.5)) *
       (1 - smooth(y, coat.blaze - 3, coat.blaze + 1))
@@ -357,24 +368,33 @@ export function makeTripCat(index) {
     const luminance =
       0.74 +
       0.29 * smooth(y, -46, 2) -
-      0.64 * eyelid +
+      0.55 * eyelid +
       0.38 * browLight -
-      0.17 * gaussian((y + 30) / 2.9) +
-      0.055 * noise
-    const tint = color(luminance, whitePatch * front, stripe)
+      0.26 * gaussian((y + 32) / 2.7) * gaussian(a / 25) +
+      0.044 * noise
+    const shade = 1 - 0.23 * smooth(y, 17, 37) * smooth(a, 14, 30) - 0.18 * smooth(-y, 30, 48)
+    const tint = color(luminance * shade, whitePatch * front, stripe)
+    const crease = gaussian((y + 31.5 - 0.0027 * a * a) / 1.85) * gaussian(a / 21)
+    tint.multiplyScalar(1 - 0.56 * crease - 0.16 * gaussian(a / 2.7) * gaussian((y + 25) / 5.6))
+    const tear =
+      gaussian((a - eyeGap + width + 1 + (y + 1) * 0.32) / 2.8) * gaussian((y + 3.2) / 5.1)
+    tint.lerp(umber, 0.72 * tear)
     if (index > 0)
       tint.lerp(rgb(plain ? 0xbaaa96 : 0xf1d6b5), front * (0.52 * cheekLight + 0.22 * browLight))
     return tint
   }
-  const skullU = 100,
-    skullV = 52
-  head.sheet(skullU, skullV, skullPoint, mask, 5)
-  for (let i = 0; i < 680; i++) {
+  const skullU = 112,
+    skullV = 68
+  head.sheet(skullU, skullV, skullPoint, mask, (x, y, z) => [
+    (z * (1 + 0.29 * sin(0.047 * y)) + 0.16 * x) / 42,
+    (y + 0.012 * z * z - 0.12 * x) / 42,
+  ])
+  for (let i = 0; i < 870; i++) {
     const s = i % 2 ? 1 : -1
-    const [x, y, z] = skullPoint(0.5 + s * (0.105 + 0.235 * rand()), 0.24 + 0.36 * rand())
-    if (abs(z) < eyeGap + width + 3 && y > -10) continue
-    const w = 0.8 + rand() * 3,
-      h = 1.2 + rand() * 3
+    const [x, y, z] = skullPoint(0.5 + s * (0.105 + 0.235 * rand()), 0.195 + 0.48 * rand())
+    if (abs(z) < eyeGap + width + 3) continue
+    const w = 1.1 + rand() * 3.8,
+      h = 1.5 + rand() * 4.5
     head.sheet(
       1,
       1,
@@ -387,46 +407,60 @@ export function makeTripCat(index) {
     )
   }
 
-  // Folded concave ear shells with a raised rim and fine hairs along the edges.
-  for (const s of [-1, 1]) {
-    const ear = batch(head.mesh, 'Pinna', coatMaterial, [0, 29, s * 37])
-    ear.sheet(
-      20,
-      14,
-      (u, v) => {
-        const t = tau * (u - 0.5),
-          f = (1 - v) ** 0.51
-        const rim = cos(t)
-        const a = 29 + 19 * v + (19 + 8 * smooth(v, 0, 0.3)) * sin(t) * f
-        return [
-          2 - 9 * v + (15 * rim - 14 * Math.max(0, rim) ** 4) * f + 6 * sin(t) * f,
-          10 + 71 * v + 7 * sin(t) * f,
-          s * a,
-        ]
-      },
-      (x, y, z, u, v) => {
-        const lining =
-          (1 - smooth(abs(u - 0.5), 0.08, 0.19)) *
-          smooth(v, 0.11, 0.25) *
-          (1 - smooth(v, 0.7, 0.94))
-        return color(0.51 + 0.32 * v).lerp(rgb(0xc4897c).multiplyScalar(0.15 + 0.56 * v), lining)
-      },
-      2,
+  // Soften the border of the jaw where the fur overlaps the chest.
+  for (let i = 0; i < 640; i++) {
+    const s = i % 2 ? 1 : -1
+    const [x, y, z] = skullPoint(0.5 + s * (0.07 + 0.26 * rand()), 0.045 + 0.26 * rand())
+    if (abs(z) < 18 || x < 1) continue
+    const fall = (0.7 + rand() * 3.9) * smooth(abs(z), 16, 36),
+      sweep = rand() * 2.6
+    head.sheet(
+      1,
+      1,
+      (u, v) => [x - 0.42 + v * 0.64, y - v * fall, z + s * v * sweep + (u - 0.5) * (1 - v) * 0.82],
+      mask(x, y, z).multiplyScalar(0.38 + 0.32 * rand()),
     )
-    for (let i = 0; i < 49; i++) {
-      const a = 30 + rand() * 39,
-        b = 15 + (a - 30) * 0.64
-      const w = 5 + rand() * 11,
-        h = 2 + rand() * 7
+  }
+
+  // Sweep a cupped pinna. The two folds stand proud of the shaded concha
+  // and roll into the back of the ear. The broad roots nest in the temples.
+  for (const s of [-1, 1]) {
+    const ear = batch(head.mesh, 'Pinna', coatMaterial, [1, 25, s * 36])
+    const h = [61, 68, 61, 59][index] + s * [1.5, -1, 2, 1][index]
+    function pinna(u, v) {
+      const t = tau * (u - 0.5)
+      const w = sin(t)
+      const rim = cos(t)
+      const r = (1 - v) ** 0.68 * (0.76 + 0.28 * smooth(v, 0, 0.28))
+      const a = 31 + 18 * v + 27 * w * r
+      const cup = 18 * rim - 26 * Math.max(0, rim) ** 4
+      return [9 - 15 * v + (cup - 8 * w) * r, 12 + h * v + 3.4 * w * r, s * a]
+    }
+    function pinnaColor(x, y, z, u, v) {
+      const rim = abs(u - 0.5)
+      const inside =
+        (1 - smooth(rim, 0.119, 0.185)) * smooth(v, 0.065, 0.34) * (1 - smooth(v, 0.8, 0.985))
+      const pink = rgb(index === 0 ? 0xb38079 : 0xd6998e).multiplyScalar(
+        0.15 + 0.56 * v + 0.15 * sin(24 * u + 3 * v),
+      )
+      return color(0.73 + 0.21 * v, 0.07 * gaussian((rim - 0.17) / 0.026)).lerp(pink, inside)
+    }
+    ear.sheet(36, 22, pinna, pinnaColor, 1.7)
+    for (let i = 0; i < 135; i++) {
+      const side = i % 3 ? -1 : 1
+      const v = 0.25 + rand() * 0.63
+      const [x, y, z] = pinna(0.5 + side * (0.112 + 0.081 * rand()), v)
+      const reach = (0.85 - v * 0.72) * (3 + rand() * 14)
+      const fall = rand() * 9 - 5
       ear.sheet(
         1,
         1,
         (u, q) => [
-          8 - (a - 30) * 0.23 + 2 * q,
-          a + q * h + (u - 0.5) * (1 - q) * 1.15,
-          s * (b + q * w),
+          x + 0.4 + q * 1.7,
+          y + fall * q + (u - 0.5) * (1 - q) * 1.1,
+          z - s * side * reach * q,
         ],
-        color(0.6 + rand() * 0.38, 0.2 + rand() * 0.18),
+        color(0.71 + rand() * 0.34, rand() ** 2 * 0.58),
       )
     }
     ears.push(ear.finish())
@@ -434,31 +468,33 @@ export function makeTripCat(index) {
 
   // The iris texture is computed once. Use the same image for both eyes,
   // projected in head space so that their catchlights point the same way.
-  const irisMap = irisTexture(coat.eyes, [3.6, 4.4, 5.6, 3.4][index])
+  const irisMap = irisTexture(coat.eyes, [4.12, 4.83, 5.84, 4.27][index])
   const eyeMaterial = new T.MeshBasicMaterial({
     map: irisMap,
     vertexColors: true,
     side: T.DoubleSide,
   })
   const eyes = batch(head.mesh, 'Irides', eyeMaterial)
+  const cant = [1.12, 1.46, 1.21, 1.23][index]
   for (const s of [-1, 1]) {
     eyes.sheet(
-      32,
-      14,
+      36,
+      18,
       (u, v) => {
         const f = 2 * u - 1
         const z = s * (eyeGap + width * f)
-        const y =
-          1.5 +
-          [1.65, 2.45, 1.9, 1.35][index] * f +
-          (v - 0.51) * height * (1 - f * f) ** (0.59 + 0.085 * f)
-        return [profile(y, z) + 0.86 + 4.9 * (1 - f * f) * sin(v * PI), y, z]
+        const round = (1 - f * f) ** (0.615 - 0.12 * f)
+        const y = 1.65 + cant * f + height * round * (v - 0.5 + 0.022 * f)
+        return [profile(y, z) + 0.7 + 3.25 * round * 4 * v * (1 - v), y, z]
       },
       (x, y, z, u, v) => {
-        const lid = Math.min(v, 1 - v, u, 1 - u)
-        return rgb(0x544b48).lerp(rgb(0xe5e2d6), smooth(lid, 0.034, 0.124))
+        const edge = Math.min(v, 0.78 * (1 - v), 1.4 * u, 1.1 * (1 - u))
+        const shade = 1 - 0.37 * smooth(v, 0.59, 0.96)
+        return rgb(0x352c28)
+          .lerp(rgb(0xffffff), smooth(edge, 0.02, 0.096))
+          .multiplyScalar(shade)
       },
-      (x, y, z) => [0.5 + (z - s * eyeGap) / 30, 0.5 + (y - 1.6) / 30],
+      (x, y, z) => [0.5 + (z - s * (eyeGap - 0.36)) / 30, 0.5 + (y - 1.6) / 30],
     )
   }
   const iris = eyes.finish()
@@ -466,90 +502,100 @@ export function makeTripCat(index) {
   const closed = vertices.clone()
   for (let i = 0; i < vertices.count; i++) {
     const z = vertices.getZ(i)
-    const y = 0.15 * (abs(z) - eyeGap) - 1.3
-    closed.setXYZ(i, profile(y, z) + 0.7, y + 0.057 * vertices.getY(i), z)
+    const f = (abs(z) - eyeGap) / width
+    const y = 1.5 + cant * f - 3.6 * (1 - f * f) + 0.058 * vertices.getY(i)
+    closed.setXYZ(i, profile(y, z) + 0.7, y, z)
   }
   iris.geometry.morphAttributes.position = [closed]
   iris.updateMorphTargets()
 
-  // Compress the lining into the lip seam, then hide it completely at rest.
-  const lips = batch(head.mesh, 'Mouth', coatMaterial, [58, -27, 0])
+  // The dark interior tapers to the two lip corners. Pull the lower jaw
+  // down to reveal the tongue while the paired whisker pads stay in place.
+  const lipY = (z) => -30.7 - 1.55 * sin(abs(z) * 0.18) - 0.045 * abs(z)
+  const lips = batch(head.mesh, 'Mouth', coatMaterial, [60, -31, 0])
   lips.sheet(
-    24,
-    12,
+    28,
+    14,
     (u, v) => {
-      const a = 2 * u - 1
-      const z = 13 * a
-      const y = -27 - 14.5 * v * sqrt(1 - a * a)
-      return [profile(-27.5, z) + 1.25 - 8 * v, y, z]
+      const a = 2 * u - 1,
+        z = 12 * a
+      const y = lipY(z) - 13.6 * v * sqrt(1 - a * a)
+      return [profile(lipY(z), z) + 0.66 - 8.5 * v, y, z]
     },
     (x, y, z, u, v) => {
-      const tongue = gaussian(z / 7.4) * gaussian((y + 38) / 1.9)
-      return rgb(0x30171e).lerp(rgb(0xe78090), tongue)
+      const tongue = gaussian(z / 7.4) * gaussian((v - 0.78) / 0.148)
+      return rgb(0x26151b).lerp(rgb(0xe08487), tongue)
     },
   )
   const mouth = lips.finish()
-  const leather = rgb(plain ? 0x95665a : 0xf0a19f)
+  const leather = rgb(plain ? 0x986459 : 0xed999a)
   head.sheet(
-    22,
-    12,
+    28,
+    14,
     (u, v) => {
-      const f = 2 * u - 1,
-        z = f * (2.1 + 6.2 * v + 1.6 * sin(v * PI))
+      const f = 2 * u - 1
+      const z = f * (1.2 + 7.6 * v + 2.5 * sin(v * PI))
       const y =
-        -21.2 + 10.4 * v + 3.1 * f * f * (1 - v) - 2.1 * f * f * v - 0.76 * gaussian(f / 0.4) * v
-      return [profile(y, z) + 0.35 + 1.6 * sin(PI * v) + 0.85 * sin(PI * u), y, z]
+        -24 + 10 * v + 3.8 * f * f * (1 - v) - 1.72 * f * f * v - 0.66 * gaussian(f / 0.32) * v
+      const tip = 0.58 + 3.6 * sin(PI * v) ** 0.59 * (1 - 0.54 * f * f) + 1.2 * sin(PI * u)
+      return [profile(y, z) + tip, y, z]
     },
     (x, y, z, u, v) => {
       const nostril =
-        gaussian((abs(z) - 4.9) / 1.63) * gaussian((y + 15 + 0.32 * (abs(z) - 5)) / 1.16)
+        gaussian((abs(z) - 5.94) / 1.65) * gaussian((y + 18 + 0.4 * (abs(z) - 5.7)) / 1.03)
       return leather
         .clone()
-        .multiplyScalar(0.61 + 0.48 * v)
-        .lerp(rgb(0x532d30), Math.min(1, 1.45 * nostril))
+        .multiplyScalar(0.42 + 0.55 * v - 0.16 * gaussian(z / 1.1))
+        .lerp(rgb(0x422725), Math.min(1, 1.7 * nostril))
     },
   )
-  const onFace = (y, z, lift = 0.2) => [profile(y, z) + lift, y, z]
+  const onFace = (y, z, lift = 0.38) => [profile(y, z) + lift, y, z]
+  const line = plain ? 0x372b27 : 0x673e3a
   for (const s of [-1, 1]) {
     head.strand(
-      [onFace(-26.5, 0), onFace(-27.3, s * 5), onFace(-27.8, s * 10), onFace(-27.4, s * 17)],
-      (t) => 0.49 - 0.34 * t,
-      0x543d36,
-      8,
-      4,
+      [0, 4, 9, 13, 17.5].map((a) => onFace(lipY(a), s * a)),
+      (t) => 0.64 - 0.5 * t,
+      line,
+      12,
+      5,
     )
-    for (let i = 0; i < 7; i++) {
-      const z = 12 + rand() * 6 + 1.3 * (i % 3)
-      const y = -16 - i * 1.49
-      const start = onFace(y, s * z, 0.1)
-      head.oval(start, [0.58, 0.5, 0.64], 0x998679, 6)
+    // Three staggered rows of follicles, long hairs at the back of
+    // the pad and finer, shorter hairs toward the nose.
+    for (let i = 0; i < 12; i++) {
+      const row = i % 3
+      const col = Math.floor(i / 3)
+      const z = 9.4 + col * 3.9 + 1.35 * row
+      const y = -23.4 - row * 2.64 + 1.6 * col + rand()
+      const start = onFace(y, s * z)
+      head.oval(start, [0.56, 0.37, 0.73], plain ? 0x736153 : 0xb9a391, 6)
+      const dy = 7.6 - 7 * row + rand() * 6
+      const end = 69 + 10.5 * col + rand() * 10
       head.strand(
         [
           start,
-          [start[0] + 2, y + 4.1 - i * 1.3, s * 30],
-          [53, y + 11 - i * 3, s * (62 + i)],
-          [29 - 3 * i, y + 16 - i * 6, s * (102 - 2 * i)],
+          [start[0] + 2.5, y + dy * 0.43, s * (z + 15)],
+          [51 - 2 * row, y + dy * 1.24, s * (end * 0.77)],
+          [30 - 3 * col, y + dy * 1.33 - 7 * rand(), s * end],
         ],
-        (t) => 0.38 * (1 - 0.87 * t),
-        0xfff9eb,
-        10,
+        (t) => 0.28 * (1 - 0.9 * t),
+        i % 5 ? 0xfff9eb : 0x8f8274,
+        9,
         3,
       )
     }
-    for (let i = 0; i < 2; i++)
+    for (let i = 0; i < 3; i++) {
+      const y = 13 + i * 2,
+        z = s * (24 + i * 3)
       head.strand(
-        [
-          onFace(12 + i * 3, s * (28 + i * 5)),
-          [40, 31 - i * 3, s * 46],
-          [33, 46 - i * 10, s * (52 + i * 9)],
-        ],
-        (t) => 0.34 * (1 - 0.97 * t),
-        0xe6dacc,
+        [onFace(y, z), [45, 23 + i * 2, s * (33 + 5 * i)], [31, 40 - i * 2, s * (45 + i * 7)]],
+        (t) => 0.21 * (1 - 0.95 * t),
+        0xd2c8bb,
         6,
         3,
       )
+    }
   }
-  head.strand([onFace(-26.5, 0), onFace(-23, 0), onFace(-19, 0)], 0.48, 0x925d56, 5, 4)
+  head.strand([onFace(lipY(0), 0), onFace(-27, 0), onFace(-23.6, 0)], 0.42, 0x955e59, 6, 4)
   head.finish()
   // Blend the lower face into a meowing pose. Move the cheeks with the
   // jaw and pull the lips apart to reveal the mouth behind them.
@@ -559,9 +605,9 @@ export function makeTripCat(index) {
     const x = skin.getX(i),
       y = skin.getY(i),
       z = skin.getZ(i)
-    const jaw = smooth(x, 10, 35) * smooth(-y, 27, 36) * gaussian(z / 24)
+    const jaw = smooth(x, 10, 35) * smooth(-y, 31, 38) * gaussian(z / 24)
     const inset =
-      smooth(x, 20, 36) * smooth(-y, 27, 30) * gaussian((y + 30.4) / 4.5) * gaussian(z / 17)
+      smooth(x, 20, 36) * smooth(-y, 31, 34) * gaussian((y + 34.7) / 4.5) * gaussian(z / 17)
     meow.setXYZ(i, x - 2.6 * jaw - 9 * inset, y - 9 * jaw, z)
   }
   head.mesh.geometry.morphAttributes.position = [meow]
@@ -591,15 +637,20 @@ export function makeTripCat(index) {
     )
     const cycle = (t + 1.38) % (4.91 + index * 0.39)
     const blink = 1 - smooth(abs(cycle - 0.22), 0.03, 0.195)
-    const sleepy = 0.037 + 0.16 * smooth(sin(0.37 * t + index), 0.23, 0.98)
+    const sleepy = 0.012 + 0.101 * smooth(sin(0.37 * t + index), 0.23, 0.98)
     iris.morphTargetInfluences[0] = reduced
       ? 0
       : Math.max(blink, sleepy + 0.045 * breath - 0.23 * worry - 0.1 * mouthOpen, 0)
+    // Let the lids occlude the iris instead of squashing the pupil.
+    const shut = iris.morphTargetInfluences[0]
+    irisMap.repeat.y = 1 - 0.95 * shut
+    irisMap.offset.y += 0.38 * shut
+    eyeMaterial.color.setScalar(1 - 0.97 * shut ** 4)
     for (let j = 0; j < 2; j++) {
       const p = (t + 2.2 * j) % (5.9 + index * 0.11)
       const flick = gaussian((p - 0.45) / 0.12) - 0.35 * gaussian((p - 0.72) / 0.1)
       const s = j ? 1 : -1
-      ears[j].rotation.x = s * (earAngle + 0.078 * s + flick * 0.2 + worry * 0.31)
+      ears[j].rotation.x = s * (earAngle + 0.04 * s + flick * 0.2 + worry * 0.31)
       ears[j].rotation.y = -s * (turn * 0.46 + 0.19 * flick)
     }
   }

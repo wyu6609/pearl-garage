@@ -35,6 +35,7 @@ export function FreeDriveControls({
   preset,
   monitor,
   gpsFrame,
+  remark,
   parking,
 }) {
   const hud = useRef(null)
@@ -195,8 +196,8 @@ export function FreeDriveControls({
       <p className="orbit-keyboard" id="free-drive-help">
         Drag anywhere, or use WASD or the arrow keys. Up accelerates, down brakes then reverses.
         Move left or right to steer. Release to coast. Press C for cabin or V to cycle views. Tap
-        the speedometer or press G for GPS. Tap the cabin display to zoom in. Escape closes GPS or
-        parks.
+        the speedometer or press G for GPS. The slalom is to the left. Practice parallel parking on
+        the right. Tap the cabin display to zoom in. Escape closes GPS or parks.
       </p>
       <div className="orbit-keyboard" role="status">
         {gpsFrame != null &&
@@ -259,6 +260,12 @@ export function FreeDriveControls({
           </button>
         </div>
       </div>
+      {remark && (
+        <div className="drive-remark" role="status" aria-atomic="true">
+          <b>{remark.speaker}</b>
+          <span>{remark.text}</span>
+        </div>
+      )}
       <div className="free-drive-bottom">
         <button
           ref={gps}

@@ -33,6 +33,14 @@ const profiles = [
     [1.047, 1.194],
   ],
 ]
+// Preserve each rigid subassembly when the door is batched by material.
+function component(kit, assembly, build) {
+  const start = kit.body.children.length
+  build()
+  for (let i = start; i < kit.body.children.length; i++)
+    kit.body.children[i].userData.assembly = assembly
+}
+
 const joint = [-0.83, 0.227, 1.11]
 const cutoff = 1.047
 const seam = (i, y) => at(y, profiles[i])
@@ -208,10 +216,10 @@ export function addDoorSkins(k, s, panel, levels, edges, nose, crown, outer) {
       span(i, 0.405, cutoff, m.paint)
       shoulder(i)
       const rocker = scuff(i)
-      sideMolding(k, panel, i === 1)
+      component(k, 'sideMolding', () => sideMolding(k, panel, i === 1))
       if (i === 1) {
         const badgeY = 0.534
-        addAwdBadge(k, panel, s, seam(2, badgeY) - 0.125, badgeY)
+        component(k, 'awd', () => addAwdBadge(k, panel, s, seam(2, badgeY) - 0.125, badgeY))
       }
       // Narrow perimeter welds return from the outer skin into the door.
       const wall = (j, d = 0) => {
@@ -283,17 +291,19 @@ export function addDoorSkins(k, s, panel, levels, edges, nose, crown, outer) {
       k.oval(m.paint, [x, y + 0.002, s * (z + 0.004)], [0.091, 0.034, 0.007])
       k.oval(m.dark, [x, y, s * (z + 0.009)], [0.077, 0.016, 0.008])
       // Black handle covers sit proud of the pearl-painted finger recess.
-      for (const end of [-1, 1])
-        k.oval(
-          m.gloss,
-          [x + end * 0.078, y + 0.004 + end * 0.005, s * (z + 0.01)],
-          [0.026, 0.017, 0.021],
-        )
-      const grip = box(m.gloss, [x, y + 0.004, s * (z + 0.024)], [0.199, 0.036, 0.033], 0.016)
-      grip.rotation.z = 0.06
-      box(m.gunmetal, [x + 0.066, y + 0.009, s * (z + 0.041)], [0.013, 0.005, 0.002], 0.001)
-      if (i === 0) addMirror(k, s)
-      liner(k, s, i, heights, rise)
+      component(k, 'handle', () => {
+        for (const end of [-1, 1])
+          k.oval(
+            m.gloss,
+            [x + end * 0.078, y + 0.004 + end * 0.005, s * (z + 0.01)],
+            [0.026, 0.017, 0.021],
+          )
+        const grip = box(m.gloss, [x, y + 0.004, s * (z + 0.024)], [0.199, 0.036, 0.033], 0.016)
+        grip.rotation.z = 0.06
+        box(m.gunmetal, [x + 0.066, y + 0.009, s * (z + 0.041)], [0.013, 0.005, 0.002], 0.001)
+      })
+      if (i === 0) component(k, 'mirror', () => addMirror(k, s))
+      component(k, 'doorCard', () => liner(k, s, i, heights, rise))
     })
   }
   // Fixed, stepped door jambs and centre pillar. The dark inner edge follows
@@ -402,6 +412,38 @@ const quarter = [
   [1.461, 1.274],
   [1.428, 1.267],
 ]
+// Auto Clover C029. Each external visor seats against the frame, curves
+// out over the glass and rolls under at the free edge. Its flat upper
+// flange follows the seal, leaving the painted A-pillar and roof exposed.
+function rainGuard(kit, p, edge, depths) {
+  const first = depths[0][0], last = depths.at(-1)[0]
+  const rows = samples(Math.ceil((last - first) / 0.014), (t) => {
+    const x = mix(first, last, t)
+    // Blend the breaks between the straight window stations.
+    const y = (at(x - 0.032, edge) + 2 * at(x, edge) + at(x + 0.032, edge)) / 4
+    const depth = at(x, depths)
+    const bow = Math.min(1, depth / 0.058)
+    const curve = (h, out) => p(x, y - depth * h, 0.011 + bow * out)
+    return [
+      p(x, y, 0.006),
+      curve(0, 0.001),
+      curve(0.045, 0.003),
+      curve(0.21, 0.005),
+      curve(0.32, 0.011),
+      curve(0.51, 0.017),
+      curve(0.82, 0.021),
+      curve(0.97, 0.021),
+      curve(1, 0.02),
+      curve(1, 0.017),
+      curve(0.78, 0.017),
+      curve(0.51, 0.013),
+      curve(0.32, 0.007),
+      p(x, y - depth * 0.21, 0.006),
+    ]
+  })
+  component(kit, 'visor', () => kit.loft(kit.m.visor, rows))
+}
+
 export function addDoorGlass(k, s, { side, aPillar, roofY, nose, upper }) {
   const { strip, line, m, belt, grid } = k
   const p = (x, y, d = 0) => side(x, y, s, d)
@@ -453,6 +495,12 @@ export function addDoorGlass(k, s, { side, aPillar, roofY, nose, upper }) {
   for (const i of [0, 1])
     k.section(name(i, s), () => {
       const front = i === 0
+      rainGuard(k, p, top, front ? [
+        [-0.818, 0.007], [-0.768, 0.026], [-0.61, 0.054], [-0.32, 0.071],
+        [-0.12, 0.073], [0.063, 0.068], [joint[1] - 0.004, 0.066],
+      ] : [
+        [joint[1] + 0.004, 0.066], [0.53, 0.065], [0.85, 0.063], [joint[2] - 0.004, 0.061],
+      ])
       const xs = samples(46, (t) => mix(joint[i], joint[i + 1], t))
       const upperEdge = (x) => Math.max(belt(x) + 0.006, at(x, top))
       const flanks = front ? [-0.762, 0.149] : [0.314, 1.02]
@@ -511,10 +559,11 @@ export function addDoorGlass(k, s, { side, aPillar, roofY, nose, upper }) {
         strip(m.dark, row(0.006), row(-0.019))
         line(m.black, row(0.007), 0.005)
       }
-      grid(glass, glassXs.length - 1, 8, (u, v) => {
+      const pane = grid(glass, glassXs.length - 1, 8, (u, v) => {
         const x = glassXs[Math.round(u * (glassXs.length - 1))]
         return p(x, mix(glassLo(x), glassHi(x), v), 0.003)
       })
+      pane.userData.assembly = 'doorPane'
       if (!front) {
         line(
           m.black,
@@ -541,6 +590,11 @@ export function addDoorGlass(k, s, { side, aPillar, roofY, nose, upper }) {
     })
   }
   const topEdge = quarter.slice(0, 8)
+  // Only the little upswept end stays above the fixed quarter window.
+  rainGuard(k, p, topEdge, [
+    [joint[2] + 0.004, 0.061], [1.164, 0.057], [1.216, 0.047],
+    [1.26, 0.031], [1.29, 0.016], [1.302, 0.006],
+  ])
   const lowerEdge = quarter.slice(7).reverse()
   const sections = quarter.map(([x]) => x).sort((a, b) => a - b)
   panel(m.gloss, 0.006, sections.map((x) => [
