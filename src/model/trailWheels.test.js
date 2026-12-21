@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { Box3, Vector3 } from 'three'
+import { Box3, Raycaster, Vector3 } from 'three'
 import { makeWheels } from '../pearlWheels.js'
 import { ko2Radius, ko2Offset, ko2Lugs, makeKo2Wheel } from './ko2.js'
 import { makeTrailWheels, trailLift } from './trailWheels.js'
@@ -35,6 +35,12 @@ test('all twenty lugs come off in a star sequence and tighten in reverse, coaxia
         const [x, y] = ko2Lugs[id]
         near(gun.position.x, x)
         near(gun.position.y, y)
+        const seated = gun.parent.children.find((m) => m.name === 'Threaded lug' && m.visible)
+        near(seated.position.z - gun.position.z, 0)
+        if (index < 4) {
+          const remaining = gun.parent.children.at(-1)
+          near(remaining.position.z, fitting ? ko2Lugs[id][2] + ko2Offset + 0.0254 : 0.0855)
+        }
         assert.ok(gun.getObjectByName('Rotating deep socket').rotation.z > 0)
         assert.equal(
           gun.parent.children.filter((m) => m.name === 'Threaded lug' && m.visible).length,
@@ -97,7 +103,7 @@ test('installed stance adds two inches plus tire growth and rolls at the new rad
   wheels.userData.roll(distance, 0.22)
   for (const { hub, rim, stock } of corners) {
     const next = hub.getObjectByName(template.name)
-    near(next.position.z, ko2Offset)
+    near(next.position.z, ko2Offset + 0.0254)
     near(hub.position.y, ko2Radius)
     assert.equal(next.parent, rim)
     near(rim.rotation.z, (Math.sign(hub.position.z) * distance) / ko2Radius)
@@ -118,4 +124,41 @@ test('installed stance adds two inches plus tire growth and rolls at the new rad
   for (const { hub, rim } of corners)
     near(rim.rotation.z, (Math.sign(hub.position.z) * distance) / 0.364)
   change.dispose()
+})
+
+test('one-inch spacers seat between each rotor and KO2 pad without moving the brakes or spare', () => {
+  const { wheels, corners, template, change } = rig()
+  const name = '1-inch wheel spacer'
+  const brakeCenters = corners.map(({ disc }) => disc.getWorldPosition(new Vector3()))
+  for (const t of [0.4, 0.5, 0.56, 0.68, 1, 0.5, 0.4]) {
+    change.update(t)
+    wheels.updateMatrixWorld(true)
+    for (const [i, { hub, rim, disc }] of corners.entries()) {
+      const spacer = hub.getObjectByName(name)
+      assert.equal(spacer.visible, t > 0.435)
+      if (t === 0.5) assert.ok(spacer.position.z > 0.03)
+      if (t < 0.56) continue
+      assert.equal(spacer.parent, rim)
+      near(spacer.position.z, 0.03)
+      near(disc.getWorldPosition(new Vector3()).z, brakeCenters[i].z)
+      if (t < 0.68) continue
+      const wheel = hub.getObjectByName(template.name)
+      const z = wheel.getWorldPosition(new Vector3()).z
+      near(z - brakeCenters[i].z, Math.sign(z) * 0.0434)
+      // Measure the two mating faces along the axle, between two studs.
+      const ray = new Raycaster(
+        rim.localToWorld(new Vector3(0.047, 0, 0.18)),
+        new Vector3(0, 0, -1).transformDirection(rim.matrixWorld),
+      )
+      const face = ray.intersectObject(spacer)[0]
+      near(0.18 - face.distance, 0.0554)
+      ray.ray.origin.copy(rim.localToWorld(new Vector3(0.047, 0, -0.18)))
+      ray.ray.direction.negate()
+      const alloy = wheel.getObjectByName('17-inch bronze alloy and bead ring')
+      near(ray.intersectObject(alloy)[0].distance - 0.18, 0.0554)
+    }
+  }
+  assert.equal(template.getObjectByName(name), undefined)
+  change.dispose()
+  assert.equal(wheels.getObjectByName(name), undefined)
 })

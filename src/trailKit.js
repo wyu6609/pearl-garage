@@ -19,6 +19,7 @@ export function trailPose(time) {
 const cues = [
   [0.87, 'lift', 'fit'],
   [3.39, 'fit', 'fit'],
+  [4.92, 'lock', 'lock'],
   [5.74, 'fit', 'fit'],
   [7.44, 'fit', 'lift'],
   [9.89, 'lock', 'lock'],
@@ -50,7 +51,8 @@ function caption(t, installing, lit) {
   if (t > 8.2) return installing ? 'Locking the 2-inch hitch mount' : 'Removing the carrier'
   if (wheels > 0.88) return installing ? 'Settling the 2-inch lift' : 'Raising Pearl'
   if (wheels > 0.68) return installing ? 'Torquing the lug nuts' : 'Loosening the lug nuts'
-  if (wheels > 0.5) return installing ? 'Fitting BFGoodrich KO2s' : 'Removing the KO2s'
+  if (wheels > 0.56) return installing ? 'Fitting BFGoodrich KO2s' : 'Removing the KO2s'
+  if (wheels > 0.435) return installing ? 'Fitting 1-inch wheel spacers' : 'Removing wheel spacers'
   if (wheels > 0.32) return installing ? 'Removing the SE wheels' : 'Refitting the SE wheels'
   if (wheels > 0.12) return installing ? 'Loosening the lug nuts' : 'Torquing the lug nuts'
   return installing ? 'Raising Pearl' : 'Lowering Pearl'
@@ -66,9 +68,9 @@ const final = [0.88, 0.205, 0, 0, 0, 0, 0, 0]
 const shots = [
   [0.94, socket],
   [3.04, socket],
-  [3.99, exchange],
-  [4.92, exchange],
-  [5.77, socket],
+  [3.85, exchange],
+  [4.1, exchange],
+  [4.8, socket],
   [7.35, socket],
   [8.12, exchange],
   [9.35, hitch],

@@ -5,7 +5,10 @@ import { ko2Lugs, ko2Offset, ko2Radius } from './ko2.js'
 
 const { smoothstep, lerp, clamp } = T.MathUtils
 const stockRadius = 0.364
-const suspension = 2 * 0.0254
+const inch = 0.0254
+const suspension = 2 * inch
+const spacerWidth = inch
+const roadOffset = ko2Offset + spacerWidth
 export const trailLift = suspension + (ko2Radius - stockRadius)
 const steel = 0x939da9,
   black = 0x22262e,
@@ -32,7 +35,7 @@ function hardware(name, build) {
     if (!upright) g.rotateX(Math.PI / 2)
     add(g, color, x, y, z)
   }
-  build(box, pin)
+  build(box, pin, add)
   const geometry = mergeGeometries(parts).scale(0.001, 0.001, 0.001)
   const finish = new T.MeshStandardMaterial({
     vertexColors: true,
@@ -88,6 +91,26 @@ function tools() {
       for (let z = 57; z < 76; z += 3) pin(black, x * 1000, y * 1000, z, 6.15, 0.8, 12)
     }
   })
+  // Bolt pattern and pilot match the rotor hat. The ring sits between
+  // the 30 mm rotor face and the alloy mounting pad on the four road wheels.
+  const spacer = hardware('1-inch wheel spacer', (_, pin, add) => {
+    const turn = 2 * Math.PI
+    const depth = spacerWidth * 1000
+    const plate = new T.Shape().absarc(0, 0, 83, 0, turn)
+    plate.holes.push(new T.Path().absarc(0, 0, 31, 0, turn, true))
+    for (const [x, y] of ko2Lugs) {
+      plate.holes.push(new T.Path().absarc(x * 1000, y * 1000, 7.25, 0, turn, true))
+    }
+    const ring = new T.ExtrudeGeometry(plate, { depth, curveSegments: 16, bevelEnabled: false })
+    add(ring, 0x59616b, 0, 0, 0)
+    for (const z of [1.5, depth - 1.5]) {
+      add(new T.TorusGeometry(83, 0.8, 6, 64), steel, 0, 0, z)
+    }
+    for (const [x, y] of ko2Lugs) {
+      pin(steel, x * 1000, y * 1000, depth + 22.5, 6, 45)
+      for (let z = 27; z < 46; z += 3) pin(black, x * 1000, y * 1000, depth + z, 6.15, 0.8, 12)
+    }
+  })
   // The knuckle and CV boot stay inboard with the stationary caliper as
   // the rim comes off. The rotor still turns with the five wheel studs.
   const knuckle = hardware('Hub carrier and half shaft', (box, pin) => {
@@ -125,7 +148,7 @@ function tools() {
     new T.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false }),
   )
   contact.name = 'Tire contact'
-  return { body, socket, nut, studs, knuckle, jack, ram, pad, contact }
+  return { body, socket, nut, studs, spacer, knuckle, jack, ram, pad, contact }
 }
 
 // One powered socket visits all five lugs in a star pattern. Reversing
@@ -146,7 +169,7 @@ function fasteners(kit) {
     const u = sequence - index
     const [x, y, z] = order[index]
     const [nx, ny] = order[(index + 1) % 5]
-    const tip = fitting ? z + ko2Offset : 0.0855
+    const tip = fitting ? z + roadOffset : 0.0855
     const spin = smoothstep(u, 0.21, 0.61)
     const pull = 0.019 * spin + 0.082 * smoothstep(u, 0.57, 0.78)
     const shift = index === 4 ? 0 : smoothstep(u, 0.73, 1)
@@ -222,6 +245,7 @@ export function makeTrailWheels(wheels, template) {
     const change = new T.Group()
     change.name = 'Wheel service'
     const tool = fasteners(kit)
+    const spacer = kit.spacer.clone()
     const before = old.group.clone(),
       after = next.group.clone()
     const stockNuts = before.getObjectByName('Lug nuts'),
@@ -231,6 +255,7 @@ export function makeTrailWheels(wheels, template) {
       fixture.removeFromParent()
       change.removeFromParent()
       after.removeFromParent()
+      spacer.removeFromParent()
       hub.position.y = base
       if (strut) strut.position.y = start
       for (const [mesh, visible] of originals) mesh.visible = visible
@@ -248,7 +273,7 @@ export function makeTrailWheels(wheels, template) {
       wheel.position.set(
         dx,
         (radius - hub.position.y) * lower,
-        (incoming ? ko2Offset : 0) + 0.46 * release,
+        (incoming ? roadOffset : 0) + 0.46 * release,
       )
       wheel.rotation.z = -dx / radius
       if (out > 0) {
@@ -262,11 +287,16 @@ export function makeTrailWheels(wheels, template) {
     function show(t, raise, lift, withdraw, fit) {
       if (!t) return reset()
       if (!after.parent) {
-        rim.add(after)
+        rim.add(after, spacer)
         for (const [mesh] of originals) mesh.visible = false
       }
       hub.position.y = base + raise
       if (strut) strut.position.y = start + lift - raise
+      // Slide on after the SE wheel clears the axle. Keep the spacer on
+      // the rotating hub as the replacement wheel approaches and seats.
+      const seat = smoothstep(t, 0.435, 0.56)
+      spacer.visible = seat > 0
+      spacer.position.z = 0.03 + 0.265 * (1 - seat)
       move(after, newContact, fit, true)
       newNuts.visible = 1 - t < 0.1
       if (t === 1) {
@@ -301,6 +331,9 @@ export function makeTrailWheels(wheels, template) {
     lift = raise + suspension * rise
     const withdraw = clamp((t - 0.32) / 0.17, 0, 1)
     const fit = clamp((0.68 - t) / 0.17, 0, 1)
+    const alpha = smoothstep(t, 0.435, 0.46)
+    kit.spacer.material.opacity = alpha
+    kit.spacer.material.transparent = alpha < 1
     old.fade(withdraw)
     next.fade(fit)
     for (const show of corners) show(t, raise, lift, withdraw, fit)
