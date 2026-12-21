@@ -95,9 +95,11 @@ export function addCabin(kit, optics) {
   }
   windshield(wind, smokedPane(0.725, 'windshield'), 0.053, 0.966, (v) => 0.97 - 0.037 * v ** 12)
   addWipers(kit, wind)
-  kit.section('hatch', () =>
-    windshield(glass, smokedPane(0.91, 'rear-glass'), 0.042, 0.951, (v) => 0.906 + 0.043 * v - 0.061 * v ** 9),
-  )
+  kit.section('hatch', () => {
+    kit.assembly('gateGlass', () =>
+      windshield(glass, smokedPane(0.91, 'rear-glass'), 0.042, 0.951, (v) => 0.906 + 0.043 * v - 0.061 * v ** 9),
+    )
+  })
 
   for (const s of [-1, 1]) {
     const frontEdge = samples(20, (t) => mix(start, nose, t))

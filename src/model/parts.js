@@ -29,6 +29,11 @@ export function makeKit() {
     build()
     for (let n = first; n < body.children.length; n++) body.children[n].userData.panel = name
   }
+  const assembly = (id, build) => {
+    const first = body.children.length
+    build()
+    for (let i = first; i < body.children.length; i++) body.children[i].userData.assembly ??= id
+  }
   const m = {
     paint: standard(0xebebea, 0.34, 0.265, { name: 'pearl-paint', vertexColors: true }),
     gloss: standard(0x151617, 0.31, 0.135),
@@ -179,7 +184,7 @@ export function makeKit() {
       for (let i = 1; i < rows.length; i++) strip(m.badge, rows[i - 1], rows[i])
     }
   }
-  return { m, body, mesh, patch, loft, strip, grid, bands, line, oval, box, emblem, section }
+  return { m, body, mesh, patch, loft, strip, grid, bands, line, oval, box, emblem, section, assembly }
 }
 
 // Batch rigid trim pieces once. This keeps GPU work proportional to the
@@ -209,7 +214,14 @@ function batchGroup(body) {
     const sheets = mergeGeometries(fenders.map((obj) => obj.geometry))
     const joined = mergeVertices(sheets, 1e-5)
     joined.computeVertexNormals()
-    groups.get(fenders[0].material).push(joined.toNonIndexed())
+    // Vertex welding smooths shared seams but preserves triangle order.
+    // Carry the original sheet boundaries through the final indexed join.
+    const sheet = joined.toNonIndexed()
+    sheet.userData.panels = fenders.map(({ geometry, userData }) => ({
+      count: geometry.index?.count ?? geometry.attributes.position.count,
+      assembly: userData.assembly,
+    }))
+    groups.get(fenders[0].material).push(sheet)
     sheets.dispose()
     joined.dispose()
   }
@@ -225,10 +237,16 @@ function batchGroup(body) {
     // The inspection view can separate a panel from its glass or hardware
     // even when both use the same finish as the rest of the car.
     let end = 0
-    finalGeometry.userData.pieces = batch.map((g) => {
-      end += g.attributes.position.count
-      return { end, assembly: g.userData.assembly }
-    })
+    const pieces = (finalGeometry.userData.pieces = [])
+    for (const g of batch) {
+      if (g.userData.panels) {
+        for (const { count, assembly } of g.userData.panels)
+          pieces.push({ end: (end += count), assembly })
+      } else {
+        end += g.attributes.position.count
+        pieces.push({ end, assembly: g.userData.assembly })
+      }
+    }
     body.add(new T.Mesh(finalGeometry, mat))
     for (const geom of batch) geom.dispose()
   }

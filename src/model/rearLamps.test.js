@@ -81,3 +81,19 @@ test('each rear light has two rigid, selectable assemblies at every level of sep
     }
   }
 })
+
+test('liftgate inspection carries both inner lamps and leaves both quarter lamps behind', () => {
+  const { kit } = lamps()
+  const view = makeExploded(batchParts(kit.body).children, new Group())
+  const camera = new PerspectiveCamera(18, 1.55)
+  for (const amount of [0, 0.5, 1]) {
+    view.frame(camera, 2.18, 0.27, 1, { mode: 'liftgate', amount })
+    const names = view.root.children
+      .filter((m) => m.visible && m.name.startsWith('rearLamp'))
+      .flatMap((m) => m.userData.ranges.map((p) => p.name))
+    assert.deepEqual(
+      new Set(names),
+      new Set(['Left liftgate lamp · Reverse', 'Right liftgate lamp · Reverse']),
+    )
+  }
+})

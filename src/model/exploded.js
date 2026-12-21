@@ -6,19 +6,31 @@ import { boxModel } from '../roofKit.js'
 import { addEngineInternals } from './engineInternals.js'
 import { addHybrid } from './hybridLayout.js'
 import { backrestFold } from './seats.js'
+import { addChassisParts, chassisMotion } from './chassis.js'
+import { addSideDoorParts, sideDoorMotion } from './sideDoorParts.js'
+import { addLiftgateParts, liftgateMotion } from './liftgate.js'
+import { addFrontBumperParts, frontBumperMotion } from './frontBumper.js'
+import { addRearBumperParts, rearBumperMotion } from './rearBumper.js'
+import { hitchMotion } from './curtHitch.js'
 import { addUnderpinnings } from './underpinnings.js'
 
 // The garage batches by finish. Inspection keeps those batches, with one
 // translation vector per vertex. Every triangle in a part moves rigidly.
 const transmission = ['transaxle', 'powerSplit', 'MG1', 'MG2']
+// Component IDs are also the render-batch keys used by the part picker.
+const bodySections = new Set([
+  'chassis', 'leftTrim', 'rightTrim', 'frontLeft', 'frontRight', 'rearLeft', 'rearRight',
+  'frontBumper', 'rearBumper', 'hitch', 'liftgate', 'rearLampLeft', 'rearLampRight',
+])
 const systems = {
+  ...Object.fromEntries([...bodySections].map((id) => [id, [id]])),
+  chassis: ['chassis', 'leftTrim', 'rightTrim', 'frontBumper', 'rearBumper', 'hitch'],
+  frame: ['chassis'],
   powerSplit: ['powerSplit'],
   MG1: ['MG1'],
   MG2: ['MG2'],
   lampLeft: ['lampLeft'],
   lampRight: ['lampRight'],
-  rearLampLeft: ['rearLampLeft'],
-  rearLampRight: ['rearLampRight'],
   bikes: ['rack', 'inner', 'outer'],
   rack: ['rack'],
   inner: ['inner'],
@@ -33,13 +45,7 @@ const systems = {
   floor: ['floor'],
   engine: ['engine', ...transmission, 'bay', 'inverter'],
   hybrid: ['inverter', ...transmission, 'battery', 'cables', 'rear'],
-  underside: ['suspension', 'exhaust', 'floor', 'rear', 'brakes', 'strut'],
-}
-const doors = {
-  frontRight: 'Front passenger door',
-  frontLeft: 'Driver door',
-  rearRight: 'Right rear door',
-  rearLeft: 'Left rear door',
+  underside: ['chassis', 'hitch', 'suspension', 'exhaust', 'floor', 'rear', 'brakes', 'strut'],
 }
 const side = (z) => (z < 0 ? -1 : 1)
 const layer = (section, name, ...offset) => ({ section, name, offset })
@@ -55,40 +61,20 @@ function bodyMotion(panel, assembly, center, extent, source) {
     const section = s > 0 ? 'rearLampLeft' : 'rearLampRight'
     const label = s > 0 ? 'Left ' : 'Right '
     return assembly === 'liftgateLamp'
-      ? layer(section, label + 'liftgate lamp · Reverse', 1.54, 1.43, 0.24 * s)
+      ? { ...layer(section, label + 'liftgate lamp · Reverse', 1.54, 1.43, 0.24 * s), onGate: true }
       : layer(section, label + 'outer lamp · Stop and turn', 1.45, 1.39, 0.49 * s)
   }
-  if (panel === 'hatch') return layer('shell', 'Liftgate', 1.15, 1.55, 0)
+  if (panel === 'hatch') return liftgateMotion(assembly, s, center, source)
   const lamp = headlampMotion(assembly, s)
   if (lamp) return lamp
-  if (assembly === 'visor')
-    return layer(
-      'shell',
-      'Auto Clover rain guard',
-      doors[panel] ? (panel.startsWith('front') ? -0.23 : 0.29) : 0.12,
-      doors[panel] ? 1.32 : 1.63,
-      s * (doors[panel] ? 1.35 : 0.4),
-    )
-  if (doors[panel]) {
-    const dx = panel.startsWith('front') ? -0.23 : 0.29
-    const unit = (label, dz, dy = 0) => layer('shell', label, dx, 1.02 + dy, s * dz)
-    switch (assembly) {
-      case 'mirror':
-        return unit('Door mirror', 1.64)
-      case 'doorCard':
-        return unit(doors[panel] + ' trim', 0.72)
-      case 'doorPane':
-        return unit(doors[panel] + ' glass', 0.92, 0.27)
-      case 'handle':
-        return unit('Exterior handle', 1.38)
-      case 'sideMolding':
-        return unit('Body side molding', 1.23)
-      case 'awd':
-        return unit('AWD emblem', 1.31)
-      default:
-        return unit(doors[panel], 1.1)
-    }
-  }
+  const bodyPart =
+    sideDoorMotion(panel, assembly, s) ??
+    hitchMotion(assembly, s) ??
+    frontBumperMotion(assembly, s) ??
+    rearBumperMotion(assembly, s) ??
+    chassisMotion(assembly, s, center)
+  if (bodyPart) return bodyPart
+  if (assembly === 'visor') return layer('shell', 'Auto Clover rain guard', 0.12, 1.63, s * 0.4)
   switch (assembly) {
     case 'bulkhead':
       return layer('shell', 'Engine bay structure', 0.17, 1.06, 0.16 * z)
@@ -123,22 +109,9 @@ function bodyMotion(panel, assembly, center, extent, source) {
       return layer('shell', name || 'Dashboard and console', -0.22, 1.07, 0.08 * z)
     case 'trim':
       return layer('shell', 'Interior trim', 0.07 * x, 0.67 + 0.29 * y, 0.18 * z)
-    case 'nose':
-      return layer(
-        'shell',
-        name || (y > 0.82 && Math.abs(z) > 0.48 ? 'Headlight' : 'Front grille and bumper'),
-        -1.09 - 0.12 * (y < 0.48),
-        0.56 + 0.26 * y,
-        0.24 * z,
-      )
     case 'tail':
-      return layer(
-        'shell',
-        name || (y < 0.3 ? 'Hitch receiver' : y > 0.83 ? 'Rear quarter trim' : 'Rear bumper'),
-        0.76,
-        0.55 + 0.18 * y,
-        0.22 * z,
-      )
+      return layer('shell', name || (y > 0.83 ? 'Rear quarter trim' : 'Cargo area trim'), 0.76,
+        0.55 + 0.18 * y, 0.22 * z)
     case 'roof':
       if (x < -0.76) return layer('shell', 'Windshield and cowl', -0.2, 1.67, 0)
       return layer(
@@ -191,6 +164,11 @@ function mechanicalBatches(output) {
   addEngineInternals(add)
   addHybrid(add)
   addUnderpinnings(add)
+  addChassisParts(add)
+  addSideDoorParts(add)
+  addLiftgateParts(add)
+  addFrontBumperParts(add)
+  addRearBumperParts(add)
   for (const { section, metalness, roughness, items } of buckets.values()) {
     let count = 0,
       indices = 0
@@ -270,7 +248,7 @@ function copyAssembly(source, kind, output) {
   for (const { end, assembly, until } of ranges) {
     const start = first
     first = end
-    if (assembly === 'occlusion' || start === end) continue
+    if (assembly === 'occlusion' || assembly === 'inspectionBacking' || start === end) continue
     // Inspection omits trip luggage and shows the complete bench upright.
     // Keep this split local to inspection, even for finishes shared with
     // the body. Apply it before measuring so both backrests spread alike.
@@ -297,28 +275,38 @@ function copyAssembly(source, kind, output) {
         bounds.getSize(vec()),
         source,
       )
-    const key = folded ? assembly : motion.section
+    const key = folded ? assembly : motion.onGate ? motion.section + 'Gate' : motion.section
     if (!groups.has(key)) groups.set(key, { pose, pieces: [] })
     groups.get(key).pieces.push({ ...motion, bounds, first: start, end, until })
   }
   for (const { pose, pieces } of groups.values()) {
-    // Share the original positions, normals, UVs and finishes. The ordinary
-    // car and its panel hinges never receive an exploded transform.
+    // Share intact batches. For split paint/trim batches pack only the
+    // matching triangles so each section gets a compact morph buffer.
     const copy = new T.BufferGeometry()
-    for (const [key, attribute] of Object.entries(g.attributes)) copy.setAttribute(key, attribute)
-    if (g.index) {
-      copy.setIndex(g.index)
-      // Indexed bike batches store both vertex and index boundaries.
-      // Picking receives a triangle index, while morph targets use vertices.
-      if (pieces.length === 1) pieces[0].until = g.index.count
-    } else {
-      let length = 0
+    let length = 0
+    if (!g.index) {
       for (const p of pieces) p.until = length += p.end - p.first
-      if (length !== position.count) {
-        const indices = new Uint32Array(length)
+    }
+    if (g.index || length === position.count) {
+      for (const [key, attribute] of Object.entries(g.attributes)) copy.setAttribute(key, attribute)
+      // Indexed bike batches already store index and vertex boundaries.
+      if (g.index) {
+        copy.setIndex(g.index)
+        if (pieces.length === 1) pieces[0].until = g.index.count
+      }
+    } else {
+      for (const [key, { array, itemSize, normalized }] of Object.entries(g.attributes)) {
+        const compact = new array.constructor(length * itemSize)
         let cursor = 0
-        for (const p of pieces) for (let i = p.first; i < p.end; i++) indices[cursor++] = i
-        copy.setIndex(new T.BufferAttribute(indices, 1))
+        for (const { first, end, until } of pieces) {
+          compact.set(array.subarray(first * itemSize, end * itemSize), cursor)
+          cursor = until * itemSize
+        }
+        copy.setAttribute(key, new T.BufferAttribute(compact, itemSize, normalized))
+      }
+      for (const p of pieces) {
+        p.first = p.until - (p.end - p.first)
+        p.end = p.until
       }
     }
     output(pieces[0].section, copy, source.material, pieces, pose)
@@ -444,18 +432,20 @@ export function makeExploded(parts, wheels) {
     focus.copy(hit.point)
     home.copy(hit.point).sub(shift(object, part))
     selected.position.set(0, 0, 0)
-    // The rear lamps share finishes with the rest of the car. Highlight the
-    // whole rigid unit, even when the ray met just a diffuser or mounting tab.
-    const lamp = object.name === 'rearLampLeft' || object.name === 'rearLampRight'
-    // The battery identification plate, number and case share the cell ID.
-    const groupByName = lamp || (object.name === 'battery' && /^Li-ion cell C\d{3}$/.test(part.name))
+    // A service part may span several finishes. Follow the entire rigid
+    // part but keep any identically named pieces on other layers separate.
+    const groupByName = bodySections.has(object.name) ||
+      (object.name === 'battery' && /^Li-ion cell C\d{3}$/.test(part.name))
     const spans = []
     let count = 0
     for (const mesh of groupByName ? batches : [object]) {
       if (mesh.name !== object.name) continue
       let start = 0
       for (const range of mesh.userData.ranges) {
-        if (groupByName ? range.name === part.name : range === part) {
+        const samePart = groupByName
+          ? range.name === part.name && range.offset.every((v, i) => v === part.offset[i])
+          : range === part
+        if (samePart) {
           spans.push({ mesh, start, end: range.until })
           count += range.until - start
         }
@@ -508,7 +498,10 @@ export function makeExploded(parts, wheels) {
           bounds.min.x < 0 === mode.startsWith('front')
       } else {
         mesh.visible =
-          (installed[mesh.name] ?? true) && (mode === 'all' || systems[mode].includes(mesh.name))
+          (installed[mesh.name] ?? true) &&
+          (mode === 'all' ||
+            systems[mode].includes(mesh.name) ||
+            (mode === 'liftgate' && mesh.userData.ranges[0].onGate === true))
       }
       if (!mesh.visible) continue
       spread(mesh, amount)

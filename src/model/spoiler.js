@@ -146,8 +146,10 @@ export function addSpoiler(kit, optics) {
   lacquer.color.set(0x131519)
   lacquer.envMapIntensity = 0.86
   kit.section('hatch', () => {
-    addBladeSides(kit, lacquer)
-    addWing(kit, optics, lacquer)
+    kit.assembly('gateSpoiler', () => {
+      addBladeSides(kit, lacquer)
+      addWing(kit, optics, lacquer)
+    })
   })
 }
 
@@ -206,16 +208,18 @@ function addWing(kit, optics, lacquer) {
       })
     strip(material, edge(-h), edge(h))
   }
-  lens(0.182, 0.012, 0.01, m.black)
-  lens(0.165, 0.009, 0.009, optics.tail)
-  for (let i = -8; i <= 8; i++) {
-    const w = Math.abs(i * 0.019)
-    optics.guide.userData.emitters.push([lip(w) + 0.004, deck(w) - 0.026, i * 0.019])
-    kit.box(
-      optics.guide,
-      [lip(w) - 0.008, deck(w) - 0.026, i * 0.019],
-      [0.002, 0.009, 0.013],
-      0.0007,
-    )
-  }
+  kit.assembly('gateStopLamp', () => {
+    lens(0.182, 0.012, 0.01, m.black)
+    lens(0.165, 0.009, 0.009, optics.tail)
+    for (let i = -8; i <= 8; i++) {
+      const w = Math.abs(i * 0.019)
+      optics.guide.userData.emitters.push([lip(w) + 0.004, deck(w) - 0.026, i * 0.019])
+      kit.box(
+        optics.guide,
+        [lip(w) - 0.008, deck(w) - 0.026, i * 0.019],
+        [0.002, 0.009, 0.013],
+        0.0007,
+      )
+    }
+  })
 }

@@ -1,3 +1,4 @@
+import { rear } from './liftgate.js'
 import { addDoorSkins } from './doors'
 import { at, batchParts, makeKit, mix, samples } from './parts'
 import { addRear } from '../pearlRear'
@@ -25,19 +26,6 @@ const front = (y, z) =>
     [1.047, -2.143],
   ]) +
   0.164 * (Math.abs(z) / 0.82) ** 3.6
-const rear = (y, z) =>
-  at(y, [
-    [0.25, 2.145],
-    [0.39, 2.25],
-    [0.5, 2.262],
-    [0.58, 2.23],
-    [0.67, 2.214],
-    [1.12, 2.235],
-    [1.29, 2.225],
-    [1.57, 1.8666],
-  ]) -
-  0.036 * (Math.abs(z) / 0.87) ** 2 -
-  0.037 * (Math.abs(z) / 0.87) ** 12
 const nose = front(1.047, 0.82)
 const belt = (x) =>
   at(x, [
@@ -148,12 +136,17 @@ function shell(k) {
   const { grid, strip, line, m, box, patch } = k
   const row = (f, w, y) => samples(54, (u) => [f(y, (2 * u - 1) * w), y, (2 * u - 1) * w])
   const cap = (f, w, ys, split) => {
-    for (let j = 1; j < ys.length; j++)
-      strip(ys[j] <= split ? m.gloss : m.paint, row(f, w, ys[j - 1]), row(f, w, ys[j]))
+    for (let j = 1; j < ys.length; j++) {
+      const mesh = strip(ys[j] <= split ? m.gloss : m.paint, row(f, w, ys[j - 1]), row(f, w, ys[j]))
+      mesh.userData.assembly = 'inspectionBacking'
+    }
   }
   cap(front, 0.82, levels, 0.405)
   cap(rear, 0.87, levels.filter((h) => h <= 0.705), 0.522)
-  box(m.black, [0, 0.313, 0], [4.14, 0.136, 1.234], 0.04)
+  // Opaque fill used only for the assembled car. In inspection the actual
+  // floor stampings, sill flanges and open wheel housings take its place.
+  const floor = box(m.black, [0, 0.313, 0], [4.14, 0.136, 1.234], 0.04)
+  floor.userData.assembly = 'inspectionBacking'
   for (const s of [-1, 1]) {
     // Split side panels at the wheel openings. Continue above both arches.
     const panel = (x, y, off = 0) => [x, y, s * (side(x, y) + off)]
@@ -176,6 +169,10 @@ function shell(k) {
           return panel(mix(...edges(y)[n], u), y)
         })
         if (mat === m.paint) sheet.geometry.userData.fender = true
+        sheet.userData.assembly =
+          n === 2
+            ? mat === m.paint ? 'rearBumperCorner' : 'rearBumperCover'
+            : mat === m.paint ? 'frontBumperCover' : 'frontBumperValance'
       }
       part(m.gloss, levels.slice(0, joints + 1))
       part(m.paint, levels.slice(joints, levels.indexOf(crown) + 1))
@@ -198,14 +195,17 @@ function shell(k) {
           return panel(x + width * Math.cos(a), y + width * Math.max(0, Math.sin(a)), d)
         })
       const inner = contour.map(([x, y]) => [x, y, s * 0.594])
-      strip(m.black, inner, ring(0, 0.009))
-      patch(m.black, inner)
-      strip(m.gloss, ring(0, 0.009), ring(0.022, 0.021))
-      strip(m.gloss, ring(0.022, 0.021), ring(0.068, 0.011))
-      strip(m.dark, ring(0.068, 0.011), ring(0.077, 0.001))
-      strip(m.paint, ring(0.077, 0.001), ring(0.109, -0.003))
-      strip(m.dark, ring(0, 0.009), ring(-0.004, -0.018))
-      line(m.dark, ring(0.073, 0.009), 0.003)
+      // Keep the trim, fixing lip, liner and mounting flange distinct even
+      // after material batching. They share the exact arch profile.
+      const arch = (mesh, name) => { mesh.userData.assembly = 'chassis' + name }
+      arch(strip(m.black, inner, ring(0, 0.009)), 'Liner')
+      patch(m.black, inner).userData.assembly = 'inspectionBacking'
+      arch(strip(m.gloss, ring(0, 0.009), ring(0.022, 0.021)), 'Flare')
+      arch(strip(m.gloss, ring(0.022, 0.021), ring(0.068, 0.011)), 'Flare')
+      arch(strip(m.dark, ring(0.068, 0.011), ring(0.077, 0.001)), 'Flare')
+      arch(strip(m.paint, ring(0.077, 0.001), ring(0.109, -0.003)), 'ArchFlange')
+      arch(strip(m.dark, ring(0, 0.009), ring(-0.004, -0.018)), 'Flare')
+      arch(line(m.dark, ring(0.073, 0.009), 0.003), 'ArchSeal')
     }
     // The seam between the painted bumper and quarter ends exactly at the
     // lamp tip. The first few millimetres tuck under the wheel arch trim.
@@ -227,7 +227,7 @@ function shell(k) {
       m.dark,
       [panel(1.805, 0.39, 0.018), panel(1.867, 0.355, 0.011)],
       [panel(1.795, 0.22, 0.001), panel(1.871, 0.232, 0.001)],
-    )
+    ).userData.assembly = 'chassisMudguard'
     // Flush fuel door. Its upper edge follows the beltline and its sides
     // lean aft with the adjoining rear door. Form the seam on the curved
     // skin itself, including the shallow rolled edge of the painted lid.

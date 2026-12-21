@@ -33,14 +33,6 @@ const profiles = [
     [1.047, 1.194],
   ],
 ]
-// Preserve each rigid subassembly when the door is batched by material.
-function component(kit, assembly, build) {
-  const start = kit.body.children.length
-  build()
-  for (let i = start; i < kit.body.children.length; i++)
-    kit.body.children[i].userData.assembly = assembly
-}
-
 const joint = [-0.83, 0.227, 1.11]
 const cutoff = 1.047
 const seam = (i, y) => at(y, profiles[i])
@@ -195,9 +187,10 @@ export function addDoorSkins(k, s, panel, levels, edges, nose, crown, outer) {
     span(i, 0.27, 0.405, m.gloss)
     span(i, 0.405, crown, m.paint)
     shoulder(i)
-    scuff(i)
+    k.assembly('chassisRockerEnd', () => scuff(i))
   }
   for (let i = 0; i < 2; i++) {
+    const thresholdStart = k.body.children.length
     span(i, 0.27, 0.31, m.gloss)
     const threshold = (y, z) => samples(22, (u) => [mix(seam(i, 0.31), seam(i + 1, 0.31), u), y, s * z])
     strip(m.black, threshold(0.27, 0.615), threshold(0.27, 0.857))
@@ -211,15 +204,17 @@ export function addDoorSkins(k, s, panel, levels, edges, nose, crown, outer) {
     box(m.dark, [center, 0.432, s * 0.724], [i ? 0.397 : 0.69, 0.021, 0.094], 0.009)
     for (const dz of [-0.019, 0, 0.019])
       box(m.seam, [center, 0.443, s * (0.725 + dz)], [i ? 0.353 : 0.641, 0.002, 0.002], 0)
+    for (const piece of k.body.children.slice(thresholdStart)) piece.userData.assembly = 'chassisThreshold'
     k.section(name(i, s), () => {
       span(i, 0.31, 0.405, m.gloss)
       span(i, 0.405, cutoff, m.paint)
       shoulder(i)
-      const rocker = scuff(i)
-      component(k, 'sideMolding', () => sideMolding(k, panel, i === 1))
+      let rocker
+      k.assembly('doorGarnish', () => { rocker = scuff(i) })
+      k.assembly('sideMolding', () => sideMolding(k, panel, i === 1))
       if (i === 1) {
         const badgeY = 0.534
-        component(k, 'awd', () => addAwdBadge(k, panel, s, seam(2, badgeY) - 0.125, badgeY))
+        k.assembly('awd', () => addAwdBadge(k, panel, s, seam(2, badgeY) - 0.125, badgeY))
       }
       // Narrow perimeter welds return from the outer skin into the door.
       const wall = (j, d = 0) => {
@@ -248,7 +243,7 @@ export function addDoorSkins(k, s, panel, levels, edges, nose, crown, outer) {
         ])
         strip(m.paint, p, back)
         line(m.seam, wall(j, 0.001), 0.0022)
-        line(m.black, back, 0.0045)
+        line(m.black, back, 0.0045).userData.assembly = 'doorEdgeSeal'
       }
       // Fit the edge latch to the slanted rear return of each door.
       const latch = (dy, t, d) => {
@@ -262,6 +257,7 @@ export function addDoorSkins(k, s, panel, levels, edges, nose, crown, outer) {
           [start, end].map((t) => latch(-height, t, depth)),
           [start, end].map((t) => latch(height, t, depth)),
         )
+      const latchStart = k.body.children.length
       plate(m.gunmetal, 0.034, 0.015, 0.422, 0.0012)
       plate(m.black, 0.011, 0, 0.377, 0.002)
       for (const dy of [-0.023, 0.023]) {
@@ -276,6 +272,7 @@ export function addDoorSkins(k, s, panel, levels, edges, nose, crown, outer) {
           ).slice(0, 6),
         )
       }
+      for (const piece of k.body.children.slice(latchStart)) piece.userData.assembly = 'doorLatch'
       const bottom = (d) => samples(24, (u) => panel(mix(seam(i, 0.31), seam(i + 1, 0.31), u), 0.31, d))
       strip(m.dark, bottom(0.016), bottom(-0.061))
       const beltline = (d) =>
@@ -291,7 +288,7 @@ export function addDoorSkins(k, s, panel, levels, edges, nose, crown, outer) {
       k.oval(m.paint, [x, y + 0.002, s * (z + 0.004)], [0.091, 0.034, 0.007])
       k.oval(m.dark, [x, y, s * (z + 0.009)], [0.077, 0.016, 0.008])
       // Black handle covers sit proud of the pearl-painted finger recess.
-      component(k, 'handle', () => {
+      k.assembly('handle', () => {
         for (const end of [-1, 1])
           k.oval(
             m.gloss,
@@ -302,8 +299,8 @@ export function addDoorSkins(k, s, panel, levels, edges, nose, crown, outer) {
         grip.rotation.z = 0.06
         box(m.gunmetal, [x + 0.066, y + 0.009, s * (z + 0.041)], [0.013, 0.005, 0.002], 0.001)
       })
-      if (i === 0) component(k, 'mirror', () => addMirror(k, s))
-      component(k, 'doorCard', () => liner(k, s, i, heights, rise))
+      if (i === 0) k.assembly('mirror', () => addMirror(k, s))
+      k.assembly('doorCard', () => liner(k, s, i, heights, rise))
     })
   }
   // Fixed, stepped door jambs and centre pillar. The dark inner edge follows
@@ -334,14 +331,17 @@ export function addDoorSkins(k, s, panel, levels, edges, nose, crown, outer) {
     if (j < 2) {
       for (const y of [0.55, 0.918]) {
         const x = seam(j, y)
-        box(m.paint, [x, y, s * 0.811], [0.06, 0.074, 0.045], 0.005)
-        box(m.gunmetal, [x + 0.013, y, s * 0.836], [0.033, 0.046, 0.009], 0.003)
+        k.assembly('doorHingeBase:' + name(j, s), () => {
+          box(m.paint, [x, y, s * 0.811], [0.06, 0.074, 0.045], 0.005)
+          box(m.gunmetal, [x + 0.013, y, s * 0.836], [0.033, 0.046, 0.009], 0.003)
+        })
       }
     }
     if (j > 0) {
       const y = latchHeight(j)
       const x = seam(j, y)
-      box(m.gunmetal, [x - 0.021, y, s * 0.8], [0.036, 0.056, 0.011], 0.004)
+      const striker = 'doorStriker:' + name(j - 1, s)
+      box(m.gunmetal, [x - 0.021, y, s * 0.8], [0.036, 0.056, 0.011], 0.004).userData.assembly = striker
       line(
         m.metal,
         [
@@ -351,7 +351,7 @@ export function addDoorSkins(k, s, panel, levels, edges, nose, crown, outer) {
           [x - 0.026, y + 0.016, s * 0.804],
         ],
         0.003,
-      )
+      ).userData.assembly = striker
     }
   }
 }
@@ -368,7 +368,8 @@ function liner(k, s, i, heights, rise) {
     })
   }
   const inset = (u, z) => section(u, z, 0.021)
-  strip(m.paint, inset(0, 0.805), inset(1, 0.805))
+  // In inspection the actual perforated inner pressing takes this sheet's place.
+  strip(m.paint, inset(0, 0.805), inset(1, 0.805)).userData.assembly = 'occlusion'
   const trim = (u, z, pad) => section(u, z, pad).slice(2)
   for (const n of [0, 1]) {
     strip(m.dark, trim(n, 0.807, 0.036), trim(n, 0.772, 0.054))
@@ -441,7 +442,7 @@ function rainGuard(kit, p, edge, depths) {
       p(x, y - depth * 0.21, 0.006),
     ]
   })
-  component(kit, 'visor', () => kit.loft(kit.m.visor, rows))
+  kit.assembly('visor', () => kit.loft(kit.m.visor, rows))
 }
 
 export function addDoorGlass(k, s, { side, aPillar, roofY, nose, upper }) {
@@ -530,13 +531,15 @@ export function addDoorGlass(k, s, { side, aPillar, roofY, nose, upper }) {
           glassXs.map((x) => p(x, glassLo(x), d)),
         )
       }
+      const frameStart = k.body.children.length
       trim(0.006)
       trim(-0.019)
       const cap = (x, d) => samples(11, (v) => p(x, mix(belt(x) + 0.006, upperEdge(x), v), d))
       for (const x of [joint[i], joint[i + 1]]) strip(m.black, cap(x, 0.006), cap(x, -0.019))
+      for (const piece of k.body.children.slice(frameStart)) piece.userData.assembly = 'doorFrame'
       for (const x of flanks) {
         strip(m.dark, cap(x, 0.006), cap(x, -0.019))
-        line(m.black, cap(x, 0.008), 0.004)
+        line(m.black, cap(x, 0.008), 0.004).userData.assembly = 'glassRun'
       }
       const contour = between(joint[i], joint[i + 1])
       strip(
@@ -548,35 +551,37 @@ export function addDoorGlass(k, s, { side, aPillar, roofY, nose, upper }) {
         m.black,
         contour.map((x) => topAt(x, 0.006)),
         0.006,
-      )
+      ).userData.assembly = 'doorEdgeSeal'
       line(
         m.gloss,
         xs.map((x) => baseAt(x, 0.007)),
         0.008,
-      )
+      ).userData.assembly = 'beltMolding'
       for (const h of [glassLo, glassHi]) {
         const row = (d) => glassXs.map((x) => p(x, h(x), d))
         strip(m.dark, row(0.006), row(-0.019))
-        line(m.black, row(0.007), 0.005)
+        line(m.black, row(0.007), 0.005).userData.assembly = 'glassRun'
       }
-      const pane = grid(glass, glassXs.length - 1, 8, (u, v) => {
-        const x = glassXs[Math.round(u * (glassXs.length - 1))]
-        return p(x, mix(glassLo(x), glassHi(x), v), 0.003)
-      })
-      pane.userData.assembly = 'doorPane'
-      if (!front) {
-        line(
-          m.black,
-          samples(10, (t) => p(mix(0.919, 0.929, t), mix(glassLo(0.919), glassHi(0.929), t), 0.008)),
-          0.008,
-        )
-      } else {
-        line(
-          m.black,
-          samples(10, (t) => p(-0.605, mix(glassLo(-0.605), glassHi(-0.605), t), 0.008)),
-          0.006,
-        )
+      // Split the continuous reflection at the actual division bar. Both
+      // panes retain the same bent glass profile and shared surface shader.
+      const cut = (v) => front ? -0.605 : mix(0.919, 0.929, v)
+      const point = (x, v, d) => p(x, mix(glassLo(x), glassHi(x), v), d)
+      for (const leading of [true, false]) {
+        const xs = leading
+          ? [...glassXs.filter((x) => x < cut(0)), cut(0)]
+          : [cut(1), ...glassXs.filter((x) => x > cut(1))]
+        const pane = grid(glass, xs.length - 1, 8, (u, v) => {
+          const index = Math.round(u * (xs.length - 1))
+          const x = index === (leading ? xs.length - 1 : 0) ? cut(v) : xs[index]
+          return point(x, v, 0.003)
+        })
+        pane.userData.assembly = front === leading ? 'fixedPane' : 'doorPane'
       }
+      line(
+        m.black,
+        samples(10, (v) => point(cut(v), v, 0.008)),
+        front ? 0.006 : 0.008,
+      ).userData.assembly = 'divisionBar'
     })
   // Fixed aft quarter light and floating roof trim remain with the body.
   function panel(mat, depth, rows) {

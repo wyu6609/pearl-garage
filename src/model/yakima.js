@@ -163,7 +163,7 @@ function buildTongue(group, material) {
   // Two-inch tongue, hitch pin and the molded tilt joint.
   box(black, [2.342, 0.232, 0], [0.404, 0.0505, 0.0505], 0.003)
   box(graphite, [2.39, 0.232, 0], [0.147, 0.061, 0.061], 0.004)
-  pin(steel, 'z', [2.173, 0.232, 0], 0.009, 0.115)
+  pin(steel, 'z', [2.173, 0.232, 0], 0.0079, 0.115)
   pin(red, 'z', [2.173, 0.232, 0.06], 0.013, 0.012)
   pin(black, 'z', [mast, axle, 0], 0.091, 0.111, 28)
   for (const s of sides) {

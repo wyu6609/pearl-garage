@@ -6,8 +6,16 @@ const tabs = {
   all: [
     'Whole car',
     ['lampLeft', 'Headlight'],
-    ['rearLampLeft', 'Tail lights'],
+    ['rearLampLeft', 'Tail light'],
+    ['frontLeft', 'Doors'],
     ['frontWheel', 'Wheels & brakes'],
+  ],
+  chassis: [
+    'Chassis',
+    ['frame', 'Frame'],
+    ['leftTrim', 'Trim'],
+    ['frontBumper', 'Bumpers'],
+    ['hitch', 'Hitch'],
   ],
   engine: ['Engine', ['engineCore', 'Inline four'], ['transaxle', 'eCVT']],
   hybrid: [
@@ -32,9 +40,20 @@ const transmission = [
   ['MG2', 'MG2'],
   ['powerSplit', 'Power split'],
 ]
-const tailLights = [
-  ['rearLampLeft', 'Left tail light'],
-  ['rearLampRight', 'Right tail light'],
+const bumpers = [
+  ['frontBumper', 'Front bumper'],
+  ['rearBumper', 'Rear bumper'],
+]
+const doors = [
+  ['frontLeft', 'Front L'],
+  ['frontRight', 'Front R'],
+  ['rearLeft', 'Rear L'],
+  ['rearRight', 'Rear R'],
+  ['liftgate', 'Liftgate'],
+]
+const trim = [
+  ['leftTrim', 'Left trim'],
+  ['rightTrim', 'Right trim'],
 ]
 const wheels = [
   ['frontWheel', 'Front wheel'],
@@ -45,7 +64,18 @@ const wheels = [
 
 const hints = {
   rearLampLeft: 'Left · Quarter panel and liftgate',
-  rearLampRight: 'Right · Quarter panel and liftgate',
+  chassis: 'Body rails · Side trim · Bumpers · Hitch',
+  frame: 'Unibody · Floor panels and crossmembers',
+  leftTrim: 'Left · Wheel arches and rocker trim',
+  rightTrim: 'Right · Wheel arches and rocker trim',
+  frontBumper: 'Front · Grille, absorber and impact beam',
+  rearBumper: 'Rear · Cover, reinforcement and reflectors',
+  hitch: 'CURT Class 3 · 2″ receiver · Welded construction',
+  frontLeft: 'Front left · Driver door',
+  frontRight: 'Front right · Passenger door',
+  rearLeft: 'Rear left · Door and quarter window',
+  rearRight: 'Rear right · Door and quarter window',
+  liftgate: 'Liftgate · Glass, frame and hardware',
   transaxle: 'P710 eCVT · Four parallel shafts',
   MG1: 'MG1 · Starter and generator',
   MG2: 'MG2 · Front traction motor',
@@ -86,7 +116,7 @@ export function ExplodedControls({ state, controls, stage, trigger }) {
   const { mode, amount, target, part } = state
   const level = Math.round(amount * 100)
   const group = state.group
-  const detail = [transmission, tailLights, wheels].find((items) =>
+  const detail = [transmission, doors, bumpers, trim, wheels].find((items) =>
     items.some(([id]) => id === mode),
   )
   const options = detail

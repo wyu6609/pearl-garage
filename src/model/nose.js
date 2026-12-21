@@ -1,6 +1,6 @@
 import { BufferAttribute, Color } from 'three'
 import { shape } from './surface.js'
-import { addHeadlamps } from './headlamps'
+import { addHeadlamps } from './headlamps.js'
 import { at, mix, samples } from './parts.js'
 
 // Fascia profiles are [distance from centre, height, relief] in millimetres.
@@ -8,6 +8,13 @@ import { at, mix, samples } from './parts.js'
 // creases in the painted cheeks and the rolled leading edge of the bumper.
 export function addNose(kit) {
   const { m, front, side, strip, grid, emblem } = kit
+  // Mark completed runs, not materials. Paint and gloss occur on multiple
+  // service parts and the garage still batches these by finish.
+  let first = kit.body.children.length
+  function mark(id) {
+    while (first < kit.body.children.length)
+      kit.body.children[first++].userData.assembly ??= 'frontBumper' + id
+  }
   const finish = (base, color, metalness, roughness) => {
     const material = base.clone()
     material.color.setHex(color)
@@ -133,6 +140,7 @@ export function addNose(kit) {
         [820, 1018, 3],
       ],
     )
+    mark('Header')
     sculpt(
       m.gloss,
       [
@@ -144,6 +152,7 @@ export function addNose(kit) {
         [467, 954, 35],
       ],
     )
+    mark('Garnish')
     sculpt(
       m.paint,
       [
@@ -162,6 +171,7 @@ export function addNose(kit) {
         [133, 946, 39],
       ],
     )
+    mark('Cover')
     plane(m.black, opening, 12)
     sculpt(m.dark, cut(radiator, 0.98, 0.902, 798, 12), cut(radiator, 0.986, 0.947, 798, 36))
     sculpt(
@@ -172,6 +182,7 @@ export function addNose(kit) {
     )
     const inside = cut(radiator, 1.006, 1.024, 798, 60)
     sculpt(graphite, lift(radiator, 59), inside)
+    mark('Grille')
     // The raised edge of the radiator opening is rolled rather than knife-sharp.
     const near = crest.map((p, i) => lerp(p, inside[i], 0.26))
     const far = crest.map((p, i) => lerp(p, cheek[i], 0.17))
@@ -267,7 +278,8 @@ export function addNose(kit) {
         return [x, y, s * (side(x, y) + 0.0038 * (1 - t))]
       }),
       0.00125,
-    )
+    ).userData.assembly = 'inspectionBacking'
+    mark('Cover')
     // The white bumper wraps around the black valance without a spike
     // at the outer tip. The sloping border follows the same crease as the vent.
     const roll = [
@@ -374,6 +386,7 @@ export function addNose(kit) {
     const inset = cut(mouth, 0.972, 0.78, 406, 48)
     sculpt(backing, shoulderLip, ledge)
     sculpt(m.dark, ledge, cut(mouth, 0.99, 0.934, 406, 69), inset)
+    mark('Valance')
     const duct = mouth
       .slice(0, 7)
       .reverse()
@@ -404,6 +417,7 @@ export function addNose(kit) {
         ],
       )
     }
+    mark('LowerGrille')
     // A satin bevel runs straight across the front. The raked end caps
     // tuck behind the black bumper at either end of the insert.
     const rim = [
@@ -436,8 +450,10 @@ export function addNose(kit) {
     sculpt(bright, foot, base)
     sculpt(m.dark, base, lift(foot, -90))
     sculpt(m.dark, end, lift(end, 28))
+    mark('Chin')
   }
   addHeadlamps(kit)
+  first = kit.body.children.length
 
   // Each SE row is a connected web. The narrow links between adjacent
   // cells widen into folded tabs above and below, half a cell out of phase
@@ -484,6 +500,7 @@ export function addNose(kit) {
       }
     }
   }
+  mark('Grille')
   // The heritage badge straddles one opening in the second row on the
   // driver's side. Positive Z runs left to right when facing the grille.
   const enamel = finish(m.gloss, 0xffffff, 0.16, 0.21)
@@ -510,6 +527,7 @@ export function addNose(kit) {
     medallion(enamel, (i - 1) * 31, 29.6, 30, 51.7, 2.6, 1.2, color)
   })
 
+  mark('Heritage')
   const mount = front(0.91, 0) - 0.064
   const ring = (offset, size) =>
     Array.from({ length: 41 }, (_, i) => {
@@ -523,6 +541,7 @@ export function addNose(kit) {
   strip(m.badge, ring(0.003, 1.1), ring(0.003, 1.05))
   strip(m.badgeInset, ring(0.003, 1.05), ring(-0.005, 0.98))
   emblem(mount, 0.91, 1.04, -1)
+  mark('Emblem')
 
   // Plain ribbed inserts on Pearl's SE. Follow the changing depth of
   // the corner, with a broad black return where it rolls into the fender.
@@ -582,6 +601,7 @@ export function addNose(kit) {
     const bezel = ring(0.114, 0.054, (d) => d - 3.1)
     const recess = ring(0.28, 0.15, () => 4)
     facet(m.paint, edge, rolled, reveal)
+    mark('Cover')
     facet(m.gloss, reveal, bezel, recess)
     sculpt(
       m.black,
@@ -601,5 +621,6 @@ export function addNose(kit) {
       sculpt(m.dark, rib(4, 5), rib(1.4, 9))
       sculpt(m.gloss, rib(1.4, 9), rib(-1.4, 9), rib(-3, 5))
     }
+    mark('SideInsert')
   }
 }

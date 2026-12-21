@@ -1,3 +1,4 @@
+import { addCurtHitch } from './model/curtHitch.js'
 import { addLettering } from './model/lettering'
 import { at, mix, samples } from './model/parts'
 import { addRearLamps } from './model/rearLamps.js'
@@ -25,7 +26,7 @@ function bumperCorner([x0, y0, z0], [x1, y1, z1], height = 0) {
 // All depths are measured from the curved rear skin, in metres. Positive Z is
 // left when viewed from behind. The hatch, lamps and valance share that datum.
 export function addRear(kit, optics, quarterRows) {
-  const { line, strip, grid, box, oval, m, emblem, rear } = kit
+  const { line, strip, grid, box, oval, m, emblem, rear, assembly } = kit
   const pt = (z, y, d = 0) => [rear(y, z) + d, y, z]
   const both = (fn) => {
     for (const s of [-1, 1]) fn(s)
@@ -123,7 +124,7 @@ export function addRear(kit, optics, quarterRows) {
   addCargo(kit, skin)
   gate(() => {
     press(skin.map((row) => symmetric(section(row))))
-    addLiner(kit, skin)
+    assembly('gateLiner', () => addLiner(kit, skin))
     const edge = skin.slice(2).map(([y, , , , z, d]) => [z, y, d + 0.002])
     both((s) => curve(m.seam, 0.0027, edge, s))
 
@@ -146,24 +147,26 @@ export function addRear(kit, optics, quarterRows) {
     ]
     const step = (h, d) => garnish.map(([z, hi, lo, depth]) => [z, mix(lo, hi, h), depth + d])
     const top = garnish.map(([z]) => [z, 1.29, 0.002])
-    loft(m.gloss, [
-      top,
-      step(1.09, -0.031),
-      step(1.02, -0.01),
-      step(0.97, -0.006),
-      step(0.86, -0.007),
-      step(0.83, -0.015),
-    ])
-    loft(m.paint, [
-      step(0.83, -0.015),
-      step(0.8, -0.013),
-      step(0.7, -0.009),
-      step(0.064, 0.007),
-      step(0, 0.006),
-      step(-0.022, -0.007),
-    ])
-    curve(m.seam, 0.0028, symmetric(step(0, 0.007)))
-    emblem(rear(1.173, 0) + 0.068, 1.173, 0.72, 1)
+    assembly('gateBrow', () => {
+      loft(m.gloss, [
+        top,
+        step(1.09, -0.031),
+        step(1.02, -0.01),
+        step(0.97, -0.006),
+        step(0.86, -0.007),
+        step(0.83, -0.015),
+      ])
+      loft(m.paint, [
+        step(0.83, -0.015),
+        step(0.8, -0.013),
+        step(0.7, -0.009),
+        step(0.064, 0.007),
+        step(0, 0.006),
+        step(-0.022, -0.007),
+      ])
+      curve(m.seam, 0.0028, symmetric(step(0, 0.007)))
+    })
+    assembly('gateEmblem', () => emblem(rear(1.173, 0) + 0.068, 1.173, 0.72, 1))
     // Housing and glass for the backup camera, hidden under the grab lip.
     const recess = m.paint.clone()
     recess.color.set(0xd2d2d1)
@@ -188,42 +191,48 @@ export function addRear(kit, optics, quarterRows) {
         [0.327, 1.103, 1.102, 0.065, 0.065],
       ]),
     )
-    box(m.black, pt(0.077, 1.095, 0.073), [0.021, 0.019, 0.032], 0.004)
-    oval(m.window, pt(0.077, 1.092, 0.085), [0.005, 0.007, 0.008])
-    addPlate(kit, 'rear')
+    assembly('gateCamera', () => {
+      box(m.black, pt(0.077, 1.095, 0.073), [0.021, 0.019, 0.032], 0.004)
+      oval(m.window, pt(0.077, 1.092, 0.085), [0.005, 0.007, 0.008])
+    })
+    assembly('gatePlate', () => addPlate(kit, 'rear'))
   })
 
   const { red, ruby } = optics
   addRearLamps(kit, optics)
   gate(() => {
-    addLettering(kit, rear)
+    assembly('gateBadge', () => addLettering(kit, rear))
 
-    // An uninterrupted rubber seal closes the lower glass edge.
-    curve(
-      m.black,
-      0.003,
-      symmetric([
-        [0, 1.29, 0.003],
-        [0.29, 1.29, 0.003],
-        [0.52, 1.29, 0.004],
-        [0.658, 1.29, 0.003],
-        [0.682, 1.29, 0.003],
-      ]),
-    )
-    // Rear glass wiper and pivot.
-    oval(m.black, pt(-0.046, 1.322, 0.019), [0.022, 0.019, 0.027])
-    curve(m.dark, 0.012, [
-      [-0.046, 1.322, 0.032],
-      [0.048, 1.352, 0.032],
-      [0.157, 1.361, 0.032],
-      [0.221, 1.361, 0.032],
-    ])
-    curve(m.black, 0.009, [
-      [0.031, 1.337, 0.024],
-      [0.157, 1.34, 0.024],
-      [0.284, 1.343, 0.024],
-      [0.437, 1.342, 0.024],
-    ])
+    assembly('gateGlassSeal', () => {
+      // An uninterrupted rubber seal closes the lower glass edge.
+      curve(
+        m.black,
+        0.003,
+        symmetric([
+          [0, 1.29, 0.003],
+          [0.29, 1.29, 0.003],
+          [0.52, 1.29, 0.004],
+          [0.658, 1.29, 0.003],
+          [0.682, 1.29, 0.003],
+        ]),
+      )
+    })
+    assembly('gateWiper', () => {
+      // Rear glass wiper and pivot.
+      oval(m.black, pt(-0.046, 1.322, 0.019), [0.022, 0.019, 0.027])
+      curve(m.dark, 0.012, [
+        [-0.046, 1.322, 0.032],
+        [0.048, 1.352, 0.032],
+        [0.157, 1.361, 0.032],
+        [0.221, 1.361, 0.032],
+      ])
+      curve(m.black, 0.009, [
+        [0.031, 1.337, 0.024],
+        [0.157, 1.34, 0.024],
+        [0.284, 1.343, 0.024],
+        [0.437, 1.342, 0.024],
+      ])
+    })
   })
   // One continuous bumper wraps from the hatch to the rear arches. Following
   // the shoulder around the corner keeps the white chamfer and the black
@@ -288,25 +297,27 @@ export function addRear(kit, optics, quarterRows) {
     ])
   const crown = flange(0, 0)
   const tuck = wrap((u, hi, mid, d) => [hi, d - 0.002 - 0.019 * clamp((0.75 - u) * 10)])
-  bumper(m.black, [tuck, crown])
-  const lip = flange(1, 0)
-  bumper(fascia, [crown, flange(0.035, 0.003), flange(0.11, 0.005), flange(0.17, 0.005)])
-  bumper(fascia, [flange(0.17, 0.005), flange(0.52, 0.002), flange(0.92, 0.001), lip])
-  const lower = (t, bulge) =>
-    wrap((u, hi, mid, d, e, f) => [
-      mix(mid, 0.355, t),
-      mix(e, f, t) + bulge * taper(u) -
-        0.01 * Math.sin(Math.PI * t) * clamp((0.78 - u) * 14),
+  assembly('rearBumperCover', () => {
+    bumper(m.black, [tuck, crown])
+    const lip = flange(1, 0)
+    bumper(fascia, [crown, flange(0.035, 0.003), flange(0.11, 0.005), flange(0.17, 0.005)])
+    bumper(fascia, [flange(0.17, 0.005), flange(0.52, 0.002), flange(0.92, 0.001), lip])
+    const lower = (t, bulge) =>
+      wrap((u, hi, mid, d, e, f) => [
+        mix(mid, 0.355, t),
+        mix(e, f, t) + bulge * taper(u) -
+          0.01 * Math.sin(Math.PI * t) * clamp((0.78 - u) * 14),
+      ])
+    const lowerEdge = lower(1, 0)
+    bumper(fascia, [lip, lower(0.04, -0.003), lower(0.15, -0.005)])
+    bumper(fascia, [lower(0.15, -0.005), lower(0.48, -0.002), lower(0.88, 0.002), lowerEdge])
+    bumper(m.gloss, [
+      lowerEdge,
+      wrap((u, hi, mid, d, e, f) => [0.336, f * 0.86]),
+      wrap((u, hi, mid, d, e, f) => [0.306, f * 0.48]),
+      wrap((u) => [0.276, mix(0.004, -0.002, taper(u))]),
     ])
-  const lowerEdge = lower(1, 0)
-  bumper(fascia, [lip, lower(0.04, -0.003), lower(0.15, -0.005)])
-  bumper(fascia, [lower(0.15, -0.005), lower(0.48, -0.002), lower(0.88, 0.002), lowerEdge])
-  bumper(m.gloss, [
-    lowerEdge,
-    wrap((u, hi, mid, d, e, f) => [0.336, f * 0.86]),
-    wrap((u, hi, mid, d, e, f) => [0.306, f * 0.48]),
-    wrap((u) => [0.276, mix(0.004, -0.002, taper(u))]),
-  ])
+  })
 
   // The painted corner and the black fascia share the same lower contour.
   // Loft directly to the lamp with a continuous reflection across the turn.
@@ -341,10 +352,12 @@ export function addRear(kit, optics, quarterRows) {
   const reveal = quarter.map(([[x, y, z]]) => [[x, y, z], [x - 0.012, y, z]])
   // Follow the side grid's winding from the arch towards the liftgate.
   for (const row of quarter) row.reverse()
-  for (const [material, rows] of [[m.paint, quarter], [m.black, reveal]]) {
-    bumper(material, rows)
-    bumper(material, rows.map(mirror))
-  }
+  assembly('rearBumperCorner', () => {
+    for (const [material, rows] of [[m.paint, quarter], [m.black, reveal]]) {
+      bumper(material, rows)
+      bumper(material, rows.map(mirror))
+    }
+  })
   // The lower hatch seal terminates just above the reflector sockets.
   const seam = [
     [0, 0.625, 0.055],
@@ -357,8 +370,10 @@ export function addRear(kit, optics, quarterRows) {
     [0.643, 0.687, 0.047],
     [0.662, 0.738, 0.037],
   ]
-  curve(m.gunmetal, 0.0035, symmetric(seam))
-  curve(m.black, 0.0028, symmetric(seam.map(([z, y, d]) => [z, y + 0.002, d + 0.002])))
+  assembly('rearBumperSeal', () => {
+    curve(m.gunmetal, 0.0035, symmetric(seam))
+    curve(m.black, 0.0028, symmetric(seam.map(([z, y, d]) => [z, y + 0.002, d + 0.002])))
+  })
 
   // The lower shield is satin charcoal, with a broad angled bevel and
   // a recessed black return behind the outside edge.
@@ -390,73 +405,61 @@ export function addRear(kit, optics, quarterRows) {
     valance(0.361, 2.267, 0.694),
   ]
   const shield = pressing.map((row) => symmetric(row).map(([z, y, d]) => pt(z, y, d)))
-  surface(graphite, shield.slice(0, 5))
-  surface(graphite, shield.slice(4, 9))
-  surface(graphite, shield.slice(8))
-  loft(m.gloss, [
-    pressing.at(-1),
-    valance(0.341, 2.252, 0.641),
-    valance(0.321, 2.222, 0.572),
-    valance(0.303, 2.201, 0.533),
-  ])
-  both((s) => {
-    const edge = pressing.map((row) => row.at(-1))
-    const hem = (w, offset) => edge.map(([z, y, d]) => pt(s * (z + w), y, d + offset))
-    surface(graphite, [hem(0, 0), hem(0.008, -0.005), hem(0.012, -0.014)])
-    strip(m.black, hem(0.012, -0.014), hem(0.02, -0.052))
+  assembly('rearBumperValance', () => {
+    surface(graphite, shield.slice(0, 5))
+    surface(graphite, shield.slice(4, 9))
+    surface(graphite, shield.slice(8))
+    loft(m.gloss, [
+      pressing.at(-1),
+      valance(0.341, 2.252, 0.641),
+      valance(0.321, 2.222, 0.572),
+      valance(0.303, 2.201, 0.533),
+    ])
+    both((s) => {
+      const edge = pressing.map((row) => row.at(-1))
+      const hem = (w, offset) => edge.map(([z, y, d]) => pt(s * (z + w), y, d + offset))
+      surface(graphite, [hem(0, 0), hem(0.008, -0.005), hem(0.012, -0.014)])
+      strip(m.black, hem(0.012, -0.014), hem(0.02, -0.052))
+    })
   })
-  // Pearl's black 2-inch receiver, cross tube and safety-chain loops.
-  box(m.dark, [2.071, 0.276, 0], [0.078, 0.08, 1.024], 0.009)
-  box(m.dark, [2.158, 0.232, 0], [0.226, 0.068, 0.068], 0.006)
-  box(m.gloss, [2.272, 0.232, 0], [0.018, 0.078, 0.078], 0.006)
-  box(m.black, [2.282, 0.232, 0], [0.004, 0.051, 0.051], 0.002)
-  both((s) =>
-    line(
-      m.dark,
-      [
-        [2.123, 0.221, 0],
-        [2.14, 0.211, s * 0.063],
-        [2.198, 0.21, s * 0.065],
-        [2.216, 0.223, s * 0.031],
-      ],
-      0.007,
-    ),
-  )
+  addCurtHitch(kit)
   both((s) => {
-    ribbon(
-      m.black,
-      [
-        [0.396, 0.614, 0.607, 0.055],
-        [0.425, 0.618, 0.576, 0.057],
-        [0.574, 0.618, 0.575, 0.055],
-        [0.625, 0.611, 0.574, 0.053],
-        [0.648, 0.585, 0.576, 0.05],
-      ],
-      s,
-    )
-    ribbon(
-      ruby,
-      [
-        [0.417, 0.609, 0.607, 0.058],
-        [0.431, 0.609, 0.585, 0.06],
-        [0.447, 0.609, 0.582, 0.061],
-        [0.591, 0.608, 0.582, 0.06],
-        [0.611, 0.6, 0.582, 0.058],
-        [0.621, 0.586, 0.583, 0.057],
-      ],
-      s,
-    )
-    ribbon(
-      red,
-      [
-        [0.429, 0.603, 0.601, 0.062],
-        [0.441, 0.604, 0.592, 0.063],
-        [0.578, 0.602, 0.59, 0.062],
-        [0.601, 0.594, 0.59, 0.06],
-        [0.607, 0.589, 0.588, 0.059],
-      ],
-      s,
-    )
+    assembly('rearBumperReflector', () => {
+      ribbon(
+        m.black,
+        [
+          [0.396, 0.614, 0.607, 0.055],
+          [0.425, 0.618, 0.576, 0.057],
+          [0.574, 0.618, 0.575, 0.055],
+          [0.625, 0.611, 0.574, 0.053],
+          [0.648, 0.585, 0.576, 0.05],
+        ],
+        s,
+      )
+      ribbon(
+        ruby,
+        [
+          [0.417, 0.609, 0.607, 0.058],
+          [0.431, 0.609, 0.585, 0.06],
+          [0.447, 0.609, 0.582, 0.061],
+          [0.591, 0.608, 0.582, 0.06],
+          [0.611, 0.6, 0.582, 0.058],
+          [0.621, 0.586, 0.583, 0.057],
+        ],
+        s,
+      )
+      ribbon(
+        red,
+        [
+          [0.429, 0.603, 0.601, 0.062],
+          [0.441, 0.604, 0.592, 0.063],
+          [0.578, 0.602, 0.59, 0.062],
+          [0.601, 0.594, 0.59, 0.06],
+          [0.607, 0.589, 0.588, 0.059],
+        ],
+        s,
+      )
+    })
     // Slightly oval, slash-cut stainless outlets with rolled lips. The
     // bevel starts beyond the rear skirt so the vapor origin stays fixed.
     const z = 0.611 * s
