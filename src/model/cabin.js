@@ -116,14 +116,33 @@ export function addCabin(kit, optics) {
     panel(m.gloss, 0.009, [
       [1.284, 1.496, 1.542],
       [1.48, 1.508, 1.552],
-      [1.678, 1.522, 1.563],
-      [end, 1.538, 1.569],
+      [1.601, 1.518, 1.562],
+      [1.618, 1.52, 1.582],
+      [1.704, 1.527, 1.583],
+      [1.79, 1.534, 1.586],
+      [end, 1.538, 1.57],
     ])
     grid(m.gloss, 8, 18, (u, v) => {
       const y = mix(1.29, 1.57, v)
       const x = dPillar(y) - u * (0.024 + 0.082 * v * v)
       return side(x, y, s, 0.007)
     })
+
+    // Short return seam between the rear roof cap and the pillar trim.
+    line(
+      m.seam,
+      [
+        ...samples(10, (t) => {
+          const x = mix(1.807, 1.631, t)
+          return side(x, roofY(x), s, 0.001)
+        }),
+        side(1.618, 1.62, s, 0.002),
+        side(1.612, 1.605, s, 0.002),
+        side(1.612, 1.593, s, 0.002),
+        side(1.618, 1.582, s, 0.007),
+      ],
+      0.0017,
+    )
 
     // Rounded flush rails taper into the painted roof at each end.
     grid(m.gloss, 40, 12, (t, v) => {

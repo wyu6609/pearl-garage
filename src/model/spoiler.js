@@ -1,124 +1,130 @@
-import { mix, samples } from './parts'
+import { mix, samples } from './parts.js'
 
-// Closed airfoil sections, swept from right to left. Separate end faces
-// preserve a sharp outside corner without flattening the rolled edges.
-function sweep(kit, finish, stations, section) {
-  const rows = stations.map((z) => section(z).map(([x, y]) => [x, y, z]))
-  kit.loft(finish, rows)
-}
-
-const both = (half) => [
-  ...half
+// Each station is a closed side profile. Mirror the stations so the two
+// tips, their bevels and the openings below them stay exactly symmetric.
+function sweep(kit, finish, half) {
+  const other = half
     .slice(1)
     .reverse()
-    .map((w) => -w),
-  ...half,
+    .map((row) => row.map(([x, y, z]) => [x, y, -z]))
+  kit.loft(finish, [...other, ...half])
+}
+
+// Sections in millimetres. Each row gives the distance off centre, the
+// front and rear of the upper surface, the heel and the lower front edge.
+// The saddle lands on the deck, then the blade bridges two open slots.
+// Only the outer ribs run forward along the edge of the roof.
+const blade = [
+  // z      front      tip        heel       base
+  [0, 1965, 1622, 2039, 1630, 2008, 1609, 1605],
+  [90, 1965, 1622, 2039, 1630, 2008, 1609, 1605],
+  [130, 1966, 1622, 2040, 1630, 2008, 1609, 1605],
+  [143, 1967, 1623, 2042, 1631, 2008, 1609, 1605],
+  [154, 1968, 1627, 2045, 1635, 2010, 1610, 1606],
+  [164, 1970, 1639, 2050, 1649, 2015, 1613, 1607],
+  [181, 1977, 1662, 2061, 1679, 2036, 1635, 1624],
+  [189, 1981, 1669, 2066, 1687, 2043, 1652, 1637],
+  [199, 1984, 1672, 2071, 1691, 2049, 1661, 1644],
+  [214, 1986, 1673, 2075, 1692, 2053, 1664, 1647],
+  [270, 1989, 1673, 2080, 1692, 2058, 1664, 1647],
+  [380, 1992, 1672, 2083, 1691, 2061, 1663, 1646],
+  [485, 1991, 1669, 2083, 1689, 2060, 1661, 1643],
+  [542, 1988, 1666, 2082, 1687, 2057, 1659, 1640],
+  [564, 1983, 1663, 2081, 1686, 2053, 1657, 1635],
+  [582, 1973, 1658, 2080, 1685, 2042, 1651, 1627],
+  [608, 1950, 1641, 2079, 1684, 2019, 1630, 1608],
+  [637, 1916, 1624, 2078, 1683, 1992, 1606, 1586],
+  [663, 1891, 1609, 2076, 1682, 1966, 1580, 1566],
+  [684, 1886, 1603, 2074, 1681, 1946, 1564, 1561],
+  [702, 1884, 1601, 2071, 1680, 1940, 1558, 1557],
+  [719, 1877, 1597, 2066, 1679, 1931, 1554, 1556],
+  [731, 1863, 1596, 2060, 1678, 1930, 1543, 1563],
+  [738, 1848, 1594, 2057, 1677, 1924, 1539, 1566],
+  [743, 1816, 1591, 2053, 1676, 1917, 1536, 1553],
+  [748, 1791, 1590, 2049, 1675, 1912, 1534, 1542],
+  [751, 1783, 1589, 2046, 1674, 1908, 1533, 1535],
+  [754, 1781, 1588, 2040, 1672, 1905, 1534, 1536],
+  [756, 1782, 1586, 2034, 1669, 1903, 1536, 1537],
+  [757, 1784, 1584, 2028, 1665, 1901, 1538, 1539],
 ]
-const smooth = (w, from, to) => {
-  const t = Math.min(1, Math.max(0, (w - from) / (to - from)))
-  return t * t * (3 - 2 * t)
+
+function bladeSection(row) {
+  const [z, front, low, tip, high, heel, bottom, base] = row.map((mm) => mm / 1000)
+  // The side rib starts nearly level with the belt of black D-pillar
+  // trim. It kicks up in a long diagonal, ending in a rolled back edge.
+  const ramp = Math.max(0, (z - 0.56) / 0.19)
+  const crown = (t, h) => [mix(front, tip, t), mix(low, high, h)]
+  return [
+    [front, base + 0.008],
+    [front, low - 0.006],
+    [front + 0.002, low - 0.002],
+    [front + 0.006, low],
+    crown(0.16, 0.15 - 0.047 * ramp),
+    crown(0.29, 0.32 - 0.065 * ramp),
+    crown(0.55, 0.61 - 0.06 * ramp),
+    crown(0.82, 0.9),
+    [tip - 0.012, high],
+    [tip - 0.005, high],
+    [tip - 0.001, high - 0.002],
+    [tip, high - 0.005],
+    [tip - 0.003, high - 0.013],
+    [tip - 0.009, high - 0.023],
+    [mix(tip, heel, 0.52), mix(high - 0.023, bottom, 0.57)],
+    [heel + 0.006, bottom + 0.001],
+    [heel, bottom],
+    [mix(front, heel, 0.42), mix(base, bottom, 0.26)],
+    [front + 0.011, base],
+    [front + 0.004, base + 0.002],
+  ].map(([x, y]) => [x, y, z])
 }
 
 export function addSpoiler(kit, optics) {
   const { m, rear, strip } = kit
   const lacquer = m.gloss.clone()
-  lacquer.color.set(0x0b0d10)
-  lacquer.envMapIntensity = 0.72
-  const root = (w) => rear(1.57, w) + 0.003 + 0.017 * smooth(w, 0.68, 0.733)
-  const lip = (w) => 2.053 - 0.043 * (w / 0.74) ** 2 - 0.032 * (w / 0.74) ** 10
-  const deck = (w) => 1.618 - 0.019 * (w / 0.74) ** 2
-  // Shorten both tiers and the lamp together, anchored to the curved hatch seam.
-  const reach = 0.68
-  const depthAt = (w, x) => mix(root(w), x, reach)
+  lacquer.name = 'Gloss black roof spoiler'
+  lacquer.color.set(0x131519)
+  lacquer.envMapIntensity = 0.86
+  const lip = (w) => 2.012 - 0.027 * (w / 0.73) ** 2 - 0.022 * (w / 0.73) ** 10
+  const deck = (w) => 1.611 - 0.016 * (w / 0.73) ** 2
 
-  // The mounting edge follows the top of the hatch glass. The underside
-  // extends farther down at the two corners and frames the centre lamp.
-  sweep(
-    kit,
-    lacquer,
-    both([
-      0, 0.09, 0.16, 0.185, 0.205, 0.224, 0.25, 0.31, 0.4, 0.5, 0.58, 0.63, 0.666, 0.68, 0.694,
-      0.708, 0.72, 0.73, 0.737, 0.742,
-    ]),
-    (z) => {
-      const w = Math.abs(z)
-      const a = root(w)
-      const x = lip(w)
-      const y = deck(w) - 0.006 * smooth(w, 0.735, 0.742)
-      const corner = smooth(w, 0.565, 0.734)
-      const low = 1.557 - 0.023 * smooth(w, 0.18, 0.224) - 0.002 * corner
-      // The lower seam follows the rake of the rear glass, regardless of reach.
-      const heel = mix(rear(low + 0.004, w) + 0.004, depthAt(w, x - 0.061), corner)
-      const section = [
-        [a, 1.57],
-        [a + 0.003, y - 0.009],
-        [a + 0.009, y - 0.003],
-        [a + 0.023, y],
-        [mix(a, x, 0.5), y + 0.002],
-        [x - 0.009, y + 0.001],
-        [x - 0.003, y],
-        [x, y - 0.004],
-        [x, y - 0.009],
-        [x - 0.004, y - 0.012],
-        [x - 0.009, y - 0.014],
-        [x - 0.012, y - 0.016],
-        [x - 0.015, y - 0.034],
-        [x - 0.019, y - 0.037],
-        [x - 0.028, y - 0.038],
-        [x - 0.044, low + 0.004],
-        [x - 0.054, low],
-      ].map(([depth, h]) => [depthAt(w, depth), h])
-      section.push([heel, low + 0.004])
-      return section
-    },
-  )
-
-  // Two genuine openings. The central saddle drops to the deck and the
-  // trailing edge sweeps back and up over the shoulders of the hatch.
-  // Set the rise independently of the overhang.
-  const riseScale = 0.84
-  const blade = (w) => 2.094 + 0.025 * smooth(w, 0.13, 0.26) - 0.044 * (w / 0.75) ** 5
-  const height = (w) => 1.644 + 0.059 * smooth(w, 0.132, 0.213) - 0.005 * (w / 0.75) ** 4
-  const spans = [
-    0, 0.042, 0.09, 0.12, 0.132, 0.142, 0.15, 0.16, 0.172, 0.185, 0.198, 0.21, 0.22, 0.236, 0.26,
-    0.33, 0.43, 0.51, 0.554, 0.583, 0.601, 0.617, 0.636, 0.66, 0.68, 0.706, 0.725, 0.74, 0.746,
-    0.75,
+  // Carry the deck down the rake of the glass and tuck the outer edges
+  // under the swept supports. The inset strip below the lip houses the lamp.
+  const widths = [
+    0, 0.09, 0.16, 0.185, 0.205, 0.224, 0.25, 0.31, 0.4, 0.5, 0.58, 0.63, 0.66, 0.68, 0.7, 0.716,
+    0.723, 0.728, 0.73,
   ]
-  sweep(kit, lacquer, both(spans), (z) => {
-    const w = Math.abs(z)
-    const outer = smooth(w, 0.495, 0.642)
-    const foot = Math.max(1 - smooth(w, 0.153, 0.218), outer)
-    const x = blade(w) - 0.007 * smooth(w, 0.74, 0.75)
-    const y = height(w) - 0.015 * smooth(w, 0.32, 0.75) - 0.008 * smooth(w, 0.735, 0.75)
-    // Wrap the outside edges forward alongside the roof, clear of the hinge.
-    const wrap = smooth(w, 0.706, 0.74)
-    const nose = mix(x - 0.112, root(w) + 0.01 - 0.076 * wrap, outer)
-    const bottom = mix(y - 0.042, deck(w) - 0.009, foot) - 0.029 * smooth(w, 0.725, 0.746)
-    const toe = mix(x - 0.044, lip(w) - 0.02, foot) + 0.044 * outer - 0.047 * wrap
-    // Round the end supports into the roofline instead of a straight ramp
-    // to the tips. Keep the open spans of the blade thin and level.
-    const shoulder = mix(bottom + 0.017, y - 0.043 + 0.006 * wrap, outer)
+  const deckSections = widths.map((w) => {
+    const shoulder = Math.max(0, (w - 0.58) / 0.15)
+    const x = lip(w)
+    const y = deck(w) - 0.007 * shoulder ** 6
+    // The leading edge swings down past the fixed trim when the hatch rises.
+    const relief = 0.016 * Math.max(0, Math.min(1, (w - 0.656) / 0.04))
+    const front = rear(1.57, w) + 0.003 + relief
+    const low = 1.555 - 0.021 * Math.min(1, Math.max(0, (w - 0.185) / 0.039)) + 0.006 * shoulder
+    const heel = rear(low + 0.004, w) + 0.004 + relief
     return [
-      [nose + 0.01 * wrap, bottom + 0.007],
-      [nose + 0.004, shoulder],
-      [mix(nose, x, 0.08), mix(shoulder, y, 0.14 + 0.33 * outer)],
-      [mix(nose, x, 0.19), mix(shoulder, y, 0.25 + 0.42 * outer)],
-      [mix(nose, x, 0.46), mix(shoulder, y, 0.5 + 0.36 * outer)],
-      [x - 0.032, y - 0.003],
-      [x - 0.012, y],
-      [x - 0.005, y],
-      [x - 0.001, y - 0.002],
-      [x, y - 0.006],
-      [x - 0.003, y - 0.016],
-      [x - 0.008, y - 0.025],
-      [x - 0.013, y - 0.028],
-      [mix(x - 0.023, toe + 0.028, outer), mix(y - 0.029, bottom + 0.02, outer)],
-      [toe + 0.01, bottom + 0.006],
-      [toe, bottom],
-      [nose + 0.012 + 0.034 * wrap, bottom],
-      [nose + 0.004 + 0.023 * wrap, bottom + 0.002],
-    ].map(([depth, h]) => [depthAt(w, depth), mix(deck(w), h, riseScale)])
+      [front, 1.57],
+      [front + 0.001, y - 0.014],
+      [front + 0.005, y - 0.006],
+      [front + 0.014, y - 0.002],
+      [mix(front, x, 0.55), y],
+      [x - 0.009, y + 0.001],
+      [x - 0.003, y],
+      [x, y - 0.003],
+      [x, y - 0.009],
+      [x - 0.004, y - 0.012],
+      [x - 0.009, y - 0.014],
+      [x - 0.0105, y - 0.016],
+      [x - 0.0105, y - 0.034],
+      [x - 0.013, y - 0.037],
+      [x - 0.026, y - 0.039],
+      [mix(heel, x - 0.026, 0.45), mix(low, y - 0.039, 0.34)],
+      [heel + 0.008, low],
+      [heel, low + 0.004],
+    ].map(([x, y]) => [x, y, w])
   })
+  sweep(kit, lacquer, deckSections)
+  sweep(kit, lacquer, blade.map(bladeSection))
 
   // The center lamp shares the taillights' powered lens and brighter LED
   // guides, so it stays lit across Hybrid's EV and gas phases.
@@ -127,7 +133,7 @@ export function addSpoiler(kit, optics) {
       samples(24, (t) => {
         const z = (2 * t - 1) * w
         const span = Math.abs(z)
-        return [depthAt(span, lip(span) - depth), deck(span) - 0.026 + dy, z]
+        return [lip(span) - depth, deck(span) - 0.026 + dy, z]
       })
     strip(material, edge(-h), edge(h))
   }
@@ -135,12 +141,12 @@ export function addSpoiler(kit, optics) {
   lens(0.165, 0.009, 0.009, optics.tail)
   for (let i = -8; i <= 8; i++) {
     const w = Math.abs(i * 0.019)
-    optics.guide.userData.emitters.push([depthAt(w, lip(w)) + 0.004, deck(w) - 0.026, i * 0.019])
+    optics.guide.userData.emitters.push([lip(w) + 0.004, deck(w) - 0.026, i * 0.019])
     kit.box(
       optics.guide,
-      [depthAt(w, lip(w) - 0.008), deck(w) - 0.026, i * 0.019],
-      [0.003 * reach, 0.009, 0.013],
-      0.001 * reach,
+      [lip(w) - 0.008, deck(w) - 0.026, i * 0.019],
+      [0.002, 0.009, 0.013],
+      0.0007,
     )
   }
 }
