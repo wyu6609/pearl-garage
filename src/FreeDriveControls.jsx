@@ -14,6 +14,7 @@ import { drawFreeNavigation } from './drive/freeNavigation.js'
 import { gpsErrorFrame } from './freeDrive.js'
 import { freeViews } from './freeLook.js'
 import './freeDrive.css'
+import { CrashTestHUD } from './CrashTestHUD'
 
 const driveKeys = new Set(['w', 'a', 's', 'd', 'arrowup', 'arrowleft', 'arrowdown', 'arrowright'])
 const clamp = (n) => Math.max(-1, Math.min(1, n))
@@ -38,6 +39,8 @@ export function FreeDriveControls({
   gpsFrame,
   remark,
   parking,
+  test,
+  staged,
 }) {
   const hud = useRef(null)
   const stick = useRef(null)
@@ -71,7 +74,13 @@ export function FreeDriveControls({
       const down = keys.has('s') || keys.has('arrowdown')
       const left = keys.has('a') || keys.has('arrowleft')
       const right = keys.has('d') || keys.has('arrowright')
-      viewer.freeInput(clamp(up - down + (drag?.gas ?? 0)), clamp(right - left + (drag?.turn ?? 0)))
+      // Two opposing keys are a brake command, including when reversing.
+      const brakeOnly = keys.has(' ') || (up && down)
+      viewer.freeInput(
+        clamp(up - down + (drag?.gas ?? 0)),
+        clamp(right - left + (drag?.turn ?? 0)),
+        brakeOnly,
+      )
     }
     function releaseDrive() {
       const id = drag?.id
@@ -83,9 +92,11 @@ export function FreeDriveControls({
     function releaseLook() {
       const id = look?.id
       const second = pinch?.id
+      viewer.freeLooking(false)
       look = null
       pinch = null
-      if (second !== undefined && overlay.hasPointerCapture(second)) overlay.releasePointerCapture(second)
+      if (second !== undefined && overlay.hasPointerCapture(second))
+        overlay.releasePointerCapture(second)
       if (id !== undefined && overlay.hasPointerCapture(id)) overlay.releasePointerCapture(id)
     }
     function stop() {
@@ -98,6 +109,15 @@ export function FreeDriveControls({
       const key = event.key.toLowerCase()
       const down = event.type === 'keydown'
       if (down && (event.metaKey || event.altKey || event.ctrlKey)) return
+      if (overlay.dataset.test && key !== 'tab') {
+        if (key === 'escape' || key === 'c' || key === 'v' || driveKeys.has(key)) {
+          event.preventDefault()
+          if (!down || event.repeat) return
+          if (key === 'escape') viewer.leaveCrashTest()
+          if (key === 'v' || key === 'c') viewer.toggleTestCamera()
+        }
+        return
+      }
       if (down && key === 'escape') {
         event.preventDefault()
         if (event.repeat) return
@@ -126,20 +146,28 @@ export function FreeDriveControls({
             : index - 1
           : (index + 1) % buttons.length
         buttons[next].focus({ preventScroll: true })
-      } else if (driveKeys.has(key)) {
+      } else if (
+        driveKeys.has(key) ||
+        (key === ' ' && (!down || !event.target.closest('button')))
+      ) {
         event.preventDefault()
         if (event.repeat) return
-        if (down) keys.add(key)
-        else keys.delete(key)
+        if (down) {
+          if (driveKeys.has(key) && event.target.closest('button'))
+            overlay.focus({ preventScroll: true })
+          keys.add(key)
+        } else keys.delete(key)
         send()
       }
     }
     function start(event) {
       if (
         event.button !== 0 ||
+        overlay.dataset.test ||
         overlay.dataset.parking === 'true' ||
         event.target.closest('button')
-      ) return
+      )
+        return
       const { left, top, width, height } = stage.current.getBoundingClientRect()
       // Assign a role at pointer-down, so crossing the middle of the screen
       // cannot interrupt the other finger. Mouse always looks; keys drive.
@@ -153,6 +181,7 @@ export function FreeDriveControls({
           overlay.setPointerCapture(pinch.id)
           return
         }
+        viewer.freeLooking(true)
         look = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false }
         overlay.setPointerCapture(look.id)
         return
@@ -205,7 +234,9 @@ export function FreeDriveControls({
         return
       }
       if (event.pointerId === look?.id) {
-        const tap = event.type === 'pointerup' && !look.moved &&
+        const tap =
+          event.type === 'pointerup' &&
+          !look.moved &&
           Math.hypot(event.clientX - look.x, event.clientY - look.y) < 4
         if (pinch) {
           // Continue looking with the remaining finger after a pinch.
@@ -216,7 +247,9 @@ export function FreeDriveControls({
         releaseLook()
         if (tap && !drag) viewer.toggleFreeMonitor(event)
       } else if (event.pointerId === drag?.id) {
-        const tap = event.type === 'pointerup' && !drag.moved &&
+        const tap =
+          event.type === 'pointerup' &&
+          !drag.moved &&
           Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 7
         releaseDrive()
         if (tap && !look) viewer.toggleFreeMonitor(event)
@@ -228,19 +261,34 @@ export function FreeDriveControls({
     window.addEventListener('blur', stop, { signal })
     window.addEventListener('pagehide', stop, { signal })
     document.addEventListener('visibilitychange', stop, { signal })
-    overlay.addEventListener('wheel', (event) => {
-      if (overlay.dataset.view !== 'cabin' || event.ctrlKey || event.metaKey) return
-      event.preventDefault()
-      const delta = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? overlay.clientHeight : 1)
-      viewer.freeZoom(Math.exp(-Math.max(-160, Math.min(160, delta)) * 0.0018))
-    }, { passive: false, signal })
+    overlay.addEventListener(
+      'wheel',
+      (event) => {
+        if (
+          overlay.dataset.test ||
+          overlay.dataset.view !== 'cabin' ||
+          event.ctrlKey ||
+          event.metaKey
+        )
+          return
+        event.preventDefault()
+        const delta =
+          event.deltaY *
+          (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? overlay.clientHeight : 1)
+        viewer.freeZoom(Math.exp(-Math.max(-160, Math.min(160, delta)) * 0.0018))
+      },
+      { passive: false, signal },
+    )
     overlay.addEventListener('pointerdown', start, { signal })
     overlay.addEventListener('pointermove', move, { signal })
     for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
       overlay.addEventListener(type, end, { signal })
     }
     // Block pull-to-refresh even when a second contact starts a browser gesture.
-    overlay.addEventListener('touchmove', (event) => event.preventDefault(), { passive: false, signal })
+    overlay.addEventListener('touchmove', (event) => event.preventDefault(), {
+      passive: false,
+      signal,
+    })
     overlay.addEventListener('contextmenu', (event) => event.preventDefault(), { signal })
     return () => {
       events.abort()
@@ -253,9 +301,11 @@ export function FreeDriveControls({
     }
   }, [controls, stage, trigger])
 
+  const testing = !!test
   useLayoutEffect(() => {
-    if (parking) cancelInputs.current?.()
-  }, [parking])
+    cancelInputs.current?.()
+    hud.current.focus({ preventScroll: true })
+  }, [parking, testing])
 
   const soundLabel = sound ? 'Mute sound' : 'Unmute sound'
   const canMap = !parking && gear !== 'R'
@@ -266,126 +316,173 @@ export function FreeDriveControls({
       ref={hud}
       className="free-drive-hud"
       data-view={preset}
+      data-test={test?.phase ?? ''}
       data-parking={parking}
       role="dialog"
       aria-modal="true"
-      aria-label="Free drive"
+      aria-label={testing ? 'Crash test' : 'Free drive'}
       aria-describedby="free-drive-help"
       tabIndex={-1}
     >
       <p className="orbit-keyboard" id="free-drive-help">
-        Hold and drag the mouse to look. Drive with WASD or the arrow keys. On touchscreens,
-        drag the upper half to look and the lower half for the analog stick. Both work together. In Cabin, pinch the top half or use the mouse wheel to zoom.
-        Up accelerates, down brakes then reverses, and left or right steers. Release to coast.
-        Press Home or reselect a view to center the camera. Press C for cabin or V to cycle views. Tap
-        the speedometer or press G for GPS. Follow the checkers for the circuit. Slalom and bay parking are left,
-        parallel parking is right. Reset repairs the car. Tap the cabin display to zoom in. Escape closes GPS or parks.
-      </p>
-      <div className="orbit-keyboard" role="status">
-        {gpsFrame != null &&
-          (gpsFrame < gpsErrorFrame ? 'Searching for GPS' : 'GPS not found. Map loading error.')}
-      </div>
-      {mapOpen && preset !== 'cabin' && <FreeMap frame={gpsFrame} />}
-      <div className="free-drive-top">
-        <div className="free-drive-title">
-          <Navigation2 size={17} aria-hidden="true" />
-          {parking ? 'Parking' : 'Free drive'}
-        </div>
-        {!parking && (
-          <div
-            className="free-drive-actions free-drive-views"
-            role="group"
-            aria-label="Camera view"
-          >
-            {Object.entries(freeViews).map(
-              ([key, label]) => (
-                <button
-                  type="button"
-                  key={key}
-                  aria-pressed={key === preset}
-                  title={label + (key === 'cabin' ? ' (C)' : ' (V to cycle)')}
-                  onClick={() => controls.current.setFreeView(key)}
-                >
-                  {label}
-                </button>
-              ),
-            )}
-          </div>
+        {test ? (
+          'Press V to switch cameras or Escape to return to Free Drive.'
+        ) : (
+          <>
+            Hold and drag the mouse to look. Drive with WASD or the arrow keys. On touchscreens,
+            drag the upper half to look and the lower half for the analog stick. Both work together.
+            In Cabin, pinch the top half or use the mouse wheel to zoom. Up accelerates, down brakes
+            then reverses, Space brakes and left or right steers. Release to coast. Press Home or
+            reselect a view to center the camera. Press C for cabin or V to cycle views. Tap the
+            speedometer or press G for GPS. Follow the checkers for the circuit. Slalom and bay
+            parking are left, parallel parking is right. Reset repairs the car. Tap the cabin
+            display to zoom in. Escape closes GPS or parks. Drive into the yellow crash test garage
+            left of the start, or use Crash test when stopped to line up.
+          </>
         )}
-        <div className="free-drive-actions">
-          <button
-            type="button"
-            aria-label={soundLabel}
-            title={soundLabel}
-            onClick={() => controls.current.toggleFreeSound()}
-          >
-            {sound ? <Volume2 size={18} /> : <VolumeX size={18} />}
-          </button>
-          {!parking && (
-            <button
-              type="button"
-              aria-label="Reset to start"
-              title="Reset to start"
-              onClick={() => controls.current.resetFreeDrive()}
-            >
-              <RotateCcw size={17} />
-            </button>
-          )}
-          <button
-            type="button"
-            className="free-drive-park"
-            title={parking ? 'Skip parking (Esc)' : 'Park (Esc)'}
-            onClick={() => controls.current.endFreeDrive()}
-          >
-            <CircleParking size={18} aria-hidden="true" />
-            {parking ? 'Skip' : 'Park'}
-          </button>
-        </div>
-      </div>
-      {remark && (
-        <div className="drive-remark" role="status" aria-atomic="true">
-          <b>{remark.speaker}</b>
-          <span>{remark.text}</span>
-        </div>
-      )}
-      <div className="free-drive-bottom">
-        <button
-          ref={gps}
-          type="button"
-          className="free-drive-speed"
-          disabled={!canMap}
-          aria-expanded={canMap ? mapOpen : undefined}
-          title={canMap ? gpsLabel + ' (G)' : undefined}
-          onClick={() => controls.current.toggleFreeMonitor()}
-        >
-          <b>{Math.round(mph)}</b> mph <span>{gear}</span>
-          {canMap &&
-            (mapOpen ? (
-              <X size={18} aria-label={gpsLabel} />
-            ) : (
-              <Map size={17} aria-label={gpsLabel} />
-            ))}
-        </button>
-        {!parking &&
-          (preset === 'cabin' && gear === 'R' ? (
+      </p>
+      {test ? (
+        <CrashTestHUD test={test} controls={controls} sound={sound} soundLabel={soundLabel} />
+      ) : (
+        <>
+          <div className="orbit-keyboard" role="status">
+            {gpsFrame != null &&
+              (gpsFrame < gpsErrorFrame
+                ? 'Searching for GPS'
+                : 'GPS not found. Map loading error.')}
+          </div>
+          {mapOpen && preset !== 'cabin' && <FreeMap frame={gpsFrame} />}
+          <div className="free-drive-top">
+            <div className="free-drive-title">
+              <Navigation2 size={17} aria-hidden="true" />
+              {parking ? 'Parking' : 'Free drive'}
+            </div>
+            {!parking && (
+              <div
+                className="free-drive-actions free-drive-views"
+                role="group"
+                aria-label="Camera view"
+              >
+                {Object.entries(freeViews).map(([key, label]) => (
+                  <button
+                    type="button"
+                    key={key}
+                    aria-pressed={key === preset}
+                    title={label + (key === 'cabin' ? ' (C)' : ' (V to cycle)')}
+                    onClick={() => controls.current.setFreeView(key)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            )}
             <div className="free-drive-actions">
               <button
                 type="button"
-                className="free-drive-monitor"
-                aria-pressed={monitor}
-                onClick={() => controls.current.toggleFreeMonitor()}
+                aria-label={soundLabel}
+                title={soundLabel}
+                onClick={() => controls.current.toggleFreeSound()}
               >
-                {monitor ? <Minimize2 size={17} /> : <Scan size={17} />}
-                {monitor ? 'Back to cabin' : 'Rear camera'}
+                {sound ? <Volume2 size={18} /> : <VolumeX size={18} />}
+              </button>
+              {!parking && (
+                <button
+                  type="button"
+                  aria-label="Reset to start"
+                  title="Reset to start"
+                  onClick={() => controls.current.resetFreeDrive()}
+                >
+                  <RotateCcw size={17} />
+                </button>
+              )}
+              <button
+                type="button"
+                className="free-drive-park"
+                title={parking ? 'Skip parking (Esc)' : 'Park (Esc)'}
+                onClick={() => controls.current.endFreeDrive()}
+              >
+                <CircleParking size={18} aria-hidden="true" />
+                {parking ? 'Skip' : 'Park'}
               </button>
             </div>
-          ) : (
-            <div className="free-drive-help" aria-hidden="true">
-              <span>Drag to look · Arrows to drive{preset === 'cabin' && ' · Scroll to zoom'}</span>
-              <span>{preset === 'cabin' ? 'Top to look or pinch · Bottom to drive' : 'Drag top to look · Bottom to drive'}</span>
+          </div>
+          {remark && (
+            <div className="drive-remark" role="status" aria-atomic="true">
+              <b>{remark.speaker}</b>
+              <span>{remark.text}</span>
             </div>
-          ))}
-      </div>
+          )}
+          <div className="free-drive-bottom">
+            <div className="lab-approach">
+              <button
+                ref={gps}
+                type="button"
+                className="free-drive-speed"
+                disabled={!canMap}
+                aria-expanded={canMap ? mapOpen : undefined}
+                title={canMap ? gpsLabel + ' (G)' : undefined}
+                onClick={() => controls.current.toggleFreeMonitor()}
+              >
+                <b>{Math.round(mph)}</b> mph <span>{gear}</span>
+                {canMap &&
+                  (mapOpen ? (
+                    <X size={18} aria-label={gpsLabel} />
+                  ) : (
+                    <Map size={17} aria-label={gpsLabel} />
+                  ))}
+              </button>
+              {!parking &&
+                !monitor &&
+                gear !== 'R' &&
+                (staged ? (
+                  <div className="lab-hint" role="status">
+                    Drive forward to start
+                  </div>
+                ) : (
+                  mph === 0 && (
+                    <button
+                      type="button"
+                      className="lab-shortcut"
+                      title="Line up outside the crash test garage"
+                      onClick={() => {
+                        cancelInputs.current?.()
+                        hud.current.focus({ preventScroll: true })
+                        controls.current.stageCrashTest()
+                      }}
+                    >
+                      <i className="lab-target" aria-hidden="true" /> Crash test
+                    </button>
+                  )
+                ))}
+            </div>
+            {!parking &&
+              (preset === 'cabin' && gear === 'R' ? (
+                <div className="free-drive-actions">
+                  <button
+                    type="button"
+                    className="free-drive-monitor"
+                    aria-pressed={monitor}
+                    onClick={() => controls.current.toggleFreeMonitor()}
+                  >
+                    {monitor ? <Minimize2 size={17} /> : <Scan size={17} />}
+                    {monitor ? 'Back to cabin' : 'Rear camera'}
+                  </button>
+                </div>
+              ) : (
+                <div className="free-drive-help" aria-hidden="true">
+                  <span>
+                    Drag to look · Arrows to drive{preset === 'cabin' && ' · Scroll to zoom'}
+                  </span>
+                  <span>
+                    {preset === 'cabin'
+                      ? 'Top to look or pinch · Bottom to drive'
+                      : 'Drag top to look · Bottom to drive'}
+                  </span>
+                </div>
+              ))}
+          </div>
+        </>
+      )}
       <div ref={stick} className="free-drive-stick" aria-hidden="true" hidden>
         <i />
       </div>

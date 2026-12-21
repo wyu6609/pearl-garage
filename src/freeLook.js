@@ -16,9 +16,14 @@ export function freeLookAt(preset) {
 export function panFreeCamera(look, preset, dx, dy, width, height) {
   if (!(width > 0 && height > 0)) return
   if (preset === 'chase') {
-    const a = look.azimuth - (dx * Math.PI * 1.5) / width
+    // Scale by the usable drag length. A phone in portrait should not
+    // whip through a quarter turn on a short thumb movement.
+    const reach = Math.max(width, 0.64 * height)
+    const a = look.azimuth - (dx * Math.PI * 1.42) / reach
     look.azimuth = Math.atan2(Math.sin(a), Math.cos(a))
-    look.elevation = Math.max(-0.26, Math.min(0.65, look.elevation + dy / height))
+    const rise = dy / Math.max(height, 0.55 * width)
+    look.elevation = Math.max(-0.27, Math.min(0.61, look.elevation + rise))
+    look.idle = 0
   } else {
     look.azimuth += (dx * Math.PI * 1.12) / width
     look.elevation += (dy * 1.7) / height

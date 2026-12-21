@@ -27,36 +27,92 @@ export function freeCockpit(camera, car, dt) {
   }
 }
 
-// Keep the body close to the world origin. The repeating studio floor moves
-// under it, so neither camera precision nor travel is limited by the map.
+// Keep the orbit independent of steering. Hold a deliberate glance until
+// the player lets go and moves off, then return by the shorter arc.
+function chaseOrbit(car, dt, portrait) {
+  const { clamp, smoothstep } = T.MathUtils
+  const { look, yaw } = car
+  const speed = Math.abs(car.speed)
+  if (look && !car.reduced) {
+    if (car.looking) look.idle = 0
+    else if (speed > 0.8 && (look.azimuth || look.elevation)) {
+      // Ease in and out after a brief hold. Use the ratio of successive
+      // samples of (1 + t) exp(-t) so a slow frame never jumps ahead.
+      const start = (look.idle ?? 0) - 0.42
+      look.idle = (look.idle ?? 0) + dt
+      const t = Math.max(0, start) * 6.4
+      const next = Math.max(0, start + dt) * 6.4
+      const decay = next > 18 ? 0 : ((1 + next) / (1 + t)) * Math.exp(t - next)
+      look.azimuth *= decay
+      look.elevation *= decay
+    }
+  }
+
+  // Dampen changes relative to the vehicle heading. A small look into the
+  // bend keeps the upcoming lane visible when the rear axle starts turning.
+  const pace = car.reduced ? 0 : smoothstep(speed, 1, 17)
+  // Only at the starting line, include the test bay on narrow screens.
+  const starting = car.gear === 'P' && !car.parking && !car.distance && !speed && !car.x && !car.z
+  const preview = starting ? Math.sqrt(portrait) * 0.27 : 0
+  if (!car.follow || car.follow.look !== look) {
+    car.follow = { look, yaw, lead: preview, pace }
+  }
+  const follow = car.follow
+  const turn = yaw - follow.yaw
+  follow.yaw = yaw
+  const steer = clamp((car.yawRate ?? 0) * 0.45, -0.31, 0.31) * smoothstep(car.speed, 1, 6)
+  follow.pace += (pace - follow.pace) * (1 - Math.exp(-dt * 3.4))
+  const tracking = 1 - Math.exp(-dt * 7)
+  follow.lead += (preview + steer - follow.lead) * tracking
+  // Integral of a constant turn over this frame, including heading wraps.
+  if (dt > 0) follow.lead -= Math.atan2(Math.sin(turn), Math.cos(turn)) * tracking / (7 * dt)
+  if (car.reduced) {
+    follow.lead = 0
+    follow.pace = 0
+  }
+  car.chase = yaw + follow.lead
+  return follow
+}
+
+// Aim above the vehicle for a clear view of the next stretch of road.
+// Keep the wheels above the speedometer and widen the orbit for a side view.
 export function followPearl(camera, car, bikes, roof, dt) {
-  const rolling = T.MathUtils.smoothstep(Math.abs(car.speed), 0, 8)
-  const target = car.yaw - 0.55 * (1 - rolling)
-  const delta = target - car.chase
-  const damping = car.reduced ? 1 : 1 - Math.exp(-dt * 3.2)
-  car.chase += Math.atan2(Math.sin(delta), Math.cos(delta)) * damping
-  const angle = car.chase + (car.look?.azimuth ?? 0)
-  const h = 0.35 + 0.038 * rolling + (car.look?.elevation ?? 0)
-  const forward = -0.49 + 0.27 * rolling - 0.49 * bikes
-  const x = -forward * Math.cos(car.yaw)
-  const z = forward * Math.sin(car.yaw)
+  const { smoothstep, clamp, degToRad } = T.MathUtils
+  const portrait = 1 - smoothstep(camera.aspect, 0.42, 1.24)
+  const { pace, lead } = chaseOrbit(car, dt, portrait)
+  const pan = car.look?.azimuth ?? 0
+  const tilt = car.look?.elevation ?? 0
+  const angle = car.chase + pan
+  const pixels = camera.userData.viewportHeight ?? 800
+  const short = 1 - smoothstep(pixels, 550, 740)
+  const h = 0.39 + 0.118 * portrait - 0.023 * pace - 0.038 * short + tilt
+  // Reserve the turn angle so steering alone cannot pump the zoom on phones.
+  const side = Math.max(0.26, Math.abs(Math.sin(lead + pan)))
+  const halfLength = 2.32 + 0.4 * bikes
+  const aim = 0.26 + 0.43 * bikes
+  const x = aim * Math.cos(car.yaw)
+  const z = -aim * Math.sin(car.yaw)
+  const y = 0.65 + 0.1 * roof
   const span = Math.max(
-    5.45 + 0.5 * rolling + 0.68 * bikes + 0.29 * roof,
-    (4.64 + 0.86 * bikes + 0.59 * (1 - rolling)) / camera.aspect,
+    8.4 + 0.64 * pace + 0.94 * bikes + 0.25 * roof,
+    (4.37 + 0.5 * bikes + (2.27 + 0.51 * bikes) * side) / camera.aspect,
   )
-  camera.fov = 36
+  camera.fov = 40 + 20 * portrait
   camera.zoom = 1
   camera.near = 0.045
-  camera.far = 145
-  // Leave room around the car on both axes without changing the lens or chase angle.
-  const radius = (1.28 * span) / (2 * Math.tan((Math.PI * camera.fov) / 360))
-  const y = 0.64 + 0.12 * roof
-  camera.position.set(
-    x + radius * Math.cos(angle) * Math.cos(h),
-    y + radius * Math.sin(h),
-    z - radius * Math.sin(angle) * Math.cos(h),
-  )
+  camera.far = 160
+  const halfFov = Math.tan(degToRad(camera.fov / 2))
+  const radius = span / (2 * halfFov)
+  const distance = radius * Math.cos(h)
+  const height = radius * Math.sin(h)
+  camera.position.set(x + distance * Math.cos(angle), y + height, z - distance * Math.sin(angle))
   camera.lookAt(x, y, z)
+  const hud = pixels <= 480 ? 65 : 120
+  const bottom = clamp(1 - hud / pixels, 0.73, 0.865)
+  const rear = Math.atan2(height + y - 0.18, distance - halfLength) - h
+  const offset = (0.31 + pace * 0.04) * (1 - smoothstep(Math.abs(pan) + Math.abs(tilt), 0, 1.25))
+  const clearance = Math.atan((2 * bottom - 1) * halfFov) - rear
+  camera.rotateX(Math.min(Math.atan(offset * halfFov), clearance))
   camera.updateProjectionMatrix()
 }
 

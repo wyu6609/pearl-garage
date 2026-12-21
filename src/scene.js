@@ -1,3 +1,4 @@
+import { makeCrashStage } from './model/crashStage.js'
 import * as THREE from 'three'
 import { panelPose, introRackTilt, seatedAt, startAt, roadMix } from './drive/entrance.js'
 import { engineMix } from './drive/trip.js'
@@ -192,7 +193,8 @@ export function createScene(canvas) {
   const scene = new THREE.Scene()
   const vehicle = new THREE.Group()
   const camera = new THREE.PerspectiveCamera(17.7, 1, 0.024, 60)
-  let practice,
+  let stage,
+    practice,
     damage,
     updateDriver,
     rack,
@@ -309,6 +311,7 @@ export function createScene(canvas) {
     return null
   }
   const dispose = () => {
+    stage?.dispose()
     damage?.dispose()
     if (practice) {
       scene.remove(practice.root)
@@ -480,6 +483,15 @@ export function createScene(canvas) {
       camera.userData.viewportHeight = height
       camera.updateProjectionMatrix()
     }
+    const test = free?.test
+    if (test) {
+      rackTime = roofTime = passengerTime = rackTilt = 0
+      view = 'exterior'
+    } else if (stage) {
+      stage.dispose()
+      stage = null
+    }
+    cargo.setVisible(!test)
     const intro = drive?.intro
     const walking = intro && intro.time < seatedAt
     const road = intro ? roadMix(intro.time, intro.parking) : Number(!!drive)
@@ -528,7 +540,7 @@ export function createScene(canvas) {
     if (roofTime && !roofKit) roofKit = makeRoofKit(body)
     roofKit?.(roofTime, roofKind, tentDeploy, boxLid)
     // The driver looks into the corner. World heading can make many full turns.
-    const pilot = free
+    const pilot = free && !test
       ? {
           ...free,
           yaw: free.steer,
@@ -544,8 +556,8 @@ export function createScene(canvas) {
     if (free) free.selectorTravel = shift?.travel
     for (const glass of glazing) {
       const cabin = view === 'cabin'
-      glass.userData.studio.value = cabin ? 0 : 1 - road
-      glass.opacity = glass.userData.exteriorTint * (cabin && glass.transparent ? 0.26 : 1)
+      glass.userData.studio.value = cabin || test ? 0 : 1 - road
+      glass.opacity = glass.userData.exteriorTint * (glass.transparent ? (test ? 0.08 : cabin ? 0.26 : 1) : 1)
     }
     grid.visible = road < 1
     // Keep the half-metre grid near the car after a long trip, with the
@@ -580,7 +592,7 @@ export function createScene(canvas) {
     }
     // The garage, Drive and inspection all share the original batches.
     // Restore them before any other view can consume this run's meshes.
-    if (free?.hits?.length) {
+    if (!test && free?.hits?.length) {
       if (!damage) {
         damage = makeCrashDamage(carParts)
         scene.add(damage.root)
@@ -590,15 +602,29 @@ export function createScene(canvas) {
       damage.dispose()
       damage = null
     }
-    practice?.update(free)
-    tracks?.update(free)
+    practice?.update(test ? null : free)
+    tracks?.update(test ? null : free)
     if (tracks) tracks.mesh.material.opacity = 1 - returning
-    if (rearCamera && !free?.reverse) rearCamera.update(null)
+    if (rearCamera && (test || !free?.reverse)) rearCamera.update(null)
     shadow.position.y = drive ? 0.01 : 0
-    vehicle.rotation.y = free?.yaw ?? drive?.yaw ?? 0
-    wheels.userData.roll(free?.distance ?? drive?.wheelDistance ?? 0, free?.steer ?? 0, free)
     vehicle.visible = !exploded
     if (inspection) inspection.root.visible = !!exploded
+    if (test) {
+      grid.visible = false
+      vapor.update(5, 0)
+      vehicle.rotation.y = 0
+      stage ??= makeCrashStage(scene, body, wheels, carParts)
+      stage.update(camera, test, free.reduced)
+      fill.position.set(-1, 3, 5)
+      fill.intensity = 1.25
+      lights(false, false, 0, canvas.height, view, null, null, 0, false)
+      updateDashboard('off', 0, false, null)
+      mirrors.setRoad(null)
+      renderer.render(scene, camera)
+      return false
+    }
+    vehicle.rotation.y = free?.yaw ?? drive?.yaw ?? 0
+    wheels.userData.roll(free?.distance ?? drive?.wheelDistance ?? 0, free?.steer ?? 0, free)
     if (exploded) {
       grid.visible = false
       // Clear any lingering exhaust before drawing the isolated parts.

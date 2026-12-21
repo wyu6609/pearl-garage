@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Raycaster, Vector3 } from 'three'
+import { steeringAngle } from '../vehicleDynamics.js'
 import { makeKit, batchParts } from './parts.js'
 import { addWheelLiners } from './wheelLiners.js'
 import { chassisMotion } from './chassis.js'
@@ -48,8 +49,8 @@ test('each piece stays under the fender, clearing the tire at straight ahead and
         const x = Math.sign(p.x) * 1.345,
           side = Math.sign(p.z)
         assert.ok(Math.abs(p.z) < 0.8 && p.y >= 0.238 && p.y < 0.846)
-        const steer = x < 0 ? Math.atan(2.69 / 4.75) : 0
-        for (const sign of [-1, 0, 1]) {
+        const steer = x < 0 ? steeringAngle(0, -1) : 0
+        for (const sign of [-1, -0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75, 1]) {
           const a = steer * sign
           const turn = Math.atan2(Math.sin(a), Math.cos(a) - ((side * 0.805) / 2.69) * Math.sin(a))
           const dx = p.x - x,

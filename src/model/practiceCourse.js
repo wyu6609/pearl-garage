@@ -1,3 +1,5 @@
+import { makeCrashGarage } from './crashFacility.js'
+import { labEntry } from '../crashTest.js'
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { createCars } from '../drive/cars.js'
@@ -362,6 +364,9 @@ function makeCones(root) {
 export function makePracticeCourse() {
   const root = new T.Group()
   root.name = 'Driving practice'
+  const garage = makeCrashGarage()
+  garage.root.position.set(labEntry.x, 0, labEntry.z)
+  root.add(garage.root)
   addCircuit(root, paintedPlane, shade)
   root.add(parkingStreet(), parkedTraffic(), practiceLines())
   const moveCones = makeCones(root)
@@ -388,6 +393,9 @@ export function makePracticeCourse() {
     previousFade = fade
   }
   function dispose() {
+    garage.root.traverse(part => materials.delete(part.material))
+    root.remove(garage.root)
+    garage.dispose()
     root.traverse((part) => {
       if (part.isInstancedMesh) part.dispose()
       part.geometry?.dispose()

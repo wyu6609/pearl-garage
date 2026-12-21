@@ -58,6 +58,8 @@ import {
 } from './inspection'
 import './viewer.css'
 import { ExplodedControls } from './ExplodedControls'
+import { advanceCrashTest, createCrashTest, enteringLab, labApproach } from './crashTest.js'
+import { makeCrashAudio } from './crashAudio.js'
 import { FreeDriveControls } from './FreeDriveControls'
 import { advanceFreeDrive, beginFreePark, createFreeDrive, freeMapFrame } from './freeDrive.js'
 import { createLockFeedback } from './lockFeedback.js'
@@ -98,6 +100,8 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     if (effects) garage.chirp()
   })
   let free
+  let crashAudio
+  let testNumber = 0
   const assembly = createPanels(
     (key, open, duration, from) => {
       if (!drive && effects && !covered && inView && !document.hidden && garage.unlock())
@@ -198,6 +202,8 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
         monitor: free.monitor,
         gpsFrame: freeMapFrame(free),
         parking: !!free.parking,
+        test: free.test && { ...free.test, driverView: isDummyCamera(free) },
+        staged: free.staged,
       },
       rackCaption:
         carrier.boarding && !roof.busy ? carrier.caption : roof.caption || carrier.caption,
@@ -258,7 +264,14 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     const moving = assembly.step(time)
     if (carrier.boarding) feedback.cancel()
     const hazards = feedback.step(dt, assembly)
-    if (free) {
+    if (free?.test) {
+      const { test } = free
+      const tick = Math.floor(test.elapsed * 20)
+      const phase = test.phase
+      advanceCrashTest(test, dt)
+      crashAudio?.update(test)
+      if (phase !== test.phase || tick !== Math.floor(test.elapsed * 20)) publish()
+    } else if (free) {
       const before = Math.round(free.mph)
       const gear = free.gear
       const previousRemark = free.remark
@@ -270,7 +283,12 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
         free.parking.blend = ease(free.parking.pan)
       }
       free.load = free.brake ? -1 : free.throttle * 3
-      practiceFeedback(free, garage)
+      if (enteringLab(free)) startCrashTest()
+      else practiceFeedback(free, garage)
+      if (free.staged && (Math.abs(free.z - labApproach.z) > 3 || free.x > labApproach.x + 2)) {
+        free.staged = false
+        publish()
+      }
       if (
         previousRemark !== free.remark ||
         before !== Math.round(free.mph) ||
@@ -332,7 +350,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     )
     const hatch = !free && !drive && !exploded && assembly.positions.hatch > 0.74
     const inspecting = hatch && view === 'hatch'
-    const travelling = !!(free || drive)
+    const travelling = !!(drive || (free && !free.test))
     if ((hatch || travelling) && garage.context && garage.context !== preparedForCats) {
       preparedForCats = garage.context
       meows.prepare(preparedForCats)
@@ -343,7 +361,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
       rack: carrier.active,
       travelling,
       mph: free?.mph ?? drive?.mph ?? 0,
-      quiet: !!(drive?.paused || drive?.intro || drive?.remark || free?.remark || free?.parking),
+      quiet: !!(free?.test || drive?.paused || drive?.intro || drive?.remark || free?.remark || free?.parking),
       reduced: reduced.matches,
     })
     // Reuse Drive's return sequence so a loaded carrier tips away
@@ -389,7 +407,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
           garage.inspection(from, exploded.target, duration - elapsed)
         }
       }
-      if (free) selectorSound(free, garage)
+      if (free && !free.test) selectorSound(free, garage)
       if (free?.parking) {
         if (free.reduced || returning === 1) {
           if (!free.reduced && savedView.view !== 'exterior') dissolveView()
@@ -428,7 +446,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
       publish()
     }
     if (free) {
-      requestDraw()
+      if (free.test?.phase !== 'result') requestDraw()
       return
     }
     if (drive) {
@@ -600,8 +618,14 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
       meows.stop()
     }
     drive?.audio?.setActive(active)
-    free?.audio?.setActive(active)
-    if (active && free?.audio) resumePracticeVoice(free, garage)
+    free?.audio?.setActive(active && !free.test, !!free.test)
+    if (active && free?.audio && free.test) {
+      const ctx = garage.unlock()
+      if (ctx) crashAudio ??= makeCrashAudio(ctx)
+    } else {
+      stopCrashSound()
+      if (active && free?.audio) resumePracticeVoice(free, garage)
+    }
     if (!active) feedback.cancel()
     const intro = drive?.intro
     if (active && drive?.audio) {
@@ -680,19 +704,61 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     publish()
     resume()
   }
-  function resetFreeDrive() {
+  function stopCrashSound() {
+    crashAudio?.dispose()
+    crashAudio = null
+  }
+  function startCrashTest() {
+    garage.stop()
+    meows.stop()
+    free.remark = null
+    free.looking = free.brakeOnly = free.monitor = false
+    free.forward = free.right = 0
+    lastTime = null
+    const shot = free.test?.shot ?? 'auto'
+    free.test = createCrashTest(++testNumber)
+    free.test.shot = shot
+    syncDriveSound()
+    crashAudio?.update(free.test)
+    publish()
+    requestDraw()
+  }
+  function stageCrashTest() {
+    if (!free || free.test || free.parking) return
+    resetFreeDrive(labApproach, true)
+  }
+  function leaveCrashTest() {
+    if (!free?.test) return
+    resetFreeDrive(labApproach)
+  }
+  function replayCrashTest() {
+    if (free?.test?.phase === 'result') startCrashTest()
+  }
+  function isDummyCamera({ test, reduced }) {
+    return test.shot === 'dummy' || (test.shot === 'auto' && !reduced && test.elapsed < 2.2)
+  }
+  function toggleTestCamera() {
+    if (!free?.test) return
+    const test = free.test
+    test.shot = isDummyCamera(free) ? 'side' : 'dummy'
+    publish()
+    requestDraw()
+  }
+  function resetFreeDrive(location, staged = false) {
     if (free?.parking) return
+    stopCrashSound()
     garage.stop()
     const audio = free?.audio
     free = {
       ...createFreeDrive(),
+      ...location,
+      staged,
       bikes: carrier.active,
       lastTravel: 0,
       preset: free?.preset ?? (view === 'cabin' ? 'cabin' : 'chase'),
       reduced: reduced.matches,
       audio,
       conditions: { rain: 0 },
-      chase: -0.55,
       mph: 0,
       forward: 0,
       right: 0,
@@ -705,6 +771,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
   }
   function toggleFreeSound() {
     if (!free) return
+    stopCrashSound()
     if (free.audio) {
       garage.stop()
       meows.stop()
@@ -715,6 +782,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
       function failSound() {
         player?.close()
         if (!disposed && free && free.audio === player) {
+          stopCrashSound()
           garage.stop()
           free.audio = null
           publish()
@@ -749,13 +817,13 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     if (effects) toggleFreeSound()
   }
   function setFreeView(preset) {
-    if (!free || free.parking) return
+    if (!free || free.test || free.parking) return
     free.preset = preset ?? nextFreeView(free.preset)
     view = free.preset === 'chase' ? 'exterior' : 'cabin'
     resetFreeLook()
   }
   function resetFreeLook() {
-    if (!free || free.parking) return
+    if (!free || free.test || free.parking) return
     free.look = freeLookAt(free.preset)
     free.zoom = 1
     free.monitor = false
@@ -764,7 +832,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     requestDraw()
   }
   function freeZoom(factor) {
-    if (!free || free.parking || free.preset !== 'cabin' || !Number.isFinite(factor) || factor <= 0) return
+    if (!free || free.test || free.parking || free.preset !== 'cabin' || !Number.isFinite(factor) || factor <= 0) return
     free.monitor = false
     free.focus = 0
     free.zoom = clamp((free.zoom ?? 1) * factor, 0.83, 2.75)
@@ -772,7 +840,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     requestDraw()
   }
   function freeLook(dx, dy) {
-    if (!free || free.parking) return
+    if (!free || free.test || free.parking) return
     if (free.monitor) {
       free.monitor = false
       free.focus = 0
@@ -783,7 +851,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     requestDraw()
   }
   function toggleFreeMonitor(event) {
-    if (!free || free.parking) return
+    if (!free || free.test || free.parking) return
     const cabin = free.preset === 'cabin'
     if (!cabin && (event || free.reverse)) return
     if (event && !tabletAt(event)) {
@@ -811,6 +879,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
   }
   function endFreeDrive() {
     if (!free) return
+    if (free.test) return leaveCrashTest()
     if (free.reduced || free.parking) return finishFreePark()
     const park = beginFreePark(free)
     park.camera =
@@ -822,6 +891,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     requestDraw()
   }
   function finishFreePark() {
+    stopCrashSound()
     garage.stop()
     free.audio?.close()
     free = null
@@ -829,8 +899,9 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     hybrid.setDriving(false)
     restoreView()
   }
-  function freeInput(forward, right) {
-    if (!free || free.parking) return
+  function freeInput(forward, right, brakeOnly = false) {
+    if (!free || free.test || free.parking) return
+    free.brakeOnly = brakeOnly
     free.forward = forward
     free.right = right
   }
@@ -1404,6 +1475,13 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     pauseDrive,
     toggleDriveSound,
     freeInput,
+    freeLooking(active) {
+      if (free) free.looking = active
+    },
+    stageCrashTest,
+    leaveCrashTest,
+    replayCrashTest,
+    toggleTestCamera,
     freeLook,
     freeZoom,
     resetFreeLook,
@@ -1438,6 +1516,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
       cancelAnimationFrame(frame)
       clearTimeout(idleTimer)
       drive?.audio?.close()
+      stopCrashSound()
       free?.audio?.close()
       meows.dispose()
       garage.dispose()

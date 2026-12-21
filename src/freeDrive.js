@@ -1,6 +1,6 @@
 import { makeSelector, selectorTravel, shiftDuration } from './model/selector.js'
 import { moveOnCourse } from './practiceCourse.js'
-import { advanceDynamics, steeringAngle, stopDynamics } from './vehicleDynamics.js'
+import { advanceDynamics, maxBraking, steeringAngle, stopDynamics } from './vehicleDynamics.js'
 import { stepSuspension } from './suspension.js'
 export { wheelbase } from './vehicleDynamics.js'
 
@@ -39,7 +39,9 @@ export function createFreeDrive() {
     distance: 0,
     steer: 0,
     brake: false,
+    brakeOnly: false,
     brakePressure: 0,
+    brakeDemand: 0,
     transfer: 0,
     foot: 0,
     reverse: false,
@@ -62,6 +64,7 @@ export function beginFreePark(car) {
   if (car.parking) return car.parking
   car.monitor = false
   car.forward = car.right = car.shiftDelay = 0
+  car.brakeOnly = false
   const speed = Math.abs(car.speed)
   car.parking = {
     elapsed: 0,
@@ -116,19 +119,23 @@ function manual(car, dt, forward, right) {
   const v = car.speed
   const speed = Math.abs(v)
   const direction = Math.sign(forward)
-  const pedal = Math.abs(forward)
+  const pedal = car.brakeOnly ? 1 : Math.abs(forward)
   const opposing = direction * v < 0
   const wantsReverse = direction < 0
   const changing = direction !== 0 && wantsReverse !== car.reverse
   car.shiftDelay = Math.max(0, car.shiftDelay - dt)
   car.brake =
-    opposing || (changing && (car.shiftDelay > 0 || !!car.shift)) || car.holdForShift === true
+    car.brakeOnly || opposing || (changing && (car.shiftDelay > 0 || !!car.shift)) || car.holdForShift === true
   const limit = wantsReverse ? maxReverse : maxForward
   const target = pedal * limit
   pedals(car, dt, car.holdForShift ? 0.32 : pedal, speed <= target ? pedal : 0)
+  // The control is the driver's brake command. Don't add the character's
+  // foot animation time on top of the player's own reaction time.
+  car.brakeDemand = opposing ? approach(car.brakeDemand, pedal, dt, 28) : 0
   if (car.brake || !direction) {
     // Brake to a complete stop before shifting. Releasing either control coasts.
-    const decel = car.brake ? 2.8 + 4.8 * car.brakePressure : 1.55 + 0.065 * speed
+    const coast = 1.55 + 0.065 * speed
+    const decel = coast + (maxBraking - coast) * car.brakeDemand
     car.speed = speed <= dt * decel ? 0 : Math.sign(v) * (speed - dt * decel)
     if (opposing && !car.speed) car.shiftDelay = 0.18
   } else {
@@ -141,7 +148,8 @@ function manual(car, dt, forward, right) {
   }
 
   const steer = steeringAngle(speed, right)
-  car.steer = approach(car.steer, steer, dt, right ? 6.8 : 10)
+  const unwind = Math.abs(steer) < Math.abs(car.steer) || car.steer * steer < 0
+  car.steer = approach(car.steer, steer, dt, unwind ? 22 : 14)
   if (Math.abs(car.steer) < 1e-6) car.steer = 0
 }
 
@@ -191,6 +199,9 @@ export function stepFreeDrive(car, dt, forward = 0, right = 0) {
 // vehicle integrator handles braking and steering at 120 Hz. No wheel torque
 // is applied until the physical selector reaches the requested position.
 export function advanceFreeDrive(car, dt, forward = 0, right = 0) {
+  // Space or two opposing keys apply the service brake, including at
+  // rest. The lever never requests the opposite gear under this input.
+  if (car.brakeOnly) forward = -Math.sign(car.speed)
   if (!car.speed) {
     if (car.parking) car.requestedGear = 'P'
     else if (forward) car.requestedGear = forward > 0 ? 'D' : 'R'

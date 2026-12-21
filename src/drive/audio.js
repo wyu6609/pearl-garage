@@ -265,7 +265,7 @@ export function createDriveAudio(lanes, onError, ctx) {
     master.gain.setValueAtTime(current, now)
     master.gain.linearRampToValueAtTime(volume, now + duration)
   }
-  function setActive(enabled) {
+  function setActive(enabled, keepContext = false) {
     if (disposed || active === enabled) return
     active = enabled
     clearTimeout(suspension)
@@ -285,7 +285,8 @@ export function createDriveAudio(lanes, onError, ctx) {
         level.setValueAtTime(current, now)
         level.linearRampToValueAtTime(0, now + 0.02)
       }
-      suspension = setTimeout(() => ctx.suspend().catch(() => {}), 55)
+      // Crash lab cues use this context while the road mix is silent.
+      if (!keepContext) suspension = setTimeout(() => ctx.suspend().catch(() => {}), 55)
     }
   }
   function close() {

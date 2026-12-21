@@ -18,8 +18,12 @@ export function addTripCargo(body) {
     centers.push(bed.position.clone().add(new Vector3(0.143, 0.123, 0)))
     return cat
   })
-  body.add(root, makeDuffels())
+  const bags = makeDuffels()
+  body.add(root, bags)
   return {
+    setVisible(visible) {
+      root.visible = bags.visible = visible
+    },
     pick(ray) {
       const local = ray.clone().applyMatrix4(body.matrixWorld.clone().invert())
       // At an angle, the two stepped rows can overlap on screen.

@@ -10,40 +10,104 @@ import { presets } from '../drive/trip.js'
 import { mirrorCenter, mirrorFocus, seatedEye, tabletFocus } from './sightlines.js'
 import { hub } from './steering.js'
 
-test('Free Drive chase leaves space around Pearl and cargo at rest, at speed and in reverse', () => {
-  const up = new Vector3(0, 1, 0)
-  for (const aspect of [390 / 844, 1, 16 / 9]) {
-    const camera = new PerspectiveCamera(36, aspect)
-    for (const [speed, lag] of [
-      [0, 0.55],
-      [12, 0],
-      [5, 0.5],
-      [-5, 0.33],
-    ]) {
+const viewports = [[320, 740], [390, 844], [768, 1024], [768, 768], [844, 390], [980, 565], [1920, 1080]]
+const up = new Vector3(0, 1, 0)
+
+test('Chase frames the road above Pearl, leaving clearance for the cargo and HUD', () => {
+  for (const [width, height] of viewports) {
+    const camera = new PerspectiveCamera(36, width / height)
+    camera.userData.viewportHeight = height
+    followPearl(camera, createFreeDrive(), 0, 0, 1 / 60)
+    camera.updateMatrixWorld()
+    const bay = new Vector3(-25, 4.8, 12).project(camera)
+    assert.ok(Math.abs(bay.x) < 0.95 && Math.abs(bay.y) < 0.95)
+    for (const speed of [0, 5, 17, -5]) {
       for (const loaded of [0, 1]) {
         const yaw = 1.2
-        const car = { yaw, chase: yaw - lag, speed }
+        const car = { yaw, speed, look: freeLookAt('chase') }
         followPearl(camera, car, loaded, loaded, 1 / 60)
         camera.updateMatrixWorld()
-        assert.equal(camera.fov, 36)
-        // Bound the bumpers, roof and, when fitted, the rear bikes and closed roof box.
-        const corners = [
-          [-2.32, 0],
-          [-2.32, 1.72],
-          [2.32, 0],
-          [2.32, 1.72],
-        ]
+        const project = (x, y, z) => new Vector3(x, y, z).applyAxisAngle(up, yaw).project(camera)
+        const center = project(0, 0.83, 0)
+        assert.ok(center.y < -0.09 && center.y > -0.4)
+        for (const distance of [11, 18, 40]) {
+          const road = project(-distance, 0, 0)
+          assert.ok(Math.abs(road.x) < 0.08 && road.y > 0 && road.y < 0.92)
+        }
+        const corners = [[-2.32, 0], [-2.32, 1.72], [2.32, 0], [2.32, 1.72]]
         if (loaded) corners.push([3.11, 0.19], [3.11, 1.6], [-0.6, 2.11], [1.6, 2.11])
         for (const [x, y] of corners)
           for (const z of [-1.05, 1.05]) {
-            const p = new Vector3(x, y, z).applyAxisAngle(up, yaw).project(camera)
-            assert.ok(
-              Math.abs(p.x) < 0.75 && Math.abs(p.y) < 0.52 && Math.abs(p.z) < 1,
-              `Tight framing at ${speed} m/s, aspect ${aspect}, loaded ${loaded}`,
-            )
+            const p = project(x, y, z)
+            assert.ok(Math.abs(p.x) < 0.8 && Math.abs(p.y) < 0.8 && Math.abs(p.z) < 1)
           }
       }
     }
+  }
+})
+
+test('Chase follows bends across the heading wrap at low and high frame rates', () => {
+  for (const hz of [24, 60, 120]) {
+    const camera = new PerspectiveCamera(36, 390 / 844)
+    const car = { yaw: 3, yawRate: 0.65, speed: 11, look: freeLookAt('chase') }
+    for (let i = 0; i <= 2 * hz; i++) {
+      const yaw = 3 + i * car.yawRate / hz
+      car.yaw = Math.atan2(Math.sin(yaw), Math.cos(yaw))
+      const previous = camera.quaternion.clone()
+      followPearl(camera, car, 0, 0, 1 / hz)
+      if (i) assert.ok(previous.angleTo(camera.quaternion) < 2.4 / hz)
+    }
+    camera.updateMatrixWorld()
+    const ahead = new Vector3(-11, 0, 3.9).applyAxisAngle(up, car.yaw).project(camera)
+    assert.ok(Math.abs(ahead.x) < 0.4 && ahead.y > 0)
+    assert.ok(Math.abs(car.chase - car.yaw - 0.2) < 0.005)
+  }
+})
+
+test('A drag holds while stopped or pressed, then eases back as the car moves', () => {
+  for (const [width, height] of viewports) {
+    let expected
+    for (const hz of [24, 60, 120]) {
+      const camera = new PerspectiveCamera(36, width / height)
+      const look = freeLookAt('chase')
+      const car = { speed: 0, yaw: 0, look }
+      const step = () => followPearl(camera, car, 0, 0, 1 / hz)
+      panFreeCamera(look, 'chase', width * 0.3, height * 0.3, width, height)
+      const start = look.azimuth
+      assert.ok(start < -0.75 && start > -1.6)
+      for (let i = 0; i < hz; i++) step()
+      assert.equal(look.azimuth, start)
+      car.speed = 12
+      car.looking = true
+      for (let i = 0; i < hz; i++) step()
+      assert.equal(look.azimuth, start)
+      car.looking = false
+      for (let i = 0; i < hz; i++) {
+        const previous = camera.quaternion.clone()
+        step()
+        assert.ok(previous.angleTo(camera.quaternion) < 4 / hz)
+      }
+      assert.ok(look.azimuth < 0 && look.azimuth > -0.2)
+      expected ??= look.azimuth
+      assert.ok(Math.abs(look.azimuth - expected) < 1e-6)
+      for (let i = 0; i < hz; i++) step()
+      assert.ok(Math.abs(look.azimuth) < 0.001 && Math.abs(look.elevation) < 0.001)
+    }
+  }
+})
+
+test('Chase limits extreme drags and respects reduced motion', () => {
+  const camera = new PerspectiveCamera(36, 16 / 9)
+  const look = freeLookAt('chase')
+  const car = { speed: 18, yaw: 0.4, yawRate: 1, reduced: true, look }
+  for (const delta of [-10000, 10000]) {
+    panFreeCamera(look, 'chase', delta, delta, 640, 480)
+    const start = { ...look }
+    followPearl(camera, car, 1, 1, 2)
+    assert.ok(Math.abs(look.azimuth) <= Math.PI && look.elevation >= -0.27 && look.elevation <= 0.61)
+    assert.ok(camera.position.y > 1)
+    assert.deepEqual(look, start)
+    assert.equal(car.chase, car.yaw)
   }
 })
 

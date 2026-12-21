@@ -6,6 +6,32 @@ import { createFreeDrive, advanceFreeDrive, stepFreeDrive, wheelbase } from './f
 
 const cruise = () => ({ ...createFreeDrive(), x: 200, z: 200, speed: 19.22272 })
 
+test('parking lock traces a 36.1 ft outside front wheel circle in both directions', () => {
+  for (const direction of [-1, 1]) {
+    const car = stepFreeDrive(createFreeDrive(), 3, direction * 0.15, -1)
+    const rearRadius = car.speed / car.yawRate
+    const outsideDiameter = 2 * Math.hypot(wheelbase, rearRadius + 0.805)
+    assert.ok(Math.abs(outsideDiameter / 0.3048 - 36.1) < 0.01)
+  }
+})
+
+test('steering takes effect within 100 ms and unwinds promptly at road and parking speeds', () => {
+  for (const [mph, minRate] of [
+    [10, 0.75],
+    [43, 0.17],
+  ]) {
+    const car = { ...cruise(), speed: mph * 0.44704 }
+    stepFreeDrive(car, 0.1, mph / 43, -1)
+    assert.ok(car.yawRate > minRate)
+    stepFreeDrive(car, 0.9, mph / 43, -1)
+    const fullRate = car.yawRate
+    stepFreeDrive(car, 0.3, mph / 43, 0)
+    assert.ok(Math.abs(car.yawRate) < 0.25 * fullRate)
+    stepFreeDrive(car, 0.2, mph / 43, 1)
+    assert.ok(car.yawRate < -minRate)
+  }
+})
+
 test('yaw builds under load, tire saturation limits steering, and unwinding restores grip', () => {
   const car = stepFreeDrive(cruise(), 0.05, 1, -1)
   const initial = car.yawRate
@@ -25,10 +51,10 @@ test('braking takes grip from cornering without letting the rear spin out', () =
   assert.ok(car.lateralG < -0.65)
   for (let i = 0; i < 90; i++) {
     stepFreeDrive(car, 1 / 60, -1, 1)
-    assert.ok(Math.hypot(car.lateralG, car.longitudinalG) < 0.801)
+    assert.ok(Math.hypot(car.lateralG / 0.8, car.longitudinalG / 0.96) <= 1.001)
     assert.ok(Math.abs(car.lateralSpeed) < 2.5)
   }
-  assert.ok(car.longitudinalG < -0.7 && Math.abs(car.lateralG) < 0.25)
+  assert.ok(car.longitudinalG < -0.9 && Math.abs(car.lateralG) < 0.25)
 })
 
 test('parking and reverse keep the rolling constraint without tire scrub', () => {

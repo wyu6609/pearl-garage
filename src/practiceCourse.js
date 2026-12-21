@@ -1,3 +1,4 @@
+import { garageWalls } from './crashTest.js'
 import { slideDynamics } from './vehicleDynamics.js'
 import { circuitBarriers, circuitCones, lotCars } from './circuit.js'
 
@@ -73,7 +74,7 @@ function continuousWalls() {
   return runs
 }
 
-const solids = [...vehicles, ...continuousWalls()].flatMap(({ x, z, yaw, length, width }, id) => {
+const solids = [...vehicles, ...continuousWalls(), ...garageWalls].flatMap(({ x, z, yaw, length, width }, id) => {
   const barrier = id >= vehicles.length
   const c = Math.cos(yaw),
     s = Math.sin(yaw)

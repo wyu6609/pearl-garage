@@ -39,6 +39,39 @@ test('holding the opposite control brakes, pauses, then drives backwards', () =>
   assert.ok(!car.reverse && car.speed > 0)
 })
 
+test('braking starts on input and stops consistently from cruising speed in D and R', () => {
+  for (const hz of [30, 60, 144]) {
+    for (const [mph, metres] of [
+      [-12, 1.71],
+      [10, 1.2],
+      [30, 10.17],
+      [43, 20.67],
+    ]) {
+      const car = { ...createFreeDrive(), x: 300 }
+      const direction = Math.sign(mph)
+      const drive = mph / (mph > 0 ? 43 : 12)
+      for (let i = 0; i < 9 * hz; i++) advanceFreeDrive(car, 1 / hz, drive)
+      near(car.speed, mph * 0.44704)
+      const start = car.distance
+      for (let i = 0; car.speed && i < 3 * hz; i++) {
+        advanceFreeDrive(car, 1 / hz, -direction)
+        assert.ok(car.brake && direction * car.speed >= 0)
+        if (!i) assert.ok(direction * car.longitudinalG < -0.25)
+      }
+      assert.equal(car.speed, 0)
+      near(direction * (car.distance - start), metres, 0.05)
+    }
+  }
+})
+
+test('partial stick braking has a proportional response between coasting and full braking', () => {
+  const speeds = [0, -0.25, -0.5, -0.75, -1].map((input) => {
+    const car = { ...createFreeDrive(), speed: 14, throttle: 1 }
+    return stepFreeDrive(car, 0.5, input).speed
+  })
+  for (let i = 1; i < speeds.length; i++) assert.ok(speeds[i] < speeds[i - 1] - 0.6)
+})
+
 test('the right foot releases, crosses and presses each pedal through a reversal', () => {
   const car = stepFreeDrive(createFreeDrive(), 1, 1)
   let crossedToBrake = false
@@ -136,7 +169,8 @@ test('Park at rest starts the camera clock immediately and unwinds the wheel', (
 
 test('symmetric turns and steering feel stay consistent across frame rates', () => {
   function trajectory(hz, side) {
-    const car = createFreeDrive()
+    // Isolate the mirrored paths from the asymmetric circuit barriers.
+    const car = { ...createFreeDrive(), x: 200 }
     for (let i = 0; i < 7 * hz; i++) stepFreeDrive(car, 1 / hz, 0.75, i < hz ? 0 : side)
     return car
   }
@@ -221,4 +255,24 @@ test('soft taps do not dent Pearl and the damage history is bounded and local to
   assert.deepEqual(fresh.hits, [])
   assert.equal(fresh.contact, -1)
   assert.equal(fresh.impact, null)
+})
+
+test('brake-only input holds the service brake without selecting the opposite gear', () => {
+  for (const direction of [-1, 1]) {
+    const car = { ...createFreeDrive(), x: 180 }
+    for (let i = 0; i < 180; i++) advanceFreeDrive(car, 1 / 60, direction)
+    assert.ok(direction * car.speed > 3)
+    const gear = car.gear
+    car.brakeOnly = true
+    for (let i = 0; i < 180; i++) {
+      advanceFreeDrive(car, 1 / 60, direction)
+      assert.ok(car.brake && car.speed * direction >= 0)
+      assert.equal(car.gear, gear)
+    }
+    assert.equal(car.speed, 0)
+    assert.equal(car.brakePressure, 1)
+    car.brakeOnly = false
+    advanceFreeDrive(car, 1 / 60)
+    assert.equal(car.brake, false)
+  }
 })

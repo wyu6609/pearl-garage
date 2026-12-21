@@ -93,10 +93,10 @@ test('the automatic parking stop cannot push the car through a parked bumper', (
 test('a two-lock reverse maneuver fits in the first marked parallel space', () => {
   // Stage beside the front parked vehicle. Turn towards the curb, then
   // countersteer while braking, using the same digital inputs as the viewer.
-  const car = { ...createFreeDrive(), x: parkedCars[1].x - 0.2, z: first.z + 2.8 }
+  const car = { ...createFreeDrive(), x: parkedCars[1].x + 0.4, z: first.z + 2.8 }
   stepFreeDrive(car, 0.4, 0, 1)
-  stepFreeDrive(car, 1.5, -1, 1)
-  stepFreeDrive(car, 0.35, -1, -1)
+  stepFreeDrive(car, 1.53, -1, 1)
+  stepFreeDrive(car, 0.47, -1, -1)
   for (let i = 0; i < 120 && car.speed < 0; i++) stepFreeDrive(car, 1 / 120, 1, -1)
   assert.equal(car.speed, 0)
   assert.equal(car.impact, null)

@@ -41,8 +41,10 @@ function housing({ grid, m, strip }, axle, side) {
     // Wrap over the outer face of the side member. Tuck the lower pocket
     // inboard around the arc swept by the tire shoulder at full lock.
     const shoulder = Math.max(0, Math.min(1, (Math.abs(x) - 0.267) / 0.045, (y - 0.37) / 0.05))
+    // At parking lock the inner tire shoulder sweeps into the lower pocket.
+    const relief = 0.024 * Math.max(0, Math.min(1, (0.53 - y) / 0.12, (0.3 - Math.abs(x)) / 0.06))
     const depth = front
-      ? Math.max(0.489 + 0.046 * crown + 0.018 * t, 0.489 + shoulder * 0.041)
+      ? Math.max(0.489 + 0.046 * crown + 0.018 * t, 0.489 + shoulder * 0.041) - relief
       : 0.582 - 0.053 * Math.exp(-(((x - 0.09) / 0.114) ** 2)) + 0.013 * t
     return point(x, y, depth + bead)
   }
