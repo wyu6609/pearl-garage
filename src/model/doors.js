@@ -1,5 +1,6 @@
 import { smokedPane } from './glazing.js'
 import { at, mix, samples } from './parts'
+import { addAwdBadge } from './lettering.js'
 import { addMirror } from './mirrors'
 import { addDoorTrim } from './doorTrim'
 
@@ -208,6 +209,10 @@ export function addDoorSkins(k, s, panel, levels, edges, nose, crown, outer) {
       shoulder(i)
       const rocker = scuff(i)
       sideMolding(k, panel, i === 1)
+      if (i === 1) {
+        const badgeY = 0.534
+        addAwdBadge(k, panel, s, seam(2, badgeY) - 0.125, badgeY)
+      }
       // Narrow perimeter welds return from the outer skin into the door.
       const wall = (j, d = 0) => {
         // Follow the actual rocker edge. Its height varies along the car,

@@ -27,9 +27,9 @@ import { createGarageAudio } from './garageAudio'
 import { newConversation, updateRemarks } from './drive/remarks.js'
 import { createTrip, presets } from './drive/trip'
 import { createHybrid } from './hybrid'
-import { bikeOuting } from './ride.js'
+import { aboardAt, bikeOuting } from './ride.js'
 import { rackAngle } from './rack.js'
-import { noticeCamera } from './model/passengerLife.js'
+import { createPassengerIdle, noticeCamera } from './model/passengerLife.js'
 import {
   constrainCabin,
   cameras,
@@ -69,6 +69,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
   let effects = true
   const camera = { azimuth: cameras.exterior[0], elevation: cameras.exterior[1], zoom: 1 }
   const carrier = bikeOuting(camera, scene.passengerExitAt)
+  const passengerIdle = createPassengerIdle()
   const assembly = createPanels(
     (key, open, duration, from) => {
       if (!drive && effects && !covered && inView && !document.hidden && garage.unlock())
@@ -88,6 +89,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
   let inView = true,
     covered = false
   let frame,
+    idleTimer,
     lastTime,
     spinning = !reduced.matches,
     ready = false
@@ -169,6 +171,10 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
     })
   }
   function requestDraw() {
+    if (idleTimer) {
+      clearTimeout(idleTimer)
+      idleTimer = null
+    }
     if (!frame && inView && !covered && !document.hidden) frame = requestAnimationFrame(draw)
   }
   function draw(time) {
@@ -228,6 +234,14 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
       )
         publish()
     }
+    // Only the garage controls change these targets. Boarding, unloading
+    // and the Drive intro animate the doors on their own timelines.
+    const waiting = passengerIdle(
+      dt,
+      !drive && carrier.passenger === aboardAt && !carrier.boarding,
+      !!assembly.targets.frontRight,
+      reduced.matches,
+    )
     let animating = false
     try {
       animating = scene.draw(camera.azimuth, camera.elevation, camera.zoom, {
@@ -239,6 +253,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
         rackTilt: assembly.rackTilt,
         rackCloseUp: carrier.closeUp,
         passengerTime: carrier.passenger,
+        passengerIdle: waiting,
         consoleView: !drive && view === 'cabin' && !!cabinCamera,
         opened: drive ? {} : assembly.positions,
       })
@@ -278,6 +293,11 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
       idling
     )
       requestDraw()
+    else if (waiting) {
+      // Cap idle-only rendering. Input, doors and orbit still draw immediately.
+      const interval = reduced.matches ? 64 : 32
+      idleTimer = setTimeout(requestDraw, Math.max(0, interval - (performance.now() - time)))
+    }
   }
   function setDriveView(preset) {
     if (!drive) return
@@ -894,6 +914,7 @@ function connectViewer(canvas, scene, markers, update, fail, welcome, reportDriv
       resize.disconnect()
       visibility.disconnect()
       cancelAnimationFrame(frame)
+      clearTimeout(idleTimer)
       drive?.audio?.close()
       garage.dispose()
       hybrid.dispose()

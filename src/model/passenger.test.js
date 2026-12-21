@@ -5,7 +5,7 @@ import { panels } from '../inspection.js'
 import { rackDuration } from '../rack.js'
 import { aboardAt, approachTime, awayAt, bikeOuting, ridePanels } from '../ride.js'
 import { makePassenger } from './passenger.js'
-import { noticeCamera, passengerLife } from './passengerLife.js'
+import { createPassengerIdle, noticeCamera, passengerLife } from './passengerLife.js'
 import { highwayRate } from '../drive/entrance.js'
 import { cabinCamera } from './driverCamera.js'
 
@@ -536,4 +536,64 @@ test('seated shoulder width, crown height and hand positions fit the smaller fra
   const crown = new Box3().setFromObject(root, true).max.y
   assert.ok(crown > 1.37 && crown < 1.4)
   assert.ok(actor.palms.every((hand) => hand.y > 0.838 && hand.y < 0.86))
+})
+
+test('Park keeps the seated passenger moving with the ignition off and no drive clock', () => {
+  for (const reduced of [false, true]) {
+    const idle = createPassengerIdle()
+    const frames = Array.from({ length: 450 }, () =>
+      passengerLife(idle(1 / 30, true, false, reduced)),
+    )
+    assert.ok(frames.some((p) => p.blink > 0.95))
+    assert.ok(frames.some((p) => p.yaw > 0.25) && frames.some((p) => p.yaw < -0.25))
+    assert.ok(frames.some((p) => p.play > 0.9) && frames.some((p) => p.raise > 0.9))
+    assert.ok(frames.some((p) => p.adjust > 0.55))
+    assert.ok(frames.every((p) => !p.palmUp && !p.annoyed))
+  }
+})
+
+test('opening the occupied front passenger door gets one look, frown and palm-up response', () => {
+  const idle = createPassengerIdle()
+  const actor = makePassenger(new Group())
+  const face = actor.face.children.find(
+    (part) => part.morphTargetInfluences?.length === 4 && !part.geometry.morphTargetsRelative,
+  )
+  const frame = (dt, open) => {
+    const clock = idle(dt, true, open)
+    actor.pose(aboardAt, clock)
+    const life = passengerLife(clock)
+    assert.equal(face.morphTargetInfluences[3], life.annoyed)
+    return life
+  }
+  frame(4.9, false) // opening interrupts an active hair gesture
+  frame(0, true)
+  const look = frame(0.32, true)
+  assert.ok(look.eyes < -0.8 && look.yaw > -0.55)
+  const reaction = frame(1, true)
+  assert.ok(reaction.yaw + reaction.twist < -1.3 && reaction.annoyed > 0.95)
+  assert.ok(reaction.smile === 0 && reaction.raise === 0 && reaction.play === 0)
+  assert.ok(actor.palms[1].y > 1.02 && actor.palms[1].z < -0.52)
+  assert.ok(frame(0.54, true).yaw > frame(0.29, true).yaw + 0.12)
+  assert.equal(frame(2, true).annoyed, 0)
+  assert.equal(frame(6, true).palmUp, 0)
+  frame(0, false)
+  frame(0.7, false)
+  frame(0, true)
+  assert.equal(frame(1.08, true).annoyed, 1)
+  frame(0, false)
+  assert.equal(frame(0.6, false).annoyed, 0)
+  actor.pose(aboardAt + 0.7)
+  assert.equal(face.morphTargetInfluences[3], 0)
+})
+
+test('boarding, empty seats and restoring a parked door after Drive do not trigger a reaction', () => {
+  const idle = createPassengerIdle()
+  assert.equal(idle(1, false, true), null)
+  assert.equal(passengerLife(idle(1, true, true)).annoyed, 0)
+  idle(0.2, true, false)
+  idle(0.7, true, false)
+  idle(0, true, true)
+  assert.equal(passengerLife(idle(1, true, true)).annoyed, 1)
+  assert.equal(idle(0.1, false, true), null)
+  assert.equal(passengerLife(idle(0.9, true, true)).annoyed, 0)
 })

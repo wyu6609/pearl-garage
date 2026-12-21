@@ -66,6 +66,25 @@ const hybrid = [
   ],
 ]
 
+// Wide, swept door lettering. Keep daylight through the A and D and
+// roll the edges of the strokes down to the sheet metal.
+const awd = [
+  [
+    [[0, 0], [89, 78], [114, 100, 149, 100], [205, 100], [185, 0],
+      [141, 0], [146, 22], [81, 22], [56, 0]],
+    [[107, 45], [151, 45], [157, 76], [148, 76], [137, 76, 126, 63]],
+  ],
+  [
+    [[214, 100], [261, 100], [255, 43], [286, 100], [336, 100], [331, 43],
+      [365, 100], [403, 100], [337, 0], [290, 0], [292, 52], [260, 0], [217, 0]],
+  ],
+  [
+    [[386, 0], [410, 100], [503, 100], [529, 100, 543, 87], [558, 73, 553, 50],
+      [549, 27, 532, 14], [515, 0, 490, 0]],
+    [[436, 24], [485, 24], [505, 24, 509, 50], [514, 76, 493, 76], [448, 76]],
+  ],
+]
+
 function contour(path) {
   const points = []
   for (const [x, y, endX, endY] of path) {
@@ -85,8 +104,44 @@ function contour(path) {
   return points
 }
 
-export function addLettering(kit, rear) {
+function castLetters(kit, glyphs, scale, point, depth) {
   const { badge } = kit.m
+  for (const glyph of glyphs) {
+    const rings = glyph.map(contour)
+    const triangles = ShapeUtils.triangulateShape(rings[0], rings.slice(1))
+    kit.mesh(badge, rings.flat().map((p) => point(p)), triangles.flat())
+    // The polished bevel rolls into each cutout as well as the perimeter.
+    rings.forEach((ring, index) => {
+      const count = ring.length
+      const direction = ShapeUtils.isClockWise(ring) === (index === 0) ? 1 : -1
+      const normals = ring.map((p, i) => {
+        const edge = ring[(i + 1) % count].clone().sub(p).normalize()
+        return new Vector2(-edge.y, edge.x).multiplyScalar(direction)
+      })
+      const edge = ring.map((p, i) => {
+        const prev = normals[(i + count - 1) % count]
+        const next = normals[i]
+        const offset = prev.clone().add(next).multiplyScalar(2.4 / Math.max(0.4, 1 + prev.dot(next)))
+        return p.clone().add(offset)
+      })
+      const loop = (points, depth) => [...points, points[0]].map((p) => point(p, depth))
+      const bevel = loop(edge, -2.4 * scale)
+      kit.strip(badge, loop(ring, 0), bevel)
+      kit.strip(badge, bevel, loop(edge, -depth))
+    })
+  }
+}
+
+// X increases toward the back of the car. Reverse the local baseline on
+// the passenger side so both emblems read left to right from outside.
+export function addAwdBadge(kit, panel, side, x, y) {
+  const scale = 0.00019
+  const point = (p, depth = 0) =>
+    panel(x + side * (p.x - 277) * scale, y + (p.y - 50) * scale, 0.0038 + depth)
+  castLetters(kit, awd, scale, point, 0.0045)
+}
+
+export function addLettering(kit, rear) {
   function word(glyphs, z, y, width, units, height) {
     const scale = width / units
     const point = (p, depth = 0) => {
@@ -94,30 +149,7 @@ export function addLettering(kit, rear) {
       const v = z - scale * (p.x - units / 2)
       return [rear(u, v) + 0.038 + 0.05 * (u - 0.883) + depth, u, v]
     }
-    for (const glyph of glyphs) {
-      const rings = glyph.map(contour)
-      const triangles = ShapeUtils.triangulateShape(rings[0], rings.slice(1))
-      kit.mesh(badge, rings.flat().map((p) => point(p)), triangles.flat())
-      // The polished bevel rolls into each cutout as well as the perimeter.
-      rings.forEach((ring, index) => {
-        const count = ring.length
-        const direction = ShapeUtils.isClockWise(ring) === (index === 0) ? 1 : -1
-        const normals = ring.map((p, i) => {
-          const edge = ring[(i + 1) % count].clone().sub(p).normalize()
-          return new Vector2(-edge.y, edge.x).multiplyScalar(direction)
-        })
-        const edge = ring.map((p, i) => {
-          const prev = normals[(i + count - 1) % count]
-          const next = normals[i]
-          const offset = prev.clone().add(next).multiplyScalar(2.4 / Math.max(0.4, 1 + prev.dot(next)))
-          return p.clone().add(offset)
-        })
-        const loop = (points, depth) => [...points, points[0]].map((p) => point(p, depth))
-        const bevel = loop(edge, -2.4 * scale)
-        kit.strip(badge, loop(ring, 0), bevel)
-        kit.strip(badge, bevel, loop(edge, -0.008))
-      })
-    }
+    castLetters(kit, glyphs, scale, point, 0.008)
   }
   word(rav4, 0.561, 0.872, 0.164, 697, 120)
   word(se, -0.599, 0.913, 0.073, 292, 100)

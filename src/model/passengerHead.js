@@ -141,6 +141,23 @@ export function makePassengerHead() {
     },
   )
 
+  // Batch the lips and brows in one draw. Bake each expression against
+  // the face contour so both features follow the skin throughout a turn.
+  const expressions = [
+    [1, 0, 0, 0],
+    [1, 1, 0, 0],
+    [0, 0, 1, 0],
+    [0, 0, 0, 1],
+  ].map((pose) => ({ pose, points: [] }))
+  function expressive(point) {
+    return (u, v) => {
+      for (const { pose, points } of expressions) {
+        for (const x of point(u, v, ...pose)) points.push(x * 0.001)
+      }
+      return point(u, v, 0, 0, 0, 0)
+    }
+  }
+
   const closed = [],
     gaze = []
   for (const s of [-1, 1]) {
@@ -151,17 +168,21 @@ export function makePassengerHead() {
     sheet(
       21,
       4,
-      (u, v) =>
-        pt(
+      expressive((u, v, jaw, round, grin, annoyed) => {
+        // Draw the inner ends together, with one skeptical raised arch.
+        const inner = 1 - soft(u, 0, 0.68)
+        const arch = sin(u * PI)
+        const y =
           14.6 +
-            4.6 * sin(u * PI * 0.83) -
-            2.8 * u ** 4 +
-            v * (0.4 + 4.55 * sin(PI * u) ** 0.52) * (1.3 - 0.5 * u),
-          11 + 47 * u,
-          1.1,
-        ),
+          4.6 * sin(u * PI * 0.83) -
+          2.8 * u ** 4 +
+          v * (0.4 + 4.55 * arch ** 0.52) * (1.3 - 0.5 * u)
+        const furrow = -6.3 * inner + (s === 1 ? 3.6 : -1.3) * arch
+        return pt(y + annoyed * furrow, 11 + 47 * u - 2.1 * inner * annoyed, 1.1)
+      }),
       (u, v) =>
         scratch.copy(paint(0x423131)).lerp(paint(0x9b6650), 0.57 * bell(u, 0.12) + 0.15 * v),
+      'expression',
     )
     const eye = (u, v) => {
       const width = sin(PI * u)
@@ -232,10 +253,14 @@ export function makePassengerHead() {
   }
 
   // Separate upper lip, teeth, mouth and lower lip at a common seam.
-  function smile(u, v, jaw = 0, rounded = 0, grin = 0) {
-    const z = (u - 0.5) * (46.5 + 5.8 * jaw - 16 * rounded + 5.8 * grin)
+  function mouth(u, v, jaw, rounded, grin, annoyed) {
+    const z = (u - 0.5) * (46.5 + 5.8 * jaw - 16 * rounded + 5.8 * grin - 2.5 * annoyed)
     const w = sin(u * PI)
-    const y = -63 + 4.2 * (1 - w) + (v - 0.5) * (14 + 3 * bell(abs(z) - 6, 4)) * w ** 0.72
+    // Close the band of teeth into the seam in the pressed-lip target.
+    if (annoyed && v > 0.5) v = Math.max(0.5, 1.5 * v - 0.5)
+    const press = 1 - annoyed * (0.72 - 0.52 * soft(abs(v - 0.5), 0.07, 0.4))
+    const seam = -63 + (4.2 - 7.4 * annoyed) * (1 - w)
+    const y = seam + press * (v - 0.5) * (14 + 3 * bell(abs(z) - 6, 4)) * w ** 0.72
     const gap = jaw * w ** 0.55 * (soft(v, 0.31, 0.62) * 12 - 9)
     const pout = sin(PI * v) ** 0.6 + 0.85 * sin(2 * PI * v) ** 2
     const lift = grin * (4.1 * (1 - w) ** 1.25 + 1.3 * v * w)
@@ -244,14 +269,14 @@ export function makePassengerHead() {
   sheet(
     30,
     12,
-    smile,
+    expressive(mouth),
     (u, v) => {
       const w = sin(PI * u)
       if (v < 0.34 || v > 0.62 || w < 0.15)
         return v < 0.5 ? (v > 0.15 ? 0xd57670 : 0xb65255) : 0xae4d51
       return w > 0.49 && v >= 0.51 ? 0xffeee3 : 0x5c2229
     },
-    'lips',
+    'expression',
   )
 
   // Long hair drawn in two sweeps from the part, with a continuous
@@ -554,7 +579,7 @@ export function makePassengerHead() {
   const properties = {
     matte: { roughness: 0.91 },
     eyes: { roughness: 0.69 },
-    lips: { roughness: 0.73 },
+    expression: { roughness: 0.73 },
     hair: { roughness: 0.57, metalness: 0.1 },
     gold: { roughness: 0.31, metalness: 0.5 },
   }
@@ -573,25 +598,16 @@ export function makePassengerHead() {
     if (finish === 'eyes')
       head.userData.blink = blinkController(geo.attributes.position, closed, gaze)
     const mesh = finish === 'hair' ? new T.SkinnedMesh(geo, mat) : new T.Mesh(geo, mat)
-    if (finish === 'lips') {
-      // Keep the smile independent of the two speech shapes so it lingers after the greeting.
-      geo.morphAttributes.position = [
-        [1, 0, 0],
-        [1, 1, 0],
-        [0, 0, 1],
-      ].map(([jaw, rounding, grin]) => {
-        const values = []
-        for (let j = 0; j <= 12; j++)
-          for (let i = 0; i <= 30; i++) {
-            for (const x of smile(i / 30, j / 12, jaw, rounding, grin)) values.push(x * 0.001)
-          }
-        return new T.Float32BufferAttribute(values, 3)
-      })
+    if (finish === 'expression') {
+      geo.morphAttributes.position = expressions.map(
+        ({ points }) => new T.Float32BufferAttribute(points, 3),
+      )
       mesh.updateMorphTargets()
-      head.userData.speak = (wide, round, grin = 0) => {
+      head.userData.speak = (wide, round, grin = 0, annoyed = 0) => {
         mesh.morphTargetInfluences[0] = wide
         mesh.morphTargetInfluences[1] = round
         mesh.morphTargetInfluences[2] = grin
+        mesh.morphTargetInfluences[3] = annoyed
       }
     }
     if (finish === 'hair') {

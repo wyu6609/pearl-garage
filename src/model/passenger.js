@@ -78,20 +78,32 @@ export function makePassenger(body) {
   const palms = [vec(), vec()]
   const turn = (q, yaw, pitch = 0, tilt = 0) => q.setFromEuler(angle.set(tilt, yaw, pitch))
   const rearSeat = [vec(0.69, 0.716, -0.31), vec(0.69, 0.714, -0.551)]
-  function pose(time, drive) {
+  const palmFlip = new T.Quaternion().setFromAxisAngle(up, PI)
+  let lastSeated
+  function pose(time, motion) {
     const leaving = time > aboardAt
     group.visible = time > 0
     for (const helmet of helmets) helmet.visible = group.visible
-    if (!group.visible) return
+    if (!group.visible) {
+      lastSeated = null
+      return
+    }
     const t = leaving ? time - aboardAt : time - approachTime
     // Retrace the loading arc at a gentler pace. The near strap comes up
     // first, clearing room for the far shell to pass through the doorway.
     const gear = leaving ? (8.785 - t) / 1.3 : t
     const S = (a, b) => ease(t, a, b)
     const band = (a, b, c, d) => S(a, b) * (1 - S(c, d))
-    const riding = time === aboardAt && drive
-    const life = passengerLife(riding)
-    const { raise, sweep, comb, breathe, play, curl, cheek } = life
+    const riding = time === aboardAt && motion
+    let life = passengerLife(riding)
+    if (riding) lastSeated = life
+    else if (leaving && t < 0.42 && lastSeated) {
+      // Bring a raised hand back down as she starts to unbuckle.
+      const weight = 1 - S(0, 0.42)
+      life = { ...lastSeated }
+      for (const key in life) life[key] *= weight
+    } else lastSeated = null
+    const { raise, sweep, comb, breathe, play, curl, cheek, palmUp, adjust } = life
     const [x, z, yaw] = position(t, leaving)
     const walk = leaving
       ? band(4.34, 4.78, 5.8, 6.52) + S(7.47, 8.13)
@@ -176,7 +188,7 @@ export function makePassenger(body) {
     )
     const blink = riding ? life.blink : 1 - ease(Math.abs((time % 3.8) - 1.79), 0.015, 0.102)
     face.userData.blink(Math.max(blink, 0.094 * life.smile), life.eyes)
-    face.userData.speak(0.28 * life.chuckle, 0, life.smile)
+    face.userData.speak(0.28 * life.chuckle, 0, life.smile, life.annoyed)
     face.userData.motion?.(0.24 * stride + life.sway, seated, life.tuck, curl)
     inverse.copy(root.quaternion).invert()
     back.copy(spine.quaternion).invert().multiply(inverse)
@@ -241,9 +253,9 @@ export function makePassenger(body) {
       aim.set(idleX, -0.123 + 0.024 * Math.abs(stride), side * 0.18)
       aim.lerp(
         temp.set(
-          -0.29 + 0.022 * life.settle * side,
-          0.17 + 0.009 * life.breathe,
-          side * 0.055 + 0.018 * life.settle,
+          -0.29 + 0.022 * life.settle * side + (i ? 0.08 : -0.025) * adjust,
+          0.17 + 0.009 * life.breathe + 0.011 * sin(PI * adjust),
+          side * (0.055 + 0.042 * adjust) + 0.018 * life.settle,
         ),
         sit,
       )
@@ -272,6 +284,11 @@ export function makePassenger(body) {
         aim.lerp(temp, gesture)
         aim.x -= (0.033 + 0.052 * strand) * pass
         aim.z += side * (i ? 0.07 : 0.156 - 0.069 * strand) * pass
+      }
+      if (i && palmUp) {
+        // Keep the elbow inside the door and offer an open palm toward it.
+        aim.lerp(temp.set(-0.195, 0.413, -0.248), palmUp)
+        aim.x -= 0.042 * sin(PI * palmUp)
       }
       aim.applyQuaternion(root.quaternion).add(root.position)
       const letGo = ease(gear, 1.59 + delay, 1.95 + delay)
@@ -306,6 +323,7 @@ export function makePassenger(body) {
       turn(hand, yaw + side * 1.2, -0.08 - 0.06 * stride)
       hand.slerp(turn(dest, yaw + side * 0.18, -0.89), 1 - letGo)
       hand.slerp(turn(dest, yaw - side * 0.55, -1.62), sit)
+      if (i && palmUp) hand.slerp(turn(dest, yaw - 0.74, -2.03).multiply(palmFlip), palmUp)
       if (!i) hand.slerp(turn(dest, yaw, -0.55), unbuckle)
       hand.slerp(turn(dest, panels.frontRight.angle * door + side * 1.3, -1.43), handle)
       if (i && openRear)
@@ -330,11 +348,16 @@ export function makePassenger(body) {
       pole.set(0.56, -0.86, side * 0.25)
       pole.lerp(temp.set(0.16, -1, side * 0.1), sit)
       if (gesture) pole.lerp(i ? temp.set(-0.61, -1, -0.13) : temp.set(-0.23, -1, 0.68), gesture)
+      if (i && palmUp) pole.lerp(temp.set(0.32, -1, -0.22), palmUp)
       solve(shoulder, elbow, wrist, aim, pole, hand)
       grip[i] = Math.max(
         carrying * 0.94,
         (handle + rearGrip) * 0.72,
-        (0.18 - 0.126 * gesture + 0.028 * life.settle + (i ? 0.17 * cheek : 0.4 * curl)) * sit,
+        (0.18 -
+          0.126 * gesture +
+          0.028 * life.settle +
+          (i ? 0.17 * cheek - 0.11 * palmUp : 0.4 * curl)) *
+          sit,
         0.085 * walk,
       )
       // While walking, let a fully extended arm limit the grip position.
