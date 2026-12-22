@@ -177,9 +177,22 @@ export function followTour(d, s, stopping = false) {
 // While she is away each lane moves one whole extra traffic circuit. That
 // restores the reserved gaps without teleporting any vehicle at re-entry.
 export function moveTour(d, s, clock) {
+  // Sport starts with independent lane speeds. Rejoin the guided route
+  // between passes, preserving the current gap in the middle lane.
+  if (d.tour.passing) {
+    if (d.distance < narrowsEnd - 200 || d.pass || Math.min(d.ahead, d.behind) < 20) {
+      d.routeLabel = tourLabel(s)
+      return clock
+    }
+    d.tour.passing = false
+    d.tour.phase = clock * d.pace - d.distance
+  }
   followTour(d, s)
   const cycle = ease(s, 320, onRampAt + 104)
   d.localPhase = d.tour.local + (640 - 540) * cycle
+  // Return the scheduled exit cars to their original slots gradually.
+  if (d.sport && d.distance < routeLength)
+    d.localPhase -= d.tour.phase * ease(d.distance, coneyAt, bridgeAt)
   const traffic = (d.distance + d.tour.phase + 540 * cycle) / d.pace
   if (s >= end) {
     d.clockBias = traffic - clock

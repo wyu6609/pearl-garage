@@ -158,18 +158,25 @@ test('reduced motion opens and shuts the trailer door immediately and silently',
 test('trailer fit and removal play one rolling sound each and reverse the hookup order', () => {
   const { camera, audio, sounds } = garage()
   const kit = trailSequence(camera)
-  function toggle() {
+  function toggle(rate) {
     kit.toggle('trailer', false)
-    for (let i = 0; i < 120 && kit.busy; i++) kit.step(0.1, false, audio)
+    let frames = 0
+    while (frames < 240 && kit.busy) {
+      kit.step(0.05, false, audio)
+      frames++
+    }
     assert.equal(kit.busy, false)
+    assert.ok(Math.abs(frames * 0.05 - 10.45 / rate) < 0.051)
+    close(sounds.find(([cue]) => cue === 'slide')[1], 1.376 / rate)
+    close(sounds.find(([cue]) => cue === 'wheels')[1], 3.36 / rate)
     return sounds.splice(0)
   }
-  const fit = toggle()
+  const fit = toggle(1.55)
   assert.equal(kit.pose.trailer, 1)
   assert.deepEqual(fit.map(([cue]) => cue), [
     'slide', 'pin', 'clip', 'wheels', 'couple', 'chains', 'plug',
   ])
-  const remove = toggle()
+  const remove = toggle(1.85)
   assert.equal(kit.pose, null)
   assert.deepEqual(remove.map(([cue]) => cue), [
     'unplug', 'chains', 'release', 'wheels', 'clip', 'pin', 'slide',

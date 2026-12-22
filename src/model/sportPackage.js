@@ -2,6 +2,7 @@ import { Color, MathUtils } from 'three'
 import { makeSportWheel, sportLugs, sportRadius } from './sportWheel.js'
 import { makeSportAero } from './sportAero.js'
 import { makeTrailWheels } from './trailWheels.js'
+import { makeCaliperSpray } from './caliperSpray.js'
 
 // Total parked drop including the change in tire radius. This leaves
 // 30 mm under the front splitter and 5.7 mm at the inner wheel liners.
@@ -62,14 +63,19 @@ export function makeSportPackage(body, wheels) {
   const running = makeTrailWheels(wheels, wheel, fitment)
   const aero = makeSportAero()
   const tint = lensTint(body)
+  let tools
   body.add(aero.root)
   return {
     sport: true,
     lift: sportLift,
     inspectionRoots: [aero.root],
     update(pose, rackTilt = 0, travel = 0) {
-      // The calipers are exposed between wheel sets, including a KO2 swap.
-      wheels.userData.paintCalipers(MathUtils.smoothstep(pose.wheels, 0.45, 0.54))
+      // Loaded builds and instant installs never allocate the spray tools.
+      const spray = pose.spray ?? Number(pose.wheels > 0.45)
+      const amount = MathUtils.smoothstep(spray, 0.12, 0.88)
+      if (spray > 0 && spray < 1) tools ??= makeCaliperSpray(wheels)
+      tools?.update(spray, amount, pose.sprayingGray)
+      wheels.userData.paintCalipers(amount)
       tint(pose.tint)
       aero.update(pose.aero)
       // Raise just enough for the outer bicycle to swing clear of the ground.
@@ -78,6 +84,7 @@ export function makeSportPackage(body, wheels) {
       return running.update(pose.wheels, pose.exchange, target)
     },
     dispose() {
+      tools?.dispose()
       wheels.userData.paintCalipers(0)
       tint(0)
       aero.dispose()

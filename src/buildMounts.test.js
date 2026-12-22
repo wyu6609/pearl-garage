@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { applyBuild, captureBuild, isInstalling, skipInstall } from './buildMounts.js'
+import { applyBuild, canToggleAccessoryPanel, captureBuild, isInstalling, skipInstall } from './buildMounts.js'
 import { buildPresets, normalizeBuild } from './builds.js'
 import { aboardAt, bikeOuting } from './ride.js'
 import { roofDuration, roofSequence } from './roofKit.js'
@@ -12,6 +12,28 @@ function garage() {
   const roof = roofSequence(camera)
   return [trailSequence(camera, carrier, roof), carrier, roof, camera]
 }
+
+test('Accessories permits six hinges and reserves only those needed for fitting', () => {
+  const [trail, carrier] = garage()
+  const keys = ['hood', 'hatch', 'frontRight', 'rearRight', 'frontLeft', 'rearLeft']
+  const hits = [...keys, 'plate', 'trailerDoor', 'lampLeft', 'lampRight', null]
+  const available = () => hits.filter(key => canToggleAccessoryPanel(key, trail, carrier))
+  assert.deepEqual(available(), keys)
+  trail.toggle('ditch', false)
+  assert.deepEqual(available(), keys.slice(1))
+  trail.finish()
+  trail.toggle('carrier', false)
+  assert.deepEqual(available(), keys.filter(key => key !== 'hatch'))
+  trail.finish()
+  assert.deepEqual(available(), keys)
+  trail.toggle('carrier', true)
+  carrier.toggle(false)
+  assert.deepEqual(available(), ['hood', 'frontLeft', 'rearLeft'])
+  carrier.finish()
+  assert.deepEqual(available(), keys)
+  trail.toggle('sport', false)
+  assert.deepEqual(available(), keys)
+})
 
 test('changing parts keeps the selected paint throughout a fitting', () => {
   const [trail, carrier, roof] = garage()

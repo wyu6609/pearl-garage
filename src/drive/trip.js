@@ -25,7 +25,6 @@ export function engineMix({ mph, braking }) {
   return braking ? ease(mph, 13, 22) : ease(mph, 7, 13)
 }
 
-const ramp = 7.5
 const cruise = highwayLimitMph * 0.44704
 const pick = (min, max) => min + Math.random() * (max - min)
 const accelerate = 1.85
@@ -35,7 +34,16 @@ const brakeScale = 5.5
 const throttleScale = 5.8
 const holding = (speed) => 0.2 * (speed / cruise) ** 2
 
-function maneuver() {
+function maneuver(sport) {
+  if (sport)
+    return {
+      approach: pick(49, 59),
+      clearance: pick(11.5, 15),
+      warning: pick(0.44, 0.75),
+      duration: pick(1.75, 2.15),
+      cruise: pick(68, 77) * 0.44704,
+      peak: pick(89, 98) * 0.44704,
+    }
   return {
     approach: pick(40, 45),
     clearance: pick(13, 17),
@@ -44,11 +52,11 @@ function maneuver() {
   }
 }
 
-export function createTrip({ tour = false } = {}) {
+export function createTrip({ tour = false, sport = false } = {}) {
   const pace = pick(21.1, 22.3)
   const earlyBrake = Math.random() < 0.32
   const lead = earlyBrake ? pick(86, 96) : pick(67, 82)
-  const next = maneuver()
+  const next = maneuver(sport)
   const lanes = createLanes(pace, lead)
   const avenue = tour ? createAvenueTraffic() : null
   const crossing = tour ? crossTraffic() : null
@@ -69,7 +77,9 @@ export function createTrip({ tour = false } = {}) {
     crossing,
     turnLight: null,
     intersection: tour ? newIntersection() : null,
-    tour: tour ? { phase: 0, local: 0, run } : null,
+    sport,
+    ramp: sport ? 6.1 : 7.5,
+    tour: tour ? { phase: 0, local: 0, run, passing: sport } : null,
     clockBias: 0,
     localPhase: 0,
     wheelDistance: 0,
@@ -113,7 +123,7 @@ export function createTrip({ tour = false } = {}) {
 
 // Exact integral of a smooth start. Slower cars in Pearl's lane ease away
 // from rest too, then keep their own speed as Pearl passes or brakes.
-function travelTime(seconds) {
+function travelTime(seconds, ramp) {
   const t = Math.min(1, seconds / ramp)
   return ramp * t ** 3 * (1 - 0.5 * t) + Math.max(0, seconds - ramp)
 }
@@ -152,7 +162,28 @@ function passingSpeed(d) {
   return pass.peak
 }
 
+// The express lane is live traffic, even on the opening approach. Check
+// closing speed as well as the visible gap before committing to a pass.
+function sportSpeed(d) {
+  const gap = d.merge ? Math.min(d.ahead, -d.merge.car.x) : d.ahead
+  const home = Math.min(d.next.cruise, d.pace + Math.max(0, gap - 16) / 3.2)
+  if (!d.pass && (d.ahead > d.next.approach || !gapIsClear(d))) return home
+  let lead = Infinity
+  for (const car of d.lanes[0]) {
+    if (car.x >= 0) continue
+    lead = Math.min(lead, car.speed + (-car.x - 21) / 3.2)
+  }
+  if (!d.pass) {
+    if (lead < d.speed) return home
+    d.pass = { ...d.next, target: d.leader, started: d.elapsed, returning: false }
+  }
+  // Punch out once the nose clears, then lift as the driver cuts back in.
+  if (d.pass.returning || d.offset < 2.25) return Math.min(home, lead)
+  return Math.min(d.pass.peak, lead)
+}
+
 function plan(d) {
+  if (d.sport) return sportSpeed(d)
   if (d.pass) return passingSpeed(d)
   if (d.slowdown) {
     const stop = d.slowdown
@@ -191,7 +222,11 @@ function plan(d) {
 function steer(d) {
   const pass = d.pass
   if (!pass) return
-  if (!pass.returning && pass.target.x >= pass.clearance) {
+  if (
+    !pass.returning &&
+    pass.target.x >= pass.clearance &&
+    d.elapsed - pass.started >= pass.warning + pass.duration
+  ) {
     pass.returning = true
     pass.started = d.elapsed
   }
@@ -207,14 +242,14 @@ function steer(d) {
   d.blink = age % 0.72 < 0.37 ? d.signal : 0
   if (t === 1 && pass.returning) {
     d.pass = null
-    d.next = maneuver()
+    d.next = maneuver(d.sport)
     d.brakeAt = Math.max(d.brakeAt, d.elapsed + pick(2.2, 5.5))
   }
 }
 
 // One right foot controls both pedals. Coast during the transfer, then
 // limit the rate of pressure buildup and ease off as we approach the goal.
-function pedals(d, goal, dt, frameSpeed) {
+function pedals(d, goal, dt, frameSpeed, sport) {
   const slowing = goal < d.speed
   // Keep the final squeeze visible until the last frame of a speed change,
   // even if a slow display groups several physics steps into one frame.
@@ -232,7 +267,7 @@ function pedals(d, goal, dt, frameSpeed) {
   }
   if (slowing) {
     const pressure = Math.min(
-      d.slowdown?.force ?? 2.3,
+      d.slowdown?.force ?? (sport ? 4.9 : 2.3),
       d.brake * brakeScale + 24 * dt,
       Math.sqrt(48 * (d.speed - goal)),
     )
@@ -241,30 +276,32 @@ function pedals(d, goal, dt, frameSpeed) {
   }
   const base = holding(d.speed)
   const rate = Math.min(
-    accelerate,
+    sport ? 3.4 : accelerate,
     Math.max(0, d.throttle - base) * throttleScale + 12 * dt,
     Math.sqrt(24 * (goal - d.speed)),
   )
-  d.throttle = Math.min(base + rate / throttleScale, d.throttle + 2.5 * dt)
+  d.throttle = Math.min(1, base + rate / throttleScale, d.throttle + 2.5 * dt)
   return rate
 }
 
 function step(d, dt, frameSpeed) {
   const station = tourStation(d.distance)
   const previous = d.speed
+  const ramp = d.ramp
   if (d.elapsed < ramp) {
     d.elapsed += dt
     const t = Math.min(1, d.elapsed / ramp)
     d.speed = Math.min(cruise, cruise * t * t * (3 - 2 * t))
-    d.throttle = holding(d.speed) + (6 * cruise * t * (1 - t)) / (ramp * throttleScale)
-    d.wheelDistance = d.distance = cruise * travelTime(d.elapsed)
+    d.throttle = Math.min(1, holding(d.speed) + (6 * cruise * t * (1 - t)) / (ramp * throttleScale))
+    d.wheelDistance = d.distance = cruise * travelTime(d.elapsed, ramp)
   } else {
     let travel = d.tour ? waitForTraffic(d, station - cityAt, dt) : null
     if (d.tour && travel == null)
       travel = waitForTurn(d, turnAtStation(station), station - turnAt, dt)
     if (travel == null) {
-      const goal = d.tour ? tourSpeed(station, d.tour.run) * 0.44704 : plan(d)
-      const rate = pedals(d, goal, dt, frameSpeed)
+      const guided = d.tour && !d.tour.passing
+      const goal = guided ? tourSpeed(station, d.tour.run) * 0.44704 : plan(d)
+      const rate = pedals(d, goal, dt, frameSpeed, d.sport && !guided)
       const changing = rate ? Math.min(dt, Math.abs((goal - previous) / rate)) : dt
       d.speed = previous + rate * changing
       if (rate && Math.abs(goal - d.speed) < 1e-6) d.speed = goal
@@ -285,7 +322,7 @@ function step(d, dt, frameSpeed) {
     if (station < 0 && s >= 0) enterTour(d)
     moveAvenueTraffic(d.avenue, s - cityAt, d.elapsed, d.intersection)
   }
-  const clock = travelTime(d.elapsed)
+  const clock = travelTime(d.elapsed, ramp)
   const traffic = d.tour ? moveTour(d, s, clock) : clock + d.clockBias
   placeTraffic(d, traffic)
   steer(d)
@@ -315,7 +352,7 @@ export function coastToStop(d, dt, progress, startingSpeed) {
   const previous = d.speed
   d.pass = d.slowdown = null
   d.signal = d.blink = 0
-  if (!d.tour) d.yaw = t === 1 ? 0 : d.yaw * Math.exp(-6 * dt)
+  if (!d.tour || d.tour.passing) d.yaw = t === 1 ? 0 : d.yaw * Math.exp(-6 * dt)
   d.speed = startingSpeed * (1 - t) ** 2 * (1 + 2 * t)
   d.mph = d.speed / 0.44704
   const travel = (previous + d.speed) * 0.5 * dt
@@ -334,12 +371,12 @@ export function coastToStop(d, dt, progress, startingSpeed) {
   updateConditions(d.conditions, d.elapsed)
   const s = tourStation(d.distance)
   d.cover = d.tour ? tunnelCover(s) : 0
-  if (d.tour) {
+  if (d.tour && !d.tour.passing) {
     followTour(d, s, true)
     if (d.intersection.age >= 0) updateSignal(d.intersection, s - cityAt, d.speed, dt)
   }
   if (d.avenue) moveAvenueTraffic(d.avenue, s - cityAt, d.elapsed, d.intersection)
-  placeTraffic(d, d.tour ? d.trafficClock + dt : travelTime(d.elapsed) + d.clockBias, dt)
+  placeTraffic(d, d.tour ? d.trafficClock + dt : travelTime(d.elapsed, d.ramp) + d.clockBias, dt)
 }
 
 export const presets = {

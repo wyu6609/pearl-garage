@@ -1,4 +1,13 @@
 import { normalizeBuild } from './builds.js'
+import { allPanels } from './inspection.js'
+
+// Leave unrelated hinges interactive while a fitting owns part of the car.
+export function canToggleAccessoryPanel(key, trail, carrier) {
+  if (!allPanels.includes(key)) return false
+  if (key === 'hood') return trail.moving !== 'ditch'
+  if (key === 'hatch') return !carrier.boarding && trail.moving !== 'carrier'
+  return !carrier.controlsDoor(key)
+}
 
 // Persist the destination, never half-fitted hardware or the current camera.
 // A replacement takes over only after the existing rack has come off.

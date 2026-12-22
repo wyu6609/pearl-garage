@@ -6,14 +6,23 @@ const wheelStart = 0.78
 const wheelSeconds = 7.4
 // Both wheel sequences have bare hubs and identical jack heights here.
 const bareHubs = wheelStart + wheelSeconds * 0.45
+// Pause the wheel tools for one quick pass across all four castings.
+// Both directions, including direct KO2 swaps, meet at the same bare hubs.
+export const paintDuration = 1.3
+const afterPaint = (time) => time > bareHubs ? time + paintDuration : time
+const serviceTime = (time) => time <= bareHubs ? time : Math.max(bareHubs, time - paintDuration)
 const lowerAt = 15.1
 const loweredAt = 16.55
-export const sportDuration = 17.65
+export const sportDuration = afterPaint(17.65)
 const fraction = (t, from, duration) => Math.max(0, Math.min(1, (t - from) / duration))
 
-export function sportPose(time) {
+export function sportPose(clock, installing = true) {
+  const time = serviceTime(clock)
+  const spray = fraction(clock, bareHubs, paintDuration)
   return {
     sport: true,
+    spray,
+    sprayingGray: spray > 0 && spray < 1 && !installing,
     wheels: fraction(time, wheelStart, wheelSeconds),
     aero: fraction(time, 8.9, 5.15),
     tint: ease(time, 8.55, 9.58),
@@ -41,6 +50,7 @@ for (let i = 0; i < 5; i++) {
 const socket = [1.045, 0.14, -1.345, 0.52, 0.93, 1.36, 1.07, 1]
 const exchange = [1.29, 0.28, 0, 0.72, 0.68, 6.42, 2.92, 1]
 const spacer = [0.97, 0.17, -1.345, 0.49, 0.95, 0.89, 0.7, 1]
+const caliper = [0.89, 0.105, -1.456, 0.48, 0.974, 0.61, 0.46, 1]
 const hitch = [2.49, 0.105, 2.42, 0.42, 0.04, 2.36, 1.28, 1]
 const roll = [2.88, 0.18, 2.62, 0.73, 0.38, 2.94, 1.85, 1]
 const flange = [2.69, 0.14, 2.565, 0.92, 0.125, 1.24, 0.95, 1]
@@ -54,11 +64,13 @@ const skirt = [1.44, 0.075, 0, 0.32, 0.85, 3.68, 1.34, 1]
 const diffuser = [2.82, 0.056, 2.08, 0.33, 0, 2.72, 1.38, 1]
 const stance = [1.26, 0.055, 0, 0.79, 0, 5.52, 2.15, 1]
 const liftgate = [2.53, 0.29, 1.91, 1.69, 0, 2.18, 1.13, 1]
-const wheelShots = [
+const withdrawalShots = [
   [0.94, socket],
   [3.04, socket],
   [3.75, exchange],
   [3.9, exchange],
+]
+const fittingShots = [
   // Show the adapter sliding onto the exposed studs, not just its final pose.
   [4.47, spacer],
   [5.13, spacer],
@@ -77,6 +89,8 @@ const tracks = {
     start: 0.85,
     seconds: 8,
     duration: 10.45,
+    fitRate: 1.55,
+    removalRate: 1.85,
     angle: 2.18,
     shots: [
       [0.84, drawbar], [2.69, drawbar],
@@ -85,8 +99,9 @@ const tracks = {
       [7.92, drawbar], [8.98, drawbar],
     ],
     cues: [
-      [1.03, 'slide'], [2.17, 'pin'], [2.59, 'clip'],
-      [2.86, 'wheelsOn'], [6.2, 'wheelsOff'],
+      [0.89, 'slide', null, 1.376], [2.266, null, 'slide', 1.376],
+      [2.4, 'pin'], [2.69, 'clip'],
+      [2.85, 'wheels', null, 3.36], [6.21, null, 'wheels', 3.36],
       [7.19, 'couple', 'release'], [7.85, 'chains'], [8.58, 'plug', 'unplug'],
     ],
   },
@@ -103,7 +118,7 @@ const tracks = {
     seconds: wheelSeconds,
     duration: 9.35,
     angle: 1.08,
-    shots: wheelShots,
+    shots: [...withdrawalShots, ...fittingShots],
     cues: wheelCues,
   },
   sport: {
@@ -112,17 +127,23 @@ const tracks = {
     duration: sportDuration,
     angle: 0.88,
     shots: [
-      ...wheelShots,
-      [8.99, frontLip],
-      [10.43, frontLip],
-      [11.24, skirt],
-      [12.02, skirt],
-      [12.94, diffuser],
-      [14.01, diffuser],
-      [lowerAt, stance],
-      [loweredAt + 0.2, stance],
+      ...withdrawalShots,
+      [bareHubs + 0.21, caliper],
+      [bareHubs + paintDuration - 0.21, caliper],
+      ...[
+        ...fittingShots,
+        [8.99, frontLip], [10.43, frontLip],
+        [11.24, skirt], [12.02, skirt],
+        [12.94, diffuser], [14.01, diffuser],
+        [lowerAt, stance], [loweredAt + 0.2, stance],
+      ].map(([at, shot]) => [afterPaint(at), shot]),
     ],
-    cues: [...wheelCues, [9.4, 'lock'], [10.6, 'fit'], [12.1, 'fit'], [13.92, 'lock']],
+    cues: [
+      ...[...wheelCues, [9.4, 'lock'], [10.6, 'fit'], [12.1, 'fit'], [13.92, 'lock']]
+        .map(([at, ...cue]) => [afterPaint(at), ...cue]),
+      [bareHubs + 0.21, 'spray', null, paintDuration - 0.42],
+      [bareHubs + paintDuration - 0.21, null, 'spray', paintDuration - 0.42],
+    ],
   },
   carrier: {
     start: 0.84,
@@ -229,6 +250,12 @@ function caption(id, t, p, installing, lit) {
     return installing ? 'Locking the 2-inch hitch mount' : 'Removing the carrier'
   }
   const sport = id === 'sport'
+  if (sport) {
+    if (t > bareHubs && t < bareHubs + paintDuration)
+      return installing ? 'Spraying the calipers blue' : 'Spraying the calipers gray'
+    t = serviceTime(t)
+    p = fraction(t, wheelStart, wheelSeconds)
+  }
   if (sport && t > 8.15) {
     if (t > 14.05) return installing ? 'Lowering Pearl on air suspension' : 'Raising Pearl for service'
     if (t > 12.18) return installing ? 'Fitting rear skirts and diffuser' : 'Removing rear aero'
@@ -258,6 +285,7 @@ export function trailSequence(camera, carrier, roof) {
   const selected = new Set(['spoiler'])
   let job, savedBikes, shot
   let lit = true
+  const fittingPhase = () => job.phase === job.id ? job.installing : !job.installing
   const progress = (id) => {
     if (job?.phase !== id) return Number(selected.has(id))
     return fraction(job.time, tracks[id].start, tracks[id].seconds)
@@ -376,20 +404,21 @@ export function trailSequence(camera, carrier, roof) {
     if (!job || blocked) return
     const { phase, outgoing, next, time: before } = job
     const track = tracks[phase]
-    const installing = phase === job.id ? job.installing : !job.installing
+    const installing = fittingPhase()
     const end = installing ? track.duration : outgoing ? bareHubs : 0
-    const rate = installing ? 1 : next ? 5 : 1.42
-    const time = installing ? Math.min(end, before + dt) : Math.max(end, before - dt * rate)
+    const rate = installing ? track.fitRate ?? 1 : next ? 5 : track.removalRate ?? 1.42
+    const time = installing ? Math.min(end, before + dt * rate) : Math.max(end, before - dt * rate)
     job.time = time
     if (sound && !next) {
-      for (const [at, on, off = on] of track.cues) {
+      for (const [at, on, off = on, length] of track.cues) {
         if (on === 'power' && !lit) continue
         const crossed = installing ? before < at && time >= at : time < at && before >= at
         if (!crossed) continue
-        if (phase !== 'trailer') sound.trail(installing ? on : off)
-        else if (on === 'wheelsOn' || on === 'wheelsOff') {
-          if (installing === (on === 'wheelsOn')) sound.trailer('wheels', 3.36 / rate)
-        } else sound.trailer(installing ? on : off)
+        const cue = installing ? on : off
+        if (!cue) continue
+        const duration = length && length / rate
+        if (phase === 'trailer') sound.trailer(cue, duration)
+        else sound.trail(cue, duration)
       }
     }
     frame()
@@ -441,7 +470,7 @@ export function trailSequence(camera, carrier, roof) {
       const ditch = progress('ditch')
       return {
         ...(sport
-          ? sportPose(wheelJob ? job.time : sportDuration)
+          ? sportPose(wheelJob ? job.time : sportDuration, !wheelJob || fittingPhase())
           : { wheels: progress('wheels') }),
         exchange: !!job?.outgoing,
         spoiler: progress('spoiler'),
@@ -459,8 +488,7 @@ export function trailSequence(camera, carrier, roof) {
     },
     get caption() {
       if (job) {
-        const installing = job.phase === job.id ? job.installing : !job.installing
-        return caption(job.phase, job.time, progress(job.phase), installing, lit)
+        return caption(job.phase, job.time, progress(job.phase), fittingPhase(), lit)
       }
       if (selected.has('sport'))
         return 'Sport · 22″ gloss black wheels · 2-inch spacers'

@@ -70,7 +70,7 @@ function driveCamera(camera, cabin, a, e, zoom, drive, rack = false, roof = fals
   } else {
     // Nudge the front camera toward the lane center while overtaking so
     // the slower car stays visible rather than clipping through the lens.
-    if (drive.preset === 'front' && !drive.tour)
+    if (drive.preset === 'front' && (!drive.tour || drive.tour.passing))
       a += 0.345 * (drive.offset / 3.66) * Math.max(0, Math.cos(a)) ** 2
     // Move portrait cameras toward the lane center to keep traffic in sight.
     a -= 0.32 * T.MathUtils.smoothstep(1.5 - aspect, 0, 0.8) * Math.sin(2 * a)
@@ -184,7 +184,7 @@ function driveCamera(camera, cabin, a, e, zoom, drive, rack = false, roof = fals
     }
     camera.fov = T.MathUtils.radToDeg(2 * Math.atan(halfSpan))
     if (drive.intro) verticalOffset = arrivalCamera(camera, drive, rack, a, pitch, radius, roof, trailer)
-    if (drive.tour && drive.yaw) {
+    if (drive.tour && !drive.tour.passing && drive.yaw) {
       camera.position.applyAxisAngle(up, drive.yaw)
       camera.rotateOnWorldAxis(up, drive.yaw)
     }

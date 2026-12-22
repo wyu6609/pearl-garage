@@ -487,7 +487,7 @@ export function createGarageAudio() {
   }
   // The wheel-change timeline calls once per lug. The wrench speeds up
   // as a nut releases and stalls against the hub as it tightens.
-  function trail(cue) {
+  function trail(cue, duration) {
     if (ctx?.state !== 'running') return
     effect('trail', 0, 0.59, (tone, band) => {
       if (cue === 'loosen' || cue === 'tighten') {
@@ -501,6 +501,12 @@ export function createGarageAudio() {
           band(t, 0.046, 3100 * pitch, 940, 1.25, 0.52)
           tone(t, 0.078, 448 * pitch, 348 * pitch, 0.078)
         }
+      } else if (cue === 'spray') {
+        // A trigger click followed by the short, widening fan of air.
+        band(0, 0.038, 2350, 830, 1.7, 0.32)
+        band(0, duration, [3900, 5100, 4600, 5200, 3800], null, 0.86, 0.19, 0.07, 0.88)
+        band(0, duration, 1280, 1830, 1.1, 0.099, 0.11, 0.84)
+        band(duration, 0.039, 1750, 790, 1.5, 0.19)
       } else if (cue === 'lift') {
         band(0, 0.59, 465, 940, 1.2, 0.175, 0.15, 0.76)
         tone(0, 0.58, [84, 167, 164, 158, 162, 156, 91], null, 0.04, 0.12, 0.83)

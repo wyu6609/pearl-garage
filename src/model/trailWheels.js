@@ -15,7 +15,7 @@ const steel = 0x939da9,
 
 // Millimetres in the fixture's local frame. A single batch per moving part
 // lets the four corners share the same tool and lift geometry.
-function hardware(name, build) {
+export function hardware(name, build) {
   const parts = []
   function add(g, color, x, y, z) {
     g.translate(x, y, z)
@@ -385,7 +385,8 @@ export function makeTrailWheels(wheels, template, fitment = trailFit) {
     // selected suspension. Only the change in tire radius raises the hubs.
     lift = (0.1192 + suspension) * (rise - settle) + targetLift * settle
     // A Sport/KO2 exchange has no stock tires rolling across the floor.
-    const withdraw = exchange ? 1 : clamp((t - 0.32) / 0.17, 0, 1)
+    // Leave the hub completely clear for the Sport paint pass at 0.45.
+    const withdraw = exchange ? 1 : clamp((t - 0.32) / (adapter.key === 'sportWheel' ? 0.13 : 0.17), 0, 1)
     const fit = clamp((0.68 - t) / 0.17, 0, 1)
     const alpha = smoothstep(t, 0.45, 0.475)
     kit.spacer.material.opacity = alpha

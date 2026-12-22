@@ -119,7 +119,11 @@ function blink(spot, direction, time) {
 function weave(d, stopping) {
   const lane = d.lanes[0]
   if (!d.tour && !stopping && !d.merge && !d.pass && d.elapsed >= d.mergeAt && d.ahead > 57) {
-    const car = lane.find((s) => s.x <= -13 && s.x > -58 && d.ahead + s.x > 42)
+    // A fast-closing Sport car needs a longer opening for a cut-in.
+    const car = lane.find((s) => {
+      const closing = d.sport ? Math.max(0, d.speed - Math.min(s.speed, 30)) : 0
+      return s.x <= -13 - 1.8 * closing && s.x > -58 && d.ahead + s.x > 42
+    })
     if (car) d.merge = { car, start: d.elapsed, back: false, hold: pick(4.1, 6.2) }
   }
   const m = d.merge

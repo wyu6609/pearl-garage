@@ -309,14 +309,16 @@ export function createScene(canvas) {
     })
     return cover
   }
-  function panelAt(x, y, touch = false) {
+  function panelAt(x, y, { touch = false, hingesOnly = false } = {}) {
     pick.setFromCamera({ x, y }, camera)
     const cover = collectSurfaces()
     const [hit] = pick.intersectObjects(hitSurfaces, false)
     for (let node = hit?.object; node; node = node.parent) {
       if (node.userData.trailerDoor) return 'trailerDoor'
     }
-    if (hit?.object.userData.plate || nearbyPlate(x, y, touch)) return 'plate'
+    // In Accessories the rear plate is part of the liftgate. Its enlarged
+    // editor target would otherwise swallow taps near the handle on phones.
+    if (!hingesOnly && (hit?.object.userData.plate || nearbyPlate(x, y, touch))) return 'plate'
     if (hit && hit.object === cover) return hit.point.z > 0 ? 'lampLeft' : 'lampRight'
     for (let current = hit?.object; current; current = current.parent) {
       if (current.userData.trailCarrier) return 'hatch'

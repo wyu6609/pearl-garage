@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Box3, Color, Group, PerspectiveCamera, Vector3 } from 'three'
 import { makeWheels } from '../pearlWheels.js'
-import { sportDuration, sportPose } from '../trailKit.js'
+import { paintDuration, sportDuration, sportPose } from '../trailKit.js'
 import { makeExploded } from './exploded.js'
 import { addHeadlamps } from './headlamps.js'
 import { batchParts, makeKit } from './parts.js'
@@ -41,7 +41,7 @@ test('Sport lowers the body onto four spaced wheels and restores the SE hardware
     assert.equal(wheels.getObjectByName('1-inch wheel spacer'), undefined)
     assert.deepEqual(finish(lens), clear)
   }
-  sport.update(sportPose(9))
+  sport.update(sportPose(9 + paintDuration))
   assert.ok(lens.opacity > clear[1] && lens.opacity < 0.68)
   near(sport.update(sportPose(sportDuration)), sportLift)
   assert.ok(sportLift < 0)
@@ -108,10 +108,34 @@ test('Sport paints only the four caliper castings strut blue and restores them o
   const stock = () => brakes.forEach(({ color, stock }) => assert.deepEqual(color.array, stock.array))
   kit.update(sportPose(3.9))
   stock()
-  kit.update(sportPose(4.45))
-  const partial = faces()
-  assert.ok(partial.every((v) => v !== blue && v !== 0x979a9b))
+  const middle = 4.11 + paintDuration / 2
+  kit.update(sportPose(middle))
+  const partial = brakes.map(({ color, start, end }) => {
+    const shades = new Set()
+    for (let i = start; i < end; i++) shades.add(read(color, i))
+    assert.ok(shades.has(blue) && shades.has(0x979a9b) && shades.size > 3)
+    return color.array.slice()
+  })
+  function checkTools(tint) {
+    for (const hub of wheels.children) {
+      const gun = hub.getObjectByName('Caliper spray gun')
+      assert.equal(read(gun.geometry.attributes.color, 0), tint)
+      assert.ok(gun.getObjectByName('Caliper paint mist').material.uniforms.flow.value > 0.9)
+      assert.equal(hub.getObjectByName('2-inch wheel spacer').visible, false)
+      assert.equal(hub.getObjectByName('SE wheel withdrawal').visible, false)
+      assert.equal(hub.getObjectByName('Continental SportContact 7').visible, false)
+      const impact = gun.localToWorld(new Vector3(0, 0, -0.167))
+      const point = hub.getObjectByName('Caliper').worldToLocal(impact)
+      assert.ok(point.x > 0.11 && point.x < 0.15 && Math.abs(point.y) < 0.001)
+      assert.ok(point.z > 0.025 && point.z < 0.04)
+    }
+  }
+  checkTools(blue)
+  // Reversing an install can change the paint before the clock moves.
+  kit.update(sportPose(middle, false))
+  checkTools(0x979a9b)
   kit.update(sportPose(sportDuration))
+  assert.equal(wheels.getObjectByName('Caliper spray gun'), undefined)
   assert.deepEqual(faces(), [blue, blue, blue, blue])
   for (const { color, start, end, stock, rotor, disc } of brakes) {
     assert.deepEqual(rotor.array, disc)
@@ -122,9 +146,11 @@ test('Sport paints only the four caliper castings strut blue and restores them o
       assert.equal(read(color, i), before === 0x979a9b ? blue : before)
     }
   }
-  kit.update(sportPose(4.45))
-  assert.deepEqual(faces(), partial)
+  kit.update(sportPose(middle, false))
+  checkTools(0x979a9b)
+  brakes.forEach(({ color }, i) => assert.deepEqual(color.array, partial[i]))
   kit.update(sportPose(0))
+  assert.equal(wheels.getObjectByName('Caliper spray gun'), undefined)
   stock()
   kit.update(sportPose(sportDuration))
   kit.update({ wheels: 1 })
@@ -137,7 +163,7 @@ test('Sport airs down after assembly and raises for service without unseating th
   const [kit] = sport.inspectionRoots
   const heights = []
   for (let i = 0; i <= 90; i++) {
-    const pose = sportPose(8.8 + i / 10)
+    const pose = sportPose(8.8 + paintDuration + i / 10)
     const y = sport.update(pose)
     heights.push(y)
     if (pose.aero < 1) near(y, 0)
@@ -159,7 +185,8 @@ test('Sport airs down after assembly and raises for service without unseating th
   const done = sportPose(sportDuration)
   near(sport.update(done, 1), sportLift + 0.048)
   near(sport.update(done, 0, sportTravel(10)), sportLift + 0.016)
-  for (let i = heights.length - 1; i >= 0; i--) near(sport.update(sportPose(8.8 + i / 10)), heights[i])
+  for (let i = heights.length - 1; i >= 0; i--)
+    near(sport.update(sportPose(8.8 + paintDuration + i / 10)), heights[i])
 })
 
 test('Sport limits pitch, roll and heave together at parking and driving heights', () => {

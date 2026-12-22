@@ -325,7 +325,8 @@ function partBuilder(group) {
   }
 }
 
-const strutBlue = 0x0086f8
+export const strutBlue = 0x0086f8
+export const caliperGray = 0x979a9b
 
 // Front MacPherson strut, in millimetres relative to the axle. The tube runs
 // inboard of the tire, with the flared spring seat just above the tread.
@@ -444,7 +445,7 @@ function brakeSet(front) {
     radius = front ? 30 : 20
   const steel = 0x888c91,
     iron = 0x646970,
-    casting = 0x979a9b,
+    casting = caliperGray,
     dark = 0x30333b
   const box = (x, y, z, w, h, d, bevel = 0) =>
     (bevel ? new RoundedBoxGeometry(w, h, d, 1, bevel) : new THREE.BoxGeometry(w, h, d)).translate(
@@ -702,14 +703,20 @@ function brakeSet(front) {
   const caliper = finish('Caliper', 0.4)
   // The stationary brake is one draw. Change only the casting, leaving
   // the pads, shield, piston, actuator and exposed hardware untouched.
-  const colors = caliper.geometry.attributes.color
+  const { color: colors, position } = caliper.geometry.attributes
   const stock = new THREE.Color(casting),
     blue = new THREE.Color(strutBlue),
     tint = new THREE.Color()
   function paint(amount) {
-    tint.lerpColors(stock, blue, amount)
+    // The feathered edge follows the nozzle in the casting's local frame.
+    // A reversed pass retraces the same edge without a color discontinuity.
+    const line = (amount - 0.5) * 0.19
     for (const [start, end] of paintRanges) {
-      for (let i = start; i < end; i++) colors.setXYZ(i, tint.r, tint.g, tint.b)
+      for (let i = start; i < end; i++) {
+        const coat = THREE.MathUtils.smoothstep(line - position.getY(i), -0.021, 0.021)
+        tint.lerpColors(stock, blue, coat)
+        colors.setXYZ(i, tint.r, tint.g, tint.b)
+      }
     }
     colors.needsUpdate = true
   }

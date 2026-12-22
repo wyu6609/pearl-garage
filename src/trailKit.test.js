@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { bikeOuting } from './ride.js'
 import { roofSequence } from './roofKit.js'
-import { trailSequence } from './trailKit.js'
+import { paintDuration, trailSequence } from './trailKit.js'
 
 function garage() {
   const camera = { azimuth: 0.8, elevation: 0.2, zoom: 1.1 }
@@ -90,10 +90,30 @@ test('wait for closed panels, fit the 1-inch spacers, torque five nuts and settl
   assert.equal(kit.pose, null)
 })
 
+test('Sport holds all four hubs bare for one short spray pass and reverses at the current coverage', () => {
+  const { kit, step, sounds } = garage()
+  kit.toggle('sport', false)
+  step(4.11 + paintDuration / 2)
+  const { shot, spray, wheels } = kit.pose
+  assert.ok(Math.abs(spray - 0.5) < 1e-6 && paintDuration <= 1.4)
+  assert.equal(wheels, 0.45)
+  assert.ok(shot.x < -1.345 && shot.width < 0.7)
+  assert.equal(kit.caption, 'Spraying the calipers blue')
+  assert.equal(sounds.filter(cue => cue === 'spray').length, 1)
+  kit.toggle('sport', false)
+  assert.equal(kit.pose.spray, spray)
+  assert.ok(kit.pose.sprayingGray)
+  assert.equal(kit.caption, 'Spraying the calipers gray')
+  step(0.1)
+  assert.ok(kit.pose.spray < spray && kit.pose.wheels === wheels)
+  kit.finish()
+  assert.equal(kit.pose, null)
+})
+
 test('Sport highlights the 2-inch adapters before seating the 22-inch wheels, including on reversal', () => {
   const { kit, step, sounds } = garage()
   kit.toggle('sport', false)
-  step(4.5)
+  step(4.5 + paintDuration)
   assert.equal(kit.caption, 'Fitting 2-inch wheel spacers')
   const { x, width } = kit.pose.shot
   assert.equal(x, -1.345)
@@ -196,7 +216,7 @@ test('Sport replaces only the KO2 road wheels and lift, with reversible aero and
   const { kit, step } = garage()
   for (const id of slots) kit.toggle(id, true)
   kit.toggle('sport', false)
-  step((9.35 - 4.11) / 1.42 + (9.2 - 4.11))
+  step((9.35 - 4.11) / 1.42 + (9.2 + paintDuration - 4.11))
   const partial = kit.pose
   assert.ok(partial.tint > 0 && partial.tint < 1)
   assert.ok(partial.aero > 0 && partial.aero < 1)
@@ -335,6 +355,8 @@ test('direct wheel swaps never refit SE wheels or remove an unrelated part betwe
     assert.equal(types.size, 2)
     const fromSize = from === 'sport' ? 2 : 1
     assert.ok(captions.has('Removing ' + fromSize + '-inch wheel spacers'))
+    assert.ok(captions.has('Spraying the calipers ' + (to === 'sport' ? 'blue' : 'gray')))
+    assert.equal(sounds.filter(cue => cue === 'spray').length, 1)
     assert.ok(captions.has('Fitting ' + (3 - fromSize) + '-inch wheel spacers'))
     assert.ok(![...captions].some((caption) => caption.includes('SE wheels')))
     assert.equal(!!kit.pose.sport, to === 'sport')

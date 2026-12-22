@@ -46,7 +46,7 @@ import { trailSequence } from './trailKit.js'
 import { roofSequence } from './roofKit.js'
 import { buildStore, editSaved, sameBuild } from './builds.js'
 import { ORIGINAL_PAINT, normalizePaint } from './paint.js'
-import { applyBuild, captureBuild, isInstalling, skipInstall } from './buildMounts.js'
+import { applyBuild, canToggleAccessoryPanel, captureBuild, isInstalling, skipInstall } from './buildMounts.js'
 import { createBuildSequence } from './buildSequence.js'
 import { trailerDoor } from './towing.js'
 import { BuildPanel, WorkshopPanel } from './BuildPanel.jsx'
@@ -394,10 +394,11 @@ function connectViewer(
       scene.passengerInFrame,
     )
     const nextStep = !loadingBikes && !fittingRoof && sequence.advance()
-    // A door may have opened in the preview during an earlier preset step.
-    // Let the hinges settle before the passenger takes over the right side.
-    if (nextStep && carrier.boarding) {
-      for (const key of passengerDoors) assembly.set(key, false)
+    // A previous preset step may have left the gate or hood open. Clear
+    // just the hinges that the incoming hardware or passenger needs.
+    if (nextStep) {
+      for (const key of allPanels)
+        if (!canToggleAccessoryPanel(key, trail, carrier)) assembly.set(key, false)
     }
     if (
       nextStep || wasTesting !== door.testing || wasInstalling !== installing() || carrier.caption !== caption ||
@@ -730,7 +731,7 @@ function connectViewer(
         )
     if (intro) intro.rackTilt = assembly.rackTilt
     drive = {
-      ...createTrip({ tour: true }),
+      ...createTrip({ tour: true, sport: library.current.sport }),
       chat: newConversation(),
       reduced: reduced.matches,
       createAudio,
@@ -1475,6 +1476,9 @@ function connectViewer(
   function finishBuild() {
     if (!sequence.active) return
     garage.stop()
+    // A skip can jump straight from a wheel change to a loaded hitch.
+    if (captureBuild(trail, carrier, roof).hitch !== library.current.hitch)
+      assembly.closeImmediately(['hatch'])
     sequence.finish()
   }
   function finishMounts() {
@@ -1487,9 +1491,9 @@ function connectViewer(
   const bikePanels = ['hatch', ...passengerDoors]
   function skipFitting() {
     if (!installing()) return
-    garage.stop()
     if (carrier.boarding || trail.moving === 'carrier') assembly.closeImmediately(bikePanels)
-    sequence.finish()
+    if (sequence.active) finishBuild()
+    else garage.stop()
     skipInstall(trail, carrier, roof)
     rememberEquipment()
     focus('exterior')
@@ -1678,7 +1682,7 @@ function connectViewer(
     // Keeping the current camera lets the user follow the door and close it.
     const key = view === 'cabin'
       ? scene.cabinDoorAt(u, v)
-      : scene.panelAt(u, v, touch && view === 'exterior')
+      : scene.panelAt(u, v, { touch: touch && view === 'exterior' })
     if (!key) return
     if (key === 'trailerDoor') return useTrailer()
     if (key === 'plate') return editPlate()
@@ -1794,10 +1798,9 @@ function connectViewer(
       const x = (2 * (e.clientX - rect.left)) / rect.width - 1
       const y = 1 - (2 * (e.clientY - rect.top)) / rect.height
       if (workshop === 'gear') {
-        // Only the four side doors are interactive here. Keep the selected
-        // tab, camera, installation clocks and passenger choreography intact.
-        const key = scene.panelAt(x, y)
-        if (doors.includes(key) && !carrier.controlsDoor(key)) toggleParkedPanel(key)
+        // Use the parked hinges without changing tabs or finishing the build.
+        const key = scene.panelAt(x, y, { hingesOnly: true })
+        if (canToggleAccessoryPanel(key, trail, carrier)) toggleParkedPanel(key)
         return
       }
       if (exploded) {

@@ -209,7 +209,7 @@ export function WorkshopPanel({ library, details, spinning, close, controls, chi
         </div>
         <span className="orbit-keyboard" id="workshop-help">
           Drag to rotate or pinch to zoom.{' '}
-          {!details && 'Tap a side door to open or close it while browsing accessories. '}
+          {!details && 'Tap a door, the hood or the liftgate to open or close it. '}
           Swipe the tray down on mobile or press Escape to close {label}.
         </span>
         {details && controls && (
