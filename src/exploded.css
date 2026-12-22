@@ -581,6 +581,25 @@ body:has([data-exploded='true']) {
     line-height: 1.12;
   }
 }
+/* A full Overland build has more inspection tabs than a phone can fit. */
+.assembly-detail:is([data-count='8'], [data-count='9']) {
+  justify-content: safe center;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  padding-inline: 8px;
+  scroll-padding-inline: 8px;
+  scrollbar-width: none;
+}
+.assembly-detail:is([data-count='8'], [data-count='9']) button {
+  flex: none;
+  white-space: nowrap;
+}
+@media (max-width: 800px) {
+  .assembly-detail:is([data-count='8'], [data-count='9']) button {
+    font-size: 12px;
+    padding-inline: 9px;
+  }
+}
 @media (max-width: 460px) and (min-height: 541px) {
   .pearl-viewer[data-exploded='true'] .orbit-stage[data-view]:has(.assembly-tabs button:nth-child(7)) {
     --top-room: calc(182px + env(safe-area-inset-top));

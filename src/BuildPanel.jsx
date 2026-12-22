@@ -12,22 +12,62 @@ import { RoofBoxButton } from './RoofBoxButton.jsx'
 import './buildPanel.css'
 import './paintPanel.css'
 
+function GrilleIcon({ size, ...props }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      strokeLinejoin="round" strokeLinecap="round" {...props}>
+      <path d="M2 7.5 5 5h14l3 2.5 1 6-4 4H5l-4-4zM6 14h12" />
+      <circle cx="12" cy="9.5" r="1.5" />
+      <path d="M4.6 9.5h.5m2.3 0h.5m8.2 0h.5m2.3 0h.5" stroke="#d87500" />
+    </svg>
+  )
+}
+
+function GuardIcon({ size, ...props }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      strokeLinejoin="round" strokeLinecap="round" {...props}>
+      <path d="m1 12 3 2h16l3-2M4 14l2.5-7h11l2.5 7M7 14v3l2 2h6l2-2v-3M11 16.5h2" />
+      <path d="M8 10.5h1.5m5 0H16" />
+    </svg>
+  )
+}
+
 const packages = [
   ['sport', 'Sport', Gauge, 'Air suspension, 22-inch gloss black wheels, 2-inch spacers, Continental tires, blue calipers, aero and smoked headlights'],
   ['spoiler', 'Spoiler', Wind, 'Fit the gloss-black roof spoiler above the liftgate'],
   ['ditch', 'Ditch lights', SunMedium, 'Two adjustable LED pods on hood brackets'],
   ['wheels', 'Wheels + lift', MountainSnow, 'BFGoodrich KO2 tires, 2-inch lift and four 1-inch spacers'],
   ['carrier', 'Hitch spare', Disc3, 'Swing-away 2-inch hitch mount with KO2 spare and hub camera'],
-  ['roof', 'Prinsu rack', Grid3X3, 'Rack, LED flood bar, camp gear, window panel and red fuel pack'],
+  ['roof', 'Prinsu rack', Grid3X3, 'Prinsu rack with LED flood bar, camp gear, window panel and red fuel pack'],
+  ['grille', 'Grille lights', GrilleIcon, 'Four amber LEDs clipped into the grille around the emblem'],
+  ['guard', 'Bull guard', GuardIcon, 'Black tubular guard, skid plate, red shackles and twin LED lamps'],
 ]
+
+function LightSwitch({ build, controls }) {
+  const lamps = [
+    build.grille && 'Grille lights',
+    build.guard && 'Guard lights',
+    build.ditch && 'Ditch lights',
+    (build.roof === 'rack' || build.roof === 'tent') && 'Flood bar',
+  ].filter(Boolean)
+  if (!lamps.length) return null
+  return (
+    <button type="button" className="workshop-lights" aria-label="Off-road lights"
+      title={lamps.join(', ')} aria-pressed={build.lit} onClick={controls.toggleTrailLights}>
+      <Lightbulb size={16} aria-hidden="true" />
+      {build.lit ? 'Lights on' : 'Lights off'}
+    </button>
+  )
+}
 
 function Parts({ build, controls, boxOpen, tentOpen, trailerOpen, testingBrakes }) {
   const rackOn = build.hitch === 'bikes'
   const towing = build.hitch === 'trailer'
   const roofOn = build.roof === 'box'
   const tentOn = build.roof === 'tent'
-  const flood = build.roof === 'rack'
-  const equipment = { ...build, roof: flood, carrier: build.hitch === 'spare' }
+  const loadedRack = build.roof === 'rack'
+  const equipment = { ...build, roof: loadedRack, carrier: build.hitch === 'spare' }
   return (
     <div className="parts-grid" role="group" aria-label="Vehicle accessories">
       <button type="button" aria-label="Bike rack" aria-pressed={rackOn}
@@ -40,11 +80,12 @@ function Parts({ build, controls, boxOpen, tentOpen, trailerOpen, testingBrakes 
       <RoofBoxButton active={roofOn} open={boxOpen}
         onClick={() => controls.toggleRoof(roofOn ? 'lid' : 'box')} />
       <button type="button" aria-label="Roof tent" aria-pressed={tentOn}
-        title={tentOn ? (tentOpen ? 'Fold roof tent' : 'Deploy roof tent') : 'Install folded roof tent'}
+        aria-expanded={tentOn ? tentOpen : undefined}
+        title={tentOn ? (tentOpen ? 'Fold roof tent' : 'Deploy roof tent') : 'Install a folding tent on a Prinsu rack with an LED flood bar'}
         onClick={() => controls.toggleRoof('tent')}>
         <Tent size={20} aria-hidden="true" />
         Roof tent
-        <small>{tentOn ? (tentOpen ? 'Fold' : 'Deploy') : 'Install'}</small>
+        <small>{tentOn ? (tentOpen ? 'Fold' : 'Deploy') : loadedRack ? 'Fit tent' : 'Install'}</small>
       </button>
       {packages.map(([id, label, Icon, description]) => (
         <button key={id} type="button" aria-label={label} aria-pressed={equipment[id]}
@@ -52,46 +93,37 @@ function Parts({ build, controls, boxOpen, tentOpen, trailerOpen, testingBrakes 
           onClick={() => controls.toggleTrail(id)}>
           <Icon size={20} aria-hidden="true" />
           {label}
-          <small>{equipment[id] ? 'Remove' : 'Install'}</small>
+          <small>{equipment[id] ? 'Remove' : id === 'roof' && tentOn ? 'Load gear' : 'Install'}</small>
         </button>
       ))}
-      <div className="trailer-tools">
-        <button type="button" aria-label="U-Haul trailer" aria-pressed={towing}
-          title="5×8 enclosed cargo trailer with a 2-inch ball mount and 4-flat lighting harness"
-          onClick={controls.toggleTrailer}>
-          <svg width="34" height="23" viewBox="0 0 38 26" aria-hidden="true">
-            <path d="M1 21h35V4H12q-4 0-4 4v12" stroke="currentColor" fill="#fff" strokeWidth="1.6"/>
-            <path fill="#f06523" d="M9 11h26v6H9z"/>
-            <path fill="currentColor" d="M12 6h16v3H12zM9 18H2v2h7z"/>
-            <circle cx="24" cy="21" r="4.5" fill="#24292f" stroke="white"/>
-            <circle cx="24" cy="21" r="1.8" fill="white"/>
-          </svg>
-          <span>{towing ? 'U-Haul' : 'U-Haul 5×8 trailer'}</span>
-          <small>{towing ? 'Remove' : 'Install'}</small>
-        </button>
+      <button type="button" aria-label="U-Haul trailer" aria-pressed={towing}
+        title="5×8 enclosed cargo trailer with a 2-inch ball mount and 4-flat lighting harness"
+        onClick={controls.toggleTrailer}>
+        <svg width="29" height="20" viewBox="0 0 38 26" aria-hidden="true">
+          <path d="M1 21h35V4H12q-4 0-4 4v12" stroke="currentColor" fill="#fff" strokeWidth="1.6"/>
+          <path fill="#f06523" d="M9 11h26v6H9z"/>
+          <path fill="currentColor" d="M12 6h16v3H12zM9 18H2v2h7z"/>
+          <circle cx="24" cy="21" r="4.5" fill="#24292f" stroke="white"/>
+          <circle cx="24" cy="21" r="1.8" fill="white"/>
+        </svg>
+        U-Haul 5×8
+        <small>{towing ? 'Remove' : 'Install'}</small>
+      </button>
+      <div className="part-tools">
         {towing && <>
           <button type="button" onClick={controls.toggleTrailerDoor} aria-expanded={trailerOpen}>
             <Warehouse size={17} aria-hidden="true" /> {trailerOpen ? 'Close door' : 'Open door'}
           </button>
-          <button type="button" aria-pressed={testingBrakes} onClick={controls.testBrakes}>
+          <button type="button" className="brake-check" aria-pressed={testingBrakes} onClick={controls.testBrakes}>
             <Lightbulb size={17} aria-hidden="true" /> {testingBrakes ? 'Braking' : 'Brake check'}
           </button>
         </>}
+        {(tentOn || roofOn) && (
+          <button type="button" onClick={() => controls.toggleRoof(tentOn ? 'remove' : 'box')}>
+            <X size={15} aria-hidden="true" /> Remove roof {tentOn ? 'tent' : 'box'}
+          </button>
+        )}
       </div>
-      {(build.ditch || flood) && (
-        <button type="button" className="part-extra" aria-label="Off-road lights"
-          aria-pressed={build.lit} onClick={controls.toggleTrailLights}>
-          <Lightbulb size={16} aria-hidden="true" />
-          {build.ditch && flood ? 'Flood bar & ditch lights' : flood ? 'Flood bar' : 'Ditch lights'}
-          <b>{build.lit ? 'On' : 'Off'}</b>
-        </button>
-      )}
-      {(tentOn || roofOn) && (
-        <button type="button" className="part-extra"
-          onClick={() => controls.toggleRoof(tentOn ? 'remove' : 'box')}>
-          <X size={15} aria-hidden="true" /> Remove roof {tentOn ? 'tent' : 'box'}
-        </button>
-      )}
     </div>
   )
 }
@@ -99,8 +131,8 @@ function Parts({ build, controls, boxOpen, tentOpen, trailerOpen, testingBrakes 
 const descriptions = {
   'Original Pearl': 'SE wheels and a gloss-black spoiler',
   'Street Sport': '22″ wheels, 2″ spacers and aero',
-  Overland: 'Lift, Prinsu rack, lights and spare',
-  'Weekend Explorer': 'Roof tent and two Trek bikes',
+  Overland: 'Lift, bull guard, grille lights, Prinsu rack and spare',
+  'Weekend Explorer': 'Tent on a Prinsu rack and two Trek bikes',
 }
 
 const actions = { rename: 'Rename', duplicate: 'Duplicate', replace: 'Replace', delete: 'Delete' }
@@ -151,12 +183,15 @@ function describeBuild(build) {
     build.sport ? 'Sport' : build.wheels ? 'Lift' : 'SE',
     build.paint !== ORIGINAL_PAINT && paintName(build.paint, build.paint.toUpperCase()),
     build.roof === 'rack' && 'Prinsu',
-    build.roof === 'tent' && 'Tent',
+    build.roof === 'tent' && 'Tent on Prinsu',
     build.roof === 'box' && 'Box',
     build.hitch === 'spare' && 'Spare',
     build.hitch === 'bikes' && 'Bikes',
     build.hitch === 'trailer' && 'U-Haul',
     build.ditch && 'Ditch lights',
+    build.grille && 'Grille lights',
+    build.guard && 'Bull guard',
+    !build.lit && 'Lights off',
     !build.spoiler && 'No spoiler',
   ].filter(Boolean).join(' · ')
 }
@@ -212,6 +247,7 @@ export function WorkshopPanel({ library, details, spinning, close, controls, chi
           {!details && 'Tap a door, the hood or the liftgate to open or close it. '}
           Swipe the tray down on mobile or press Escape to close {label}.
         </span>
+        {!details && <LightSwitch build={library.current} controls={controls} />}
         {details && controls && (
           <button type="button" className="icon-btn workshop-rotate"
             aria-label={spinning ? 'Pause rotation' : 'Resume rotation'}

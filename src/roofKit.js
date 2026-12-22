@@ -26,8 +26,8 @@ export function roofPose(t) {
   }
 }
 
-// The folded payload is clear of the bars at this point. For a swap, reverse
-// just the clamps and lift, change the hidden mesh and reuse the tightened bars.
+// Both bases must be secured before their payload descends. The Prinsu
+// platform and Thule bars can only change places on a fully cleared roof.
 const barsReady = 2.61
 const deploymentSeconds = 4
 const lidSeconds = 1.62
@@ -45,8 +45,7 @@ export function roofSequence(camera) {
     hold = 0
 
   function targetTime() {
-    if (!requested) return 0
-    return requested === kind ? roofDuration : barsReady
+    return requested === kind ? roofDuration : 0
   }
   function nextShot() {
     // Close the current payload before loosening its mounts, even when
@@ -79,7 +78,7 @@ export function roofSequence(camera) {
   function request(item, open, reduced) {
     requested = item
     opened = open
-    if (item && time <= barsReady) kind = item
+    if (item && time === 0) kind = item
     if (reduced) {
       const camp = item === 'tent' && (open || nextShot() === 'camp')
       const lid = item === 'box' && open
@@ -146,7 +145,7 @@ export function roofSequence(camera) {
       if (movingLid) deploy = at
       else time = at
       dt = Math.max(0, dt - seconds)
-      if (requested && time <= barsReady) kind = requested
+      if (requested && time === 0) kind = requested
       next = nextShot()
       if (!next) {
         if (shot === 'mount') hold = 1.18
@@ -234,6 +233,10 @@ export function roofSequence(camera) {
         return ''
       }
       const fitting = targetTime() > time
+      if (kind === 'tent' && time < barsReady) {
+        if (time < 1.16) return fitting ? 'Seating the Prinsu rack' : 'Removing the Prinsu rack'
+        return fitting ? 'Fitting the tent mounts' : 'Unbolting the tent mounts'
+      }
       if (time < 1.16) return fitting ? 'Fitting crossbars' : 'Removing crossbars'
       if (time < barsReady) return fitting ? 'Tightening mounts' : 'Loosening mounts'
       if (time < 4.08) {

@@ -501,6 +501,10 @@ export function createGarageAudio() {
           band(t, 0.046, 3100 * pitch, 940, 1.25, 0.52)
           tone(t, 0.078, 448 * pitch, 348 * pitch, 0.078)
         }
+      } else if (cue === 'clip') {
+        // A light plastic snap as the spring tabs clear the grille lip.
+        band(0, 0.041, 3200, 1200, 1.5, 0.31)
+        tone(0.015, 0.064, 670, 410, 0.053)
       } else if (cue === 'spray') {
         // A trigger click followed by the short, widening fan of air.
         band(0, 0.038, 2350, 830, 1.7, 0.32)

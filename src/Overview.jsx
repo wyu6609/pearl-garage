@@ -142,10 +142,10 @@ const standardEquipment = [
 ]
 
 function CurrentBuild({ library }) {
-  const { paint, sport, wheels, roof, hitch, spoiler, ditch } = library.current
+  const { paint, sport, wheels, roof, hitch, spoiler, ditch, grille, guard } = library.current
   const finish = paintName(paint, paint.toUpperCase())
   const rims = sport ? '22″ Sport' : wheels ? '17″ bronze' : '18″ SE'
-  const roofGear = { rack: 'Prinsu rack', box: 'Roof box', tent: 'Roof tent' }
+  const roofGear = { rack: 'Prinsu rack with camp gear', box: 'Roof box', tent: 'Roof tent on Prinsu rack' }
   const hitchGear = { bikes: 'Yakima RidgeBack 2', spare: 'Swing-away spare', trailer: 'U-Haul 5×8 trailer' }
   return (
     <details className="spec-build disclosure">
@@ -165,6 +165,8 @@ function CurrentBuild({ library }) {
         sport && ['Sport trim', 'Blue calipers, smoked headlights and aero kit'],
         ['Spoiler', spoiler ? 'Gloss-black extension' : 'Factory'],
         ditch && ['Ditch lights', 'Hood mounted'],
+        grille && ['Grille lights', 'Four amber LEDs'],
+        guard && ['Bull guard', 'Black tubing, skid plate, twin lamps and red shackles'],
         roofGear[roof] && ['Roof', roofGear[roof]],
         hitchGear[hitch] && ['Hitch', hitchGear[hitch]],
       ].filter(Boolean)} />

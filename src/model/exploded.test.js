@@ -128,7 +128,7 @@ test('inspection separates components, frames the subsystems and restores unmodi
     view.accessories(kit.children)
     pose('all', 1, kind)
     const show = (name) => view.root.children.some((m) => m.name === name && m.visible)
-    assert.equal(show('bars'), true)
+    assert.equal(show('bars'), kind === 'box')
     assert.equal(show('tentkit'), kind === 'tent')
     assert.equal(show('roofkit'), kind === 'box')
   }

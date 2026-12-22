@@ -1,4 +1,7 @@
 import { ease } from './rack.js'
+import { frontLights } from './builds.js'
+
+const poweredMounts = [...frontLights, 'roof']
 
 // All work on one mount follows a single reversible clock. Installed parts
 // on the other mounts stay in their finished pose while the clock runs.
@@ -57,6 +60,9 @@ const flange = [2.69, 0.14, 2.565, 0.92, 0.125, 1.24, 0.95, 1]
 const hinge = [1.07, 0.07, -1.095, 1.269, 0.58, 0.53, 0.38, 1]
 const cowl = [0.97, 0.26, -1.12, 1.255, 0.6, 0.6, 0.42, 1]
 const pods = [0.19, 0.19, -1.13, 1.26, 0, 2.3, 1.36, 1]
+const grille = [0.07, 0.092, -2.24, 0.874, 0, 0.93, 0.4, 1]
+const hoop = [0.34, 0.126, -2.36, 0.46, 0, 2.28, 1.03, 1]
+const shackles = [0.105, 0.048, -2.37, 0.416, 0, 1.4, 0.72, 1]
 const platform = [0.96, 0.49, 0.31, 1.87, 0, 3.72, 2.04, 1]
 const sidePack = [1.83, 0.22, 1.12, 1.61, 0.73, 2.17, 1.38, 1]
 const frontLip = [0.53, 0.14, -2.04, 0.54, 0.04, 2.85, 1.55, 1]
@@ -169,6 +175,30 @@ const tracks = {
       [8.8, 'lock'],
     ],
   },
+  grille: {
+    start: 0.65,
+    seconds: 3,
+    duration: 4.3,
+    angle: 0.29,
+    shots: [[0.7, grille], [3.7, grille]],
+    cues: [
+      [1.22, 'lock'],
+      ...[0.35, 0.51, 0.67, 0.83].map(at => [0.65 + at * 3, 'clip']),
+      [3.32, 'power'],
+    ],
+  },
+  guard: {
+    start: 0.65,
+    seconds: 4.2,
+    duration: 5.5,
+    angle: 0.48,
+    shots: [[0.67, hoop], [2.46, hoop], [3.21, shackles], [4.86, shackles]],
+    cues: [
+      [1.34, 'lock'], [2.54, 'fit'], [2.76, 'tighten', 'loosen'],
+      [2.92, 'tighten', 'loosen'], [3.36, 'lock'], [3.67, 'lock'],
+      [3.82, 'lock'], [4.32, 'clip'], [4.61, 'power'],
+    ],
+  },
   ditch: {
     start: 0.72,
     seconds: 6.8,
@@ -228,6 +258,21 @@ function caption(id, t, p, installing, lit) {
     return installing ? 'Fitting the 2-inch ball mount' : 'Removing the ball mount'
   }
   if (id === 'spoiler') return installing ? 'Fitting the roof spoiler' : 'Removing the roof spoiler'
+  if (id === 'grille') {
+    if (p < 0.2) return installing ? 'Routing the grille harness' : 'Removing the grille harness'
+    if (p < 0.85) return installing ? 'Clipping in four amber LEDs' : 'Unclipping the grille lights'
+    if (!lit) return installing ? 'Connecting the grille lights' : 'Unplugging the grille lights'
+    return installing ? 'Amber grille lights on' : 'Switching off the grille lights'
+  }
+  if (id === 'guard') {
+    if (p < 0.18) return installing ? 'Fitting the guard brackets' : 'Removing the brackets'
+    if (p < 0.46) return installing ? 'Seating the bull guard' : 'Lifting off the bull guard'
+    if (p < 0.55) return installing ? 'Torquing the guard bolts' : 'Loosening the guard bolts'
+    if (p < 0.65) return installing ? 'Fitting the skid plate' : 'Removing the skid plate'
+    if (p < 0.76) return installing ? 'Pinning the red shackles' : 'Releasing the shackles'
+    if (p > 0.91 && lit) return installing ? 'Guard lights on' : 'Switching off the guard lights'
+    return installing ? 'Fitting both LED pods' : 'Releasing the LED pods'
+  }
   if (id === 'ditch') {
     if (lit && p > 0.92) return installing ? 'Ditch lights on' : 'Disconnecting ditch lights'
     if (p > 0.76) return installing ? 'Aiming the ditch lights' : 'Releasing pivot bolts'
@@ -285,6 +330,7 @@ export function trailSequence(camera, carrier, roof) {
   const selected = new Set(['spoiler'])
   let job, savedBikes, shot
   let lit = true
+  const hasLights = () => roof?.tent || poweredMounts.some(id => selected.has(id))
   const fittingPhase = () => job.phase === job.id ? job.installing : !job.installing
   const progress = (id) => {
     if (job?.phase !== id) return Number(selected.has(id))
@@ -320,10 +366,9 @@ export function trailSequence(camera, carrier, roof) {
         savedBikes = carrier.active
         carrier.clear()
       }
-      // Prinsu replaces the bars and payload. Removing it leaves a bare roof.
+      if (poweredMounts.includes(id) && !hasLights()) lit = true
+      // The gear load and the tent use alternate fits of the same Prinsu platform.
       if (!job && id === 'roof') roof.clear()
-      if ((id === 'roof' || id === 'ditch') && !selected.has('roof') && !selected.has('ditch'))
-        lit = true
       selected.add(id)
     } else {
       selected.delete(id)
@@ -441,6 +486,10 @@ export function trailSequence(camera, carrier, roof) {
       savedBikes = job = shot = null
       lit = true
     },
+    toggleTent(reduced, keepPower = false) {
+      if (!keepPower && !hasLights()) lit = true
+      roof.toggleTent(reduced)
+    },
     toggleLights() {
       lit = !lit
     },
@@ -464,7 +513,8 @@ export function trailSequence(camera, carrier, roof) {
     },
     get pose() {
       // Only Pearl's default build needs no accessory adjustments.
-      if (!job && selected.size === 1 && selected.has('spoiler')) return null
+      if (!job && selected.size === 1 && selected.has('spoiler') &&
+        !roof?.tent && !(roof?.time && roof.kind === 'tent')) return null
       const wheelJob = job?.phase === 'sport' || job?.phase === 'wheels'
       const sport = wheelJob ? job.phase === 'sport' : selected.has('sport')
       const ditch = progress('ditch')
@@ -478,6 +528,8 @@ export function trailSequence(camera, carrier, roof) {
         trailer: progress('trailer'),
         trailerJob: job?.id === 'trailer',
         roof: progress('roof'),
+        grille: progress('grille'),
+        guard: progress('guard'),
         ditch,
         // Expose the hinge bolts first. This uses the same clock on removal.
         hood: ease(ditch, 0, 0.09) * (1 - ease(ditch, 0.3, 0.41)),

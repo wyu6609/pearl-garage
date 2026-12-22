@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { barTop, barX, boxCenter, boxSize, boxModel, roofPose } from '../roofKit.js'
 import { ease } from '../rack.js'
 import { makeRoofTent } from './roofTent.js'
+import { makeTentRack } from './trailRoof.js'
 import { makeRoofBars } from './roofBars.js'
 import { makeBoxLid } from './boxLid.js'
 
@@ -416,15 +417,17 @@ export function makeRoofKit(body) {
   const rack = makeRoofBars()
   const box = makeMotionBox()
   body.add(rack.root, box.root)
-  let prior, priorKind, priorDeploy, priorLid, priorHeight, tent
-  return (time, kind = 'box', deploy = 0, lid = 0, rideHeight = 0) => {
+  let prior, priorKind, priorDeploy, priorLid, priorHeight, priorLit, tent, platform
+  const empty = []
+  function pose(time, kind = 'box', deploy = 0, lid = 0, rideHeight = 0, lit = true) {
     const height = kind === 'tent' && deploy ? rideHeight : 0
     if (
       time === prior &&
       kind === priorKind &&
       deploy === priorDeploy &&
       lid === priorLid &&
-      height === priorHeight
+      height === priorHeight &&
+      lit === priorLit
     )
       return
     prior = time
@@ -432,13 +435,24 @@ export function makeRoofKit(body) {
     priorDeploy = deploy
     priorLid = lid
     priorHeight = height
+    priorLit = lit
     const p = roofPose(time)
-    rack.pose(p.front, p.rear, p.fasten)
-    if (kind === 'tent' && !tent) {
+    const camping = kind === 'tent' && time > 0
+    if (camping && !tent) {
+      platform = makeTentRack()
+      platform.inspectionRoots = [platform.root]
       tent = makeRoofTent()
-      body.add(tent.root)
+      body.add(platform.root, tent.root)
     }
-    box.pose(kind === 'box' ? p.box : 0, p.lock, lid)
-    tent?.pose(kind === 'tent' ? p.box : 0, p.lock, deploy, height)
+    // Keep a stable identity until the installed roof changes. The tent
+    // itself is already a separate, selectable assembly in inspection.
+    pose.inspectionRoots = camping ? platform.inspectionRoots : empty
+    if (camping) rack.pose(0, 0, 0)
+    else rack.pose(p.front, p.rear, p.fasten)
+    platform?.update(camping ? time : 0, lit)
+    box.pose(camping ? 0 : p.box, p.lock, lid)
+    tent?.pose(camping ? p.box : 0, p.lock, deploy, height)
   }
+  pose.inspectionRoots = empty
+  return pose
 }

@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { barTop, barX, boxCenter } from '../roofKit.js'
+import { tentSeat } from './trailRoof.js'
 import { ease } from '../rack.js'
 
 // Millimetres from the forward hinge. The proportions follow a 210 x 130 cm
@@ -12,7 +12,7 @@ const opening = 0.657,
   span = length - 36
 const peak = span * Math.sin(opening),
   ridge = span * Math.cos(opening)
-const origin = boxCenter - length / 2000
+const origin = 0.51 - length / 2000
 const black = 0x121419,
   trim = 0x242830,
   rubber = 0x0b0c0f,
@@ -74,14 +74,20 @@ function shell(w, d, h, r = 35, bevel = 3, hollow = false) {
 }
 
 function casework(root, metal) {
-  const clamps = []
   const catches = [185, 1235, 2015]
   casting(root, 'Aluminium platform', metal, (add) => {
     add(black, shell(length, width, 68), 1050, 68, 0)
     add(rubber, shell(2098, 1294, 10, 34, 1), 1050, 106, 0)
     add(rubber, pin(13, 1220), 19, 114, 0)
     for (const s of sides) {
-      add(trim, block(1950, 34, 54), 1050, 17, 340 * s)
+      // The rails sit in the four channels on the Prinsu platform.
+      const z = 340 * s
+      add(trim, block(1950, 34, 54), 1050, 17, z)
+      for (const side of sides) {
+        add(black, block(1948, 5, 1), 1050, 10, z + side * 27)
+        add(alloy, block(1932, 1, 1), 1050, 29, z + side * 27)
+        add(black, block(6, 34, 54), 1050 + side * 978, 17, z)
+      }
       add(rubber, block(2020, 9, 3), 1050, 64, 650 * s)
       add(trim, block(2020, 5, 4), 1050, 54, 650 * s)
       add(rubber, block(4, 10, 1210), 1050 + 1049 * s, 71, 0)
@@ -91,26 +97,12 @@ function casework(root, metal) {
         add(trim, block(57, 48, 9), x, 75, s * 655)
         for (const dx of [-18, 18]) add(alloy, pin(3, 6), x + dx, 64, s * 660)
       }
-      for (const bar of barX) {
-        const x = (bar - origin) * 1000
-        for (const dx of [-52, 52]) add(alloy, tube(3, 47), x + dx, -13, s * 340)
-      }
     }
     for (const s of sides) {
       add(black, block(50, 34, 76), 1890 + s * 160, 80, 678 - s * 23)
       add(alloy, tube(8, 58).rotateZ(PI / 2), 1890 + s * 160, 84, 708 - s * 23)
     }
   })
-  // Keeper plates swing under the two WingBars before tightening.
-  for (const bar of barX)
-    for (const side of sides) {
-      const plate = casting(root, 'Bar clamp', metal, (add) => {
-        add(trim, block(128, 8, 42), 52, 0, 0)
-        for (const dx of [0, 104]) add(alloy, tube(6, 6), dx, -6, 0)
-      })
-      plate.position.set((bar - origin) * 1000 - 52, -36, 340 * side)
-      clamps.push(plate)
-    }
   const lid = casting(root, 'Hinged hard shell', metal, (add) => {
     add(black, shell(length, width, 69, 35, 3, true), 1050, 39, 0)
     add(0x1b1e23, shell(2050, 1240, 15, 36, 4), 1050, 73, 0)
@@ -160,11 +152,7 @@ function casework(root, metal) {
     struts.push({ piston, sleeve })
   }
 
-  return (lock, release, angle) => {
-    for (const plate of clamps) {
-      plate.rotation.y = ((1 - lock) * PI) / 2
-      plate.position.y = -35 - (1 - lock) * 14
-    }
+  return (release, angle) => {
     lid.rotation.z = angle
     for (const latch of latches) latch.rotation.x = Math.sign(latch.position.z) * release * 2.74
     for (const { piston, sleeve } of struts) {
@@ -430,7 +418,7 @@ function makeLadder(root, metal) {
   return (t, rideHeight) => {
     ladder.visible = t > 0.095
     // Preserve the footprint as the roof moves on the suspension.
-    const height = (barTop + rideHeight) * 1000 + 84
+    const height = (tentSeat + rideHeight) * 1000 + 84
     const lean = Math.atan2(852, height),
       reach = Math.hypot(height, 852)
     const pull = ease(t, 0.43, 0.63),
@@ -461,7 +449,7 @@ function makeLadder(root, metal) {
 export function makeRoofTent() {
   const root = new T.Group()
   root.name = 'Wedge roof tent'
-  root.position.set(origin, barTop, 0)
+  root.position.set(origin, tentSeat, 0)
   root.scale.setScalar(0.001)
   const metal = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.39, metalness: 0.38 })
   const frame = casework(root, metal),
@@ -469,7 +457,7 @@ export function makeRoofTent() {
     ladder = makeLadder(root, metal)
   function pose(drop, lock, deploy = 0, rideHeight = 0) {
     root.visible = drop > 0
-    root.position.y = barTop + 0.5 * (1 - drop)
+    root.position.y = tentSeat + 0.5 * (1 - drop)
     root.rotation.z = 0.034 * (1 - drop)
     const alpha = ease(drop, 0, 0.135)
     metal.transparent = alpha < 1
@@ -477,7 +465,7 @@ export function makeRoofTent() {
     metal.opacity = alpha
     const t = lock === 1 ? deploy : 0
     const angle = opening * ease(t, 0.095, 0.61)
-    frame(lock, ease(t, 0, 0.105), angle)
+    frame(ease(t, 0, 0.105), angle)
     canvas(angle, ease(t, 0.45, 0.715))
     ladder(t, rideHeight)
   }

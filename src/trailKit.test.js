@@ -49,7 +49,8 @@ test('the default spoiler reverses in place and stays independent of wheel packa
 })
 
 test('each off-road part can be added or removed with every other combination installed', () => {
-  for (let mask = 0; mask < 16; mask++) {
+  const slots = ['ditch', 'wheels', 'carrier', 'roof', 'grille', 'guard']
+  for (let mask = 0; mask < 2 ** slots.length; mask++) {
     const { kit } = garage()
     const selected = slots.filter((_, i) => (mask >> i) & 1)
     for (const id of selected) kit.toggle(id, true)
@@ -191,6 +192,9 @@ test('hood opens for the hinge fasteners and closes before the pods seat in eith
 
 test('one light power setting follows only fitted lights and persists when swapping other equipment', () => {
   for (const [first, second] of [
+    ['guard', 'grille'],
+    ['grille', 'ditch'],
+    ['roof', 'guard'],
     ['roof', 'ditch'],
     ['ditch', 'roof'],
   ]) {
@@ -210,6 +214,41 @@ test('one light power setting follows only fitted lights and persists when swapp
     kit.toggle(second, true)
     assert.equal(kit.pose.lit, true)
   }
+})
+
+test('the two front accessories have independent, reversible fittings and a shared power switch', () => {
+  const { kit, step, sounds } = garage()
+  kit.toggle('grille', false)
+  step(2)
+  assert.match(kit.caption, /Clipping/)
+  const before = kit.pose.grille
+  assert.ok(kit.pose.shot.x < -2.2 && kit.pose.shot.y > 0.8)
+  kit.toggle('grille', false)
+  step(0.35)
+  assert.ok(kit.pose.grille < before)
+  kit.toggle('grille', false)
+  step(3.5)
+  assert.equal(kit.pose.grille, 1)
+  assert.equal(sounds.filter(c => c === 'power').length, 1)
+  kit.toggleLights()
+  kit.toggle('guard', false)
+  step(3.6)
+  assert.match(kit.caption, /shackles/)
+  assert.equal(kit.pose.grille, 1)
+  assert.equal(kit.pose.lit, false)
+  assert.ok(kit.pose.shot.y < 0.6)
+  step(2)
+  assert.equal(sounds.filter(c => c === 'power').length, 1)
+  kit.toggle('grille', true)
+  assert.equal(kit.pose.guard, 1)
+  assert.equal(kit.pose.lit, false)
+  kit.toggle('guard', true)
+  assert.equal(kit.pose, null)
+  kit.toggleTent(true)
+  assert.equal(kit.pose.lit, true)
+  kit.toggleLights()
+  kit.toggle('guard', true)
+  assert.equal(kit.pose.lit, false)
 })
 
 test('Sport replaces only the KO2 road wheels and lift, with reversible aero and lens tint', () => {

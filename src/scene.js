@@ -573,7 +573,8 @@ export function createScene(canvas) {
     else if (walker)
       walker.root.visible = walker.left.shadow.visible = walker.right.shadow.visible = false
     const fitment = trailKit?.fitment ?? null
-    if (inspection && inspection.trail !== fitment) {
+    const tentMounted = roofTime > 0 && roofKind === 'tent'
+    if (inspection && (inspection.trail !== fitment || inspection.tentMounted !== tentMounted)) {
       inspection.dispose()
       inspection = null
     }
@@ -598,7 +599,7 @@ export function createScene(canvas) {
     }
     rack?.(rackTime, rackTilt)
     if (roofTime && !roofKit) roofKit = makeRoofKit(body)
-    roofKit?.(roofTime, roofKind, tentDeploy, boxLid, rideHeight)
+    roofKit?.(roofTime, roofKind, tentDeploy, boxLid, rideHeight, trail?.lit)
     // The driver looks into the corner. World heading can make many full turns.
     const pilot = free && !test
       ? {
@@ -739,7 +740,8 @@ export function createScene(canvas) {
       if (!inspection) {
         body.getObjectByName('engine-bay').visible = true
         const towParts = towing ? trailer.inspectionRoots(rideHeight) : null
-        inspection = makeExploded(carParts, wheels, fitment, towParts, paint.tint)
+        const platform = tentMounted ? roofKit.inspectionRoots : []
+        inspection = makeExploded(carParts, wheels, fitment, towParts, paint.tint, platform)
         scene.add(inspection.root)
       }
       inspection.accessories(body.children)
@@ -920,7 +922,7 @@ export function createScene(canvas) {
     const payload = body.getObjectByName(tent ? 'Wedge roof tent' : boxModel)
     if (!payload?.visible) return false
     const targets = []
-    for (const root of [payload, body.getObjectByName('WingBar Edge')]) {
+    for (const root of [payload, body.getObjectByName(tent ? 'Prinsu tent rack' : 'WingBar Edge')]) {
       root?.traverseVisible((item) => {
         if (item.isMesh) targets.push(item)
       })

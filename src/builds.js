@@ -1,6 +1,9 @@
 import { read, persist } from './storage.js'
 import { normalizePaint } from './paint.js'
 
+export const frontLights = ['ditch', 'grille', 'guard']
+export const hasPlatform = roof => roof === 'rack' || roof === 'tent'
+
 // A build stores paint and equipment. Cameras, passenger movements,
 // open panels, plate text, and service data have independent lifetimes.
 export function normalizeBuild(raw) {
@@ -8,16 +11,16 @@ export function normalizeBuild(raw) {
   const roof = ['box', 'tent', 'rack'].includes(b.roof) ? b.roof : 'none'
   const hitch = ['bikes', 'spare', 'trailer'].includes(b.hitch) ? b.hitch : 'none'
   const sport = b.sport === true
-  const ditch = b.ditch === true
+  const lamps = Object.fromEntries(frontLights.map(id => [id, b[id] === true]))
   return {
     paint: normalizePaint(b.paint),
     spoiler: b.spoiler !== false,
     sport,
     wheels: !sport && b.wheels === true,
-    ditch,
+    ...lamps,
     roof,
     hitch,
-    lit: (!ditch && roof !== 'rack') || b.lit !== false,
+    lit: b.lit !== false || (!hasPlatform(roof) && !frontLights.some(id => lamps[id])),
     stowedBikes: hitch === 'spare' && b.stowedBikes === true,
   }
 }
@@ -27,7 +30,7 @@ export const buildPresets = [
   { name: 'Street Sport', build: normalizeBuild({ sport: true }) },
   {
     name: 'Overland',
-    build: normalizeBuild({ wheels: true, ditch: true, roof: 'rack', hitch: 'spare' }),
+    build: normalizeBuild({ wheels: true, ditch: true, grille: true, guard: true, roof: 'rack', hitch: 'spare' }),
   },
   { name: 'Weekend Explorer', build: normalizeBuild({ roof: 'tent', hitch: 'bikes' }) },
 ]

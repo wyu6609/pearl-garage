@@ -13,11 +13,13 @@ const black = 0x101318,
   ember = 0xf47925
 const halfPi = Math.PI / 2
 const bars = [-115, 145, 345, 550, 778, 1005, 1240, 1552]
+const deck = 1764
+export const tentSeat = (deck + 16) / 1000
 
 // Keep one draw per moving object in Park. For inspection, identify each
 // rigid group in the same vertex buffer. Offsets use vehicle axes in metres,
 // independent of the part's local orientation or millimetre construction.
-function casting(name, build, metallic = 0.34, section = 'trailGear') {
+export function casting(name, build, metallic = 0.34, section = 'trailGear') {
   const parts = []
   const pieces = []
   let count = 0
@@ -169,8 +171,8 @@ function platform({ add, box, pin, part }) {
   // carry the cargo straps and adjustable dish shoe.
   for (const [i, x] of bars.entries()) {
     part('Prinsu crossbar ' + (i + 1), 0, 2.85, 0)
-    box(powder, x, 1746, 0, 46, 36, 1248, 3)
-    for (const offset of [-11, 11]) box(black, x + offset, 1764, 0, 6, 1, 1244)
+    box(powder, x, deck - 18, 0, 46, 36, 1248, 3)
+    for (const offset of [-11, 11]) box(black, x + offset, deck, 0, 6, 1, 1244)
   }
   for (const s of [-1, 1]) {
     const side = s > 0 ? 'Left' : 'Right'
@@ -314,7 +316,19 @@ function lamp(bar, side = 0) {
   lens.material.emissive.setHex(0xd3ebff)
   if (!bar) lens.material.roughness = 0.19
   shell.add(lens)
+  const glow = lightSpill(bar)
+  shell.add(glow)
+  return {
+    shell,
+    set(power) {
+      lens.material.emissiveIntensity = 2.7 * power
+      glow.visible = power > 0
+      glow.material.uniforms.power.value = power * (bar ? 0.55 : 1)
+    },
+  }
+}
 
+export function lightSpill(bar = false) {
   // A camera-facing quad for each patch of spill. Project its actual
   // diameter so orbit, zoom and screen resolution need no special cases.
   const patches = []
@@ -358,15 +372,7 @@ function lamp(bar, side = 0) {
   glow.name = 'LED spill'
   glow.frustumCulled = false
   glow.renderOrder = 4
-  shell.add(glow)
-  return {
-    shell,
-    set(power) {
-      lens.material.emissiveIntensity = 2.7 * power
-      glow.visible = power > 0
-      glow.material.uniforms.power.value = power * (bar ? 0.55 : 1)
-    },
-  }
+  return glow
 }
 
 function boards({ add, box, pin, part }) {
@@ -505,7 +511,7 @@ function satellite({ add, box, pin, part }) {
 
 // All travel is relative to the installed pose. Derive every transform from
 // the same clock so removing a partially fitted accessory retraces its path.
-function stage(parent, mesh, start, end, seat, travel, rotation = [0, 0, 0]) {
+export function stage(parent, mesh, start, end, seat, travel, rotation = [0, 0, 0]) {
   parent.add(mesh)
   const home = new T.Vector3(...seat)
   const approach = new T.Vector3(...travel)
@@ -523,7 +529,7 @@ function stage(parent, mesh, start, end, seat, travel, rotation = [0, 0, 0]) {
   }
 }
 
-function installation(root, pose) {
+export function installation(root, pose) {
   let previous, powered
   function update(progress, lit) {
     if (progress === previous && lit === powered) return
@@ -696,18 +702,9 @@ export function makeDitchLights() {
   })
 }
 
-export function makeTrailRoof() {
-  const root = new T.Group()
-  root.name = 'Prinsu rack and gear'
-  const panel = makeTrailPanel()
-  root.add(panel.root)
+// The camp and tent payloads use the same feet, extrusions and fairing.
+function baseRack(root) {
   const flood = lamp(true)
-  const pair = casting('Recovery boards', boards, 0.1)
-  pair.rotation.x = 0.84
-  const camp = casting('Camping case', casework, 0.12)
-  const bed = casting('Bedroll', roll, 0.06)
-  const shade = casting('Awning', awning, 0.13)
-  const dish = casting('Starlink Mini', satellite)
 
   // Keep each moving batch centred above the vehicle during its approach.
   function rackPart(name, build, start, end, seat, travel, rotation) {
@@ -736,14 +733,79 @@ export function makeTrailRoof() {
         [0, 0, side * 0.16],
       ),
     ),
-    rackPart('Prinsu clamps', rackClamps, 0.33, 0.44, [0.895, 1.8, 0], [0, 0.16, 0]),
     stage(root, flood.shell, 0.39, 0.6, [-0.223, 1.731, 0], [-0.29, 0.23, 0], [0, 0, -0.23]),
+  ]
+  return { flood, motions, rackPart }
+}
+
+// Dimensions in mm. Four low-profile feet bridge the crossbar T-slots
+// and the longitudinal rails under the tent. The top of each shoe is
+// 16 mm above the extrusion, clearing the 1773 mm side plates.
+const supports = [bars[0], bars[6]]
+function tentMounts({ box, pin, part }) {
+  for (const x of supports) for (const s of [-1, 1]) {
+    const z = 340 * s
+    const label = (s > 0 ? 'Left' : 'Right') + (x < 0 ? ' front' : ' rear')
+    part(label + ' Prinsu tent mount', 0, 2.98, 0)
+    box(black, x, deck + 4, z, 44, 8, 112, 2)
+    box(powder, x, deck + 12, z, 44, 8, 70, 2)
+    for (const d of [-1, 1]) {
+      box(black, x, deck + 24, z + d * 31, 44, 24, 7, 2)
+      for (const dx of [-11, 11]) {
+        pin(gunmetal, x + dx, deck + 9, z + d * 45, 7, 2, 'y', 12)
+        pin(alloy, x + dx, deck + 12, z + d * 45, 5, 4, 'y', 6)
+      }
+    }
+  }
+}
+function tentLocks({ pin, part }, s) {
+  for (const x of supports) {
+    const label = (s > 0 ? 'Left' : 'Right') + (x < 0 ? ' front' : ' rear')
+    part(label + ' tent locking bolts', 0, 3.14, s * 0.14)
+    for (const dx of [-11, 11]) {
+      pin(gunmetal, x + dx, deck + 26, s * 340, 3.5, 70)
+      pin(alloy, x + dx, deck + 26, s * 376, 7, 2, 'z', 12)
+      pin(black, x + dx, deck + 26, s * 380, 5, 6, 'z', 6)
+    }
+  }
+}
+
+export function makeTentRack() {
+  const root = new T.Group()
+  root.name = 'Prinsu tent rack'
+  const { motions, rackPart, flood } = baseRack(root)
+  const mounts = rackPart('Prinsu tent mounts', tentMounts, 1.87, 2.56,
+    [0.5625, 1.78, 0], [0, 0.165, 0])
+  const locks = [-1, 1].map(s => rackPart('Tent locking bolts',
+    tools => tentLocks(tools, s), 4.08, 4.65, [0.5625, 1.79, s * 0.34], [0, 0, s * 0.14]))
+  return installation(root, (time, lit) => {
+    for (const move of motions) move(time * 0.6 / 2.56)
+    mounts(time)
+    for (const lock of locks) lock(time)
+    flood.set(lit ? smoothstep(time, 4.4, 4.65) : 0)
+  })
+}
+
+export function makeTrailRoof() {
+  const root = new T.Group()
+  root.name = 'Prinsu rack and gear'
+  const panel = makeTrailPanel()
+  root.add(panel.root)
+  const { motions, rackPart, flood } = baseRack(root)
+  const pair = casting('Recovery boards', boards, 0.1)
+  pair.rotation.x = 0.84
+  const camp = casting('Camping case', casework, 0.12)
+  const bed = casting('Bedroll', roll, 0.06)
+  const shade = casting('Awning', awning, 0.13)
+  const dish = casting('Starlink Mini', satellite)
+  motions.push(
+    rackPart('Prinsu clamps', rackClamps, 0.33, 0.44, [0.895, 1.8, 0], [0, 0.16, 0]),
     stage(root, shade, 0.45, 0.61, [0.639, 1.824, -0.693], [0, 0.23, -0.31]),
     stage(root, camp, 0.49, 0.71, [0.857, 1.765, 0.115], [0, 0.46, 0]),
     stage(root, bed, 0.54, 0.75, [0.127, 1.867, 0.314], [0, 0.46, 0]),
     stage(root, dish, 0.58, 0.8, [0.075, 1.837, -0.054], [0, 0.46, 0]),
     stage(root, pair, 0.61, 0.9, [0.895, 1.865, 0.622], [0, 0.23, 0.32]),
-  ]
+  )
   return installation(root, (progress, lit) => {
     for (const move of motions) move(progress)
     panel.update(progress)

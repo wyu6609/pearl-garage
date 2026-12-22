@@ -44,7 +44,7 @@ test('skip finishes the whole selection and a second preset replaces unfinished 
   const { sequence, tick, complete, trail } = garage(original)
   sequence.start(overland, false)
   tick()
-  assert.equal(sequence.progress, '1/4')
+  assert.equal(sequence.progress, '1/6')
   assert.equal(trail.moving, 'wheels')
   sequence.start(weekend, false)
   assert.deepEqual(complete(), weekend)
@@ -94,6 +94,9 @@ for (const skip of [false, true]) {
       normalizeBuild({ spoiler: false, roof: 'rack', sport: true, lit: false }),
       normalizeBuild({ spoiler: false, roof: 'rack', ditch: true, lit: false }),
       normalizeBuild({ hitch: 'trailer', roof: 'box', wheels: true }),
+      normalizeBuild({ grille: true, sport: true, roof: 'tent', lit: false }),
+      normalizeBuild({ guard: true, lit: false }),
+      normalizeBuild({ roof: 'tent', lit: false }),
     ]
     for (const current of builds) {
       for (const target of builds) play(current, target, skip)

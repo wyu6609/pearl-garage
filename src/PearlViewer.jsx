@@ -44,7 +44,7 @@ import { createHybrid } from './hybrid'
 import { aboardAt, bikeOuting, passengerDoors } from './ride.js'
 import { trailSequence } from './trailKit.js'
 import { roofSequence } from './roofKit.js'
-import { buildStore, editSaved, sameBuild } from './builds.js'
+import { buildStore, editSaved, frontLights, sameBuild } from './builds.js'
 import { ORIGINAL_PAINT, normalizePaint } from './paint.js'
 import { applyBuild, canToggleAccessoryPanel, captureBuild, isInstalling, skipInstall } from './buildMounts.js'
 import { createBuildSequence } from './buildSequence.js'
@@ -1168,6 +1168,9 @@ function connectViewer(
       sportSides: [0.93, 0.48],
       sportRear: [2.77, 0.33],
       trail: exploded.equipment.carrier ? [2.21, 0.35] : [0.94, 0.37],
+      trailGrille: [0.48, 0.28],
+      trailGuard: [0.59, 0.32],
+      trailTent: [1.18, 0.39],
       trailDitch: [0.52, 0.24],
       trailRoof: [1.01, 0.41],
       trailGear: [1.13, 0.59],
@@ -1233,10 +1236,11 @@ function connectViewer(
     savedView = { view, spinning, camera: { ...camera } }
     spinning = false
     view = 'exterior'
-    const equipment = trail.config
+    const equipment = { ...trail.config, tent: roof.tent }
+    equipment.platform = equipment.roof || equipment.tent
     exploded = {
       amount: 0, target: 1, bikes: carrier.active, equipment, sport: equipment.sport,
-      trail: equipment.wheels || equipment.ditch || equipment.roof || equipment.carrier,
+      trail: equipment.wheels || equipment.platform || equipment.carrier || frontLights.some(id => equipment[id]),
     }
     lastTime = null
     inspectSystem('all', 'all')
@@ -1559,6 +1563,8 @@ function connectViewer(
     carrier.finish()
     roof.finish()
     trail.toggle(id, instant, next)
+    if (instant && (id === 'grille' || id === 'guard'))
+      Object.assign(camera, { azimuth: id === 'grille' ? 0.2 : 0.45, elevation: 0.135, zoom: 1 })
     rememberEquipment()
     lastTime = null
     publish()
@@ -1566,8 +1572,8 @@ function connectViewer(
   }
   function toggleTrailLights() {
     finishBuild()
-    const { ditch, roof } = trail.config
-    if (!ditch && !roof) return
+    const gear = trail.config
+    if (!gear.roof && !roof.tent && trail.replacement !== 'tent' && !frontLights.some(id => gear[id])) return
     trail.toggleLights()
     rememberEquipment()
     if (effects && garage.unlock()) garage.trail('power')
@@ -1576,7 +1582,7 @@ function connectViewer(
   }
   function installReplacement(item) {
     if (item === 'bike') toggleRack()
-    else if (item) toggleRoof(item)
+    else if (item) toggleRoof(item, undefined, true)
   }
   function swapTrail(item) {
     finishBuild()
@@ -1591,7 +1597,8 @@ function connectViewer(
     toggleTrail(mount, item)
     return trail.busy
   }
-  function toggleRoof(item = 'box', side) {
+  function toggleRoof(item = 'box', side, fromPlatform = false) {
+    const keepPower = fromPlatform || !!trail.config.roof
     if (drive || cinema || swapTrail(item)) return
     door.clear()
     if (view !== 'exterior') leaveInspection()
@@ -1601,7 +1608,7 @@ function connectViewer(
     const { instant } = library
     if (item === 'remove') roof.removeTent(instant)
     else if (item === 'lid') roof.toggleLid(reduced.matches, side)
-    else if (item === 'tent') roof.toggleTent(roof.tent ? reduced.matches : instant)
+    else if (item === 'tent') trail.toggleTent(roof.tent ? reduced.matches : instant, keepPower)
     else roof.toggle(instant)
     rememberEquipment()
     lastTime = null
@@ -2756,7 +2763,7 @@ export function PearlViewer({
                 aria-controls={drawer === 'gear' ? 'garage-gear' : undefined}
                 title="Accessories, presets and saved builds"
                 data-equipped={library.current.paint !== ORIGINAL_PAINT || !!library.current.spoiler || library.current.roof !== 'none' ||
-                  library.current.hitch !== 'none' || library.current.ditch ||
+                  library.current.hitch !== 'none' || frontLights.some(id => library.current[id]) ||
                   library.current.sport || library.current.wheels}
                 onClick={() => toggleDrawer('gear')}
               >

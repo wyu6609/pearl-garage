@@ -12,7 +12,7 @@ export function createBuildSequence(trail, carrier, roof) {
     const id = run.steps[run.index++]
     if (id === 'bike') carrier.toggle(false)
     else if (id === 'box') roof.toggle(false)
-    else if (id === 'tent') roof.toggleTent(false)
+    else if (id === 'tent') trail.toggleTent(false)
     else if (id === 'remove') roof.removeTent(false)
     else if (id === 'lights') trail.toggleLights()
     else if (id) trail.toggle(id, false)

@@ -1,3 +1,5 @@
+import { makeGrilleLights } from './grilleLights.js'
+import { makeBullGuard } from './bullGuard.js'
 import { makeKo2Wheel } from './ko2.js'
 import { makeSportPackage } from './sportPackage.js'
 import { spoilerMotion } from './spoiler.js'
@@ -9,7 +11,7 @@ import { makeTrailWheels, trailLift } from './trailWheels.js'
 // other mounts independent, including when the car changes ride height.
 export function makeTrailPackage(body, wheels) {
   const moveSpoiler = spoilerMotion(body)
-  let tire, running, sport, mount, platform, ditch, fitment
+  let tire, running, sport, mount, platform, ditch, grille, guard, fitment
   function attach(item, parent = body) {
     parent.add(item.root)
     return item
@@ -36,6 +38,8 @@ export function makeTrailPackage(body, wheels) {
       !!running === ko2 &&
       !!mount === !!pose.carrier &&
       !!platform === !!pose.roof &&
+      !!grille === !!pose.grille &&
+      !!guard === !!pose.guard &&
       !!ditch === !!pose.ditch
     )
       return
@@ -45,12 +49,16 @@ export function makeTrailPackage(body, wheels) {
     if (!pose.carrier) mount = release(mount)
     if (!pose.roof) platform = release(platform)
     if (!pose.ditch) ditch = release(ditch)
+    if (!pose.grille) grille = release(grille)
+    if (!pose.guard) guard = release(guard)
     if (ko2 || pose.carrier) tire ??= makeKo2Wheel()
     else releaseTire()
     if (ko2) running ??= makeTrailWheels(wheels, tire)
     if (pose.sport) sport ??= makeSportPackage(body, wheels)
     if (pose.carrier) mount ??= attach(makeTrailCarrier(tire.clone()))
     if (pose.roof) platform ??= attach(makeTrailRoof())
+    if (pose.grille) grille ??= attach(makeGrilleLights())
+    if (pose.guard) guard ??= attach(makeBullGuard())
     // The panel carrier is offset back into body coordinates by rig().
     // Mount the entire kit there, including the optics and spill shaders.
     if (pose.ditch) ditch ??= attach(makeDitchLights(), body.getObjectByName('hood')?.children[0])
@@ -63,7 +71,7 @@ export function makeTrailPackage(body, wheels) {
       carrierEye: mount ? carrierEye : undefined,
       inspectionRoots: [
         ...(sport?.inspectionRoots ?? []),
-        ...[platform, ditch, mount].filter(Boolean).map((item) => item.root),
+        ...[platform, ditch, mount, grille, guard].filter(Boolean).map((item) => item.root),
       ],
     }
   }
@@ -78,6 +86,8 @@ export function makeTrailPackage(body, wheels) {
       mount?.update(pose.carrier, swing, lift)
       platform?.update(pose.roof, pose.lit)
       ditch?.update(pose.ditch, pose.lit)
+      grille?.update(pose.grille, pose.lit)
+      guard?.update(pose.guard, pose.lit)
       return lift
     },
     dispose() {
@@ -87,6 +97,8 @@ export function makeTrailPackage(body, wheels) {
       mount?.dispose()
       platform?.dispose()
       ditch?.dispose()
+      grille?.dispose()
+      guard?.dispose()
       releaseTire()
     },
   }

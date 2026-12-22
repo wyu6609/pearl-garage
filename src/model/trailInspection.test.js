@@ -3,12 +3,56 @@ import test from 'node:test'
 import { PerspectiveCamera, Vector3 } from 'three'
 import { makeWheels } from '../pearlWheels.js'
 import { makeTrailPackage } from './trailPackage.js'
+import { makeRoofKit } from './roofBox.js'
+import { roofDuration } from '../roofKit.js'
 import { makeExploded } from './exploded.js'
 import { addCurtHitch } from './curtHitch.js'
 import { makeKit, batchParts } from './parts.js'
 import { panels } from '../inspection.js'
 
 const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-6, a + ' versus ' + b)
+
+test('the Prinsu tent, grille and guard separate as fitted without duplicating the platform', t => {
+  const body = batchParts(makeKit().body)
+  const wheels = makeWheels()
+  const trail = makeTrailPackage(body, wheels)
+  const mount = makeRoofKit(body)
+  mount(roofDuration, 'tent')
+  const equipment = { grille: 1, guard: 1, lit: true }
+  trail.update(equipment, 0)
+  const installed = trail.fitment
+  const view = makeExploded([], wheels, installed, null, null, mount.inspectionRoots)
+  t.after(() => { view.dispose(); trail.dispose() })
+  const camera = new PerspectiveCamera(18, 0.58)
+  view.accessories(body.children)
+  function show(mode) {
+    view.frame(camera, 0.5, 0.3, 1, { mode, amount: 1 }, false, true, 'tent')
+    return view.root.children.filter(m => m.visible && m.userData.ranges)
+  }
+  const parts = mode => show(mode).flatMap(m => m.userData.ranges.map(p => p.name))
+  assert.ok(view.tentMounted)
+  const whole = parts('all')
+  assert.equal(whole.filter(n => n === 'Prinsu crossbar 8').length, 1)
+  assert.equal(whole.filter(n => n.endsWith('Prinsu tent mount')).length, 4)
+  assert.ok(!show('all').some(m => ['bars', 'roofkit', 'trailPanel', 'trailGear'].includes(m.name)))
+  assert.ok(parts('trailTent').includes('Roof tent'))
+  assert.ok(!parts('trailRoof').includes('Roof tent'))
+  for (const mode of ['trailGrille', 'trailGuard']) {
+    const list = show(mode)
+    assert.ok(list.length > 0 && list.every(m => m.name === mode))
+  }
+  const front = parts('frontBumper')
+  assert.ok(front.includes('Tubular bumper guard'))
+  assert.ok(front.includes('Grille light harness'))
+  assert.equal(front.filter(n => n.endsWith('grille light')).length, 4)
+  assert.equal(front.filter(n => n.endsWith('red bow shackle')).length, 2)
+  trail.update({ ...equipment, lit: false }, 0)
+  assert.equal(trail.fitment, installed)
+  trail.update({ guard: 1, lit: true }, 0)
+  assert.equal(trail.fitment.inspectionRoots.length, 1)
+  trail.update({}, 0)
+  assert.equal(trail.fitment.inspectionRoots.length, 0)
+})
 
 test('ditch hardware follows the hood and appears only once in inspection', () => {
   const kit = makeKit()

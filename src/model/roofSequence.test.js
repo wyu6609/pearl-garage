@@ -46,7 +46,7 @@ test('the first tap fits a folded tent, then the camera pulls clear before the f
   assert.equal(roof.deploy, 1)
 })
 
-test('swapping payloads keeps both bars tight and only switches meshes while hidden', () => {
+test('box and tent swaps clear the outgoing base before fitting the other rack', () => {
   const roof = roofSequence(camera())
   roof.toggle(true)
   roof.toggleTent(false)
@@ -54,14 +54,17 @@ test('swapping payloads keeps both bars tight and only switches meshes while hid
   assert.equal(roof.tent, true)
   assert.equal(roof.kind, 'box')
   let swaps = 0
-  for (let i = 0; i < 260 && roof.busy; i++) {
+  for (let i = 0; i < 400 && roof.busy; i++) {
     const before = roof.kind
     roof.step(1 / 30)
     const pose = roofPose(roof.time)
-    assert.equal(pose.front * pose.rear * pose.fasten, 1)
+    if (pose.box) assert.equal(pose.front * pose.rear * pose.fasten, 1)
     if (roof.kind !== before) {
       swaps++
-      assert.ok(pose.box < 0.002)
+      assert.equal(pose.box, 0)
+      assert.ok(roof.time < 1 / 30)
+      assert.equal(pose.rear + pose.fasten, 0)
+      assert.match(roof.caption, /Prinsu/)
     }
   }
   assert.equal(swaps, 1)
@@ -82,7 +85,7 @@ test('swapping payloads keeps both bars tight and only switches meshes while hid
   assert.equal(roof.deploy, 0)
   assert.equal(roof.time, roofDuration)
   assert.ok(roof.closeUp > 0)
-  assert.equal(roof.step(9), false)
+  assert.equal(roof.step(12), false)
   assert.equal(roof.kind, 'box')
   assert.equal(roof.time, roofDuration)
 })
@@ -228,12 +231,14 @@ test('the box shuts before a tent swap, and both driving modes get a closed lid'
   assert.ok(roof.lid > 0 && roof.lid < 1)
   assert.equal(roof.time, roofDuration)
   assert.equal(roof.deploy, 0)
-  roof.step(16)
+  // Close the old payload, remove its base, fit the new one, then open it.
+  roof.step(2 * roofDuration + 10)
   assert.equal(roof.deploy, 1)
   assert.equal(roof.lid, 0)
   roof.toggle(false)
   roof.toggleLid(false, 1)
-  roof.step(16)
+  // Close the old payload, remove its base, fit the new one, then open it.
+  roof.step(2 * roofDuration + 10)
   assert.equal(roof.lid, 1)
   assert.equal(roof.deploy, 0)
   roof.finish()

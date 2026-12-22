@@ -1,3 +1,5 @@
+import { frontLights, hasPlatform } from './builds.js'
+
 function wheelPackage(build) {
   return build.sport ? 'sport' : build.wheels ? 'wheels' : null
 }
@@ -17,7 +19,9 @@ export function planBuild(current, target) {
   if (changeRoof && current.roof !== 'none') {
     actions.push({ rack: 'roof', tent: 'remove', box: 'box' }[current.roof])
   }
-  if (current.ditch && !target.ditch) actions.push('ditch')
+  for (const id of [...frontLights].reverse()) {
+    if (current[id] && !target[id]) actions.push(id)
+  }
   if (current.spoiler && !target.spoiler) actions.push('spoiler')
 
   // Sport and KO2 share a single wheel swap when switching directly.
@@ -26,14 +30,17 @@ export function planBuild(current, target) {
   if (before !== after) actions.push(after ?? before)
 
   if (!current.spoiler && target.spoiler) actions.push('spoiler')
-  if (!current.ditch && target.ditch) actions.push('ditch')
+  for (const id of frontLights) {
+    if (!current[id] && target[id]) actions.push(id)
+  }
   if (changeRoof && target.roof !== 'none') actions.push(target.roof === 'rack' ? 'roof' : target.roof)
   if (!hadBikes && needBikes) actions.push('bike')
   if (changeHitch && target.hitch === 'spare') actions.push('carrier')
   if (changeHitch && target.hitch === 'trailer') actions.push('trailer')
 
   // The first lamp fitted to a bare car always powers on.
-  const keepPower = (current.ditch && target.ditch) || (!changeRoof && current.roof === 'rack')
+  const keepPower = frontLights.some(id => current[id] && target[id]) ||
+    (!changeRoof && hasPlatform(current.roof))
   if ((keepPower ? current.lit : true) !== target.lit) actions.push('lights')
   return actions
 }

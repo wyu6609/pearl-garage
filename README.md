@@ -73,14 +73,16 @@ Pearl starts with the gloss-black spoiler fitted. It wraps around the factory ca
 
 ### Off-road accessories
 
-In Park, open **Accessories** and choose any combination of the four off-road upgrades. Tap a fitted item again to remove it. Drag to take over the camera during installation, or enable reduced motion to skip the sequence.
+In Park, open **Accessories** and mix and match the off-road upgrades. Tap a fitted item again to remove it. Drag to take over the camera during installation, or enable reduced motion to skip the sequence.
 
 - **Ditch lights** opens the hood to fit two slotted brackets. Each bracket bolts to the underside and wraps over the rear edge. The hood closes, the LED pods settle onto their swivels, and both lights aim outward. Open **Engine** to see the mounts move with the hood.
 - **Wheels + lift** adds a **2-inch suspension lift**, four BFGoodrich All-Terrain T/A KO2 tires on 17-inch bronze wheels, and **four 1-inch spacers**. The modeled wheels move 43.4 mm outward, including the 18 mm wheel offset. Each spacer slides onto the bare hub before the impact wrench tightens the lug nuts in a star pattern.
 - **Hitch spare** seats the swing-away carrier in the 2-inch receiver, locks the pin, mounts the KO2 spare and fits its hub camera. Choose **Trunk** or tap the spare to swing the carrier away from the hatch. The plate travels with the arm. Free Drive uses the hub camera when reversing.
+- **Grille lights** clips four amber LED modules into the upper grille, two on each side of the emblem, and connects them to a common harness. The layout follows [iJDMTOY's RAV4 kit](https://store.ijdmtoy.com/products/4pc-smoked-trd-style-front-grille-amber-led-lighting-kit-for-toyota-2019-up-rav4).
+- **Bull guard** fits a low tubular guard, vented skid plate, red shackles and two white lamps flanking the license plate. Its shape draws on [LP Aventure's RAV4 guard](https://lpaventure.com/products/lp-aventure-bumper-guard-2019-2021-toyota-rav4).
 - **Prinsu rack** installs the platform, flood bar, awning, camp case, bedroll, recovery boards and Starlink Mini. A slotted side panel carries a red fuel pack over the driver's side rear quarter window.
 
-The light switch controls whichever lamps are fitted. The spare shares the receiver with the bike rack. Removing the spare restores the bike rack if it was previously fitted. The Prinsu rack, roof box and tent replace one another. Removing the current roof accessory leaves only the factory rails.
+The **Overland** preset includes both front accessories. **Lights on** and **Lights off** control all fitted off-road lamps together. The spare shares the receiver with the bike rack. Removing the spare restores the bike rack if it was previously fitted. The Prinsu rack, roof box and tent replace one another. Removing the current roof accessory leaves only the factory rails.
 
 ### Sport kit
 
@@ -92,7 +94,7 @@ In Park, choose **Accessories** > **Sport** to fit a 2-inch spacer on each hub f
 
 Select **Accessories** > **Roof box** to fit the Thule crossbars, tighten all four mounts and lower the gloss-black **Thule Motion 3 XL Low**. The shell uses [Thule’s published dimensions](https://www.thule.com/en-us/cargo-carrier/car-top-carrier/thule-motion-3-xl-low-_-639450) of 84.8 × 35 × 14 inches, with 12 inches above the bars. Tap the box from either side or press **Roof box** again to lift the lid. Inside are two packing cubes, two duffels, a hard-shell suitcase and a sleeping bag. Tap again to close. **Remove** closes the box and takes it off with the crossbars.
 
-Tap **Roof tent** to install the folded hard shell. Tap the tent, a crossbar or its button again to deploy the wedge and ladder. Repeat to pack up. **Remove** takes the tent and bars off. Switching between the roof tent and box keeps the bars in place. Drag to take over the camera. Drive, Cinema and Exploded view fold the tent for travel. Either accessory can accompany the bikes. **Original Pearl** restores the default setup with the spoiler fitted. These are visual simulations of fit and movement.
+Tap **Roof tent** to install the [Prinsu platform](https://prinsu.com/product/toyota-5th-generation-rav4-roof-rack/) and secure the folded shell on [four low-profile mounts](https://prinsu.com/product/prinsu-tent-mounts/). Tap the tent or its button again to deploy the wedge and ladder. Repeat to pack up. **Remove roof tent** takes the tent and platform off. The cargo box uses Thule crossbars. Switching between the tent and box swaps the mounts automatically. Drag to take over the camera. Drive, Cinema and Exploded view fold the tent for travel. Either accessory can accompany the bikes. **Original Pearl** restores the default setup with the spoiler fitted. These are visual simulations of fit and movement.
 
 ### Exploded view
 

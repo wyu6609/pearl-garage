@@ -1,4 +1,4 @@
-import { normalizeBuild } from './builds.js'
+import { frontLights, normalizeBuild } from './builds.js'
 import { allPanels } from './inspection.js'
 
 // Leave unrelated hinges interactive while a fitting owns part of the car.
@@ -22,6 +22,8 @@ export function captureBuild(trail, carrier, roof, paint) {
     sport: gear.sport,
     wheels: gear.wheels,
     ditch: gear.ditch,
+    grille: gear.grille,
+    guard: gear.guard,
     roof: gear.roof ? 'rack' : next === 'tent' || next === 'box' ? next : payload,
     hitch: gear.trailer ? 'trailer' : gear.carrier ? 'spare' : bikes ? 'bikes' : 'none',
     stowedBikes: !!gear.carrier && trail.stowedBikes,
@@ -52,7 +54,7 @@ export function applyBuild(raw, trail, carrier, roof) {
   carrier.clear()
   roof.clear()
   if (!build.spoiler) trail.toggle('spoiler', true)
-  for (const id of ['sport', 'wheels', 'ditch']) {
+  for (const id of ['sport', 'wheels', ...frontLights]) {
     if (build[id]) trail.toggle(id, true)
   }
   if (build.roof === 'rack') trail.toggle('roof', true)

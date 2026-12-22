@@ -30,7 +30,9 @@ const sportAero = ['sportFront', 'sportSides', 'sportRear']
 const sportSections = [...sportAero, 'sportWheels']
 const wheelSections = new Set(['wheels', 'trailWheels', 'sportWheels'])
 const trailRoof = ['trailRoof', 'trailLights']
-const trailSections = [...trailRoof, 'trailDitch', 'trailPanel', 'trailGear', 'trailCarrier', 'trailWheels']
+const trailFront = ['trailGrille', 'trailGuard']
+const trailTent = [...trailRoof, 'tentkit']
+const trailSections = [...trailTent, ...trailFront, 'trailDitch', 'trailPanel', 'trailGear', 'trailCarrier', 'trailWheels']
 const engineElectrical = ['engineHardware', 'engineWiring']
 const cabinElectrical = ['wiring', 'distribution', 'roofWiring', 'forwardCamera']
 const bodySections = new Set([
@@ -45,18 +47,19 @@ const systems = {
   sport: sportSections,
   trail: trailSections,
   trailRoof,
+  trailTent,
   trailCarrier: ['hitch', 'trailCarrier'],
   hitch: ['hitch', 'trailCarrier', 'towLink'],
   trailer: ['hitch', ...trailerSections],
   towLink: ['hitch', 'towLink'],
-  roofSkin: [...roofAssembly, ...trailRoof, 'trailGear', 'trailPanel'],
+  roofSkin: [...roofAssembly, ...trailTent, 'trailGear', 'trailPanel'],
   wiring: [...cabinElectrical, ...engineElectrical],
   engineWiring: engineElectrical,
   cabinWiring: cabinElectrical,
-  frontBumper: ['frontBumper', 'frontRadar', 'sportFront'],
+  frontBumper: ['frontBumper', 'frontRadar', 'sportFront', ...trailFront],
   rearBumper: ['rearBumper', 'leftRadar', 'rightRadar', 'sportRear'],
   liftgate: ['liftgate', 'backupCamera'],
-  chassis: ['chassis', ...sportAero, ...cargoSections, 'leftTrim', 'rightTrim', 'frontBumper', 'rearBumper', 'hitch', 'trailCarrier', 'towLink',
+  chassis: ['chassis', ...trailFront, ...sportAero, ...cargoSections, 'leftTrim', 'rightTrim', 'frontBumper', 'rearBumper', 'hitch', 'trailCarrier', 'towLink',
     'frontRadar', 'leftRadar', 'rightRadar'],
   frame: ['chassis', ...cargoSections],
   powerSplit: ['powerSplit'],
@@ -360,7 +363,7 @@ function copyAssembly(source, kind, output, fitment = null) {
     else if (kind === 'inner' || kind === 'outer') motion = bikeMotion(kind, assembly, pose)
     else if (kind === 'bars') motion = layer('bars', source.name || 'Crossbar', 0, 2.59, 0)
     else if (kind === 'box') motion = layer('roofkit', boxModel, 0, 2.94, 0)
-    else if (kind === 'tent') motion = layer('tentkit', 'Roof tent', 0, 2.94, 0)
+    else if (kind === 'tent') motion = layer('tentkit', 'Roof tent', 0, 3.34, 0)
     else
       motion = bodyMotion(
         kind,
@@ -414,7 +417,7 @@ function copyAssembly(source, kind, output, fitment = null) {
   }
 }
 
-export function makeExploded(parts, wheels, trail = null, trailerRoots = null, paintTint = null) {
+export function makeExploded(parts, wheels, trail = null, trailerRoots = null, paintTint = null, tentRoots = []) {
   const root = new T.Group(),
     batches = [],
     extras = new Set()
@@ -463,7 +466,7 @@ export function makeExploded(parts, wheels, trail = null, trailerRoots = null, p
   // Some accessories travel with a hinged body panel. Collect them once
   // and keep their hardware and light effects out of the painted shell.
   const equipment = new Set()
-  for (const assembly of trail?.inspectionRoots ?? []) {
+  for (const assembly of [...(trail?.inspectionRoots ?? []), ...tentRoots]) {
     assembly.traverseVisible((mesh) => {
       if (mesh.isMesh) equipment.add(mesh)
     })
@@ -646,7 +649,7 @@ export function makeExploded(parts, wheels, trail = null, trailerRoots = null, p
       rack: !!bike,
       inner: !!bike,
       outer: !!bike,
-      bars: !!roof,
+      bars: roof && kind === 'box',
       roofkit: roof && kind === 'box',
       tentkit: roof && kind === 'tent',
     }
@@ -756,5 +759,5 @@ export function makeExploded(parts, wheels, trail = null, trailerRoots = null, p
     selected.geometry.dispose()
     selected.material.dispose()
   }
-  return { root, frame, accessories, pick, guide, trail, dispose }
+  return { root, frame, accessories, pick, guide, trail, tentMounted: tentRoots.length > 0, dispose }
 }

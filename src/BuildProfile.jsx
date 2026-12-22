@@ -20,7 +20,7 @@ function Wheel({ x, sport, lifted }) {
 }
 
 export function BuildProfile({ build }) {
-  const { sport, wheels, roof, hitch, spoiler, ditch, lit } = build
+  const { sport, wheels, roof, hitch, spoiler, ditch, grille, guard, lit } = build
   const paint = normalizePaint(build.paint)
   // Reverse the reflections and panel lines for dark paint at thumbnail size.
   const contrast = paintIsLight(paint) ? '#192e46' : '#ffffff'
@@ -44,18 +44,31 @@ export function BuildProfile({ build }) {
         {sport && <path d="M7 68l16 2v5H4zm43 3 63-1 2 6H49zm90-2 18-4-1 6-16 4z" />}
         {spoiler && <path d="M130 26l17-2-5 5h-9z" />}
         {ditch && <path d="M43 41v-7h6v7z" fill={lit ? '#fda62d' : '#222'} stroke="#191d21" />}
+        {grille && <path d="M7 51h7l-1 4H6z" fill={lit ? '#ffaf1c' : '#694c37'} stroke="#292e36" />}
+        {guard && (
+          <g>
+            <path d="M9 57H4v8l13-3m-12 3 5 5h10" fill="none" stroke="#15181d" strokeWidth="3" />
+            <path d="M6 59h4v3H6z" fill={lit ? '#f3fbff' : '#6d7682'} />
+            <circle cx="5" cy="68" r="2.3" fill="#d51c2e" />
+          </g>
+        )}
         {roof !== 'none' && <path d="M63 21h76v3H63zM74 19h7v5h-7zm47 0h7v5h-7z" />}
         {roof === 'box' && <path d="M36 16Q54 7 103 8l34 3-3 7-25 2H54z" />}
+        {(roof === 'tent' || roof === 'rack') && (
+          <g>
+            <path d="M57 16h82v5H61z" />
+            <path d="M59 17h10" stroke={lit ? '#ffa62d' : '#6b7178'} strokeWidth="3" />
+          </g>
+        )}
         {roof === 'tent' && (
           <g>
-            <path d="M58 19l9-9 72 1 1 9H58z" />
-            <path d="M64 16l5-4h66v4z" fill="#998c73" />
+            <path d="M77 11h5v6h-5zm39 0h5v6h-5zM62 14l5-7h69l1 7z" />
+            <path d="M67 12l2-3h64v3z" fill="#998c73" />
           </g>
         )}
         {roof === 'rack' && (
           <g>
-            <path d="M57 16h82v5H61zm15-8h28v8H72zm32 2h26v6h-26z" />
-            <path d="M59 17h10" stroke={lit ? '#ffa62d' : '#6b7178'} strokeWidth="3" />
+            <path d="M72 8h28v8H72zm32 2h26v6h-26z" />
             <rect x="116" y="29" width="11" height="13" rx="2" fill="#ce2630" />
           </g>
         )}

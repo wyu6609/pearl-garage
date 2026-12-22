@@ -52,7 +52,10 @@ const tabs = {
   trail: [
     'Off-road',
     ['trailDitch', 'Ditch lights', 'ditch'],
-    ['trailRoof', 'Prinsu rack', 'roof'],
+    ['trailGrille', 'Grille lights', 'grille'],
+    ['trailGuard', 'Bull guard', 'guard'],
+    ['trailRoof', 'Prinsu rack', 'platform'],
+    ['trailTent', 'Roof tent', 'tent'],
     ['trailGear', 'Gear', 'roof'],
     ['trailPanel', 'Side panel', 'roof'],
     ['trailCarrier', 'Carrier', 'carrier'],
@@ -119,7 +122,10 @@ const hints = {
   sportRear: 'Rear skirts · Twin-channel diffuser',
   trail: 'Off-road kit · Select a part to trace its mount',
   trailDitch: 'Ditch lights · Hood brackets, hinge bolts and LED pods',
+  trailGrille: 'Grille lights · Four amber LEDs and harness',
+  trailGuard: 'Bull guard · Mounts, skid plate, shackles and LED pods',
   trailRoof: 'Prinsu rack · Mounts and flood bar',
+  trailTent: 'Roof tent · Prinsu platform and mounting feet',
   trailGear: 'Camp gear · Starlink Mini · Recovery boards',
   trailPanel: 'Slotted side panel · Fuel can and lock',
   trailCarrier: 'Swing-away carrier · KO2 spare and camera',
@@ -157,13 +163,14 @@ const sportHints = {
   rearWheel: 'Rear · SportContact 7 · 22″ alloy · 2″ spacer',
   lampLeft: 'Smoked lens · Bi-LED projector',
 }
-function equipmentHint(mode, { sport, spoiler, wheels, roof, carrier, trailer }) {
+function equipmentHint(mode, { sport, spoiler, wheels, roof, tent, carrier, trailer }) {
   if (trailer && mode === 'all') return 'Pearl + U-Haul 5×8 · Choose U-Haul to inspect the trailer'
   if (trailer && mode === 'hitch') return 'CURT receiver · Ball mount and U-Haul coupler'
   if (sport && sportHints[mode]) return sportHints[mode]
   if (spoiler && mode === 'liftgate') return 'Liftgate · Roof spoiler, cap and stop lamp'
   if (wheels && mode === 'frontWheel') return 'Front KO2 · 1-inch spacer and bronze wheel'
   if (wheels && mode === 'rearWheel') return 'Rear KO2 · 1-inch spacer and bronze wheel'
+  if (tent && mode === 'roofSkin') return 'Roof · Prinsu platform and wedge tent'
   if (roof && mode === 'roofSkin') return 'Roof · Prinsu rack and side panel'
   if (carrier && mode === 'hitch') return 'CURT receiver · Swing arm and KO2 spare'
   return hints[mode]
