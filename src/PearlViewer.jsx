@@ -41,7 +41,7 @@ import { newConversation, syncRemarks, updateRemarks } from './drive/remarks.js'
 import { createTrip, presets } from './drive/trip'
 import { freeLookAt, nextFreeView, panFreeCamera } from './freeLook.js'
 import { createHybrid } from './hybrid'
-import { aboardAt, bikeOuting } from './ride.js'
+import { aboardAt, bikeOuting, passengerDoors } from './ride.js'
 import { trailSequence } from './trailKit.js'
 import { roofSequence } from './roofKit.js'
 import { buildStore, editSaved, sameBuild } from './builds.js'
@@ -394,6 +394,11 @@ function connectViewer(
       scene.passengerInFrame,
     )
     const nextStep = !loadingBikes && !fittingRoof && sequence.advance()
+    // A door may have opened in the preview during an earlier preset step.
+    // Let the hinges settle before the passenger takes over the right side.
+    if (nextStep && carrier.boarding) {
+      for (const key of passengerDoors) assembly.set(key, false)
+    }
     if (
       nextStep || wasTesting !== door.testing || wasInstalling !== installing() || carrier.caption !== caption ||
       roof.caption !== roofCaption || trail.caption !== trailCaption
@@ -1393,8 +1398,7 @@ function connectViewer(
     finishBuild()
     if (confirm) confirmDoors(open, true)
     else feedback.cancel()
-    if (carrier.boarding && (keys.includes('frontRight') || keys.includes('rearRight')))
-      carrier.finish()
+    if (keys.some((key) => carrier.controlsDoor(key))) carrier.finish()
     for (const key of keys) assembly.set(key, open)
     focus('exterior', { raised: open })
   }
@@ -1480,7 +1484,7 @@ function connectViewer(
     carrier.finish()
     roof.finish()
   }
-  const bikePanels = ['hatch', 'frontRight', 'rearRight']
+  const bikePanels = ['hatch', ...passengerDoors]
   function skipFitting() {
     if (!installing()) return
     garage.stop()
@@ -1629,7 +1633,7 @@ function connectViewer(
     if (key === 'exterior' && isHeadlamp(view))
       return focus('exterior', { restore: exteriorCamera })
     if (!panels[key]) return focus(key)
-    if ((key === 'frontRight' || key === 'rearRight') && carrier.boarding) carrier.finish()
+    if (carrier.controlsDoor(key)) carrier.finish()
     const close = view === key && assembly.targets[key]
     if (close || !assembly.targets[key]) confirmDoors(!close, false, key)
     assembly.set(key, !close)
@@ -1683,10 +1687,14 @@ function connectViewer(
       if (view === 'exterior') inspect(key)
       return
     }
-    if ((key === 'frontRight' || key === 'rearRight') && carrier.boarding) carrier.finish()
-    confirmDoors(!assembly.targets[key], false, key)
-    assembly.set(key, !assembly.targets[key])
-    if (key === view && !assembly.targets[key]) return leaveInspection()
+    if (carrier.controlsDoor(key)) carrier.finish()
+    toggleParkedPanel(key)
+  }
+  function toggleParkedPanel(key) {
+    const open = !assembly.targets[key]
+    confirmDoors(open, false, key)
+    assembly.set(key, open)
+    if (key === view && !open) return leaveInspection()
     publish()
     requestDraw()
   }
@@ -1778,13 +1786,20 @@ function connectViewer(
       Math.hypot(pointer.startX - e.clientX, pointer.startY - e.clientY) >= 6
     )
       return
-    // The workshop preview is for orbit and zoom. A click must not open
-    // the plate editor or change a door underneath the current build.
-    if (canvas.closest('[data-workshop="true"]')) return
-    if (exploded || ((roof.tent || roof.active) && view === 'exterior' && !cinema && !drive)) {
+    const workshop = canvas.closest('[data-workshop]')?.dataset.workshop
+    if (workshop === 'details') return
+    const inspectRoof = (roof.tent || roof.active) && view === 'exterior' && !cinema && !drive
+    if (workshop === 'gear' || exploded || inspectRoof) {
       const rect = canvas.getBoundingClientRect()
       const x = (2 * (e.clientX - rect.left)) / rect.width - 1
       const y = 1 - (2 * (e.clientY - rect.top)) / rect.height
+      if (workshop === 'gear') {
+        // Only the four side doors are interactive here. Keep the selected
+        // tab, camera, installation clocks and passenger choreography intact.
+        const key = scene.panelAt(x, y)
+        if (doors.includes(key) && !carrier.controlsDoor(key)) toggleParkedPanel(key)
+        return
+      }
       if (exploded) {
         spreadMotion = null
         garage.stopInspection()
@@ -2491,7 +2506,7 @@ export function PearlViewer({
       className="pearl-viewer"
       aria-label="Interactive 3D view"
       data-expanded={expanded}
-      data-workshop={workshop}
+      data-workshop={workshop ? drawer : undefined}
       data-cinematic={!!cinematic}
       data-exploded={!!exploded}
       data-free={!!manual}

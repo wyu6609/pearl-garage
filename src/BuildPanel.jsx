@@ -208,7 +208,9 @@ export function WorkshopPanel({ library, details, spinning, close, controls, chi
             : library.temporary ? 'Session only · Storage unavailable' : 'Autosave on this device'}</small>
         </div>
         <span className="orbit-keyboard" id="workshop-help">
-          Drag to rotate or pinch to zoom. Swipe the tray down on mobile or press Escape to close {label}.
+          Drag to rotate or pinch to zoom.{' '}
+          {!details && 'Tap a side door to open or close it while browsing accessories. '}
+          Swipe the tray down on mobile or press Escape to close {label}.
         </span>
         {details && controls && (
           <button type="button" className="icon-btn workshop-rotate"

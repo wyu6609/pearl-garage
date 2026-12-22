@@ -53,7 +53,7 @@ Pearl’s custom Three.js model approximates the RAV4 Hybrid SE using photos and
 
 ### Builds and presets
 
-Open **Accessories** (**Build** on narrow phones). Drag to turn Pearl while you browse **Parts**. Both **Accessories** and **Vehicle details** stay open while you interact with the preview. Use **×** or **Escape** to close either panel. On mobile, swipe down on the handle or pull down from the top of the list.
+Open **Accessories** (**Build** on narrow phones). Drag to turn Pearl or tap a visible side door to open or close it from any tab. The passenger uses the right-side doors while boarding and leaving. Once seated, she reacts when you open her front door. Both **Accessories** and **Vehicle details** stay open while you interact with the preview. Use **×** or **Escape** to close either panel. On mobile, swipe down on the handle or pull down from the top of the list.
 
 Under **Paint**, choose a gloss swatch, open the color picker, adjust the red, green and blue channels (0 to 255), or enter a six-digit hex code. The body changes immediately. The mirror caps, trim and optional spoiler stay black. The reset arrow restores Blizzard Pearl without changing equipment. The finish carries into **Exploded View** and saved build previews. Impact Lab uses the stock test car.
 

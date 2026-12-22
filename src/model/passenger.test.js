@@ -574,6 +574,31 @@ test('Park keeps the seated passenger moving with the ignition off and no drive 
   }
 })
 
+test('only passenger-side doors are reserved during boarding and both return to manual control once seated', () => {
+  const ride = bikeOuting(camera())
+  const check = (reserved) => {
+    assert.equal(ride.controlsDoor('frontLeft'), false)
+    assert.equal(ride.controlsDoor('rearLeft'), false)
+    assert.equal(ride.controlsDoor('frontRight'), reserved)
+    assert.equal(ride.controlsDoor('rearRight'), reserved)
+  }
+  check(false)
+  ride.toggle(false)
+  check(true)
+  ride.step(aboardAt, false, false)
+  check(false)
+  const idle = createPassengerIdle()
+  const seated = ride.passenger === aboardAt && !ride.boarding
+  idle(0, seated, false)
+  idle(0, seated, true)
+  const reaction = passengerLife(idle(1.2, seated, true))
+  assert.ok(reaction.annoyed > 0.95 && reaction.palmUp > 0.95)
+  ride.toggle(false)
+  check(true)
+  ride.step(awayAt, false, false)
+  check(false)
+})
+
 test('opening the occupied front passenger door gets one look, frown and palm-up response', () => {
   const idle = createPassengerIdle()
   const actor = makePassenger(new Group())

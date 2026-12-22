@@ -35,6 +35,7 @@ const hinges = [
   ['rearRight', 0.08, 0.72, 2.05, 2.79],
   ['frontRight', 2.97, 3.65, 4.88, 5.56],
 ]
+export const passengerDoors = hinges.map(([key]) => key)
 const exitDoor = [
   ['frontRight', 0.99, 1.78, 3.72, 4.45],
   ['rearRight', 5.14, 6.02, 8.71, 9.43],
@@ -165,6 +166,9 @@ export function bikeOuting(camera, exitMark = () => 10.7) {
     },
     get boarding() {
       return leaving || ((active || time > 0) && time < aboardAt)
+    },
+    controlsDoor(key) {
+      return this.boarding && passengerDoors.includes(key)
     },
     get caption() {
       if (active && time === aboardAt && rack.time === rackDuration)
