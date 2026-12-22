@@ -1,4 +1,5 @@
 import { makeGrilleLights } from './grilleLights.js'
+import { makeGuardLift } from './guardLift.js'
 import { makeBullGuard } from './bullGuard.js'
 import { makeKo2Wheel } from './ko2.js'
 import { makeSportPackage } from './sportPackage.js'
@@ -11,7 +12,7 @@ import { makeTrailWheels, trailLift } from './trailWheels.js'
 // other mounts independent, including when the car changes ride height.
 export function makeTrailPackage(body, wheels) {
   const moveSpoiler = spoilerMotion(body)
-  let tire, running, sport, mount, platform, ditch, grille, guard, fitment
+  let tire, running, sport, mount, platform, ditch, grille, guard, fixture, fitment
   function attach(item, parent = body) {
     parent.add(item.root)
     return item
@@ -34,6 +35,7 @@ export function makeTrailPackage(body, wheels) {
       fitment &&
       fitment.spoiler === spoiler &&
       fitment.trailer === !!pose.trailer &&
+      fitment.camper === !!pose.camper &&
       !!sport === !!pose.sport &&
       !!running === ko2 &&
       !!mount === !!pose.carrier &&
@@ -57,7 +59,7 @@ export function makeTrailPackage(body, wheels) {
     if (pose.sport) sport ??= makeSportPackage(body, wheels)
     if (pose.carrier) mount ??= attach(makeTrailCarrier(tire.clone()))
     if (pose.roof) platform ??= attach(makeTrailRoof())
-    if (pose.grille) grille ??= attach(makeGrilleLights())
+    if (pose.grille) grille ??= attach(makeGrilleLights(body))
     if (pose.guard) guard ??= attach(makeBullGuard())
     // The panel carrier is offset back into body coordinates by rig().
     // Mount the entire kit there, including the optics and spill shaders.
@@ -66,6 +68,8 @@ export function makeTrailPackage(body, wheels) {
     fitment = {
       spoiler,
       trailer: !!pose.trailer,
+      camper: !!pose.camper,
+      guard: !!pose.guard,
       lift: sport?.lift ?? (running ? trailLift : 0),
       sport: !!sport,
       carrierEye: mount ? carrierEye : undefined,
@@ -87,7 +91,11 @@ export function makeTrailPackage(body, wheels) {
       platform?.update(pose.roof, pose.lit)
       ditch?.update(pose.ditch, pose.lit)
       grille?.update(pose.grille, pose.lit)
-      guard?.update(pose.guard, pose.lit)
+      if (pose.guard > 0 && pose.guard < 1) {
+        fixture ??= attach(makeGuardLift())
+        fixture.update(pose.guard, lift, !!pose.trailer)
+      } else if (fixture) fixture = release(fixture)
+      guard?.update(pose.guard, pose.lit, lift)
       return lift
     },
     dispose() {
@@ -99,6 +107,7 @@ export function makeTrailPackage(body, wheels) {
       ditch?.dispose()
       grille?.dispose()
       guard?.dispose()
+      fixture?.dispose()
       releaseTire()
     },
   }

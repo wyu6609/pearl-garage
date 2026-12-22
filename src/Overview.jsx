@@ -146,7 +146,10 @@ function CurrentBuild({ library }) {
   const finish = paintName(paint, paint.toUpperCase())
   const rims = sport ? '22″ Sport' : wheels ? '17″ bronze' : '18″ SE'
   const roofGear = { rack: 'Prinsu rack with camp gear', box: 'Roof box', tent: 'Roof tent on Prinsu rack' }
-  const hitchGear = { bikes: 'Yakima RidgeBack 2', spare: 'Swing-away spare', trailer: 'U-Haul 5×8 trailer' }
+  const hitchGear = {
+    bikes: 'Yakima RidgeBack 2', spare: 'Swing-away spare',
+    trailer: 'U-Haul 5×8 trailer', camper: 'Road Toad Abode camper',
+  }
   return (
     <details className="spec-build disclosure">
       <summary>
@@ -169,6 +172,7 @@ function CurrentBuild({ library }) {
         guard && ['Bull guard', 'Black tubing, skid plate, twin lamps and red shackles'],
         roofGear[roof] && ['Roof', roofGear[roof]],
         hitchGear[hitch] && ['Hitch', hitchGear[hitch]],
+        hitch === 'camper' && ['Camper', '13″ wheels · 470 lb dry · 1,000 lb gross'],
       ].filter(Boolean)} />
     </details>
   )

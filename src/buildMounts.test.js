@@ -19,6 +19,9 @@ test('Accessories permits six hinges and reserves only those needed for fitting'
   const hits = [...keys, 'plate', 'trailerDoor', 'lampLeft', 'lampRight', null]
   const available = () => hits.filter(key => canToggleAccessoryPanel(key, trail, carrier))
   assert.deepEqual(available(), keys)
+  trail.toggle('grille', false)
+  assert.deepEqual(available(), keys.slice(1))
+  trail.finish()
   trail.toggle('ditch', false)
   assert.deepEqual(available(), keys.slice(1))
   trail.finish()

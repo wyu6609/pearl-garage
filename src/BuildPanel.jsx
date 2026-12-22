@@ -1,10 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react'
 import {
-  Bike, BookmarkPlus, Check, ChevronRight, Disc3, Ellipsis, Gauge, Grid3X3, Lightbulb,
+  Bike, BookmarkPlus, Check, ChevronRight, CookingPot, Disc3, DoorOpen, Ellipsis, Gauge, Grid3X3, Lightbulb,
   MountainSnow, Pause, RotateCw, SkipForward, SunMedium, Tent, Wind, X, Warehouse,
 } from 'lucide-react'
-import { buildName, buildPresets, sameBuild } from './builds.js'
-import { BuildProfile } from './BuildProfile.jsx'
+import { buildName, buildPresets, sameBuild, towable } from './builds.js'
+import { BuildProfile, CamperIcon } from './BuildProfile.jsx'
 import { attachTraySwipe } from './buildTray.js'
 import { PaintPanel } from './PaintPanel.jsx'
 import { ORIGINAL_PAINT, paintName } from './paint.js'
@@ -61,9 +61,20 @@ function LightSwitch({ build, controls }) {
   )
 }
 
-function Parts({ build, controls, boxOpen, tentOpen, trailerOpen, testingBrakes }) {
+function Parts({ build, controls, boxOpen, tentOpen, trailerOpen, camperOpen, testingBrakes }) {
   const rackOn = build.hitch === 'bikes'
-  const towing = build.hitch === 'trailer'
+  const trailer = build.hitch === 'trailer'
+  const camper = build.hitch === 'camper'
+  const towing = towable(build.hitch)
+  const tools = useRef(null)
+  const previousHitch = useRef(build.hitch)
+  // Reveal the new controls only on a hitch change. Operating the doors
+  // should leave the scroll position alone.
+  useEffect(() => {
+    if (towing && previousHitch.current !== build.hitch)
+      tools.current.scrollIntoView({ block: 'nearest' })
+    previousHitch.current = build.hitch
+  }, [build.hitch, towing])
   const roofOn = build.roof === 'box'
   const tentOn = build.roof === 'tent'
   const loadedRack = build.roof === 'rack'
@@ -88,7 +99,7 @@ function Parts({ build, controls, boxOpen, tentOpen, trailerOpen, testingBrakes 
         <small>{tentOn ? (tentOpen ? 'Fold' : 'Deploy') : loadedRack ? 'Fit tent' : 'Install'}</small>
       </button>
       {packages.map(([id, label, Icon, description]) => (
-        <button key={id} type="button" aria-label={label} aria-pressed={equipment[id]}
+        <button key={id} type="button" data-part={id} aria-label={label} aria-pressed={equipment[id]}
           title={equipment[id] ? 'Remove ' + label : description}
           onClick={() => controls.toggleTrail(id)}>
           <Icon size={20} aria-hidden="true" />
@@ -96,7 +107,7 @@ function Parts({ build, controls, boxOpen, tentOpen, trailerOpen, testingBrakes 
           <small>{equipment[id] ? 'Remove' : id === 'roof' && tentOn ? 'Load gear' : 'Install'}</small>
         </button>
       ))}
-      <button type="button" aria-label="U-Haul trailer" aria-pressed={towing}
+      <button type="button" className="tow-option" aria-label="U-Haul trailer" aria-pressed={trailer}
         title="5×8 enclosed cargo trailer with a 2-inch ball mount and 4-flat lighting harness"
         onClick={controls.toggleTrailer}>
         <svg width="29" height="20" viewBox="0 0 38 26" aria-hidden="true">
@@ -106,20 +117,36 @@ function Parts({ build, controls, boxOpen, tentOpen, trailerOpen, testingBrakes 
           <circle cx="24" cy="21" r="4.5" fill="#24292f" stroke="white"/>
           <circle cx="24" cy="21" r="1.8" fill="white"/>
         </svg>
-        U-Haul 5×8
-        <small>{towing ? 'Remove' : 'Install'}</small>
+        <span>U-Haul 5×8<small>{trailer ? 'Remove' : 'Install'}</small></span>
       </button>
-      <div className="part-tools">
-        {towing && <>
+      <button type="button" className="tow-option" aria-label="Camper" aria-pressed={camper}
+        title={camper ? 'Remove camper' : 'Install a Road Toad Abode camper with side doors and a rear galley'}
+        onClick={controls.toggleCamper}>
+        <CamperIcon />
+        <span>Camper<small>{camper ? 'Remove' : 'Install'}</small></span>
+      </button>
+      <div className="part-tools" ref={tools} data-camper={camper}>
+        {camper && <>
+          <small className="camper-spec" role="status">Road Toad Abode · 13″ wheels · 470 lb dry · 1,000 lb gross</small>
+          <button type="button" onClick={controls.toggleCamperDoor} aria-expanded={camperOpen}>
+            <DoorOpen size={16} aria-hidden="true" /> {camperOpen ? 'Close doors' : 'Open doors'}
+          </button>
+          <button type="button" onClick={controls.toggleTrailerDoor} aria-expanded={trailerOpen}>
+            <CookingPot size={16} aria-hidden="true" /> {trailerOpen ? 'Close galley' : 'Open galley'}
+          </button>
+        </>}
+        {trailer && (
           <button type="button" onClick={controls.toggleTrailerDoor} aria-expanded={trailerOpen}>
             <Warehouse size={17} aria-hidden="true" /> {trailerOpen ? 'Close door' : 'Open door'}
           </button>
+        )}
+        {towing && (
           <button type="button" className="brake-check" aria-pressed={testingBrakes} onClick={controls.testBrakes}>
             <Lightbulb size={17} aria-hidden="true" /> {testingBrakes ? 'Braking' : 'Brake check'}
           </button>
-        </>}
+        )}
         {(tentOn || roofOn) && (
-          <button type="button" onClick={() => controls.toggleRoof(tentOn ? 'remove' : 'box')}>
+          <button type="button" className="remove-roof" onClick={() => controls.toggleRoof(tentOn ? 'remove' : 'box')}>
             <X size={15} aria-hidden="true" /> Remove roof {tentOn ? 'tent' : 'box'}
           </button>
         )}
@@ -188,6 +215,7 @@ function describeBuild(build) {
     build.hitch === 'spare' && 'Spare',
     build.hitch === 'bikes' && 'Bikes',
     build.hitch === 'trailer' && 'U-Haul',
+    build.hitch === 'camper' && 'Camper',
     build.ditch && 'Ditch lights',
     build.grille && 'Grille lights',
     build.guard && 'Bull guard',
@@ -277,7 +305,7 @@ export function WorkshopPanel({ library, details, spinning, close, controls, chi
   )
 }
 
-export function BuildPanel({ library, boxOpen, tentOpen, trailerOpen, testingBrakes, ...panel }) {
+export function BuildPanel({ library, boxOpen, tentOpen, trailerOpen, camperOpen, testingBrakes, ...panel }) {
   const [tab, setTab] = useState('Parts')
   const [change, edit] = useState(null)
   const { current, saved, instant } = library
@@ -304,7 +332,7 @@ export function BuildPanel({ library, boxOpen, tentOpen, trailerOpen, testingBra
           <div className="build-body" key={tab}>
             {tab === 'Parts' ? (
               <Parts build={current} boxOpen={boxOpen} tentOpen={tentOpen} controls={controls}
-                trailerOpen={trailerOpen} testingBrakes={testingBrakes} />
+                trailerOpen={trailerOpen} camperOpen={camperOpen} testingBrakes={testingBrakes} />
             ) : tab === 'Paint' ? (
               <PaintPanel paint={current.paint} controls={controls} />
             ) : (

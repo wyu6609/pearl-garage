@@ -1,12 +1,19 @@
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { camperGear, camperTongue } from './camperFrame.js'
+import { axle } from '../towing.js'
 
 // Millimetres in the jig, metres in the scene. The trailer rotates about
 // the ball, while the receiver and plug bracket follow Pearl's suspension.
 export const trailerTyreRadius = 0.32
+// ST175/80-13, the standard Abode wheel. The caster and cradle share the
+// same approach and lift curves so all three tires stay planted at hookup.
+export const camperTyreRadius = (13 * 25.4 / 2 + 175 * 0.8) / 1000
 const halfPi = Math.PI / 2
 const { smoothstep, lerp } = T.MathUtils
+export const trailerApproach = fit => 1.8 * (1 - smoothstep(fit, 0.25, 0.67))
+export const trailerLift = fit => 0.104 * (1 - smoothstep(fit, 0.67, 0.8))
 const black = 0x191d21, charcoal = 0x343a42, steel = 0x727a81, zinc = 0xb8bfc4
 const bright = 0xe1e4e5, ivory = 0xeee9dc, amber = 0xf1a423
 const circuits = [0xeeeeea, 0x81462a, 0xffcf32, 0x459047]
@@ -74,18 +81,30 @@ function batch(name, build, metalness = 0.38, roughness = 0.43) {
 
 const rimName = 'Vented steel rim, five lugs and bearing cap'
 
-function roadWheel() {
+function roadWheel(camper) {
   const wheel = new T.Group()
+  const rim = camper ? 13 * 25.4 / (2 * 180) : 1
+  const width = camper ? 87.5 / 96 : 1
+  const rimColor = camper ? 0xf3f4f3 : ivory
+  const pitch = camper ? 57.15 : 57
   const side = [[315, 0], [315, 69], [310, 78], [298, 87], [268, 95], [253, 96],
     [243, 95], [240, 96], [237, 95], [210, 87], [199, 83], [190, 78], [181, 77]]
+  if (camper) {
+    // Keep the original tread relief, with the tire bead on the smaller rim.
+    for (const point of side) {
+      point[0] -= 1000 * (trailerTyreRadius - camperTyreRadius)
+      point[1] *= width
+    }
+  }
   wheel.add(batch('Grooved trailer radial', ({ add }) => {
     add(0x242529, lathe([...side.slice(1).reverse().map(([r, z]) => [r, -z]), ...side], 64))
     for (let i = 0; i < 52; i++) {
       const a = i * 2 * Math.PI / 52
       for (const z of [-59, -20, 20, 59]) {
-        const g = new T.BoxGeometry(10, 35, 33)
-        // Keep even the outer shoulder of the skewed tread inside R320.
-        g.rotateX(Math.sign(z) * 0.13).translate(Math.abs(z) > 30 ? 313 : 314.4, 0, z)
+        const g = new T.BoxGeometry(10, camper ? 32 : 35, 33 * width)
+        // Keep the skewed outer shoulder inside the nominal rolling radius.
+        const radius = side[0][0] - (Math.abs(z) > 30 ? 2 : 0.6)
+        g.rotateX(Math.sign(z) * 0.13).translate(radius, 0, z * width)
         add(0x313136, g.rotateZ(a + (z < 0 ? 0.04 : 0)))
       }
     }
@@ -93,26 +112,27 @@ function roadWheel() {
 
   wheel.add(batch(rimName, ({ add, bolt, part }) => {
     part('Left wheel hub', 0, -0.4, 0.14)
-    bolt(charcoal, 0, 0, -8, 160, 54, 'z', 40)
+    bolt(charcoal, 0, 0, camper ? 1 : -8, camper ? 75 : 160, camper ? 72 : 54, 'z', 40)
+    if (camper) bolt(steel, 0, 0, -70, 39, 74, 'z', 22)
     part('Left steel rim and valve stem', 0, -0.4, 0.42)
-    add(ivory, lathe([[182, -78], [191, -80], [195, -75], [191, -69], [186, -68],
+    add(rimColor, lathe([[182, -78], [191, -80], [195, -75], [191, -69], [186, -68],
       [185, 68], [192, 70], [195, 75], [189, 80], [182, 78], [176, 71], [171, 56],
-      [158, 40], [148, 37], [144, 43], [141, 48], [155, 25], [168, 31], [177, -71], [182, -78]]))
-    bolt(black, 151, 0, 62, 5, 35)
+      [158, 40], [148, 37], [144, 43], [141, 48], [155, 25], [168, 31], [177, -71], [182, -78]]).scale(rim, rim, width))
+    bolt(black, 151 * rim, 0, 62 * width, 5, 35)
     const disc = new T.Shape()
-    disc.absarc(0, 0, 143, 0, 2 * Math.PI, false)
+    disc.absarc(0, 0, 143 * rim, 0, 2 * Math.PI, false)
     for (let i = 0; i < 8; i++) {
       const a = i * Math.PI / 4
       const vent = new T.Path()
-      vent.absarc(108 * Math.cos(a), 108 * Math.sin(a), 21, 0, 2 * Math.PI, true)
+      vent.absarc(108 * rim * Math.cos(a), 108 * rim * Math.sin(a), 21 * rim, 0, 2 * Math.PI, true)
       disc.holes.push(vent)
     }
-    add(ivory, plate(disc, 8), 0, 0, 44)
-    add(ivory, lathe([[82, 47], [76, 54], [72, 60], [66, 62], [39, 62], [32, 59], [32, 47]]))
+    add(rimColor, plate(disc, 8), 0, 0, 44 * width)
+    add(rimColor, lathe([[82, 47 * width], [76, 54], [72, 60], [66, 62], [39, 62], [32, 59], [32, 47]]))
     part('Left lug nuts', 0, -0.4, 1.16)
     for (let i = 0; i < 5; i++) {
       const a = i * Math.PI * 0.4
-      const x = 57 * Math.cos(a), y = 57 * Math.sin(a)
+      const x = pitch * Math.cos(a), y = pitch * Math.sin(a)
       bolt(steel, x, y, 62, 13, 4)
       bolt(zinc, x, y, 71, 10.5, 16, 'z', 6)
       bolt(charcoal, x, y, 80, 6, 4)
@@ -393,10 +413,10 @@ function flexibleConnections(adapter, chassis) {
   }
 }
 
-export function makeTrailerChassis() {
+export function makeTrailerChassis(camper = false) {
   const adapter = new T.Group(), chassis = new T.Group()
   adapter.name = 'CURT adjustable ball mount and lighting connection'
-  chassis.name = 'AV single axle trailer running gear'
+  chassis.name = camper ? 'Abode aluminum chassis' : 'AV single axle trailer running gear'
   const post = batch('Rise post', ({ box, bolt }) => {
     box(charcoal, 2398, 500, 0, 59, 1000, 59, 3)
     for (let i = 1; i <= 6; i++) bolt(black, 2398, i * 139, 0, 11, 60)
@@ -411,16 +431,26 @@ export function makeTrailerChassis() {
   const port = batch('CURT 56434 four-flat socket', socket, 0.2)
   adapter.add(receiver, post, pin, head, port)
   const wire = flexibleConnections(adapter, chassis)
-  const wheel = batch('Coupler handwheel', handwheel)
-  const left = roadWheel()
+  const left = roadWheel(camper)
   const right = oppositeWheel(left)
   left.name = 'Left trailer wheel'
   right.name = 'Right trailer wheel'
-  left.position.set(2.54, trailerTyreRadius, 0.884)
-  right.position.set(2.54, trailerTyreRadius, -0.884)
-  const frame = batch('A-frame, axle and fenders', runningGear)
-  const coupler = batch('AV socket and lifting handle', tongue)
-  chassis.add(frame, coupler, left, right, wheel)
+  const radius = camper ? camperTyreRadius : trailerTyreRadius
+  const track = camper ? 0.895 : 0.884
+  left.position.set(axle, radius, track)
+  right.position.set(axle, radius, -track)
+  const frame = batch('A-frame, axle and fenders', camper ? camperGear : runningGear)
+  chassis.add(frame, left, right)
+  let lock
+  if (camper) lock = camperTongue(chassis, batch, radius)
+  else {
+    const wheel = batch('Coupler handwheel', handwheel)
+    chassis.add(batch('AV socket and lifting handle', tongue), wheel)
+    lock = (_, clamp) => {
+      wheel.position.set(0.054, 0.537 - 0.024 * clamp, 0)
+      wheel.rotation.y = -6 * Math.PI * clamp
+    }
+  }
 
   let lastFit, lastRide, lastYaw
   function update({ fit = 1, ride = 0, yaw = 0, roll = 0 }) {
@@ -440,9 +470,7 @@ export function makeTrailerChassis() {
     pin.visible = fit > 0.178
     pin.position.set(0, axis, 0.135 * (1 - smoothstep(fit, 0.178, 0.245)))
     port.position.y = ride
-    const clamp = smoothstep(fit, 0.80, 0.864)
-    wheel.position.set(0.054, 0.537 - 0.024 * clamp, 0)
-    wheel.rotation.y = -6 * Math.PI * clamp
+    lock(fit, smoothstep(fit, 0.80, 0.864), trailerApproach(fit), trailerLift(fit))
     wire(fit, ride, yaw)
   }
   update({ fit: 0 })

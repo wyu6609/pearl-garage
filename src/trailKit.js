@@ -1,5 +1,7 @@
 import { ease } from './rack.js'
-import { frontLights } from './builds.js'
+import { grilleCaption, grilleHood, grilleTrack } from './grilleSequence.js'
+import { guardCaption, guardTrack } from './guardSequence.js'
+import { frontLights, towable } from './builds.js'
 
 const poweredMounts = [...frontLights, 'roof']
 
@@ -60,9 +62,6 @@ const flange = [2.69, 0.14, 2.565, 0.92, 0.125, 1.24, 0.95, 1]
 const hinge = [1.07, 0.07, -1.095, 1.269, 0.58, 0.53, 0.38, 1]
 const cowl = [0.97, 0.26, -1.12, 1.255, 0.6, 0.6, 0.42, 1]
 const pods = [0.19, 0.19, -1.13, 1.26, 0, 2.3, 1.36, 1]
-const grille = [0.07, 0.092, -2.24, 0.874, 0, 0.93, 0.4, 1]
-const hoop = [0.34, 0.126, -2.36, 0.46, 0, 2.28, 1.03, 1]
-const shackles = [0.105, 0.048, -2.37, 0.416, 0, 1.4, 0.72, 1]
 const platform = [0.96, 0.49, 0.31, 1.87, 0, 3.72, 2.04, 1]
 const sidePack = [1.83, 0.22, 1.12, 1.61, 0.73, 2.17, 1.38, 1]
 const frontLip = [0.53, 0.14, -2.04, 0.54, 0.04, 2.85, 1.55, 1]
@@ -175,30 +174,8 @@ const tracks = {
       [8.8, 'lock'],
     ],
   },
-  grille: {
-    start: 0.65,
-    seconds: 3,
-    duration: 4.3,
-    angle: 0.29,
-    shots: [[0.7, grille], [3.7, grille]],
-    cues: [
-      [1.22, 'lock'],
-      ...[0.35, 0.51, 0.67, 0.83].map(at => [0.65 + at * 3, 'clip']),
-      [3.32, 'power'],
-    ],
-  },
-  guard: {
-    start: 0.65,
-    seconds: 4.2,
-    duration: 5.5,
-    angle: 0.48,
-    shots: [[0.67, hoop], [2.46, hoop], [3.21, shackles], [4.86, shackles]],
-    cues: [
-      [1.34, 'lock'], [2.54, 'fit'], [2.76, 'tighten', 'loosen'],
-      [2.92, 'tighten', 'loosen'], [3.36, 'lock'], [3.67, 'lock'],
-      [3.82, 'lock'], [4.32, 'clip'], [4.61, 'power'],
-    ],
-  },
+  grille: grilleTrack,
+  guard: guardTrack,
   ditch: {
     start: 0.72,
     seconds: 6.8,
@@ -249,8 +226,12 @@ const tracks = {
   },
 }
 
+tracks.camper = tracks.trailer
+
 function caption(id, t, p, installing, lit) {
-  if (id === 'trailer') {
+  if (towable(id)) {
+    if (id === 'camper' && p >= 0.8 && p <= 0.92)
+      return installing ? 'Locking the coupler and securing chains' : 'Releasing the chains and lowering the jack'
     if (p > 0.92) return installing ? 'Connecting the 4-flat harness' : 'Unplugging the harness'
     if (p > 0.8) return installing ? 'Crossing the safety chains' : 'Unhooking the chains'
     if (p > 0.67) return installing ? 'Locking the coupler' : 'Releasing the coupler'
@@ -258,21 +239,8 @@ function caption(id, t, p, installing, lit) {
     return installing ? 'Fitting the 2-inch ball mount' : 'Removing the ball mount'
   }
   if (id === 'spoiler') return installing ? 'Fitting the roof spoiler' : 'Removing the roof spoiler'
-  if (id === 'grille') {
-    if (p < 0.2) return installing ? 'Routing the grille harness' : 'Removing the grille harness'
-    if (p < 0.85) return installing ? 'Clipping in four amber LEDs' : 'Unclipping the grille lights'
-    if (!lit) return installing ? 'Connecting the grille lights' : 'Unplugging the grille lights'
-    return installing ? 'Amber grille lights on' : 'Switching off the grille lights'
-  }
-  if (id === 'guard') {
-    if (p < 0.18) return installing ? 'Fitting the guard brackets' : 'Removing the brackets'
-    if (p < 0.46) return installing ? 'Seating the bull guard' : 'Lifting off the bull guard'
-    if (p < 0.55) return installing ? 'Torquing the guard bolts' : 'Loosening the guard bolts'
-    if (p < 0.65) return installing ? 'Fitting the skid plate' : 'Removing the skid plate'
-    if (p < 0.76) return installing ? 'Pinning the red shackles' : 'Releasing the shackles'
-    if (p > 0.91 && lit) return installing ? 'Guard lights on' : 'Switching off the guard lights'
-    return installing ? 'Fitting both LED pods' : 'Releasing the LED pods'
-  }
+  if (id === 'grille') return grilleCaption(p, installing, lit)
+  if (id === 'guard') return guardCaption(p, installing, lit)
   if (id === 'ditch') {
     if (lit && p > 0.92) return installing ? 'Ditch lights on' : 'Disconnecting ditch lights'
     if (p > 0.76) return installing ? 'Aiming the ditch lights' : 'Releasing pivot bolts'
@@ -462,7 +430,7 @@ export function trailSequence(camera, carrier, roof) {
         const cue = installing ? on : off
         if (!cue) continue
         const duration = length && length / rate
-        if (phase === 'trailer') sound.trailer(cue, duration)
+        if (towable(phase)) sound.trailer(cue, duration)
         else sound.trail(cue, duration)
       }
     }
@@ -525,14 +493,15 @@ export function trailSequence(camera, carrier, roof) {
         exchange: !!job?.outgoing,
         spoiler: progress('spoiler'),
         carrier: progress('carrier'),
-        trailer: progress('trailer'),
-        trailerJob: job?.id === 'trailer',
+        trailer: progress('trailer') || progress('camper'),
+        camper: progress('camper') > 0,
+        trailerJob: towable(job?.id),
         roof: progress('roof'),
         grille: progress('grille'),
         guard: progress('guard'),
         ditch,
         // Expose the hinge bolts first. This uses the same clock on removal.
-        hood: ease(ditch, 0, 0.09) * (1 - ease(ditch, 0.3, 0.41)),
+        hood: Math.max(grilleHood(progress('grille')), ease(ditch, 0, 0.09) * (1 - ease(ditch, 0.3, 0.41))),
         lit,
         shot,
         wheelJob,

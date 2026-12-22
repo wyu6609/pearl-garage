@@ -9,24 +9,11 @@ import { addEngine } from './engine'
 import { addDashboard } from './dashboard'
 import { addSeats } from './seats'
 import { addInterior } from './interior'
-import { addNose } from './nose'
+import { addNose, front } from './nose'
 import { addPlate } from './plate'
 
 // An original, approximate XA50 exterior. Profiles are shared by adjacent
 // panels so that the hood, fenders and greenhouse meet along the same curves.
-const front = (y, z) =>
-  at(y, [
-    [0.27, -2.16],
-    [0.31, -2.199],
-    [0.405, -2.212],
-    [0.52, -2.203],
-    [0.64, -2.197],
-    [0.74, -2.191],
-    [0.86, -2.18],
-    [0.98, -2.156],
-    [1.047, -2.143],
-  ]) +
-  0.164 * (Math.abs(z) / 0.82) ** 3.6
 const nose = front(1.047, 0.82)
 const belt = (x) =>
   at(x, [

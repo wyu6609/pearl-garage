@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Box3, Group, MeshBasicMaterial, PerspectiveCamera, Vector3 } from 'three'
+import { Box3, Group, Matrix4, MeshBasicMaterial, PerspectiveCamera, Vector3 } from 'three'
 import { makeKit, batchParts } from './parts.js'
 import { addCurtHitch } from './curtHitch.js'
 import { makeExploded } from './exploded.js'
@@ -120,6 +120,77 @@ test('the shared plate is pickable and its highlight follows scrubbing in either
   }
   show('towFrame', 1)
   assert.equal(selected.visible, false)
+})
+
+test('camper inspection isolates all six systems and frames the rig on desktop and mobile while scrubbing', t => {
+  const trail = makeTrailPackage(body, wheels)
+  trail.update({ trailer: 1 }, 0)
+  const movingVan = trail.fitment
+  trail.update({ trailer: 1, camper: 1 }, 0)
+  assert.notEqual(trail.fitment, movingVan)
+  const camper = makeTrailer(new Group(), new Group(), trailer.plate.material, true)
+  const inspection = makeExploded(body.children, wheels, trail.fitment, camper.inspectionRoots(0))
+  t.after(() => {
+    inspection.dispose()
+    trail.dispose()
+  })
+  const plate = 'Trailer license plate'
+  const systems = {
+    towLink: ['High-mount two-inch coupler', 'Four-flat trailer plug and lighting loom'],
+    towFrame: ['Camper axle and spindles', 'Aluminum A-frame and crossmembers', 'Jack caster wheel'],
+    towBox: ['Composite floor', 'Bonded composite roof and nose', 'Vent fan and guard'],
+    towDoor: ['Left cabin door', 'Right cabin door', 'Galley hatch', plate],
+    towCargo: ['Queen foam mattress', 'Woven striped throw', 'Left reading lamp'],
+    towGalley: ['Galley countertop', 'Two-burner camp stove', 'Insulated picnic cooler'],
+  }
+  const complete = new Set(['hitch', ...Object.keys(systems)])
+  const angles = {
+    all: [1.28, 0.38], trailer: [2.02, 0.41], hitch: [-2.5, 0.25], towLink: [1.96, 0.42],
+    towFrame: [2.18, 0.58], towBox: [2.31, 0.46], towDoor: [2.65, 0.14],
+    towCargo: [1.96, 0.44], towGalley: [2.75, 0.38],
+  }
+  const frame = new Box3(new Vector3(-1, -1, -1), new Vector3(1, 1, 1))
+  for (const aspect of [390 / 844, 16 / 9]) {
+    const camera = new PerspectiveCamera(18, aspect)
+    for (const [mode, [azimuth, elevation]] of Object.entries(angles)) {
+      const expected = ['hitch', 'towLink'].includes(mode) ? new Set(['hitch', 'towLink'])
+        : systems[mode] ? new Set([mode]) : complete
+      let installed
+      for (const amount of [0, 0.26, 0.63, 1, 0.45, 0]) {
+        inspection.frame(camera, azimuth, elevation, 1, { mode, amount }, false, false)
+        camera.updateMatrixWorld(true)
+        inspection.root.updateMatrixWorld(true)
+        const meshes = inspection.root.children.filter(m => m.visible && m.userData.ranges)
+        const parts = meshes.filter(m => complete.has(m.name))
+        assert.deepEqual(sections(mode === 'all' ? parts : meshes), expected, mode)
+        const names = new Set(parts.flatMap(m => m.userData.ranges.map(p => p.name)))
+        for (const section of expected)
+          for (const name of systems[section] ?? []) assert.ok(names.has(name), mode + ' ' + name)
+        assert.ok(!names.has('Gaming PC') && !names.has('Lower door rail and latch'))
+        const plates = parts.filter(m => m.material === trailer.plate.material)
+        assert.equal(plates.length, expected.has('towDoor') ? 1 : 0)
+        const representative = systems[mode]?.[0] ?? (mode === 'hitch' ? 'Receiver shank' : plate)
+        const position = center(parts, representative)
+        installed ??= position
+        if (amount === 1) assert.ok(position.distanceTo(installed) > 0.05, mode)
+        if (amount === 0) assert.ok(position.distanceTo(installed) < 1e-6, mode)
+        if (mode === 'towDoor') {
+          const pt = center(parts, plate).project(camera)
+          assert.equal(inspection.pick(camera, pt.x, pt.y), plate)
+        }
+        // Project all eight corners, including outboard parts near the lens.
+        const projection = new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+        for (const mesh of meshes) {
+          for (const p of mesh.userData.ranges) {
+            const shift = new Vector3(...p.offset).multiplyScalar(mesh.morphTargetInfluences[0])
+              .add(mesh.userData.travel)
+            const bounds = p.bounds.clone().translate(shift).applyMatrix4(projection)
+            assert.ok(frame.containsBox(bounds), [aspect, mode, amount, p.name].join(' '))
+          }
+        }
+      }
+    }
+  }
 })
 
 test('changing the hitch load invalidates a cached inspection without affecting the stock view', () => {

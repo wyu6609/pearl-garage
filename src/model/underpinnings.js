@@ -573,7 +573,7 @@ function tank(add) {
 
 // XA50 two-piece lower cover. The forward panel fits under the radiator
 // support. The separate rear tray has one access door below both oil points.
-function engineShields(add) {
+function engineShields(add, guard, frontOnly = false) {
   const { part, plate, link, box, bolt } = shapes(add, 'underCover', [0, -1669, 0])
   const nose = [-143, 46, 0]
   const cover = [0, -141, -142]
@@ -624,31 +624,34 @@ function engineShields(add) {
     link('Expanding clip', resin, [x, 215, z], [x, 233, z], 5, m, 8, 3)
     link('Clip centre pin', coated, [x, 207, z], [x, 223, z], 5, offset(m, -20), 10)
   }
-  const forward = mirror([
-    [-2165, 183],
-    [-2151, 382],
-    [-2103, 582],
-    [-2064, 661],
-    [-1897, 615],
-    [-1897, 416],
-    [-1919, 398],
-    [-1919, 132],
-    [-2029, 82],
-  ])
-  plate('Radiator support splash shield', resin, forward, 228, 8, nose)
-  for (const sign of sides) {
-    for (const x of [-2080, -2031, -1982]) {
-      flute(x, sign < 0 ? -522 : 168, 354, 37, 224, 13, nose, true)
-    }
-    for (const [x, z] of [
-      [-2130, 161],
-      [-2115, 362],
-      [-2075, 557],
-      [-1944, 153],
-    ]) {
-      bolt(x, 224, z * sign, offset(nose, -57), 7)
+  if (!guard) {
+    const forward = mirror([
+      [-2165, 183],
+      [-2151, 382],
+      [-2103, 582],
+      [-2064, 661],
+      [-1897, 615],
+      [-1897, 416],
+      [-1919, 398],
+      [-1919, 132],
+      [-2029, 82],
+    ])
+    plate('Radiator support splash shield', resin, forward, 228, 8, nose)
+    for (const sign of sides) {
+      for (const x of [-2080, -2031, -1982]) {
+        flute(x, sign < 0 ? -522 : 168, 354, 37, 224, 13, nose, true)
+      }
+      for (const [x, z] of [
+        [-2130, 161],
+        [-2115, 362],
+        [-2075, 557],
+        [-1944, 153],
+      ]) {
+        bolt(x, 224, z * sign, offset(nose, -57), 7)
+      }
     }
   }
+  if (frontOnly) return
   const tray = mirror([
     [-1908, 378],
     [-1886, 405],
@@ -774,8 +777,13 @@ function engineShields(add) {
   }
 }
 
-function undertrays(add) {
-  engineShields(add)
+// Reuse the same moulding and fastener locations in the service animation.
+export function addRadiatorShield(add) {
+  engineShields(add, false, true)
+}
+
+function undertrays(add, guard) {
+  engineShields(add, guard)
   const { plate, box, bolt } = shapes(add, 'floor', [0, -1669, 0])
   for (const s of sides) {
     const rail = [
@@ -812,7 +820,7 @@ function undertrays(add) {
   }
 }
 
-export function addUnderpinnings(add) {
+export function addUnderpinnings(add, guard = false) {
   for (const x of [-1345, 1345]) {
     cradle(add, x)
     for (const s of sides) {
@@ -824,5 +832,5 @@ export function addUnderpinnings(add) {
   steering(add)
   exhaust(add)
   tank(add)
-  undertrays(add)
+  undertrays(add, guard)
 }

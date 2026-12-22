@@ -96,6 +96,7 @@ for (const skip of [false, true]) {
       normalizeBuild({ hitch: 'trailer', roof: 'box', wheels: true }),
       normalizeBuild({ grille: true, sport: true, roof: 'tent', lit: false }),
       normalizeBuild({ guard: true, lit: false }),
+      normalizeBuild({ guard: true, grille: true, roof: 'tent', hitch: 'camper' }),
       normalizeBuild({ roof: 'tent', lit: false }),
     ]
     for (const current of builds) {

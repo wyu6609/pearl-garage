@@ -77,7 +77,7 @@ export function makeSportPackage(body, wheels) {
       tools?.update(spray, amount, pose.sprayingGray)
       wheels.userData.paintCalipers(amount)
       tint(pose.tint)
-      aero.update(pose.aero)
+      aero.update(pose.aero, pose.guard)
       // Raise just enough for the outer bicycle to swing clear of the ground.
       const clearance = Math.max(travel, 0.048 * MathUtils.smoothstep(rackTilt, 0.65, 1))
       const target = (sportLift + clearance) * (pose.drop ?? 1)

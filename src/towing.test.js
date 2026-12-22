@@ -122,6 +122,48 @@ test('reversing the door retraces its path and manual orbit keeps the camera', (
   assert.equal(door.busy, false)
 })
 
+test('camper close-ups blend directly and each opening reverses independently', () => {
+  for (const firstSide of [true, false]) {
+    const { camera, audio, sounds } = garage()
+    const start = { ...camera }
+    const door = trailerDoor(camera)
+    const toggle = side => door.toggle(false, audio, true, side)
+    toggle(firstSide)
+    door.step(3, audio)
+    const first = { ...camera }
+    toggle(!firstSide)
+    assert.deepEqual(camera, first)
+    door.step(0.4, audio)
+    close(door.focus + door.sideFocus, 1)
+    assert.ok(door.focus > 0 && door.sideFocus > 0)
+    door.step(0.85, audio)
+    const opening = () => firstSide ? door.position : door.cabinPosition
+    const partial = opening()
+    assert.ok(partial > 0 && partial < 1)
+    toggle(!firstSide)
+    door.step(0.18, audio)
+    assert.ok(opening() < partial)
+    toggle(!firstSide)
+    door.step(0.18, audio)
+    close(opening(), partial)
+    door.step(3, audio)
+    assert.equal(door.cabinPosition + door.position, 2)
+    toggle(!firstSide)
+    door.step(3, audio)
+    assert.deepEqual(camera, first)
+    toggle(firstSide)
+    door.step(3, audio)
+    assert.deepEqual(camera, start)
+    assert.ok(sounds.every(([event]) => ['latch', 'unlatch'].includes(event)))
+    door.toggle(true, audio, true, true)
+    door.toggle(true, audio, true)
+    assert.equal(door.cabinPosition + door.position, 2)
+    door.clear()
+    assert.equal(door.busy || door.open || door.cabinOpen, false)
+    assert.equal(door.focus + door.sideFocus + door.cabinPosition + door.position, 0)
+  }
+})
+
 test('brake test runs for three seconds, cancels on a second tap and leaves an open door framed', () => {
   const { camera } = garage()
   const door = trailerDoor(camera)

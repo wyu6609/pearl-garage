@@ -1,10 +1,10 @@
-import { frontLights, normalizeBuild } from './builds.js'
+import { frontLights, normalizeBuild, towable } from './builds.js'
 import { allPanels } from './inspection.js'
 
 // Leave unrelated hinges interactive while a fitting owns part of the car.
 export function canToggleAccessoryPanel(key, trail, carrier) {
   if (!allPanels.includes(key)) return false
-  if (key === 'hood') return trail.moving !== 'ditch'
+  if (key === 'hood') return trail.moving !== 'ditch' && trail.moving !== 'grille'
   if (key === 'hatch') return !carrier.boarding && trail.moving !== 'carrier'
   return !carrier.controlsDoor(key)
 }
@@ -25,7 +25,7 @@ export function captureBuild(trail, carrier, roof, paint) {
     grille: gear.grille,
     guard: gear.guard,
     roof: gear.roof ? 'rack' : next === 'tent' || next === 'box' ? next : payload,
-    hitch: gear.trailer ? 'trailer' : gear.carrier ? 'spare' : bikes ? 'bikes' : 'none',
+    hitch: gear.camper ? 'camper' : gear.trailer ? 'trailer' : gear.carrier ? 'spare' : bikes ? 'bikes' : 'none',
     stowedBikes: !!gear.carrier && trail.stowedBikes,
     lit: trail.lit,
   })
@@ -68,5 +68,5 @@ export function applyBuild(raw, trail, carrier, roof) {
     carrier.finish()
   }
   if (build.hitch === 'spare') trail.toggle('carrier', true)
-  if (build.hitch === 'trailer') trail.toggle('trailer', true)
+  if (towable(build.hitch)) trail.toggle(build.hitch, true)
 }

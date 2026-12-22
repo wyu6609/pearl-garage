@@ -3,6 +3,23 @@ import { shape } from './surface.js'
 import { addHeadlamps } from './headlamps.js'
 import { at, mix, samples } from './parts.js'
 
+export const front = (y, z) =>
+  at(y, [
+    [0.27, -2.16],
+    [0.31, -2.199],
+    [0.405, -2.212],
+    [0.52, -2.203],
+    [0.64, -2.197],
+    [0.74, -2.191],
+    [0.86, -2.18],
+    [0.98, -2.156],
+    [1.047, -2.143],
+  ]) +
+  0.164 * (Math.abs(z) / 0.82) ** 3.6
+
+// The two cells beside each side of the emblem take the four marker leads.
+export const grilleSeats = [183, 305]
+
 // Fascia profiles are [distance from centre, height, relief] in millimetres.
 // All offsets follow the shell. The larger positive offsets form the two
 // creases in the painted cheeks and the rolled leading edge of the bumper.
@@ -162,7 +179,17 @@ export function addNose(kit) {
       ],
     )
     mark('Cover')
-    plane(m.black, opening, 12)
+    // The black radiator backing represents the dark cavity behind the
+    // honeycomb. Leave actual openings for the plugs on the top row.
+    const slot = y => [y, at(y, opening)]
+    const below = slot(862), above = slot(886)
+    plane(m.black, [...opening.filter(([y]) => y < below[0]), below], 12)
+    plane(m.black, [above, ...opening.filter(([y]) => y > above[0])], 12)
+    const [inner, outer] = grilleSeats
+    for (const [l, r] of [[0, inner - 14], [inner + 14, outer - 14], [outer + 14]]) {
+      sculpt(m.black, [[l, below[0], 12], [l, above[0], 12]],
+        [[r ?? below[1], below[0], 12], [r ?? above[1], above[0], 12]])
+    }
     sculpt(m.dark, cut(radiator, 0.98, 0.902, 798, 12), cut(radiator, 0.986, 0.947, 798, 36))
     sculpt(
       m.gloss,

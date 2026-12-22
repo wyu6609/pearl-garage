@@ -9,10 +9,10 @@ test('guard clears the plate, has open skid vents and misses the Sport splitter 
   const sport = makeSportAero()
   t.after(() => { guard.dispose(); sport.dispose() })
   guard.update(1, true)
-  sport.update(1)
+  sport.update(1, 1)
   const root = guard.root
   const bounds = new Box3().setFromObject(root, true)
-  assert.ok(bounds.min.y > 0.25 && bounds.max.y < 0.68)
+  assert.ok(bounds.min.y >= 0.173 && bounds.min.y < 0.20 && bounds.max.y < 0.68)
   assert.ok(bounds.max.z > 0.84 && bounds.max.z < 0.9 && Math.abs(bounds.max.z + bounds.min.z) < 1e-6)
   const front = new Vector3(1, 0, 0)
   const hits = (y, z, parts) => new Raycaster(new Vector3(-3, y, z), front).intersectObjects(parts, false)
@@ -61,7 +61,13 @@ test('guard stages reverse exactly, both lamp arrays follow power and all hardwa
   }
   const steps = [0.09, 0.31, 0.48, 0.61, 0.68, 0.82]
   const states = steps.map(snapshot)
-  assert.deepEqual(states.map(frame => frame.filter(Boolean).length), [2, 3, 5, 8, 8, 10])
+  const visibleAt = (i, name) => !!states[i][root.children.indexOf(root.getObjectByName(name))]
+  assert.ok(visibleAt(0, 'Guard service tools') && !visibleAt(0, 'Tubular bumper guard'))
+  assert.ok(visibleAt(1, 'Radiator support crossbar') && !visibleAt(1, 'Tubular bumper guard'))
+  assert.ok(visibleAt(2, 'Tubular bumper guard') && !visibleAt(2, 'Left rear support bolt'))
+  assert.ok(visibleAt(3, 'Right rear support bolt') && !visibleAt(3, 'Vented skid plate'))
+  assert.ok(visibleAt(4, 'Left front washer and nut') && !visibleAt(4, 'Right red bow shackle'))
+  assert.ok(visibleAt(5, 'Vented skid plate') && !visibleAt(5, 'Guard service tools'))
   for (const s of ['Left', 'Right']) {
     const lamp = root.getObjectByName(s + ' guard LED array')
     const halo = root.getObjectByName(s + ' guard lamp').getObjectByName('LED spill')

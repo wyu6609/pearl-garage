@@ -133,10 +133,13 @@
 .parts-grid {
   display: grid;
   min-height: 100%;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   grid-template-rows: repeat(4, minmax(61px, 1fr));
   gap: 6px;
 }
+/* Three parts across, then two front accessories and a pair of trailers. */
+.parts-grid > button { grid-column: span 2; }
+.parts-grid > button:where([data-part='grille'], [data-part='guard'], .tow-option) { grid-column: span 3; }
 .parts-grid button {
   display: flex;
   flex-direction: column;
@@ -157,6 +160,13 @@
   font-size: 11px;
   font-weight: 500;
 }
+.parts-grid > button.tow-option {
+  min-height: 44px;
+  flex-direction: row;
+  gap: 9px;
+  text-align: left;
+}
+.tow-option small { display: block; }
 .part-tools {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -172,7 +182,18 @@
   border-radius: 14px;
   font-size: 12px;
 }
-.part-tools button:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.part-tools .remove-roof, .part-tools .camper-spec { grid-column: 1 / -1; }
+.part-tools .camper-spec { text-align: center; text-wrap: balance; padding-block: 2px; }
+.part-tools[data-camper='true'] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.part-tools[data-camper='true'] button:not(.remove-roof) {
+  flex-direction: column;
+  gap: 2px;
+  font-size: 11px;
+}
+.part-tools button[aria-expanded='true'] {
+  color: #1a477f;
+  background: #e7f0ff;
+}
 .part-tools .brake-check[aria-pressed=true] {
   background: #ffedec;
   color: #a82520;
@@ -380,12 +401,15 @@
   #garage-gear .build-empty { height: auto; min-height: 100%; }
 }
 @media (min-width: 370px) and (max-width: 790px) and (min-height: 521px) {
-  /* Give phones that can fit four columns all twelve parts in three rows. */
+  /* The first five parts have short labels. Give the two rows below
+     four wider buttons each, keeping all 13 parts in the original tray. */
   .parts-grid {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(20, minmax(0, 1fr));
     grid-template-rows: repeat(3, minmax(52px, 1fr));
   }
-  .parts-grid > button { line-height: 1.2; border-radius: 13px; }
+  .parts-grid > button { grid-column: span 5; line-height: 1.2; border-radius: 13px; }
+  .parts-grid > button:nth-child(-n+5) { grid-column: span 4; }
+  .parts-grid > button.tow-option { flex-direction: column; text-align: center; gap: 1px; }
   .parts-grid > button svg { height: 18px; }
 }
 @media (max-height: 520px) and (min-width: 568px) {

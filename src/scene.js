@@ -19,6 +19,7 @@ import { ridePanels, aboardAt } from './ride.js'
 import { makeRoofKit } from './model/roofBox.js'
 import { boxModel, roofDuration } from './roofKit.js'
 import { makeTrailPackage } from './model/trailPackage.js'
+import { guardLift } from './model/guardLift.js'
 import { makeTrailer } from './model/trailer.js'
 import { limitSportMotion, sportTravel } from './model/sportPackage.js'
 import { makeBikeRack } from './model/bikeRack'
@@ -282,6 +283,7 @@ export function createScene(canvas) {
     return mirrors.sideAt(pick)
   }
   const plates = []
+  const trailers = new Map()
   // Grow very small plates to a comfortable touch target. Check the
   // actual plate center for obstructions before accepting an edge tap.
   function nearbyPlate(x, y, touch) {
@@ -314,6 +316,7 @@ export function createScene(canvas) {
     const cover = collectSurfaces()
     const [hit] = pick.intersectObjects(hitSurfaces, false)
     for (let node = hit?.object; node; node = node.parent) {
+      if (node.userData.camperDoor) return 'camperDoor'
       if (node.userData.trailerDoor) return 'trailerDoor'
     }
     // In Accessories the rear plate is part of the liftgate. Its enlarged
@@ -544,11 +547,19 @@ export function createScene(canvas) {
     const travel = trail?.sport ? sportTravel(free?.speed ?? drive?.speed ?? 0) : 0
     const rideHeight = trailKit?.update(trail, rackTilt, rackTime ? rackTilt : 0, travel) ?? 0
     const towing = !!trail?.trailer
-    if (towing && !trailer) {
-      trailer = makeTrailer(vehicle, groundShadow(false, false, true), plates[0].material)
-      plates.push(trailer.plate)
+    if (!towing || trailer?.camper !== !!trail.camper) {
+      trailer?.hide()
+      trailer = null
     }
-    if (!towing) trailer?.hide()
+    if (towing && !trailer) {
+      const camper = !!trail.camper
+      trailer = trailers.get(camper)
+      if (!trailer) {
+        trailer = makeTrailer(vehicle, groundShadow(false, false, true), plates[0].material, camper)
+        trailers.set(camper, trailer)
+        plates.push(trailer.plate)
+      }
+    }
     if (passengerTime && !passenger) {
       passenger = makePassenger(body)
       for (const leg of [passenger.left, passenger.right]) {
@@ -669,7 +680,10 @@ export function createScene(canvas) {
     tracks?.update(test ? null : free)
     if (tracks) tracks.mesh.material.opacity = 1 - returning
     if (rearCamera && (test || !free?.reverse)) rearCamera.update(null)
-    shadow.position.y = drive ? 0.01 : 0
+    const serviceLift = guardLift(trail?.guard ?? 0)
+    vehicle.position.y = serviceLift
+    shadow.position.y = (drive ? 0.01 : 0) - serviceLift
+    shadow.material.opacity = 1 - serviceLift * 1.2
     vehicle.visible = !exploded
     if (inspection) inspection.root.visible = !!exploded
     if (test) {
@@ -729,6 +743,7 @@ export function createScene(canvas) {
         trail,
         rideHeight,
         door?.focus ?? 0,
+        door?.sideFocus ?? 0,
       )
     }
     if (exploded) {
@@ -807,9 +822,14 @@ export function createScene(canvas) {
     // Keep close inspection views and the driver's eyes attached to the lift.
     // Free Drive's cockpit already follows the entire body matrix below.
     if (!free && view !== 'exterior') camera.position.y += rideHeight
+    camera.position.y += serviceLift
     fill.position.copy(camera.position)
     fill.position.y += 0.75
     fill.intensity = view === 'exterior' || isHeadlamp(view) ? 0 : view === 'cabin' ? 1.18 : 0.64
+    if (serviceLift) {
+      fill.position.y -= 1.1
+      fill.intensity = 1.8 * serviceLift
+    }
     highway?.lightVehicle(scene, key, rim, ambient, fill, drive, road)
     body.userData.updateWipers(
       road * (drive?.conditions.rain ?? 0) * (1 - (drive?.cover ?? 0)),
@@ -854,9 +874,10 @@ export function createScene(canvas) {
     const night = road * Math.max(drive?.conditions.night ?? 0, drive?.cover ?? 0)
     const signals = !pilot && door?.testing ? { braking: true } : pilot
     if (towing) {
+      trailer.shadow.position.y = 0.003 - serviceLift
       trailer.update(trail.trailer, door?.position ?? 0,
         body.position.y + 2.173 * Math.sin(body.rotation.z), free ?? drive,
-        mode !== 'off' || !!door?.testing, signals, hazards)
+        mode !== 'off' || !!door?.testing, signals, hazards, door?.cabinPosition ?? 0)
     }
     lights(
       mode !== 'off',

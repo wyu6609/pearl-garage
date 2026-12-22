@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { hitchMotion } from './curtHitch.js'
 
 export const trailerSections = ['towLink', 'towFrame', 'towBox', 'towDoor', 'towCargo']
+export const towSections = [...trailerSections, 'towGalley']
 const [beamX, beamY] = hitchMotion('curtBeam').offset
 const hand = (side) => side > 0 ? 'Left' : 'Right'
 const link = (name, offset, stage) => ({ section: 'towLink', name, offset, stage })
@@ -100,7 +101,11 @@ export function spreadTrailer(mesh, amount, mode) {
     weight = unpack
     // Separate the complete moving load from the frame and lift the box
     // over it. Reserve the full packing breakdown for the Cargo filter.
-    if (section === 'towCargo') {
+    if (section === 'towGalley') {
+      travel.x += 0.46 * unpack
+      travel.y += 0.58 * unpack
+      weight *= 0.38
+    } else if (section === 'towCargo') {
       travel.y += 0.58 * unpack
       weight *= 0.27
     } else if (deck) {

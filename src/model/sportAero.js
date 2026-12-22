@@ -94,7 +94,7 @@ function pin(emit, color, center, radius, length, direction = up, segments = 16)
   emit(color, g.translate(...center).toNonIndexed())
 }
 
-function splitter(emit) {
+function splitter(emit, mode = 'full') {
   const center = [
     [-2344, 0, -2157, 0, 198, 255],
     [-2343, 180, -2155, 180, 198, 255],
@@ -103,11 +103,24 @@ function splitter(emit) {
     [-2309, 548, -2119, 548, 198, 259],
     [-2294, 590, -2103, 590, 199, 265],
   ]
-  const opposite = center
-    .slice(1)
-    .reverse()
-    .map(([x, z, u, w, y, h]) => [x, -z, u, -w, y, h])
-  lip([...opposite, ...center], 1, emit)
+  // The two guard rails run below the bumper at +/-315 mm. Keep the
+  // Sport lip intact except when pulling out its two short infills.
+  const reflect = rows => rows.slice().reverse().map(([x, z, u, w, y, h]) => [x, -z, u, -w, y, h])
+  const station = z => center[1].map((v, i) => T.MathUtils.lerp(v, center[2][i], (z - 180) / 165))
+  if (mode === 'inserts') {
+    const strip = [station(286), station(344)]
+    lip(strip, 1, emit)
+    lip(reflect(strip), 1, emit)
+    return
+  }
+  let bridge = center
+  if (mode === 'slotted') {
+    const outside = [station(344), ...center.slice(2)]
+    lip(outside, 1, emit)
+    lip(reflect(outside), 1, emit)
+    bridge = [center[0], center[1], station(286)]
+  }
+  lip([...reflect(bridge.slice(1)), ...bridge], 1, emit)
   for (const sign of [-1, 1]) {
     for (const w of [228, 414]) pin(emit, gloss, [-2192, 255, sign * w], 9, 7, up, 8)
   }
@@ -297,8 +310,7 @@ export function makeSportAero() {
   const root = new T.Group()
   root.name = 'Sport aero kit'
   const stages = []
-  // Hardware for a single rigid part shares one draw and one service tag.
-  function piece(section, name, offset, start, end, travel, build) {
+  function geometryFor(build) {
     const geometries = []
     build((color, g) => {
       g.deleteAttribute('uv')
@@ -310,6 +322,11 @@ export function makeSportAero() {
     })
     const geometry = mergeGeometries(geometries).scale(0.001, 0.001, 0.001)
     for (const g of geometries) g.dispose()
+    return geometry
+  }
+  // Hardware for a single rigid part shares one draw and one service tag.
+  function piece(section, name, offset, start, end, travel, build, guardTravel) {
+    const geometry = geometryFor(build)
     const material = new T.MeshStandardMaterial({
       vertexColors: true,
       roughness: 0.145,
@@ -320,9 +337,27 @@ export function makeSportAero() {
     mesh.name = name
     mesh.userData.sportPart = { section, name, offset }
     root.add(mesh)
-    stages.push({ mesh, start, end, travel: new T.Vector3(...travel) })
+    stages.push({
+      mesh,
+      start,
+      end,
+      travel: new T.Vector3(...travel),
+      guarded: guardTravel && new T.Vector3(...guardTravel),
+    })
+    return mesh
   }
-  piece('sportFront', 'Front splitter', [-1.72, -0.065, 0], 0, 0.21, [-0.61, -0.08, 0], splitter)
+  // Raise the splitter from below and slide the stays in behind the hoop
+  // if fitting Sport to a car that already carries the guard.
+  const front = piece(
+    'sportFront',
+    'Front splitter',
+    [-1.72, -0.065, 0],
+    0,
+    0.21,
+    [-0.61, -0.08, 0],
+    splitter,
+    [0, -0.135, 0],
+  )
   piece(
     'sportRear',
     'Twin-channel diffuser',
@@ -351,6 +386,7 @@ export function makeSportAero() {
       0.36,
       [-0.53, 0.036, 0.057 * s],
       (emit) => stay(s, emit),
+      [0, 0.03, 0.078 * s],
     )
     piece(
       'sportSides',
@@ -382,15 +418,31 @@ export function makeSportAero() {
       )
     }
   }
-  let previous
-  function update(progress) {
-    if (previous === progress) return
+  const original = front.geometry
+  let previous, previousGap, slotted, inserts
+  function update(progress, guard = 0) {
+    const gap = T.MathUtils.smoothstep(guard, 0.06, 0.15)
+    if (previous === progress && previousGap === gap) return
     previous = progress
+    previousGap = gap
     root.visible = progress > 0
-    for (const { mesh, start, end, travel } of stages) {
+    if (gap > 0) slotted ??= geometryFor(emit => splitter(emit, 'slotted'))
+    front.geometry = gap ? slotted : original
+    if (gap > 0 && gap < 1) {
+      if (!inserts) {
+        inserts = new T.Mesh(geometryFor(emit => splitter(emit, 'inserts')), front.material.clone())
+        inserts.name = 'Splitter infills'
+        inserts.userData.sportPart = front.userData.sportPart
+        inserts.material.transparent = true
+      }
+      if (!inserts.parent) root.add(inserts)
+      inserts.position.set(-0.29 * gap, -0.022 * gap, 0)
+      inserts.material.opacity = 1 - T.MathUtils.smoothstep(gap, 0.66, 1)
+    } else inserts?.removeFromParent()
+    for (const { mesh, start, end, travel, guarded } of stages) {
       const t = T.MathUtils.smoothstep(progress, start, end)
       mesh.visible = t > 0
-      mesh.position.copy(travel).multiplyScalar(1 - t)
+      mesh.position.copy(gap && guarded ? guarded : travel).multiplyScalar(1 - t)
       const fade = T.MathUtils.smoothstep(t, 0, 0.14)
       mesh.material.transparent = fade < 1
       mesh.material.depthWrite = fade === 1
@@ -399,6 +451,10 @@ export function makeSportAero() {
   }
   function dispose() {
     root.removeFromParent()
+    front.geometry = original
+    slotted?.dispose()
+    inserts?.geometry.dispose()
+    inserts?.material.dispose()
     for (const { mesh } of stages) {
       mesh.geometry.dispose()
       mesh.material.dispose()

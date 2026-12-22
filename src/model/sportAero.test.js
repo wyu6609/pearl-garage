@@ -131,3 +131,35 @@ test('removing the kit releases its component geometry and materials', () => {
   assert.equal(resources.size, 0)
   assert.equal(root.parent, null)
 })
+
+test('guard rails get two reversible, capped openings in the Sport splitter', t => {
+  const { root, update } = kit(t)
+  const front = root.getObjectByName('Front splitter')
+  const original = front.geometry
+  const infills = () => root.getObjectByName('Splitter infills')
+  update(1, 0.06)
+  assert.equal(front.geometry, original)
+  update(1, 0.105)
+  const halfway = infills().position.clone()
+  assert.ok(halfway.x < -0.1 && halfway.y < 0)
+  update(1, 0.15)
+  assert.equal(infills(), undefined)
+  root.updateMatrixWorld(true)
+  for (const z of [-0.315, 0.315]) {
+    const path = new Raycaster(new Vector3(-2.4, 0.194, z), new Vector3(1, 0, 0))
+    assert.equal(path.intersectObject(front).length, 0)
+    for (const sign of [-1, 1]) {
+      const side = new Raycaster(new Vector3(-2.32, 0.186, z), new Vector3(0, 0, sign))
+      const [hit] = side.intersectObject(front)
+      assert.ok(Math.abs(hit.distance - 0.029) < 1e-6)
+      assert.ok(hit.face.normal.z * sign < -0.99)
+    }
+  }
+  update(0.1, 1)
+  assert.ok(front.position.y < 0 && front.position.x === 0)
+  update(1, 0.105)
+  assert.deepEqual(infills().position, halfway)
+  update(1, 0)
+  assert.equal(front.geometry, original)
+  assert.equal(infills(), undefined)
+})

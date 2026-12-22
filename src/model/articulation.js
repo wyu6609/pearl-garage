@@ -43,6 +43,7 @@ export function frameCamera(
   trail = null,
   rideHeight = 0,
   doorFocus = 0,
+  sideFocus = 0,
 ) {
   const aspect = camera.aspect
   if (trail?.carrier) rack = 0.46 * ease(trail.carrier, 0, 0.24)
@@ -120,15 +121,19 @@ export function frameCamera(
       x += (rig.x - x) * blend
       y += (rig.y - y) * blend
       framing += (rig.span / zoom - framing) * blend
-      if (doorFocus) {
-        x += (6.04 - x) * doorFocus
-        y += (1.21 - y) * doorFocus
-        framing += (Math.max(2.28, 2.03 / aspect) / zoom - framing) * doorFocus
+      if (doorFocus || sideFocus) {
+        // Blend both shots against the same wide framing so crossing from
+        // the bed to the galley never jumps out to the whole rig.
+        const mix = (wide, rear, side) => wide + (rear - wide) * doorFocus + (side - wide) * sideFocus
+        x = mix(x, trail.camper ? 5.72 : 6.04, 4.38)
+        y = mix(y, trail.camper ? 1.085 : 1.21, 0.94)
+        z = mix(z, z, 0.225 * Math.sign(Math.sin(a)))
+        framing = mix(framing, Math.max(2.28, 2.03 / aspect) / zoom, Math.max(1.9, 2.94 / aspect) / zoom)
       }
     }
     if (shot) {
       x += (shot.x - x) * shot.weight
-      const offset = trail.wheelJob || trail.trailerJob ? 0 : drop
+      const offset = trail.wheelJob || trail.trailerJob ? 0 : rideHeight
       y += (shot.y + offset - y) * shot.weight
       z += (shot.z - z) * shot.weight
       framing += (Math.max(shot.height, shot.width / aspect) - framing) * shot.weight

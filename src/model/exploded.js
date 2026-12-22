@@ -16,7 +16,7 @@ import { addLiftgateParts, liftgateMotion } from './liftgate.js'
 import { addFrontBumperParts, frontBumperMotion } from './frontBumper.js'
 import { addRearBumperParts, rearBumperMotion } from './rearBumper.js'
 import { hitchMotion } from './curtHitch.js'
-import { forEachTrailerPart, spreadTrailer, trailerPart, trailerSections } from './trailerInspection.js'
+import { forEachTrailerPart, spreadTrailer, trailerPart, towSections } from './trailerInspection.js'
 import { addRoofFasteners } from './roofFasteners.js'
 import { addSpareBay, cargoPose, cargoSections } from './spareBay.js'
 import { addUnderpinnings } from './underpinnings.js'
@@ -36,7 +36,7 @@ const trailSections = [...trailTent, ...trailFront, 'trailDitch', 'trailPanel', 
 const engineElectrical = ['engineHardware', 'engineWiring']
 const cabinElectrical = ['wiring', 'distribution', 'roofWiring', 'forwardCamera']
 const bodySections = new Set([
-  ...trailerSections,
+  ...towSections,
   ...sportSections, ...trailSections, ...cargoSections, ...cabinElectrical, ...roofAssembly, ...engineElectrical, 'underCover',
   'backupCamera', 'frontRadar', 'leftRadar', 'rightRadar',
   'chassis', 'leftTrim', 'rightTrim', 'frontLeft', 'frontRight', 'rearLeft', 'rearRight',
@@ -50,7 +50,7 @@ const systems = {
   trailTent,
   trailCarrier: ['hitch', 'trailCarrier'],
   hitch: ['hitch', 'trailCarrier', 'towLink'],
-  trailer: ['hitch', ...trailerSections],
+  trailer: ['hitch', ...towSections],
   towLink: ['hitch', 'towLink'],
   roofSkin: [...roofAssembly, ...trailTent, 'trailGear', 'trailPanel'],
   wiring: [...cabinElectrical, ...engineElectrical],
@@ -228,7 +228,7 @@ function measure(position, first, last, transform) {
 
 // Pack the newly modeled mechanical internals in a few indexed draws.
 // Each range retains its source name for hit testing, including small fixings.
-function mechanicalBatches(output, paintTint) {
+function mechanicalBatches(output, paintTint, guard) {
   const buckets = new Map()
   function add(section, name, g, color, move, metalness = 0.45, roughness = 0.4, painted = false) {
     const key = [section, metalness, roughness, painted].join('/')
@@ -238,7 +238,7 @@ function mechanicalBatches(output, paintTint) {
   addEngineInternals(add)
   addHybrid(add)
   addHybridAncillaries(add)
-  addUnderpinnings(add)
+  addUnderpinnings(add, guard)
   addChassisParts(add)
   addSpareBay(add)
   addRoofFasteners(add)
@@ -462,7 +462,7 @@ export function makeExploded(parts, wheels, trail = null, trailerRoots = null, p
   mechanicalBatches((section, geometry, material, pieces) => {
     ownedMaterials.add(material)
     output(section, geometry, material, pieces)
-  }, paintTint)
+  }, paintTint, trail?.guard)
   // Some accessories travel with a hinged body panel. Collect them once
   // and keep their hardware and light effects out of the painted shell.
   const equipment = new Set()
@@ -524,7 +524,7 @@ export function makeExploded(parts, wheels, trail = null, trailerRoots = null, p
   // Keep the CPU picking surface, projected bounds and the GPU morph
   // in the same space. Lift the bikes off the cradles before disassembly.
   function spread(mesh, amount, mode) {
-    if (trailerSections.includes(mesh.name)) return spreadTrailer(mesh, amount, mode)
+    if (towSections.includes(mesh.name)) return spreadTrailer(mesh, amount, mode)
     const base = stations[mesh.name]
     const delta = mesh.userData.travel
     const weight = base ? T.MathUtils.smoothstep(amount, 0.28, 1) : amount

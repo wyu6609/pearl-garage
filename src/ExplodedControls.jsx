@@ -64,6 +64,18 @@ const tabs = {
   bikes: ['Bikes', ['rack', 'Rack'], ['inner', 'Inner Trek'], ['outer', 'Outer Trek']],
 }
 
+const camperTabs = {
+  ...tabs,
+  trailer: [
+    'Camper',
+    ['towLink', 'Hitch'],
+    ['towFrame', 'Running gear'],
+    ['towBox', 'Shell'],
+    ['towDoor', 'Doors'],
+    ['towCargo', 'Cabin'],
+    ['towGalley', 'Galley'],
+  ],
+}
 const transmission = [
   ['transaxle', 'eCVT'],
   ['MG1', 'MG1'],
@@ -158,12 +170,23 @@ const hints = {
   rearBrake: 'Rear · Disc and parking brake actuator',
 }
 
+const camperHints = {
+  all: 'Pearl + Road Toad Abode · Choose Camper to inspect it',
+  hitch: 'CURT receiver · Ball mount and camper coupler',
+  trailer: 'Road Toad Abode · Tap a part to trace its mount',
+  towFrame: 'Camper chassis · Axle, leaf springs and 13″ wheels',
+  towBox: 'Teardrop shell · Roof, walls and floor',
+  towDoor: 'Side doors, windows and rear hatch',
+  towCargo: 'Sleeping cabin · Queen bed, lamps and shelves',
+  towGalley: 'Rear galley · Counter, stove and cooler',
+}
 const sportHints = {
   frontWheel: 'Front · SportContact 7 · 22″ alloy · 2″ spacer',
   rearWheel: 'Rear · SportContact 7 · 22″ alloy · 2″ spacer',
   lampLeft: 'Smoked lens · Bi-LED projector',
 }
-function equipmentHint(mode, { sport, spoiler, wheels, roof, tent, carrier, trailer }) {
+function equipmentHint(mode, { sport, spoiler, wheels, roof, tent, carrier, trailer, camper }) {
+  if (camper && camperHints[mode]) return camperHints[mode]
   if (trailer && mode === 'all') return 'Pearl + U-Haul 5×8 · Choose U-Haul to inspect the trailer'
   if (trailer && mode === 'hitch') return 'CURT receiver · Ball mount and U-Haul coupler'
   if (sport && sportHints[mode]) return sportHints[mode]
@@ -207,12 +230,13 @@ export function ExplodedControls({ state, controls, stage, trigger, onDone }) {
   const level = Math.round(amount * 100)
   const hint = equipmentHint(mode, state.equipment)
   const group = state.group
+  const systems = state.equipment.camper ? camperTabs : tabs
   const detail = [sensors, wiring, transmission, doors, bumpers, trim, wheels].find((items) =>
     items.some(([id]) => id === mode),
   )
   const options = detail
     ? [[detail === sensors ? 'wiring' : group, 'Back'], ...detail]
-    : [[group, 'Overview'], ...tabs[group].slice(1).filter(([, , mount]) => !mount || state.equipment[mount])]
+    : [[group, 'Overview'], ...systems[group].slice(1).filter(([, , mount]) => !mount || state.equipment[mount])]
   const change = (id, tab = group) => controls.current.inspectSystem(id, tab)
   return (
     <div className="exploded-tools">
@@ -221,7 +245,7 @@ export function ExplodedControls({ state, controls, stage, trigger, onDone }) {
           <Layers3 size={21} aria-hidden="true" /> Exploded view
         </h2>
         <div role="group" className="assembly-tabs" aria-label="Vehicle systems">
-          {Object.entries(tabs)
+          {Object.entries(systems)
             .filter(([id]) => id === 'trailer' ? state.equipment.trailer : !['bikes', 'trail', 'sport'].includes(id) || state[id])
             .map(([id, [label]]) => (
               <button

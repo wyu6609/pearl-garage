@@ -32,6 +32,8 @@ test('the Prinsu tent, grille and guard separate as fitted without duplicating t
   const parts = mode => show(mode).flatMap(m => m.userData.ranges.map(p => p.name))
   assert.ok(view.tentMounted)
   const whole = parts('all')
+  assert.ok(!whole.includes('Radiator support splash shield'))
+  assert.ok(whole.includes('Radiator support crossbar'))
   assert.equal(whole.filter(n => n === 'Prinsu crossbar 8').length, 1)
   assert.equal(whole.filter(n => n.endsWith('Prinsu tent mount')).length, 4)
   assert.ok(!show('all').some(m => ['bars', 'roofkit', 'trailPanel', 'trailGear'].includes(m.name)))

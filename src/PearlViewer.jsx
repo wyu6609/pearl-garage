@@ -44,7 +44,7 @@ import { createHybrid } from './hybrid'
 import { aboardAt, bikeOuting, passengerDoors } from './ride.js'
 import { trailSequence } from './trailKit.js'
 import { roofSequence } from './roofKit.js'
-import { buildStore, editSaved, frontLights, sameBuild } from './builds.js'
+import { buildStore, editSaved, frontLights, sameBuild, towable } from './builds.js'
 import { ORIGINAL_PAINT, normalizePaint } from './paint.js'
 import { applyBuild, canToggleAccessoryPanel, captureBuild, isInstalling, skipInstall } from './buildMounts.js'
 import { createBuildSequence } from './buildSequence.js'
@@ -235,6 +235,7 @@ function connectViewer(
       boxOpen: roof.boxOpen,
       tentOpen: roof.deployed,
       trailerOpen: door.open,
+      camperOpen: door.cabinOpen,
       testingBrakes: door.testing,
       exploded: exploded && { ...exploded },
       manual: free && {
@@ -251,8 +252,9 @@ function connectViewer(
         staged: free.staged,
       },
       rackCaption: sequence.progress ? sequence.progress + ' · ' + caption
-        : !installing() && library.current.hitch === 'trailer' && !roof.busy
-          ? door.testing ? 'Brake lights on' : door.open ? 'Tap cargo to close the trailer' : 'Tap the rear door to see the cargo'
+        : !installing() && towable(library.current.hitch) && !roof.busy
+          ? door.testing ? 'Brake lights on' : library.current.hitch === 'camper'
+            ? 'Tap a side door or the galley hatch' : door.open ? 'Tap cargo to close the trailer' : 'Tap the rear door to see the cargo'
           : caption,
       cinematic: !!cinema,
       driveView: drive?.preset,
@@ -283,11 +285,11 @@ function connectViewer(
       clearTimeout(idleTimer)
       idleTimer = null
     }
-    if (!frame && inView && !covered && !document.hidden) frame = requestAnimationFrame(draw)
+    if (!frame && (inView || exploded) && !covered && !document.hidden) frame = requestAnimationFrame(draw)
   }
   function draw(time) {
     frame = null
-    if (document.hidden || !inView || covered || !canvas.clientWidth || !canvas.clientHeight) return
+    if (document.hidden || (!inView && !exploded) || covered || !canvas.clientWidth || !canvas.clientHeight) return
     const elapsed = lastTime ? Math.max(0, (time - lastTime) * 0.001) : 0
     const dt = Math.min(0.15, elapsed)
     // Keep Pearl facing the viewer until the title has cleared and both
@@ -1135,7 +1137,8 @@ function connectViewer(
       towFrame: [2.18, 0.58],
       towBox: [2.31, 0.46],
       towDoor: [2.65, 0.14],
-      towCargo: [2.60, 0.36],
+      towCargo: exploded.equipment.camper ? [1.96, 0.44] : [2.60, 0.36],
+      towGalley: [2.75, 0.38],
       lampLeft: [1.23, 0.62],
       rearLampLeft: [2.51, 0.24],
       chassis: [-2.34, 0.49],
@@ -1237,6 +1240,7 @@ function connectViewer(
     spinning = false
     view = 'exterior'
     const equipment = { ...trail.config, tent: roof.tent }
+    equipment.trailer = !!(equipment.camper || equipment.trailer)
     equipment.platform = equipment.roof || equipment.tent
     exploded = {
       amount: 0, target: 1, bikes: carrier.active, equipment, sport: equipment.sport,
@@ -1443,8 +1447,8 @@ function connectViewer(
   function previewPaint() {
     // A close-up of the trailer door or roof gear hides the body paint.
     // Let an installation keep its camera until the user takes over.
-    if (!installing() && (view !== 'exterior' || door.focus || roof.closeUp || carrier.closeUp ||
-      (library.current.hitch === 'trailer' && Math.cos(camera.azimuth) < -0.4))) {
+    if (!installing() && (view !== 'exterior' || door.focus || door.sideFocus || roof.closeUp || carrier.closeUp ||
+      (towable(library.current.hitch) && Math.cos(camera.azimuth) < -0.4))) {
       focus('exterior')
     }
   }
@@ -1467,7 +1471,7 @@ function connectViewer(
       scene.setPaint(build.paint)
     }
     sequence.start(build, instant)
-    if (instant && build.hitch === 'trailer') Object.assign(camera, { azimuth: 2.18, elevation: 0.18 })
+    if (instant && towable(build.hitch)) Object.assign(camera, { azimuth: 2.18, elevation: 0.18 })
     lastTime = null
     publish()
     requestDraw()
@@ -1501,7 +1505,7 @@ function connectViewer(
     skipInstall(trail, carrier, roof)
     rememberEquipment()
     focus('exterior')
-    if (library.current.hitch === 'trailer') camera.azimuth = 2.18
+    if (towable(library.current.hitch)) camera.azimuth = 2.18
   }
   function setInstant(instant) {
     library = buildStore.save({ instant, current: library.current })
@@ -1521,11 +1525,13 @@ function connectViewer(
   function changeHitch(hitch) {
     loadBuild({ ...library.current, hitch, stowedBikes: false })
   }
-  function toggleTrailer() {
-    changeHitch(library.current.hitch === 'trailer' ? 'none' : 'trailer')
+  function toggleTrailer(kind) {
+    changeHitch(library.current.hitch === kind ? 'none' : kind)
   }
-  function useTrailer(test = false) {
-    if (drive || free || exploded || cinema || library.current.hitch !== 'trailer') return
+  function useTrailer(test = false, side = false) {
+    if (drive || free || exploded || cinema || !towable(library.current.hitch)) return
+    const camper = library.current.hitch === 'camper'
+    if (side && !camper) return
     if (installing()) skipFitting()
     if (view !== 'exterior') focus('exterior')
     spin(false)
@@ -1533,7 +1539,7 @@ function connectViewer(
     if (test) door.testBrakes()
     else {
       if (effects) garage.unlock()
-      door.toggle(reduced.matches, effects ? garage : null)
+      door.toggle(reduced.matches, effects ? garage : null, camper, side)
     }
     lastTime = null
     publish()
@@ -1541,7 +1547,7 @@ function connectViewer(
   }
   function toggleTrail(id, next = null) {
     if (drive || free || exploded || cinema) return
-    if (id === 'carrier' && library.current.hitch === 'trailer') return changeHitch('spare')
+    if (id === 'carrier' && towable(library.current.hitch)) return changeHitch('spare')
     door.clear()
     finishBuild()
     finishOtherMount(id)
@@ -1616,7 +1622,7 @@ function connectViewer(
     requestDraw()
   }
   function toggleRack() {
-    if (library.current.hitch === 'trailer') return changeHitch('bikes')
+    if (towable(library.current.hitch)) return changeHitch('bikes')
     feedback.cancel()
     roof.cancelLook()
     if (drive || cinema || swapTrail('bike')) return
@@ -1691,6 +1697,7 @@ function connectViewer(
       ? scene.cabinDoorAt(u, v)
       : scene.panelAt(u, v, { touch: touch && view === 'exterior' })
     if (!key) return
+    if (key === 'camperDoor') return useTrailer(false, true)
     if (key === 'trailerDoor') return useTrailer()
     if (key === 'plate') return editPlate()
     finishBuild()
@@ -1807,6 +1814,8 @@ function connectViewer(
       if (workshop === 'gear') {
         // Use the parked hinges without changing tabs or finishing the build.
         const key = scene.panelAt(x, y, { hingesOnly: true })
+        if (!installing() && (key === 'camperDoor' || key === 'trailerDoor'))
+          return useTrailer(false, key === 'camperDoor')
         if (canToggleAccessoryPanel(key, trail, carrier)) toggleParkedPanel(key)
         return
       }
@@ -1912,8 +1921,10 @@ function connectViewer(
     syncDriveSound()
     requestDraw()
   }
-  const visibility = new IntersectionObserver(([entry]) => {
-    inView = entry.isIntersecting
+  // A tray resize and a full-screen transition can deliver several records
+  // together. Only the last one describes the current canvas.
+  const visibility = new IntersectionObserver((entries) => {
+    inView = entries.at(-1).isIntersecting
     resume()
   })
   visibility.observe(canvas)
@@ -1997,7 +2008,9 @@ function connectViewer(
     toggleRoof,
     toggleTrail,
     toggleTrailLights,
-    toggleTrailer,
+    toggleTrailer: () => toggleTrailer('trailer'),
+    toggleCamper: () => toggleTrailer('camper'),
+    toggleCamperDoor: () => useTrailer(false, true),
     toggleTrailerDoor: () => useTrailer(),
     testBrakes: () => useTrailer(true),
     loadBuild,
@@ -2365,6 +2378,7 @@ export function PearlViewer({
       boxOpen,
       tentOpen,
       trailerOpen,
+      camperOpen,
       testingBrakes,
       exploded,
       rackCaption,
@@ -2705,6 +2719,7 @@ export function PearlViewer({
               boxOpen={boxOpen}
               tentOpen={tentOpen}
               trailerOpen={trailerOpen}
+              camperOpen={camperOpen}
               testingBrakes={testingBrakes}
               installing={installing}
               caption={rackCaption}

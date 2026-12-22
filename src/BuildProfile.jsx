@@ -1,5 +1,26 @@
 import React from 'react'
 import { normalizePaint, paintIsLight } from './paint.js'
+import { towable } from './builds.js'
+
+// The hitch line is at y=19 and the tire meets the ground at y=24.
+// Use the same profile for the parts picker and saved builds.
+export function CamperIcon({ x = 0, y = 0, width = 29, height = 20 }) {
+  return (
+    <svg x={x} y={y} width={width} height={height} viewBox="0 0 38 26"
+      aria-hidden="true" strokeLinejoin="round" strokeLinecap="round">
+      <path d="M1 19h34" stroke="currentColor" strokeWidth="1.8" />
+      <path d="M9 18V13Q9 4 20 4Q35 4 36 16V18Z"
+        fill="#f8fbfc" stroke="currentColor" strokeWidth="1.5" />
+      <path d="M10 16H35" stroke="#4c908c" strokeWidth="2" />
+      <path d="M20 16l5-6 2 3 2-2 5 5Z" fill="#374650" />
+      <rect x="12" y="7" width="8" height="11" rx="2.3" fill="#191e23" />
+      <rect x="13.6" y="9" width="4.8" height="5.5" rx="1.1" fill="#6d8794" />
+      <path d="M21 19l2-5h7l2 5" fill="#bdc6cb" stroke="#47535d" strokeWidth="1" />
+      <circle cx="26.5" cy="20" r="4" fill="#191e23" />
+      <circle cx="26.5" cy="20" r="2" fill="#fff" />
+    </svg>
+  )
+}
 
 function Wheel({ x, sport, lifted }) {
   const radius = lifted ? 14 : 12
@@ -25,7 +46,7 @@ export function BuildProfile({ build }) {
   // Reverse the reflections and panel lines for dark paint at thumbnail size.
   const contrast = paintIsLight(paint) ? '#192e46' : '#ffffff'
   return (
-    <svg width="82" height="42" viewBox={hitch === 'trailer' ? '0 -18 297 132' : '0 0 178 90'} aria-hidden="true" fill="#21262d" strokeLinejoin="round">
+    <svg width="82" height="42" viewBox={towable(hitch) ? '0 -18 297 132' : '0 0 178 90'} aria-hidden="true" fill="#21262d" strokeLinejoin="round">
       <ellipse cx="85" cy="80" rx="76" ry="3" fill="#1a202c" opacity=".12" />
       <g transform={`translate(0 ${sport ? 6 : wheels ? -5 : 0})`}>
         <path d="M9 67l-1-13 4-7 10-3 26-4 20-13q5-3 14-3h50l10 2-4 4 14 13 1 13 4 4-2 7-14 4-117 1z"
@@ -95,6 +116,7 @@ export function BuildProfile({ build }) {
       </g>
       <Wheel x={38} sport={sport} lifted={wheels} />
       <Wheel x={127} sport={sport} lifted={wheels} />
+      {hitch === 'camper' && <CamperIcon x={152} y={-4} width={133} height={91} />}
     </svg>
   )
 }

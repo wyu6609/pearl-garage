@@ -1,6 +1,7 @@
 import { read, persist } from './storage.js'
 import { normalizePaint } from './paint.js'
 
+export const towable = hitch => hitch === 'trailer' || hitch === 'camper'
 export const frontLights = ['ditch', 'grille', 'guard']
 export const hasPlatform = roof => roof === 'rack' || roof === 'tent'
 
@@ -9,7 +10,7 @@ export const hasPlatform = roof => roof === 'rack' || roof === 'tent'
 export function normalizeBuild(raw) {
   const b = raw ?? {}
   const roof = ['box', 'tent', 'rack'].includes(b.roof) ? b.roof : 'none'
-  const hitch = ['bikes', 'spare', 'trailer'].includes(b.hitch) ? b.hitch : 'none'
+  const hitch = ['bikes', 'spare'].includes(b.hitch) || towable(b.hitch) ? b.hitch : 'none'
   const sport = b.sport === true
   const lamps = Object.fromEntries(frontLights.map(id => [id, b[id] === true]))
   return {

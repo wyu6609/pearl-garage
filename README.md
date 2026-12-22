@@ -78,8 +78,8 @@ In Park, open **Accessories** and mix and match the off-road upgrades. Tap a fit
 - **Ditch lights** opens the hood to fit two slotted brackets. Each bracket bolts to the underside and wraps over the rear edge. The hood closes, the LED pods settle onto their swivels, and both lights aim outward. Open **Engine** to see the mounts move with the hood.
 - **Wheels + lift** adds a **2-inch suspension lift**, four BFGoodrich All-Terrain T/A KO2 tires on 17-inch bronze wheels, and **four 1-inch spacers**. The modeled wheels move 43.4 mm outward, including the 18 mm wheel offset. Each spacer slides onto the bare hub before the impact wrench tightens the lug nuts in a star pattern.
 - **Hitch spare** seats the swing-away carrier in the 2-inch receiver, locks the pin, mounts the KO2 spare and fits its hub camera. Choose **Trunk** or tap the spare to swing the carrier away from the hatch. The plate travels with the arm. Free Drive uses the hub camera when reversing.
-- **Grille lights** clips four amber LED modules into the upper grille, two on each side of the emblem, and connects them to a common harness. The layout follows [iJDMTOY's RAV4 kit](https://store.ijdmtoy.com/products/4pc-smoked-trd-style-front-grille-amber-led-lighting-kit-for-toyota-2019-up-rav4).
-- **Bull guard** fits a low tubular guard, vented skid plate, red shackles and two white lamps flanking the license plate. Its shape draws on [LP Aventure's RAV4 guard](https://lpaventure.com/products/lp-aventure-bumper-guard-2019-2021-toyota-rav4).
+- **Grille lights** opens the hood and clips four amber LEDs into the grille. Watch the sight shield come off, the Y-harness lower behind the grille and each plug latch in sequence. The parking light leads connect before the cover and hood close. The layout follows [iJDMTOY's RAV4 kit](https://store.ijdmtoy.com/products/4pc-smoked-trd-style-front-grille-amber-led-lighting-kit-for-toyota-2019-up-rav4).
+- **Bull guard** fits a low tubular guard, vented skid plate, red shackles and two white lamps flanking the license plate. The animation follows the [LP Aventure installation guide](https://device.report/m/8cba24039d82229c937296740804050b7f3697a1f2093a3b803872d6800faa2e.pdf). The front splash shield comes off, the crossbar bolts onto the radiator support and a jack raises the guard from below. Rear bolts and front nuts secure the rails. On Sport, two removable splitter inserts make room for the rails. The shape draws on [LP Aventure's RAV4 guard](https://lpaventure.com/products/lp-aventure-bumper-guard-2019-2021-toyota-rav4).
 - **Prinsu rack** installs the platform, flood bar, awning, camp case, bedroll, recovery boards and Starlink Mini. A slotted side panel carries a red fuel pack over the driver's side rear quarter window.
 
 The **Overland** preset includes both front accessories. **Lights on** and **Lights off** control all fitted off-road lamps together. The spare shares the receiver with the bike rack. Removing the spare restores the bike rack if it was previously fitted. The Prinsu rack, roof box and tent replace one another. Removing the current roof accessory leaves only the factory rails.
@@ -121,9 +121,17 @@ Inspection pauses the parked engine and hybrid audio. **Garage sounds** controls
 
 The mechanical model illustrates the layout and relationships between components. Individual shapes, placement and fastener counts are approximate.
 
+### Teardrop camper
+
+Choose **Accessories** > **Parts** > **Camper**. Watch the coupler drop onto the ball, the jack fold up and the chains and lighting plug connect. Tap either side door for the sleeping cabin, or the rear hatch for the galley. The two openings work independently. **Brake check** tests both rear lights. The camper shares Pearl's plate and follows the hitch in Drive and Free Drive.
+
+**Exploded view** > **Camper** separates the **Hitch**, **Running gear**, **Shell**, **Doors**, **Cabin** and **Galley**. Select a part, then scrub the slider to see where it belongs. You can inspect the sleeping area and kitchen with the doors closed.
+
+The model uses [Road Toad's Abode dimensions](https://roadtoadcampers.com/rt-specs.htm) with the 13-inch wheel option. The 8-foot cabin and rear galley have custom furnishings. Road Toad lists 470 lb dry and a 1,000 lb maximum gross weight. The [2022 RAV4 Hybrid manual](https://cdn.dealereprocess.org/cdn/servicemanuals/toyota/2022-rav4hybrid.pdf#page=198) lists 1,750 lb towing capacity and a 1,000 lb unbraked limit. This visualization does not calculate loaded weight, tongue load or braking performance.
+
 ### U-Haul 5×8 trailer
 
-Choose **Accessories** (or **Build** on mobile), then **Parts** and **U-Haul 5×8 trailer**. It shares the receiver with the bike rack and hitch spare. Choosing one replaces the other. Save the trailer with any compatible roof, wheel and lighting setup.
+Choose **Accessories** (or **Build** on mobile), then **Parts** and **U-Haul 5×8 trailer**. It shares the receiver with the camper, bike rack and hitch spare. Choosing one replaces the other. Save the trailer with any compatible roof, wheel and lighting setup.
 
 Tap the rear door or choose **Open door** to see the moving load. The PC sits in foam on the floor. An upright carton protects the curved monitor, and the keyboard and headset share a padded tray on the dresser. The packaging is cut away so you can see the electronics. Tap the cargo to close the door.
 

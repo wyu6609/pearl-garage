@@ -1,5 +1,5 @@
 import { CatmullRomCurve3, Vector3 } from 'three'
-import { batchParts, makeKit, mix, samples } from './parts'
+import { batchParts, makeKit, mix, samples } from './parts.js'
 import { panels } from '../inspection.js'
 
 // The bonnet skin and its rolled edge share the same coordinates. The acoustic
@@ -80,9 +80,25 @@ function bonnet(kit, hood) {
     line(m.black, rail(0.027, 0.975), 0.007)
     line(m.gunmetal, [point(0.87 * s, 0.91, 0.097), [-1.06, 1.097, s * 0.537], hinge(s)], 0.009)
   }
-  strip(m.dark, across(0, 0.002), across(0.078, 0.043))
-  strip(m.black, across(0.078, 0.043), across(0.078, 0.19))
-  line(m.black, across(0.018, 0.024), 0.009)
+  // The sight shield above the grille unclips separately from the metal
+  // radiator tie bar. Leave a return at each end beside the headlamp loom.
+  const trim = makeKit(), pins = makeKit()
+  const lip = across(0.078, 0.043), edge = across(0, 0.002)
+  trim.strip(m.dark, edge, lip)
+  trim.strip(m.black, lip.slice(11, 42), across(0.078, 0.19).slice(11, 42))
+  trim.line(m.black, across(0.018, 0.024), 0.009)
+  for (const i of [5, 13, 19, 33, 39, 47]) {
+    const p = new Vector3(...lip[i]).lerp(new Vector3(...edge[i]), 0.42)
+    pins.line(m.black, [p.toArray(), [p.x, p.y + 0.005, p.z]], 0.009)
+    pins.oval(m.dark, [p.x, p.y + 0.005, p.z], [0.008, 0.002, 0.008])
+  }
+  const cover = batchParts(trim.body)
+  cover.name = 'Grille sight shield'
+  cover.userData.assembly = 'bay'
+  const clips = batchParts(pins.body)
+  clips.name = 'Grille push clips'
+  cover.add(clips)
+  kit.body.add(cover)
   // The fixed cowl drops below the hinge bolts. Its back wall runs up
   // to the glass, leaving room for a bracket to hook over the hood hem.
   const channel = (back, depth) => samples(68, (t) => {
