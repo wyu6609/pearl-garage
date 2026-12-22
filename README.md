@@ -4,7 +4,7 @@ Pearl Garage pairs an interactive 3D model of my 2022 Toyota RAV4 Hybrid SE AWD 
 
 **[Open the garage](https://wyu6609.github.io/pearl-garage/)** · [Exploded view](https://wyu6609.github.io/pearl-garage/explodedview/) · [Service log](https://wyu6609.github.io/pearl-garage/service-log/) · [User guide](GUIDE.md)
 
-[![Exploded view of Pearl with the roof, body panels, and wheels separated from the chassis](public/images/pearl-exploded.jpg)](https://wyu6609.github.io/pearl-garage/explodedview/)
+[![Pearl’s roof, body panels, and wheels separate from the chassis and slide back into place](.github/assets/pearl-exploded.gif)](https://wyu6609.github.io/pearl-garage/explodedview/)
 
 ## Try it
 
