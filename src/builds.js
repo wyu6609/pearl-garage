@@ -15,7 +15,7 @@ export function normalizeBuild(raw) {
   const lamps = Object.fromEntries(frontLights.map(id => [id, b[id] === true]))
   return {
     paint: normalizePaint(b.paint),
-    spoiler: b.spoiler !== false,
+    spoiler: b.spoiler === true,
     sport,
     wheels: !sport && b.wheels === true,
     ...lamps,
@@ -28,12 +28,12 @@ export function normalizeBuild(raw) {
 
 export const buildPresets = [
   { name: 'Original Pearl', build: normalizeBuild() },
-  { name: 'Street Sport', build: normalizeBuild({ sport: true }) },
+  { name: 'Street Sport', build: normalizeBuild({ spoiler: true, sport: true }) },
   {
     name: 'Overland',
-    build: normalizeBuild({ wheels: true, ditch: true, grille: true, guard: true, roof: 'rack', hitch: 'spare' }),
+    build: normalizeBuild({ spoiler: true, wheels: true, ditch: true, grille: true, guard: true, roof: 'rack', hitch: 'spare' }),
   },
-  { name: 'Weekend Explorer', build: normalizeBuild({ roof: 'tent', hitch: 'bikes' }) },
+  { name: 'Weekend Explorer', build: normalizeBuild({ spoiler: true, roof: 'tent', hitch: 'bikes' }) },
 ]
 
 export function sameBuild(a, b) {

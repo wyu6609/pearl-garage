@@ -24,7 +24,7 @@ test('older and malformed colors restore Pearl while custom colors distinguish m
 
 test('only supported hardware and compatible combinations are restored', () => {
   const stock = normalizeBuild()
-  assert.equal(stock.spoiler, true)
+  assert.equal(stock.spoiler, false)
   assert.deepEqual(normalizeBuild({ hitch: 'bad', roof: [], stowedBikes: true, lit: false,
     wheels: 'yes', plate: 'private', camera: {} }), stock)
   assert.deepEqual(normalizeBuild({ sport: true, wheels: true }), { ...stock, sport: true })
@@ -32,7 +32,8 @@ test('only supported hardware and compatible combinations are restored', () => {
   for (const { name, build } of buildPresets) {
     assert.equal(buildName(readLibrary({ current: build })), name)
   }
-  assert.equal(buildName(readLibrary({ current: { spoiler: false } })), 'Custom')
+  assert.equal(buildName(readLibrary(null)), 'Original Pearl')
+  assert.equal(buildName(readLibrary({ current: { spoiler: true } })), 'Custom')
 })
 
 test('malformed storage does not prevent loading the garage or other valid builds', () => {

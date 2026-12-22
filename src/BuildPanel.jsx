@@ -156,7 +156,7 @@ function Parts({ build, controls, boxOpen, tentOpen, trailerOpen, camperOpen, te
 }
 
 const descriptions = {
-  'Original Pearl': 'SE wheels and a gloss-black spoiler',
+  'Original Pearl': 'SE wheels and factory roof cap',
   'Street Sport': '22″ wheels, 2″ spacers and aero',
   Overland: 'Lift, bull guard, grille lights, Prinsu rack and spare',
   'Weekend Explorer': 'Tent on a Prinsu rack and two Trek bikes',
@@ -220,7 +220,7 @@ function describeBuild(build) {
     build.grille && 'Grille lights',
     build.guard && 'Bull guard',
     !build.lit && 'Lights off',
-    !build.spoiler && 'No spoiler',
+    build.spoiler && 'Gloss-black spoiler',
   ].filter(Boolean).join(' · ')
 }
 

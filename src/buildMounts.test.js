@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { applyBuild, canToggleAccessoryPanel, captureBuild, isInstalling, skipInstall } from './buildMounts.js'
-import { buildPresets, normalizeBuild } from './builds.js'
+import { buildPresets, normalizeBuild, readLibrary } from './builds.js'
 import { aboardAt, bikeOuting } from './ride.js'
 import { roofDuration, roofSequence } from './roofKit.js'
 import { trailSequence } from './trailKit.js'
@@ -36,6 +36,21 @@ test('Accessories permits six hinges and reserves only those needed for fitting'
   assert.deepEqual(available(), keys)
   trail.toggle('sport', false)
   assert.deepEqual(available(), keys)
+})
+
+test('a fresh garage hides the spoiler until fitted and Original Pearl removes it again', () => {
+  const mounts = garage()
+  const [trail] = mounts
+  applyBuild(readLibrary(null).current, ...mounts)
+  assert.equal(trail.pose.spoiler, 0)
+  assert.equal(isInstalling(...mounts), false)
+  trail.toggle('spoiler', true)
+  const current = captureBuild(...mounts)
+  assert.equal(current.spoiler, true)
+  applyBuild(readLibrary({ current }).current, ...mounts)
+  assert.equal(trail.config.spoiler, true)
+  applyBuild(buildPresets[0].build, ...mounts)
+  assert.equal(trail.pose.spoiler, 0)
 })
 
 test('changing parts keeps the selected paint throughout a fitting', () => {

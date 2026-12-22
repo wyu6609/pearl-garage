@@ -480,7 +480,7 @@ export function trailSequence(camera, carrier, roof) {
       return !!job
     },
     get pose() {
-      // Only Pearl's default build needs no accessory adjustments.
+      // The base mesh includes the black spoiler. Hiding it needs an explicit pose.
       if (!job && selected.size === 1 && selected.has('spoiler') &&
         !roof?.tent && !(roof?.time && roof.kind === 'tent')) return null
       const wheelJob = job?.phase === 'sport' || job?.phase === 'wheels'

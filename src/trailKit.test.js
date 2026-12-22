@@ -16,7 +16,7 @@ function garage() {
 
 const slots = ['ditch', 'wheels', 'carrier', 'roof']
 
-test('the default spoiler reverses in place and stays independent of wheel packages', () => {
+test('the base mesh spoiler reverses in place and stays independent of wheel packages', () => {
   const { kit, step } = garage()
   assert.deepEqual(kit.config, { spoiler: true })
   assert.equal(kit.pose, null)

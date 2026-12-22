@@ -44,7 +44,7 @@ test('skip finishes the whole selection and a second preset replaces unfinished 
   const { sequence, tick, complete, trail } = garage(original)
   sequence.start(overland, false)
   tick()
-  assert.equal(sequence.progress, '1/6')
+  assert.equal(sequence.progress, '1/7')
   assert.equal(trail.moving, 'wheels')
   sequence.start(weekend, false)
   assert.deepEqual(complete(), weekend)
@@ -59,7 +59,7 @@ test('skip finishes the whole selection and a second preset replaces unfinished 
 })
 
 test('plans remove outgoing gear first and use the integrated Sport to KO2 swap', () => {
-  const street = normalizeBuild({ sport: true, roof: 'tent', hitch: 'bikes' })
+  const street = normalizeBuild({ spoiler: true, sport: true, roof: 'tent', hitch: 'bikes' })
   const trail = normalizeBuild({ wheels: true, roof: 'rack', hitch: 'spare', spoiler: false })
   assert.deepEqual(planBuild(street, street), [])
   assert.deepEqual(planBuild(street, trail), ['bike', 'remove', 'spoiler', 'wheels', 'roof', 'carrier'])
