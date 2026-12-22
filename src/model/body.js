@@ -124,9 +124,22 @@ function shell(k) {
   const { grid, strip, line, m, box } = k
   const row = (f, w, y) => samples(54, (u) => [f(y, (2 * u - 1) * w), y, (2 * u - 1) * w])
   const cap = (f, w, ys, split) => {
+    const rows = ys.map((y) => row(f, w, y))
+    const panel = (material, a, b) => {
+      strip(material, a, b).userData.assembly = 'inspectionBacking'
+    }
     for (let j = 1; j < ys.length; j++) {
-      const mesh = strip(ys[j] <= split ? m.gloss : m.paint, row(f, w, ys[j - 1]), row(f, w, ys[j]))
-      mesh.userData.assembly = 'inspectionBacking'
+      const lower = rows[j - 1]
+      const upper = rows[j]
+      // Keep the cavity behind the four grille light openings black
+      // without changing the painted corners or blocking the wiring.
+      if (f === front && ys[j - 1] < 0.886 && ys[j] > 0.862) {
+        const right = lower.findIndex(([, , z]) => z >= 0.36)
+        const left = lower.length - 1 - right
+        panel(m.paint, lower.slice(0, left + 1), upper.slice(0, left + 1))
+        panel(m.black, lower.slice(left, right + 1), upper.slice(left, right + 1))
+        panel(m.paint, lower.slice(right), upper.slice(right))
+      } else panel(ys[j] <= split ? m.gloss : m.paint, lower, upper)
     }
   }
   cap(front, 0.82, levels, 0.405)
