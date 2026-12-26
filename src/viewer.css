@@ -39,6 +39,29 @@
 .orbit-stage canvas:active {
   cursor: grabbing;
 }
+/* Only mounted with ?debug=1. Follow the canvas inset below the inspection
+   title and leave the camera and drive controls unobstructed. */
+.orbit-stage [data-render-stats] {
+  position: absolute;
+  top: calc(var(--top-room, 0px) + 6px);
+  left: max(8px, env(safe-area-inset-left));
+  z-index: 20;
+  pointer-events: none;
+  background: #10161ddb;
+  color: white;
+  font: 11px/1.4 monospace;
+  white-space: pre;
+  padding: 5px 8px;
+  border-radius: 5px;
+}
+.pearl-viewer:is([data-free='true'], [data-driving='true'], [data-cinematic='true']) [data-render-stats] {
+  top: calc(88px + env(safe-area-inset-top));
+}
+@media (max-width: 699px) {
+  .pearl-viewer[data-free='true'] [data-render-stats] {
+    top: calc(132px + env(safe-area-inset-top));
+  }
+}
 .orbit-stage:has(canvas:focus-visible) ~ .orbit-dock .orbit-status {
   color: #25364c;
   text-decoration: underline;

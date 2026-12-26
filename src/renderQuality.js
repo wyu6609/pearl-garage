@@ -61,8 +61,6 @@ export function renderStats(canvas, renderer, tier) {
   const tag = document.createElement('div')
   tag.dataset.renderStats = ''
   tag.setAttribute('aria-hidden', 'true')
-  tag.style.cssText = 'position:absolute;top:6px;left:8px;z-index:20;pointer-events:none;' +
-    'background:#10161ddb;color:white;font:11px/1.4 monospace;white-space:pre;padding:5px 8px;border-radius:5px'
   canvas.parentElement.appendChild(tag)
   let start = 0, count = 0, idle
   function display(rate) {
