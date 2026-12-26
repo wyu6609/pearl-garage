@@ -11,6 +11,7 @@ import { addSeats } from './seats'
 import { addInterior } from './interior'
 import { addNose, front } from './nose'
 import { addPlate } from './plate'
+import { finishBuild } from '../viewerLoading.js'
 
 // An original, approximate XA50 exterior. Profiles are shared by adjacent
 // panels so that the hood, fenders and greenhouse meet along the same curves.
@@ -291,7 +292,11 @@ function shell(k, deferEngine) {
   })
   return addEngine(k, hood, { deferEngine })
 }
-export function makePearl({ deferEngine = false } = {}) {
+export function makePearl(options) {
+  return finishBuild(assemblePearl(options))
+}
+
+export function* assemblePearl({ deferEngine = false } = {}) {
   const kit = { ...makeKit(), front, rear, belt, sill, cowl, side, quarterEnd }
   const optics = smokedOptics(kit.m)
   function build(name, make) {
@@ -300,8 +305,10 @@ export function makePearl({ deferEngine = false } = {}) {
     for (const part of kit.body.children.slice(first)) part.userData.assembly ??= name
     return result
   }
+  yield 'shell'
   const ensureEngine = build('body', () => shell(kit, deferEngine))
   addWheelLiners(kit)
+  yield 'cabin'
   const roofEdge = build('roof', () => addCabin(kit, optics))
   build('nose', () => addNose(kit))
   build('nose', () => addPlate(kit, 'front'))
@@ -310,8 +317,10 @@ export function makePearl({ deferEngine = false } = {}) {
   const quarterRows = levels.filter((y) => y >= 0.522)
   for (let i = 1; i <= 3; i++) quarterRows.push(mix(levels.at(-1), belt(2.152), i / 10))
   build('tail', () => addRear(kit, optics, quarterRows))
+  yield 'trim'
   build('trim', () => addInterior(kit, roofEdge))
   const updateDashboard = build('dash', () => addDashboard(kit))
   build('seats', () => addSeats(kit))
+  yield 'surfaces'
   return { body: batchParts(kit.body), updateDashboard, ensureEngine }
 }

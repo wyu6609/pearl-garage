@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import {
   SkipForward,
+  Check,
   Luggage,
   Layers3,
   Camera,
@@ -79,6 +80,7 @@ import { advanceFreeDrive, beginFreePark, createFreeDrive, freeMapFrame } from '
 import { createLockFeedback } from './lockFeedback.js'
 import { practiceFeedback, resumePracticeVoice, selectorSound } from './practiceFeedback.js'
 import { createDriveAudio } from './drive/audio.js'
+import { loadingProgress, runStartup } from './viewerLoading.js'
 
 const views = { exterior: 'Exterior', cabin: 'Cabin', hood: 'Engine', hatch: 'Trunk' }
 const angles = {
@@ -517,6 +519,15 @@ function connectViewer(
       renderState.consoleView = !drive && !free && view === 'cabin' && !!cabinCamera
       renderState.opened = restorePanels ? panelPose(restorePanels) : drive || free ? roadDoors.positions : assembly.positions
       animating = scene.draw(camera.azimuth, camera.elevation, camera.zoom, renderState)
+      if (typeof animating === 'string') {
+        // A construction step hasn't submitted a frame yet. Keep the
+        // separation clock and audio at the start until the model exists.
+        exploded.loading = animating
+        lastTime = null
+        publish()
+        requestDraw()
+        return
+      }
       // Wait for the first WebGL draw, including the initial inspection build.
       if (spreadMotion?.cue && effects) {
         const { from, duration, elapsed } = spreadMotion
@@ -568,14 +579,18 @@ function connectViewer(
       placeSwitches()
     } catch (error) {
       if (import.meta.env.DEV) console.error(error)
-      if (drive) {
+      if (exploded?.loading) {
+        endInspection()
+        inspectionFailed('loadError')
+      } else if (drive) {
         finishPark()
         reportDriveError()
       } else fail()
       return
     }
-    if (!ready) {
+    if (!ready || exploded?.loading) {
       ready = true
+      if (exploded) exploded.loading = null
       publish()
     }
     if (free) {
@@ -627,6 +642,10 @@ function connectViewer(
     promise.then(() => {
       if (disposed || pendingMode !== promise) return
       pendingMode = null
+      if (exploded?.loading) {
+        exploded.loading = 'bay'
+        publish()
+      }
       lastTime = null
       requestDraw()
     }, (error) => {
@@ -1285,6 +1304,7 @@ function connectViewer(
     equipment.trailer = !!(equipment.camper || equipment.trailer)
     equipment.platform = equipment.roof || equipment.tent
     exploded = {
+      loading: 'parts',
       amount: 0, target: 1, bikes: carrier.active, equipment, sport: equipment.sport,
       trail: equipment.wheels || equipment.platform || equipment.carrier || frontLights.some(id => equipment[id]),
     }
@@ -1302,6 +1322,7 @@ function connectViewer(
     hybrid.setInspecting(false)
     if (!exploded) return
     garage.stopInspection()
+    scene.releaseInspection()
     restoreView()
   }
   function restoreView() {
@@ -2377,8 +2398,46 @@ function CameraButton({ controls, onCapture }) {
   )
 }
 
+function ViewerProgress({ stage, inspection, direct }) {
+  const [visible, setVisible] = useState(!!stage)
+  useEffect(() => {
+    if (stage) {
+      setVisible(true)
+      return
+    }
+    if (!visible) return
+    // The last tick fades independently. The viewer is already interactive.
+    const timer = setTimeout(() => setVisible(false), 160)
+    return () => clearTimeout(timer)
+  }, [stage, visible])
+  if (!stage && !visible) return null
+  const { percent, detail, recent } = stage
+    ? loadingProgress(stage, inspection, direct)
+    : { percent: 100, detail: 'Ready', recent: [] }
+  const title = inspection ? 'Preparing exploded view' : 'Loading 3D view'
+  return (
+    <div className="viewer-progress" data-complete={!stage}>
+      <div className="progress-heading">
+        <strong>{title}</strong>
+        <span aria-hidden="true">{percent}%</span>
+      </div>
+      <div className="progress-track" role="progressbar" aria-label={title}
+        aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}>
+        <span style={{ transform: 'scaleX(' + percent / 100 + ')' }} />
+      </div>
+      <div role="log" aria-label="Component loading log" aria-relevant="additions">
+        {recent.map((item) => (
+          <span key={item} aria-hidden="true"><Check size={13} />{item}</span>
+        ))}
+        <span key={detail} className="progress-current">{detail}</span>
+      </div>
+    </div>
+  )
+}
+
 export function PearlViewer({
   intro,
+  onLoaded,
   covered,
   renderDetails,
   inspecting,
@@ -2397,6 +2456,7 @@ export function PearlViewer({
   const driveButton = useRef(null)
   const drivePicker = useRef(null)
   const [driveLoad, setDriveLoad] = useState('idle')
+  const [loadStage, setLoadStage] = useState('viewer')
   const driveFailed = () => setDriveLoad('error')
   const [plate, setPlate] = useState(savedPlate)
   const [editingPlate, setEditingPlate] = useState(false)
@@ -2481,6 +2541,9 @@ export function PearlViewer({
     },
     setState,
   ] = useState({})
+  useEffect(() => {
+    if (ready || unavailable) onLoaded()
+  }, [ready, unavailable, onLoaded])
   const allOpen = ready && allPanels.every((key) => opened[key])
   const details = drawer === 'details'
   const workshop = drawer === 'gear' || details
@@ -2527,10 +2590,14 @@ export function PearlViewer({
   }, [drawer, workshop, suspended, cinematic, driveView, !!manual, inspecting])
   useEffect(() => {
     let closed = false
+    let cancelBuild, scene
     function disconnect() {
       closed = true
-      controls.current?.dispose()
+      cancelBuild?.()
+      if (controls.current) controls.current.dispose()
+      else scene?.dispose()
       controls.current = null
+      scene = null
     }
     function fail(error) {
       if (closed) return
@@ -2538,33 +2605,35 @@ export function PearlViewer({
       disconnect()
       setState({ unavailable: true })
     }
-    // Give the heading a paint before geometry construction and shader compilation.
-    const firstPaint = new Promise((resolve) =>
-      requestAnimationFrame(() => requestAnimationFrame(resolve)),
-    )
-    Promise.all([import('./scene'), firstPaint])
-      .then(([{ createScene }]) => {
+    import('./scene')
+      .then(({ buildScene }) => {
         if (closed) return
-        const scene = createScene(canvas.current)
-        scene.setPlate(plate)
-        const markers = Object.fromEntries(
-          [...dashboard.current.children].map((el) => [el.dataset.control, el]),
-        )
-        controls.current = connectViewer(
-          canvas.current,
-          scene,
-          markers,
-          setState,
-          fail,
-          welcome,
-          driveFailed,
-          editPlate,
-          inspectionRef.current,
-          exitInspection,
-        )
-        controls.current.setCovered(coveredRef.current)
+        setLoadStage('studio')
+        cancelBuild = runStartup(buildScene(canvas.current), setLoadStage, connect, fail)
       })
       .catch(fail)
+    function connect(viewer) {
+      cancelBuild = null
+      scene = viewer
+      setLoadStage('render')
+      scene.setPlate(plate)
+      const markers = Object.fromEntries(
+        [...dashboard.current.children].map((el) => [el.dataset.control, el]),
+      )
+      controls.current = connectViewer(
+        canvas.current,
+        scene,
+        markers,
+        setState,
+        fail,
+        welcome,
+        driveFailed,
+        editPlate,
+        inspectionRef.current,
+        exitInspection,
+      )
+      controls.current.setCovered(coveredRef.current)
+    }
     return disconnect
   }, [])
 
@@ -2604,6 +2673,14 @@ export function PearlViewer({
     if (document.fullscreenEnabled) stage.current.requestFullscreen?.().catch(() => {})
   }
 
+  const progress = !unavailable && (
+    <ViewerProgress
+      key={exploded ? 'inspection' : 'garage'}
+      stage={exploded?.loading || (!ready && loadStage)}
+      inspection={!!exploded}
+      direct={inspecting && !ready}
+    />
+  )
   return (
     <section
       className="pearl-viewer"
@@ -2632,6 +2709,7 @@ export function PearlViewer({
           <p className="pearl-quote">
             <q>{pearlSays(view, consoleView)}</q>
           </p>
+          {intro && progress}
         </div>
         <button
           type="button"
@@ -2683,9 +2761,11 @@ export function PearlViewer({
         data-high-beams={highBeams}
         data-view={view}
       >
+        {!intro && progress}
         {!unavailable && (
           <canvas
             ref={canvas}
+            aria-busy={!ready || !!exploded?.loading}
             tabIndex={ready ? 0 : -1}
             role="application"
             aria-label="Pearl, a 2022 Toyota RAV4 Hybrid SE in 3D"
@@ -2787,9 +2867,9 @@ export function PearlViewer({
         </WorkshopPanel>
       )}
       {!ready ? (
-        <p role="status" className="viewer-loading">
-          {unavailable ? '3D view unavailable · Showing Pearl’s photo' : 'Loading 3D view…'}
-        </p>
+        <div className="viewer-loading">
+          {unavailable && <p role="status">3D view unavailable · Showing Pearl’s photo</p>}
+        </div>
       ) : (
         <>
           {drawer === 'gear' && (

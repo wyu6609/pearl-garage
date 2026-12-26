@@ -88,6 +88,95 @@
   color: #535861;
   padding: 25px;
 }
+.viewer-progress {
+  width: min(258px, 82%);
+  margin: 28px auto 0;
+  color: #282b31;
+  font-size: 13px;
+  line-height: 18px;
+  text-align: left;
+  pointer-events: none;
+}
+.progress-heading {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  align-items: baseline;
+  letter-spacing: -0.015em;
+}
+.progress-heading span {
+  color: #b8051b;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.progress-track {
+  height: 5px;
+  margin: 8px 0;
+  border-radius: 8px;
+  background: #1e2f481f;
+  overflow: hidden;
+}
+.progress-track span {
+  display: block;
+  height: 100%;
+  background: var(--red);
+  border-radius: inherit;
+  transform-origin: left;
+}
+.viewer-progress [role='log'] {
+  min-height: 60px;
+  color: #525962;
+  font-size: 12px;
+}
+.viewer-progress [role='log'] span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  line-height: 20px;
+}
+.viewer-progress .progress-current {
+  font-weight: 620;
+  color: var(--ink);
+}
+.progress-current::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  margin: 0 3px;
+  border-radius: 50%;
+  background: var(--red);
+}
+.orbit-stage > .viewer-progress {
+  position: absolute;
+  z-index: 1;
+  top: calc((100% + var(--top-room, 0px) - var(--foot-room, 0px)) / 2);
+  left: 50%;
+  transform: translate(-50%, -50%);
+  margin: 0;
+}
+/* Keep the parked frame from stretching behind the inspection progress. */
+.orbit-stage canvas[aria-busy='true'] {
+  opacity: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .progress-track span {
+    transition: transform 90ms ease-out;
+  }
+  .viewer-progress[data-complete='true'] {
+    animation: viewer-loaded 160ms ease-in forwards;
+  }
+  @keyframes viewer-loaded {
+    to { opacity: 0; }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .viewer-progress[data-complete='true'] { visibility: hidden; }
+}
+@media (max-height: 460px) {
+  .viewer-progress { margin-top: 14px; }
+  .viewer-progress [role='log'] { min-height: 20px; }
+  .viewer-progress [role='log'] span[aria-hidden] { display: none; }
+}
 .orbit-dock {
   display: grid;
   grid-template-columns: 1fr minmax(385px, 540px) 1fr;

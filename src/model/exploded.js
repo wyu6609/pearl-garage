@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { indexGeometry } from './indexedParts.js'
+import { finishBuild } from '../viewerLoading.js'
 import { brakeMotion } from '../pearlWheels.js'
 import { headlampMotion } from './headlamps.js'
 import { trekComponents } from './trek.js'
@@ -230,7 +231,7 @@ function measure(position, first, last, transform) {
 
 // Pack the newly modeled mechanical internals in a few indexed draws.
 // Each range retains its source name for hit testing, including small fixings.
-function mechanicalBatches(output, paintTint, guard) {
+function* mechanicalBatches(output, paintTint, guard) {
   const buckets = new Map()
   const tint = new T.Color()
   function add(section, name, g, color, move, metalness = 0.45, roughness = 0.4, painted = false) {
@@ -245,12 +246,15 @@ function mechanicalBatches(output, paintTint, guard) {
     buckets.get(key).items.push({ name, g, color, move })
   }
   addEngineInternals(add)
+  yield 'hybrid'
   addHybrid(add)
   addHybridAncillaries(add)
+  yield 'chassis'
   addUnderpinnings(add, guard)
   addChassisParts(add)
   addSpareBay(add)
   addRoofFasteners(add)
+  yield 'wiring'
   // Insulated runs live behind the trim. Uncover them only in the wiring
   // diagrams, with the headliner branch separated from the floor looms.
   addBodyHarness(
@@ -265,10 +269,12 @@ function mechanicalBatches(output, paintTint, guard) {
     const id = section === 'rearBumper' ? (move[2] > 0 ? 'leftRadar' : 'rightRadar') : sensors[section]
     add(id, name, g, color, move, ...finish)
   })
+  yield 'doors'
   addSideDoorParts(add)
   addLiftgateParts(add)
   addFrontBumperParts(add)
   addRearBumperParts(add)
+  yield 'grouping'
   for (const { section, metalness, roughness, painted, items } of buckets.values()) {
     let count = 0,
       indices = 0
@@ -482,8 +488,11 @@ function copyBody(parts, equipment, output, trail) {
     const first = pieces[0]
     if (material.transparent || material.transmission || first.sportFinish || first.onGate)
       return emit(section, g, material, pieces, pose)
+    // Normals can be computed before or after paint. Attribute insertion
+    // order has no effect on whether the two buffers can share a draw.
     const layout = Object.entries(g.attributes)
-      .map(([name, a]) => [name, a.itemSize, a.array.constructor.name, a.normalized].join(':')).join(',')
+      .map(([name, a]) => [name, a.itemSize, a.array.constructor.name, a.normalized].join(':'))
+      .sort().join(',')
     const key = [section, material.id, !!g.index, layout, pose.elements].join('/')
     if (!batches.has(key)) batches.set(key, { section, material, pose, geometries: [], ranges: [] })
     const batch = batches.get(key)
@@ -522,7 +531,11 @@ function copyBody(parts, equipment, output, trail) {
   }
 }
 
-export function makeExploded(parts, wheels, trail = null, trailerRoots = null, paintTint = null, tentRoots = []) {
+export function makeExploded(...args) {
+  return finishBuild(assembleExploded(...args))
+}
+
+export function* assembleExploded(parts, wheels, trail = null, trailerRoots = null, paintTint = null, tentRoots = []) {
   const root = new T.Group(),
     batches = [],
     visible = [],
@@ -577,28 +590,38 @@ export function makeExploded(parts, wheels, trail = null, trailerRoots = null, p
     rangeCount += pieces.length
     root.add(mesh)
   }
-  mechanicalBatches((section, geometry, material, pieces) => {
-    ownedMaterials.add(material)
-    output(section, geometry, material, pieces)
-  }, paintTint, trail?.guard)
-  // Some accessories travel with a hinged body panel. Collect them once
-  // and keep their hardware and light effects out of the painted shell.
-  const equipment = new Set()
-  for (const assembly of [...(trail?.inspectionRoots ?? []), ...tentRoots]) {
-    assembly.traverseVisible((mesh) => {
-      if (mesh.isMesh) equipment.add(mesh)
+  let selected, built = false
+  try {
+    yield* mechanicalBatches((section, geometry, material, pieces) => {
+      ownedMaterials.add(material)
+      output(section, geometry, material, pieces)
+    }, paintTint, trail?.guard)
+    yield 'panels'
+    // Some accessories travel with a hinged body panel. Collect them once
+    // and keep their hardware and light effects out of the painted shell.
+    const equipment = new Set()
+    for (const assembly of [...(trail?.inspectionRoots ?? []), ...tentRoots]) {
+      assembly.traverseVisible((mesh) => {
+        if (mesh.isMesh) equipment.add(mesh)
+      })
+    }
+    copyBody(parts, equipment, output, trail)
+    yield 'equipment'
+    wheels.traverseVisible((mesh) => {
+      if (mesh.isMesh) copyAssembly(mesh, 'wheel', output, trail)
     })
-  }
-  copyBody(parts, equipment, output, trail)
-  wheels.traverseVisible((mesh) => {
-    if (mesh.isMesh) copyAssembly(mesh, 'wheel', output, trail)
-  })
-  for (const mesh of equipment) {
-    if (mesh.userData.sportPart || mesh.userData.trailPart || mesh.geometry.userData.pieces)
-      copyAssembly(mesh, 'accessory', output)
-  }
-  if (trailerRoots) {
-    forEachTrailerPart(trailerRoots, (mesh) => copyAssembly(mesh, 'trailer', output, trail))
+    for (const mesh of equipment) {
+      if (mesh.userData.sportPart || mesh.userData.trailPart || mesh.geometry.userData.pieces)
+        copyAssembly(mesh, 'accessory', output)
+    }
+    if (trailerRoots) {
+      forEachTrailerPart(trailerRoots, (mesh) => copyAssembly(mesh, 'trailer', output, trail))
+    }
+    yield 'draw'
+    built = true
+  } finally {
+    // Done or Back can cancel a partially constructed inspection.
+    if (!built) dispose()
   }
   function accessories(children) {
     for (const obj of children) {
@@ -610,7 +633,7 @@ export function makeExploded(parts, wheels, trail = null, trailerRoots = null, p
       })
     }
   }
-  const selected = new T.Mesh(
+  selected = new T.Mesh(
     new T.BufferGeometry(),
     new T.MeshBasicMaterial({
       color: 0xff3616,
@@ -943,8 +966,8 @@ export function makeExploded(parts, wheels, trail = null, trailerRoots = null, p
       geometry.dispose()
     }
     for (const material of ownedMaterials) material.dispose()
-    selected.geometry.dispose()
-    selected.material.dispose()
+    selected?.geometry.dispose()
+    selected?.material.dispose()
   }
   return { root, frame, accessories, pick, guide, trail, tentMounted: tentRoots.length > 0, dispose }
 }

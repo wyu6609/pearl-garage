@@ -8,6 +8,10 @@ const smooth = (x, a, b) => {
 // Apply the same plan-view radii and rake to body, weatherstrips and lamps.
 // This is baked into the static geometry once, before the meshes are batched.
 export function shape(x, y, z) {
+  return shapeInto(x, y, z, [])
+}
+
+function shapeInto(x, y, z, out) {
   const w = Math.abs(z),
     s = Math.sign(z)
   const bow = smooth(-x, 1.58, 2.14)
@@ -54,21 +58,33 @@ export function shape(x, y, z) {
     0.013 * stern * corner * smooth(y, 0.43, 0.91) +
     0.021 * stern * smooth(y, 0.33, 0.69) * (1 - heel) -
     tailSet * (0.027 + 0.018 * smooth(w, 0.29, 0.69))
-  return [longitudinal, height, s * width]
+  out[0] = longitudinal
+  out[1] = height
+  out[2] = s * width
+  return out
 }
+
+const shade = (dx, dy) => Math.max(0, 1 - dx * dx - dy * dy) ** 2
 
 export function finishSurface(geo, mat) {
   const pos = geo.getAttribute('position')
   const colors = mat.name === 'pearl-paint' ? new Uint8Array(3 * pos.count) : null
-  for (let i = 0; i < pos.count; i++) {
+  const shaped = geo.userData.shaped
+  const out = []
+  const count = shaped && !colors ? 0 : pos.count
+  for (let i = 0; i < count; i++) {
     const x = pos.getX(i),
       y = pos.getY(i),
       z = pos.getZ(i)
-    if (!geo.userData.shaped) pos.setXYZ(i, ...shape(x, y, z))
-    if (!colors) continue
     const w = Math.abs(z)
+    // Every deformation is zero between the bumper tapers and inside
+    // the wheel arches. Leave those interior vertices in place.
+    if (!shaped && (x < -1.58 || x > 1.57 || w > 0.74)) {
+      shapeInto(x, y, z, out)
+      pos.setXYZ(i, out[0], out[1], out[2])
+    }
+    if (!colors) continue
     // Local shading under the liftgate lip, mirror mounts and door pulls.
-    const shade = (dx, dy) => Math.max(0, 1 - dx * dx - dy * dy) ** 2
     const lip = smooth(x, 2.14, 2.23) * (1 - smooth(w, 0.3, 0.65)) * shade(0, (y - 1.038) / 0.112)
     const handles =
       shade((x - 0.046) / 0.136, (y - 1.025) / 0.052) + shade((x - 1.01) / 0.133, (y - 1.107) / 0.05)

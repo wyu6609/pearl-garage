@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { useCallback, useEffect, useState } from 'react'
 import { CalendarDays, Check, ChevronRight, Gauge, Pencil } from 'lucide-react'
 import { date, fmt, Facts, Disclosure } from './ui'
 import { buildName } from './builds.js'
@@ -11,29 +11,26 @@ export function Overview({ plan, odo, edit, open, covered, showIntro, inspecting
   const [intro, setIntro] = useState(
     () => showIntro && !window.matchMedia('(prefers-reduced-motion: reduce)').matches,
   )
+  const dismiss = useCallback(() => setIntro(false), [])
   useEffect(() => {
     if (!intro) return
     // A change in motion preference also dismisses an intro already in progress.
     const motion = window.matchMedia('(prefers-reduced-motion: reduce)')
-    const dismiss = () => setIntro(false)
     motion.addEventListener('change', dismiss)
-    const done = setTimeout(dismiss, 3000)
-    return () => {
-      clearTimeout(done)
-      motion.removeEventListener('change', dismiss)
-    }
-  }, [intro])
-  const skip = intro ? () => setIntro(false) : undefined
+    return () => motion.removeEventListener('change', dismiss)
+  }, [intro, dismiss])
+  const skip = intro ? dismiss : undefined
   return (
     <section
       className="overview"
-      data-intro={intro}
+      data-intro={intro && !inspecting}
       onPointerDownCapture={skip}
       onFocusCapture={skip}
     >
       <div className="showroom">
         <PearlViewer
           intro={intro && !inspecting}
+          onLoaded={dismiss}
           inspecting={inspecting}
           enterInspection={enterInspection}
           exitInspection={exitInspection}

@@ -20,7 +20,7 @@ import { makeTrailer } from './model/trailer.js'
 import { limitSportMotion, sportTravel } from './model/sportPackage.js'
 import { makeBikeRack } from './model/bikeRack'
 import { rackAngle, rackDuration, ease } from './rack'
-import { makePearl } from './model/body'
+import { assemblePearl } from './model/body'
 import { makeBodyPaint } from './model/bodyPaint.js'
 import { switches } from './model/dashboard'
 import { createVapor } from './model/vapor'
@@ -36,23 +36,27 @@ function studioMap() {
   const w = 512,
     h = w / 2
   const data = new Float32Array(w * h * 4)
+  const xs = new Float64Array(w), zs = new Float64Array(w)
+  for (let i = 0; i < w; i++) {
+    const theta = 2 * Math.PI * ((i + 0.5) / w - 0.5)
+    xs[i] = Math.cos(theta)
+    zs[i] = Math.sin(theta)
+  }
   const soft = (x, a, b) => {
     const t = Math.max(0, Math.min(1, (x - a) / (b - a)))
     return t * t * (3 - 2 * t)
   }
+  const panel = (distance, start, end) => 1 - soft(Math.abs(distance), start, end)
   for (let j = 0; j < h; j++) {
     const y = Math.sin(Math.PI * ((j + 0.5) / h - 0.5))
     const sky = soft(y, -0.04, 0.66)
     const wall = 0.16 + 0.18 * sky + 0.42 * soft(-y, 0.18, 0.98)
+    const top = soft(y, 0.73, 0.97) * 1.45
     for (let i = 0; i < w; i++) {
-      const theta = 2 * Math.PI * ((i + 0.5) / w - 0.5)
-      const x = Math.cos(theta),
-        z = Math.sin(theta)
-      const panel = (distance, start, end) => 1 - soft(Math.abs(distance), start, end)
+      const x = xs[i], z = zs[i]
       const side =
         panel(y - 0.36 + 0.12 * x, 0.06, 0.235) * (0.2 + 2.95 * panel(x + 0.12, 0.42, 0.81))
       const back = panel(y - 0.64 + 0.15 * z, 0.12, 0.29) * panel(z - 0.12, 0.32, 0.82) * 2.4
-      const top = soft(y, 0.73, 0.97) * 1.45
       const rim = panel(y - 0.047, 0.021, 0.062) * (0.2 + 0.5 * panel(z, 0.4, 0.95))
       const floor = panel(y + 0.29, 0.09, 0.24) * panel(x, 0.36, 0.76) * 0.52
       const n = (j * w + i) * 4
@@ -189,7 +193,7 @@ function groundShadow(carrier = false, foot = false, trailer = false) {
   return plane
 }
 
-export function createScene(canvas) {
+export function* buildScene(canvas) {
   const device = deviceProfile()
   const gl = canvas.getContext('webgl2', {
     alpha: true,
@@ -211,7 +215,8 @@ export function createScene(canvas) {
   const camera = new THREE.PerspectiveCamera(17.7, 1, 0.024, 60)
   let stage,
     practiceTools,
-    makeExploded,
+    assembleExploded,
+    building,
     ensureEngine,
     restoreParts,
     parked,
@@ -380,6 +385,8 @@ export function createScene(canvas) {
     }
   }
   function releaseInspection() {
+    building?.return()
+    building = null
     if (!inspection) return
     inspection.dispose()
     inspection = null
@@ -422,16 +429,25 @@ export function createScene(canvas) {
       pmrem.dispose()
     }
   }
+  let initialized = false, restored = false
+  // A context can be restored between construction frames, before the
+  // viewer installs its normal recovery listeners. Rebuild its studio map.
+  const onRestore = () => { restored = true }
+  canvas.addEventListener('webglcontextrestored', onRestore)
   try {
     bakeStudio()
     scene.environmentIntensity = 0.81
-    ;({ body, updateDashboard, ensureEngine } = makePearl({ deferEngine: true }))
+    ;({ body, updateDashboard, ensureEngine } = yield* assemblePearl({ deferEngine: true }))
+    vehicle.add(body)
+    scene.add(vehicle)
+    yield 'geometry'
     indexParts(body)
     carParts = body.children.slice()
     tablet = body.getObjectByName('Infotainment')
     pose = rig(body)
     trim = closedTrim(body)
     updateDriver = addDriver(body, { deferDriver: true })
+    yield 'wheels'
     mirrors = createMirrors(body, scene, renderer, profile.mirrorScale)
     paint = makeBodyPaint(body, mirrors.invalidate)
     body.traverse((part) => {
@@ -444,8 +460,7 @@ export function createScene(canvas) {
     wheels = makeWheels()
     parked = parkedWheels(wheels)
     shadow = groundShadow()
-    vehicle.add(body, wheels, parked, shadow)
-    scene.add(vehicle)
+    vehicle.add(wheels, parked, shadow)
     vapor = createVapor(scene, body, profile.particles)
     key.position.set(-4, 4.2, 9)
     rim.position.set(4, 4.55, -9)
@@ -453,9 +468,15 @@ export function createScene(canvas) {
     camera.layers.enable(1)
     grid = studioGrid(profile.ceiling)
     scene.add(grid)
-  } catch (error) {
-    dispose()
-    throw error
+    if (gl.isContextLost()) throw new Error('WebGL context lost during startup')
+    if (restored) {
+      lighting.dispose()
+      bakeStudio()
+    }
+    initialized = true
+  } finally {
+    canvas.removeEventListener('webglcontextrestored', onRestore)
+    if (!initialized) dispose()
   }
   function showWalker(intro, open, rideHeight) {
     if (!walker) {
@@ -574,10 +595,21 @@ export function createScene(canvas) {
     }
     // The viewer finishes equipment changes on entry and freezes the build
     // until Done. Once the entry blend ends, only the inspection rig moves.
+    if (building && exploded) {
+      const step = building.next()
+      if (!step.done) return step.value
+      building = null
+      inspection = step.value
+      // Detach the parked rig only after every component has been prepared.
+      vehicle.removeFromParent()
+      scene.add(inspection.root)
+      inspection.accessories(body.children)
+      if (profile.tier !== 'High') releaseParkBuffers(vehicle, inspection.root)
+    }
     if (exploded && inspection && !parkBlend)
       return drawParts(a, e, zoom, exploded, rackTime, roofTime, roofKind, 0, camera.fov)
     const test = free?.test
-    if (inspection && !exploded) releaseInspection()
+    if ((inspection || building) && !exploded) releaseInspection()
     if (!drive) releaseRoad()
     if (!free || test) releasePractice()
     if (damage && (test || !free?.hits?.length)) {
@@ -853,8 +885,7 @@ export function createScene(canvas) {
       body.rotation.set(0, 0, 0)
       body.position.set(0, 0, 0)
       if (!inspection) {
-        // A direct visit skips Park's first draw. Initialize the cluster
-        // and signals before collecting the visible parts in that case.
+        // Direct links skip the parked draw, so initialize the cluster first.
         if (!cargo) {
           lights(mode !== 'off', highBeams, a, canvas.height, view, null, null)
           updateDashboard(mode, poweredSeconds, highBeams)
@@ -862,13 +893,8 @@ export function createScene(canvas) {
         body.getObjectByName('engine-bay').visible = true
         const towParts = towing ? trailer.inspectionRoots(rideHeight) : null
         const platform = tentMounted ? roofKit.inspectionRoots : []
-        inspection = makeExploded(carParts, wheels, fitment, towParts, paint.tint, platform)
-        // Invisible groups still participate in Three's matrix traversal.
-        // Park owns the original meshes and gets the same rig back on exit.
-        vehicle.removeFromParent()
-        scene.add(inspection.root)
-        inspection.accessories(body.children)
-        if (profile.tier !== 'High') releaseParkBuffers(vehicle, inspection.root)
+        building = assembleExploded(carParts, wheels, fitment, towParts, paint.tint, platform)
+        return 'engine'
       }
       // Recompute the parked framing for the full-screen canvas. Both
       // cameras share the same orbit, but inspection uses body coordinates
@@ -1065,8 +1091,9 @@ export function createScene(canvas) {
       practiceTools ??= await import('./model/practiceScene.js')
     },
     async prepareInspection() {
-      if (!makeExploded) ({ makeExploded } = await import('./model/exploded.js'))
+      if (!assembleExploded) ({ assembleExploded } = await import('./model/exploded.js'))
     },
+    releaseInspection,
     releaseContext() {
       // Drop the old renderer's disposal listeners while the context is
       // still lost. CPU attributes and transforms survive and upload again

@@ -71,9 +71,17 @@ export function makeKit() {
   }
   const mesh = (mat, points, indices) => {
     const geo = new T.BufferGeometry()
-    geo.setAttribute('position', new T.Float32BufferAttribute(points.flat(), 3))
+    const xyz = new Float32Array(points.length * 3)
+    for (let i = 0; i < points.length; i++) {
+      const point = points[i]
+      xyz[3 * i] = point[0]
+      xyz[3 * i + 1] = point[1]
+      xyz[3 * i + 2] = point[2]
+    }
+    geo.setAttribute('position', new T.BufferAttribute(xyz, 3))
     geo.setIndex(indices)
-    geo.computeVertexNormals()
+    // Only mapped parts bypass the final surface and normal pass.
+    if (mat.map) geo.computeVertexNormals()
     return add(geo, mat)
   }
   const patch = (mat, pts) => {
@@ -189,6 +197,52 @@ export function makeKit() {
   return { m, body, mesh, patch, loft, strip, grid, bands, line, oval, box, emblem, section, assembly }
 }
 
+// Expand the indexed triangle stream straight into the combined buffers.
+// Calling toNonIndexed on each source first would hold a full second copy
+// of the body and thousands of temporary geometries until the merge ends.
+function mergeParts(batch) {
+  const layout = batch[0].attributes
+  const names = Object.keys(layout)
+  const compatible = (attributes) => {
+    if (Object.keys(attributes).length !== names.length) return false
+    for (const name of names) {
+      const a = attributes[name], b = layout[name]
+      if (!a || a.isInterleavedBufferAttribute || a.itemSize !== b.itemSize ||
+          a.normalized !== b.normalized || a.array.constructor !== b.array.constructor) return false
+    }
+    return true
+  }
+  let count = 0
+  for (const geometry of batch) {
+    const attributes = geometry.attributes
+    if (Object.keys(geometry.morphAttributes).length || !compatible(attributes)) {
+      return mergeGeometries(batch.map((g) => g.index ? g.toNonIndexed() : g))
+    }
+    count += geometry.index?.count ?? attributes.position.count
+  }
+  const merged = new T.BufferGeometry()
+  for (const name of names) {
+    const { array, itemSize, normalized } = layout[name]
+    const dst = new array.constructor(count * itemSize)
+    let offset = 0
+    for (const geometry of batch) {
+      const src = geometry.attributes[name].array
+      const indices = geometry.index?.array
+      if (!indices) {
+        dst.set(src, offset)
+        offset += src.length
+        continue
+      }
+      for (let i = 0; i < indices.length; i++) {
+        const first = itemSize * indices[i]
+        for (let k = 0; k < itemSize; k++) dst[offset++] = src[first + k]
+      }
+    }
+    merged.setAttribute(name, new T.BufferAttribute(dst, itemSize, normalized))
+  }
+  return merged
+}
+
 // Batch rigid trim pieces once. This keeps GPU work proportional to the
 // number of finishes, even for the mesh grille and light assemblies.
 function batchGroup(body) {
@@ -197,7 +251,10 @@ function batchGroup(body) {
   body.updateMatrixWorld(true)
   for (const obj of body.children) {
     if (!obj.isMesh || obj.material.map) continue
-    obj.geometry.applyMatrix4(obj.matrixWorld)
+    // The final surface regenerates normals in body space. Transforming
+    // primitive normals first would throw away a full pass over the mesh.
+    if (obj.geometry.attributes.tangent) obj.geometry.applyMatrix4(obj.matrixWorld)
+    else obj.geometry.attributes.position.applyMatrix4(obj.matrixWorld)
     finishSurface(obj.geometry, obj.material)
     if (!groups.has(obj.material)) groups.set(obj.material, [])
     if (obj.geometry.userData.fender) {
@@ -205,7 +262,7 @@ function batchGroup(body) {
       fenders.push(obj)
       continue
     }
-    const geo = obj.geometry.index ? obj.geometry.toNonIndexed() : obj.geometry
+    const geo = obj.geometry
     geo.deleteAttribute('uv')
     geo.userData.assembly = obj.userData.assembly
     groups.get(obj.material).push(geo)
@@ -214,27 +271,25 @@ function batchGroup(body) {
   // panels and deliberate creases keep their independent edge normals.
   if (fenders.length) {
     const sheets = mergeGeometries(fenders.map((obj) => obj.geometry))
-    const joined = mergeVertices(sheets, 1e-5)
-    joined.computeVertexNormals()
+    const sheet = mergeVertices(sheets, 1e-5)
+    sheet.computeVertexNormals()
     // Vertex welding smooths shared seams but preserves triangle order.
     // Carry the original sheet boundaries through the final indexed join.
-    const sheet = joined.toNonIndexed()
     sheet.userData.panels = fenders.map(({ geometry, userData }) => ({
       count: geometry.index?.count ?? geometry.attributes.position.count,
       assembly: userData.assembly,
     }))
     groups.get(fenders[0].material).push(sheet)
     sheets.dispose()
-    joined.dispose()
   }
   for (const obj of [...body.children]) {
     if (obj.isMesh && !obj.material.map) {
       body.remove(obj)
-      obj.geometry.dispose()
+      if (obj.geometry.userData.fender) obj.geometry.dispose()
     }
   }
   for (const [mat, batch] of groups) {
-    const finalGeometry = mergeGeometries(batch)
+    const finalGeometry = mergeParts(batch)
     // Preserve part boundaries without adding draw calls to the garage.
     // The inspection view can separate a panel from its glass or hardware
     // even when both use the same finish as the rest of the car.
@@ -245,7 +300,7 @@ function batchGroup(body) {
         for (const { count, assembly } of g.userData.panels)
           pieces.push({ end: (end += count), assembly })
       } else {
-        end += g.attributes.position.count
+        end += g.index?.count ?? g.attributes.position.count
         pieces.push({ end, assembly: g.userData.assembly })
       }
     }

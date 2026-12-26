@@ -474,19 +474,28 @@ main {
   .vehicle-info {
     transition: opacity 0.2s ease;
   }
-  /* Paint the car underneath the title. Fading the cover never moves the controls. */
-  .overview[data-intro='true']::before {
+  /* Release the cover on the first rendered frame, including on fast reloads. */
+  .overview::before {
     content: '';
     position: absolute;
     inset: 0;
     z-index: 2;
+    pointer-events: none;
     background: linear-gradient(#f5f6f7, var(--studio-top) 36%, var(--studio-base));
-    animation: reveal-studio 2.95s ease both;
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 180ms ease-out, visibility 0s 180ms;
+  }
+  .overview[data-intro='true']::before {
+    opacity: 1;
+    visibility: visible;
+    transition: none;
   }
   .overview[data-intro='true'] .vehicle-copy {
-    top: calc(var(--space) / 2);
-    animation: pearl-intro 2.75s ease both;
+    top: min(calc(var(--space) / 2), calc(var(--heading) + var(--stage) + var(--dock-height) - 145px));
+    animation: pearl-intro 240ms ease-out both;
   }
+  .overview[data-intro='false'] .vehicle-copy { transition: none; }
   .overview[data-intro='true'] .vehicle-heading h1 {
     font-size: clamp(46px, 7.2svh, 76px);
   }
@@ -505,12 +514,7 @@ main {
   }
   @keyframes pearl-intro {
     from { opacity: 0; transform: translateY(calc(-50% + 14px)); }
-    18%, 81% { opacity: 1; transform: translateY(-50%); }
-    to { opacity: 0; transform: translateY(calc(-50% - 6px)); }
-  }
-  @keyframes reveal-studio {
-    0%, 81% { opacity: 1; }
-    to { opacity: 0; }
+    to { opacity: 1; transform: translateY(-50%); }
   }
 }
 
