@@ -18,17 +18,30 @@ export function saveGraphics({ preset, adaptive }) {
 
 // Device hints only set the initial ceiling. iOS exposes neither the GPU
 // model nor a reliable memory figure, so use actual frame intervals too.
-export function renderProfile({ mobile, dpr = 1, memory, cores, maxTextureSize }, preset = 'Auto') {
-  const constrained = memory <= 4 || cores <= 4 || maxTextureSize <= 4096
-  const recommended = constrained ? 'Low' : mobile || memory <= 6 ? 'Medium' : 'High'
+export function renderProfile({
+  mobile, dpr = 1, memory, cores, maxTextureSize, iphone = false, shortSide = 0,
+}, preset = 'Auto') {
+  // A browser can limit the core count it exposes. On iPhone a small
+  // count alone, with no RAM reading, isn't a reliable low-memory signal.
+  const limitedMemory = memory > 0 && memory <= 4
+  const limitedTexture = maxTextureSize > 0 && maxTextureSize <= 4096
+  const limitedCores = cores > 0 && cores <= 4 && !(iphone && !memory)
+  const densePhone = mobile && dpr >= 2.5 && maxTextureSize >= 8192 &&
+    ((iphone && shortSide >= 390 && !memory) || (memory >= 8 && cores >= 6))
+  const constrained = limitedMemory || limitedCores || limitedTexture
+  const recommended = constrained ? 'Low' : densePhone ? 'High' : mobile || memory <= 6 ? 'Medium' : 'High'
   const tier = presets.includes(preset) && preset !== 'Auto' ? preset : recommended
   const low = tier === 'Low'
   const medium = tier === 'Medium'
   const ceiling = Math.min(dpr || 1, mobile ? 1.5 : 2)
+  // Selecting High explicitly opts into a sharper Park canvas on capable
+  // phones. Auto, Drive and inspection retain their original mobile caps.
+  const sharpPark = preset === 'High' && densePhone && !constrained
   return {
     tier,
     recommended,
     mobile,
+    parkDpr: sharpPark ? Math.min(dpr, 3) : null,
     ceiling: Math.min(ceiling, low || medium ? 1.5 : 2),
     antialias: !low && !(mobile && dpr > 1),
     pixels: low ? 850000 : medium ? 1500000 : 3600000,
@@ -44,6 +57,8 @@ export function deviceProfile(preset, maxTextureSize) {
     (navigator.maxTouchPoints > 0 && matchMedia('(pointer: coarse)').matches)
   return renderProfile({
     mobile,
+    iphone: /iPhone/i.test(navigator.userAgent),
+    shortSide: Math.min(window.screen.width, window.screen.height),
     dpr: window.devicePixelRatio,
     memory: navigator.deviceMemory,
     cores: navigator.hardwareConcurrency,
@@ -53,21 +68,24 @@ export function deviceProfile(preset, maxTextureSize) {
 
 // Keep separate histories. A crowded highway should not reduce the resolution
 // of a parked inspection. Never feed the idle timer or a tab resume into this.
-export function resolution(profile) {
+export function resolution(profile, park = false) {
   let slow = 0, fast = 0, tenths = 10
+  const highPhone = park && profile.mobile && profile.tier === 'High'
+  const sharp = highPhone && profile.parkDpr
   function size(width, height, elapsed, driving = false, orbit = false, adaptive = true) {
-    const budget = driving ? Math.min(1900000, profile.pixels) : profile.pixels
-    const max = Math.min(profile.ceiling, driving ? 1.5 : 2,
-      Math.sqrt(budget / Math.max(1, width * height)))
+    const area = Math.max(1, width * height)
+    const budget = driving ? Math.min(1900000, profile.pixels) : sharp ? 2000000 : profile.pixels
+    const ceiling = driving ? Math.min(profile.ceiling, 1.5) : sharp || profile.ceiling
+    const max = Math.min(ceiling, Math.sqrt(budget / area))
     size.ceiling = max
     if (!adaptive) return max
     // An input burst can be shorter than a sustained performance sample.
     // Use the motion budget even on the first frame or after a pause.
-    const limit = orbit ? Math.min(max, profile.orbitDpr,
-      Math.sqrt(profile.orbitPixels / Math.max(1, width * height))) : max
+    const limit = orbit && !highPhone ? Math.min(max, profile.orbitDpr,
+      Math.sqrt(profile.orbitPixels / area)) : max
     if (elapsed > 0) {
       slow = elapsed > 0.038 ? slow + 1 : Math.max(0, slow - 2)
-      fast = elapsed < 0.022 ? fast + 1 : 0
+      fast = elapsed < (sharp ? 0.034 : 0.022) ? fast + 1 : 0
       if (slow >= 18 || fast >= 150) {
         tenths = Math.max(6, Math.min(10, tenths + (slow >= 18 ? -2 : 1)))
         slow = fast = 0
@@ -77,7 +95,10 @@ export function resolution(profile) {
       slow = fast = 0
       if (!orbit) return max
     }
-    return Math.min(limit, Math.max(orbit ? 0.75 : 0.8, tenths * limit / 10))
+    // Auto-spin can run indefinitely. Never let a High phone sit at the
+    // Low motion resolution just because the camera hasn't come to rest.
+    const floor = highPhone ? (sharp ? 2 : 1.5) : orbit ? 0.75 : 0.8
+    return Math.min(limit, Math.max(floor, tenths * limit / 10))
   }
   return size
 }

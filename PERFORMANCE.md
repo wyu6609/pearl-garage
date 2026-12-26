@@ -6,7 +6,9 @@ In Park, open **Controls > Graphics**. **Auto** follows the recommended tier. Ch
 
 ## Park orbit
 
-Auto recommends Low with up to four logical cores, up to 4 GB of reported memory, or a maximum texture dimension of 4096 or less. Remaining mobile devices and computers reporting up to 6 GB get Medium. Other devices get High. Browsers can omit or round these values.
+Auto prioritizes Low for devices reporting up to 4 GB of memory or a maximum texture dimension of 4096 or less. Four or fewer logical cores also suggest Low, except on iPhones with no memory reading. A core count alone can be misleading there. High-density phones with sufficient texture support can qualify for High. These are estimates of device capability. The viewer does not identify an exact phone model.
+
+On eligible phones, explicitly selecting **High** lets Park render at up to 3×, bounded by 2 million pixels. Adaptive resolution can reduce this to 2× during sustained slow frames, or lower if the pixel budget requires it. **Auto** retains the 1.5× mobile ceiling even when it recommends High. For both options, High in Park avoids the aggressive Low motion reductions. Drive and the exploded view keep their separate budgets.
 
 - Adaptive resolution caps the moving image immediately on Low and Medium. It keeps the same budget across short gaps in drag, keyboard, pinch and wheel input. A settled view returns to its normal pixel budget. Disable this option for fixed resolution and full geometry.
 - Low can reuse the original vertex buffers with a shorter triangle index during a distant orbit. A projection check limits the reduction to fine features. The full index remains in use for interactions, still images, mirrors, close-ups, open panels and Explode.
@@ -49,7 +51,7 @@ For a separate auto-spin check, I enabled rotation on the same software renderer
 
 ## What changes with the device
 
-- The DPR ceiling is 1.5 on mobile and 2 on desktop. Each mode maintains its own timing history. Sustained slow motion reduces render resolution. A settled view returns to its pixel budget. High-DPR phones run without MSAA, so fine edges can look less smooth.
+- The standard DPR ceiling is 1.5 on mobile and 2 on desktop, with the manual High exception in Park described above. Each mode maintains its own timing history. A settled view returns to its pixel budget. High-DPR phones run without MSAA.
 - Low and Medium reduce the resolution of secondary cameras, rain and exhaust counts, and distant detail. Close cargo views restore the detailed animals. The model keeps the original mechanical part positions, seams and face order. The stock overview uses indexed geometry and instanced wheels. Hinged details regain independent draws when panels move.
 - Pearl uses painted contact shadows and environment lighting. The renderer allocates no shadow maps. Inspection keeps the original camera framing and uses rigid transforms when all vertices travel together. Parts with independent motion retain per-vertex displacements.
 - The garage defers inspection, Free Drive and road scene modules until requested. Auto Drive prepares approaching districts, then drops resources that no active district uses. Each teardown protects shared attributes, materials and textures. WebGL recovery rebuilds the lighting and mirror captures.

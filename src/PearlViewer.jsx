@@ -2435,10 +2435,11 @@ function CameraButton({ controls, onCapture }) {
 }
 
 function GraphicsControls({ value, onChange }) {
+  const active = value.preset === 'Auto' ? value.recommended : value.preset
   return (
     <div className="graphics-settings" role="group" aria-label="Graphics settings">
       <div className="graphics-label">
-        <strong>Graphics</strong>
+        <strong>Graphics · {active}</strong>
         <span>Recommended · {value.recommended}</span>
       </div>
       <div className="graphics-presets" role="group" aria-label="Graphics quality">

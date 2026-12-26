@@ -248,7 +248,7 @@ export function* buildScene(canvas) {
     highway,
     walker,
     shadow
-  let studioRatio = resolution(profile)
+  let studioRatio = resolution(profile, true)
   let driveRatio = resolution(profile)
   let inspectionRatio = resolution(profile)
   function setGraphics(next) {
@@ -257,7 +257,7 @@ export function* buildScene(canvas) {
       saveGraphics(next)
       const previous = profile
       profile = deviceProfile(next.preset, renderer.capabilities.maxTextureSize)
-      studioRatio = resolution(profile)
+      studioRatio = resolution(profile, true)
       driveRatio = resolution(profile)
       inspectionRatio = resolution(profile)
       if (previous.tier !== profile.tier) {

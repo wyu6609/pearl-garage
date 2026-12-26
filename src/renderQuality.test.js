@@ -2,6 +2,60 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { renderProfile, resolution } from './renderQuality.js'
 
+const phoneHints = {
+  mobile: true, iphone: true, dpr: 3, shortSide: 440, cores: 4, maxTextureSize: 8192,
+}
+
+test('Auto weighs high-density phone capabilities without trusting a core count alone', () => {
+  for (const cores of [2, 4, 6, undefined]) {
+    const phone = renderProfile({ ...phoneHints, cores })
+    assert.equal(phone.tier, 'High')
+    assert.equal(phone.antialias, false)
+    assert.equal(renderProfile({ ...phoneHints, cores }, 'Low').tier, 'Low')
+  }
+  assert.equal(renderProfile({ ...phoneHints, memory: 3 }).tier, 'Low')
+  assert.equal(renderProfile({ ...phoneHints, maxTextureSize: 4096 }).tier, 'Low')
+  assert.equal(renderProfile({ ...phoneHints, shortSide: 375 }).tier, 'Medium')
+  assert.equal(renderProfile({ ...phoneHints, iphone: false }).tier, 'Low')
+  assert.equal(renderProfile({ ...phoneHints, iphone: false, cores: 8, memory: 8 }).tier, 'High')
+  assert.equal(renderProfile({ mobile: true, dpr: 2, cores: 8, memory: 3, maxTextureSize: 8192 }).tier, 'Low')
+})
+
+test('High on a dense phone keeps the sharper canvas in Park alone', () => {
+  const profile = renderProfile(phoneHints, 'High')
+  const park = resolution(profile, true)
+  const inspect = resolution(profile)
+  const road = resolution(profile)
+  assert.equal(park(440, 484, 0), 3)
+  assert.equal(park(440, 484, 0, false, true), 3)
+  for (let i = 0; i < 60; i++) park(440, 484, 0.05, false, true)
+  assert.equal(park(440, 484, 0.05, false, true), 2)
+  assert.equal(park(440, 484, 0.05, false, true, false), 3)
+  assert.equal(park(440, 484, 0), 3)
+  for (let i = 0; i < 600; i++) park(440, 484, 1 / 30, false, true)
+  assert.equal(park(440, 484, 1 / 30, false, true), 3)
+  for (const [w, h] of [[440, 956], [956, 440], [1024, 1366]]) {
+    for (const adaptive of [false, true]) {
+      const dpr = park(w, h, 0.05, false, true, adaptive)
+      assert.ok(w * h * dpr ** 2 <= 2000001)
+    }
+  }
+  assert.equal(inspect(440, 756, 0), 1.5)
+  assert.equal(road(440, 956, 0, true), 1.5)
+})
+
+test('High auto-rotation never drops below the normal phone limit on Auto or capped devices', () => {
+  for (const profile of [
+    renderProfile(phoneHints),
+    renderProfile({ ...phoneHints, memory: 3 }, 'High'),
+    renderProfile({ ...phoneHints, maxTextureSize: 4096 }, 'High'),
+  ]) {
+    const size = resolution(profile, true)
+    assert.equal(size(440, 484, 0), 1.5)
+    for (let i = 0; i < 75; i++) assert.equal(size(440, 484, 0.06, false, true), 1.5)
+  }
+})
+
 test('overrides keep the hardware recommendation and safe phone ceiling', () => {
   const phone = { dpr: 3, mobile: true, cores: 8, memory: 3 }
   for (const tier of ['Low', 'Medium', 'High']) {
