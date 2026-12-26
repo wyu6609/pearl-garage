@@ -6,6 +6,7 @@ import { sideLampTip, smokedOptics } from './rearLamps.js'
 import { addWheelLiners } from './wheelLiners.js'
 import { addCabin } from './cabin'
 import { addEngine } from './engine'
+import { addHood, headerEdge } from './hood.js'
 import { addDashboard } from './dashboard'
 import { addSeats } from './seats'
 import { addInterior } from './interior'
@@ -126,6 +127,7 @@ function shell(k, deferEngine) {
   const row = (f, w, y) => samples(54, (u) => [f(y, (2 * u - 1) * w), y, (2 * u - 1) * w])
   const cap = (f, w, ys, split) => {
     const rows = ys.map((y) => row(f, w, y))
+    if (f === front) rows[rows.length - 1] = headerEdge(front)
     const panel = (material, a, b) => {
       strip(material, a, b).userData.assembly = 'inspectionBacking'
     }
@@ -248,48 +250,7 @@ function shell(k, deferEngine) {
       strip(m.paint, rim(0.004, 0.0019), rim(0.011, 0))
     }
   }
-  // Crown and pressed ridges of the bonnet.
-  const hood = (u, t) => {
-    const w = Math.abs(u),
-      c = cowl(u)
-    // Leave a recessed wiper channel between the rolled hood edge and
-    // the glass. Taper the channel to zero at the base of each A-pillar.
-    const channel = 0.032 * clamp((1 - w) / 0.235)
-    const x = mix(front(1.047, 0.82 * u), c[0] - channel, t)
-    const along = mix(nose, -0.96, t)
-    const z = sill(along) * u
-    // A shallow central dish opens into two broad shoulders. Both folds run
-    // continuously from the grille to the cowl and widen towards the glass.
-    const arc = 4 * t * (1 - t)
-    const crest = mix(0.555, 0.695, t)
-    const rise = clamp(1 + (w - crest) / 0.194)
-    const shoulder = rise * rise * (3 - 2 * rise)
-    const crown = arc * (0.017 - 0.008 * w * w + 0.036 * shoulder)
-    // Roll the outer wings into the wheel shoulders. The movable hood and
-    // its fixed neighbours share the same profile on both sides of the gap.
-    const roll = clamp((w - crest) / (1 - crest)) ** 2
-    const edge = belt(along) - mix(1.047, 1.16, t)
-    const y = mix(1.047, c[1], t) + mix(crown, edge, roll)
-    return [x, y, z]
-  }
-  // Split the fenders from the moving bonnet on the two pressed seams.
-  for (const sign of [-1, 1]) {
-    grid(m.paint, 18, 24, (i, t) => hood(sign * mix(0.765, 1, i), t))
-  }
-  k.section('hood', () => {
-    grid(m.paint, 116, 24, (i, t) => hood((i * 2 - 1) * 0.765, t))
-    line(
-      m.seam,
-      samples(60, (t) => hood((t * 2 - 1) * 0.765, 0)),
-      0.003,
-    )
-    for (const s of [-1, 1])
-      line(
-        m.seam,
-        samples(48, (t) => hood(s * 0.765, t)),
-        0.002,
-      )
-  })
+  const hood = addHood(k)
   return addEngine(k, hood, { deferEngine })
 }
 export function makePearl(options) {

@@ -1,23 +1,26 @@
 import { CatmullRomCurve3, Group, Vector3 } from 'three'
 import { batchParts, makeKit, mix, samples } from './parts.js'
 import { panels } from '../inspection.js'
+import { hoodPoint, hoodRows, hoodSegments, openingPoint } from './hood.js'
 
 // The bonnet skin and its rolled edge share the same coordinates. The acoustic
 // blanket follows the stamping and has its own rounded perimeter and fasteners.
 function bonnet(kit, hood) {
   const { m, grid, strip, line } = kit
-  const point = (u, t, depth = 0) => {
-    const [x, y, z] = hood(u * 0.765, t)
-    return [x, y - depth, z]
-  }
-  const across = (v, d) => samples(52, (t) => point(2 * t - 1, v, d))
-  const along = (s, d) => samples(24, (t) => point(s, t, d))
+  const point = (u, t, depth) => hoodPoint(hood, u, t, depth)
+  const across = (v, d, width = 1) => samples(52, (t) => point((2 * t - 1) * width, v, d))
   const [pivotX, pivotY] = panels.hood.pivot
   const hinge = (side) => [pivotX, pivotY, side * 0.55]
   kit.section('hood', () => {
-    grid(m.paint, 52, 24, (u, t) => point(2 * u - 1, t, 0.013))
-    for (const v of [0, 1]) strip(m.paint, across(v, 0), across(v, 0.013))
-    for (const side of [-1, 1]) strip(m.paint, along(side, 0), along(side, 0.013))
+    // Stitch the 13 mm hem to the same stations as both skins. The dark
+    // reveal is on the vertical edge, not a tube straddling two panels.
+    grid(m.paint, hoodSegments, hoodRows, (u, t) => point(2 * u - 1, t, 0.013))
+    const hem = (edge) => {
+      strip(m.seam, edge(0), edge(0.006))
+      strip(m.paint, edge(0.006), edge(0.013))
+    }
+    for (const v of [0, 1]) hem((d) => samples(hoodSegments, (u) => point(2 * u - 1, v, d)))
+    for (const side of [-1, 1]) hem((d) => samples(hoodRows, (t) => point(side, t, d)))
     const felt = (a, b, d, scale = 1) => {
       const t = (b - 0.5) * 0.64 * scale
       const width = 0.825 - 0.09 * Math.pow(t / 0.32, 10)
@@ -52,12 +55,12 @@ function bonnet(kit, hood) {
       // cowl so they stay joined when the hood rises for the lamp install.
       line(m.gunmetal, [
         point(0.87 * s, 0.87, 0.012),
-        point(0.87 * s, 0.95, 0.039),
-        [-1.065, 1.112, s * 0.55],
+        point(0.87 * s, 0.95, 0.024),
+        [-1.085, 1.146, s * 0.55],
         hinge(s),
       ], 0.008)
     }
-    line(m.black, across(0.027, 0.016), 0.006)
+    line(m.black, across(0.027, 0.016, 0.94), 0.006)
     line(
       m.gunmetal,
       [
@@ -73,22 +76,30 @@ function bonnet(kit, hood) {
   // Fixed return flanges and rubber weather seals. Close the gap between
   // the headlight housings, inner wings and the upper radiator crossmember.
   for (const s of [-1, 1]) {
-    const rail = (d, k) => samples(24, (t) => point(s * k, t, d))
-    strip(m.paint, rail(0.002, 1), rail(0.032, 0.986))
+    const rail = (d, k) => samples(hoodRows, (t) => point(s * k, t, d))
+    const flange = (d) => samples(hoodRows, (t) => openingPoint(hood, s, t, d))
+    strip(m.seam, flange(0), flange(0.021))
+    strip(m.seam, flange(0.021), rail(0.032, 0.986))
     strip(m.paint, rail(0.032, 0.986), rail(0.036, 0.9))
-    strip(m.dark, rail(0.036, 0.9), rail(0.22, 0.885))
+    // Step above the back of the headlamp bowl and its wiring before
+    // dropping to the deep inner wing behind the lamp.
+    const liner = rail(0.22, 0.885).map(([x, y, z]) => [x, x < -1.85 ? 1.012 : y, z])
+    strip(m.dark, rail(0.036, 0.9), liner)
     line(m.black, rail(0.027, 0.975), 0.007)
     line(m.gunmetal, [point(0.87 * s, 0.91, 0.097), [-1.06, 1.097, s * 0.537], hinge(s)], 0.009)
   }
   // The sight shield above the grille unclips separately from the metal
   // radiator tie bar. Leave a return at each end beside the headlamp loom.
   const trim = makeKit(), pins = makeKit()
-  const lip = across(0.078, 0.043), edge = across(0, 0.002)
-  trim.strip(m.dark, edge, lip)
+  const header = (d) => samples(hoodSegments, (u) => openingPoint(hood, 2 * u - 1, 0, d))
+  strip(m.seam, header(0), header(0.021))
+  trim.strip(m.dark, header(0.021), samples(hoodSegments, (u) => point(2 * u - 1, 0.078, 0.043)))
+  const lip = across(0.078, 0.043)
   trim.strip(m.black, lip.slice(11, 42), across(0.078, 0.19).slice(11, 42))
-  trim.line(m.black, across(0.018, 0.024), 0.009)
+  trim.line(m.black, across(0.018, 0.034, 0.94), 0.009)
   for (const i of [5, 13, 19, 33, 39, 47]) {
-    const p = new Vector3(...lip[i]).lerp(new Vector3(...edge[i]), 0.42)
+    const seat = openingPoint(hood, 2 * i / (lip.length - 1) - 1, 0, 0.021)
+    const p = new Vector3(...lip[i]).lerp(new Vector3(...seat), 0.42)
     pins.line(m.black, [p.toArray(), [p.x, p.y + 0.005, p.z]], 0.009)
     pins.oval(m.dark, [p.x, p.y + 0.005, p.z], [0.008, 0.002, 0.008])
   }
@@ -215,7 +226,7 @@ function buildBay(kit, hood) {
     }
     bolt(s * 497, 753, 1022, 10)
     for (const t of [0.145, 0.31, 0.56, 0.748]) {
-      const [x, y, z] = hood(0.765 * 0.929 * s, t)
+      const [x, y, z] = hoodPoint(hood, 0.929 * s, t)
       bolt(z * 1000, (x + 2.15) * 1000, 1000 * y - 34, 6)
     }
   }
