@@ -1,4 +1,4 @@
-import { MathUtils } from 'three'
+import { MathUtils, Quaternion } from 'three'
 import { drivingSpan, seatedEye } from './sightlines.js'
 
 export const cabinAngles = [0, -0.272]
@@ -6,6 +6,7 @@ export const cabinAngles = [0, -0.272]
 // As the car comes to rest, include the lever until the right hand is
 // back on the wheel. Keep the near plane clear of the driver's sleeves.
 const compactEye = seatedEye.clone()
+const rotation = new Quaternion()
 compactEye.x += 0.07
 compactEye.z -= 0.018
 
@@ -18,7 +19,7 @@ export function frameParkingShift(camera, t) {
   const span = compact
     ? MathUtils.clamp(0.79 / aspect, 1.17, 1.66)
     : Math.max(1.2, 2.16 / aspect)
-  const rotation = camera.quaternion.clone()
+  rotation.copy(camera.quaternion)
   camera.position.lerp(compact ? compactEye : seatedEye, t)
   camera.near = MathUtils.lerp(camera.near, compact ? 0.13 : 0.024, t)
   const { x, y, z } = camera.position

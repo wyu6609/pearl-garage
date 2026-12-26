@@ -90,7 +90,7 @@ export function mirrorGlass(side) {
   return glass
 }
 
-export function createMirrors(body, scene, renderer) {
+export function createMirrors(body, scene, renderer, scale = 1) {
   const camera = new T.PerspectiveCamera(
     T.MathUtils.radToDeg(2 * Math.atan(halfHeight)),
     aspect,
@@ -103,7 +103,7 @@ export function createMirrors(body, scene, renderer) {
   body.traverse((mesh) => {
     if (mesh.material?.name !== 'rear-facing-mirror') return
     const { center, reflection, wing } = mesh.material.uniforms
-    const target = wing.value ? mirrorTarget(832, 576) : mirrorTarget(1280, 512)
+    const target = wing.value ? mirrorTarget(832 * scale, 576 * scale) : mirrorTarget(1280 * scale, 512 * scale)
     reflection.value = target.texture
     mirrors.push({ mesh, center: center.value, target, wing: wing.value })
   })
@@ -212,19 +212,28 @@ export function createMirrors(body, scene, renderer) {
     }
     return null
   }
+  function releasePractice() {
+    if (!practice) return
+    setRoad(null)
+    for (const m of mirrors) {
+      m.practice.dispose()
+      m.practice = null
+    }
+    practice = null
+  }
   return {
     update,
     invalidate() {
       for (const mirror of mirrors) mirror.pose = undefined
+      if (practice) practice.time = -1
     },
     setRoad,
     practiceView,
+    releasePractice,
     sideAt,
     dispose() {
-      for (const m of mirrors) {
-        m.target.dispose()
-        m.practice?.dispose()
-      }
+      releasePractice()
+      for (const m of mirrors) m.target.dispose()
     },
   }
 }

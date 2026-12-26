@@ -117,12 +117,12 @@ function makeGuides() {
   return { texture, draw }
 }
 
-export function makeRearCamera(renderer, scene, body, tablet, grid) {
+export function makeRearCamera(renderer, scene, body, tablet, grid, scale = 1) {
   const home = tablet.material
   const lens = backupLens()
   const mount = lens.matrix.clone()
   const projection = new T.Matrix4()
-  const target = new T.WebGLRenderTarget(w, h, { colorSpace: T.SRGBColorSpace })
+  const target = new T.WebGLRenderTarget(w * scale, h * scale, { colorSpace: T.SRGBColorSpace })
   const guides = makeGuides()
   const background = new T.Color(0xb0b5ba)
   const monitor = new T.ShaderMaterial({

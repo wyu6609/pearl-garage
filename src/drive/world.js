@@ -2,27 +2,22 @@ import * as T from 'three'
 import { makeBoarding } from '../model/boarding.js'
 import { arrivalCamera } from './arrivalCamera.js'
 import { roadMix } from './entrance.js'
-import { cabinCamera, frameParkingShift, pedalCamera } from '../model/driverCamera'
+import { cabinCamera, frameParkingShift, pedalCamera } from '../model/driverCamera.js'
 import { frameMirror, mirrorSize, mirrorTarget, mirrorWindow } from '../model/mirrorCapture.js'
 import { mirrorCenter, mirrorSpan } from '../model/sightlines.js'
-import { makeHorizon } from './horizon'
+import { makeHorizon } from './horizon.js'
 import { atmosphere } from './atmosphere.js'
 import { makeRain } from './rain.js'
-import { makeRoad } from './road'
-import { makeWoodland } from './woodland'
-import { makeCity } from './city.js'
-import { makeStreetLife } from './streetLife.js'
-import { makeSuburb } from './suburb.js'
-import { makeWaterfront } from './waterfront.js'
-import { makeHollandTunnel } from './holland.js'
-import { makeJerseyCity } from './jersey.js'
+import { disposeTree } from '../model/renderResources.js'
+import { makeRoad } from './road.js'
+import { makeWoodland } from './woodland.js'
+import { makeScenery } from './scenicZones.js'
 import {
   routeLength,
   approachLength,
   harborStart,
   libertyAt,
   downtownAt,
-  narrowsAt,
   narrowsEnd,
   bridgeAt,
   coneyAt,
@@ -35,20 +30,9 @@ import {
   walkAt,
   turnAt,
 } from './route.js'
-import { makeNarrows } from './narrows.js'
-import { makeConeyIsland } from './coney.js'
-import { makeParkway } from './parkway.js'
-import { makeCentralPark } from './centralPark.js'
-import { makeHudsonWalk } from './hudsonWalk.js'
-import { makeTurnBlocks } from './turnBlocks.js'
-import { makeTurnSignals } from './turnSignals.js'
-import { makeShore } from './shore.js'
-import { makePort } from './port.js'
-import { makeMeadows } from './meadows.js'
-import { makePalisades } from './palisades.js'
-import { cityAt, suburbsAt, avenueZ, tourStation, tunnelAt, jerseyAt } from './tour.js'
-import { makeTraffic } from './traffic'
-import { createDriveAudio } from './audio'
+import { tourStation, tunnelAt, jerseyAt } from './tour.js'
+import { makeTraffic } from './traffic.js'
+import { createDriveAudio } from './audio.js'
 
 const up = new T.Vector3(0, 1, 0)
 const smooth = T.MathUtils.smoothstep
@@ -199,7 +183,7 @@ function driveCamera(camera, cabin, a, e, zoom, drive, rack = false, roof = fals
 
 // A separate depth-sharing pass keeps the studio shaders and lighting intact.
 // Highway content is loaded only when Drive is requested.
-export function createHighway(environment) {
+export function createHighway(environment, { mirrorScale = 1, particles = 1 } = {}) {
   const world = new T.Scene()
   // Multiply the highway pass by its reveal fraction (including alpha).
   // The studio backdrop shows through while Pearl stays fully opaque.
@@ -224,51 +208,10 @@ export function createHighway(environment) {
   world.add(fade)
   const road = makeRoad(),
     trees = makeWoodland(),
-    traffic = makeTraffic()
-  const city = makeCity()
-  const suburbs = makeSuburb(trees.nursery)
-  const waterfront = makeWaterfront()
-  const tunnel = makeHollandTunnel()
-  const jersey = makeJerseyCity()
-  world.add(city.group, suburbs.group, waterfront.group, tunnel, jersey.group)
-  const signals = makeTurnSignals()
-  const streetLife = makeStreetLife()
-  world.add(streetLife.group)
-  const scenic = [
-    [makeNarrows(), narrowsAt, 910, false, 525],
-    [makeConeyIsland(), coneyAt, 800],
-    [makeParkway(trees.nursery), parkwayAt, 2450],
-    [makeCentralPark(trees.nursery), centralAt, 1200, true],
-    [makeHudsonWalk(trees.nursery), walkAt, 1160, true],
-    [makeTurnBlocks(trees.nursery), turnAt, 1000, true],
-    [makeShore(trees.nursery), shoreAt, 2450],
-    [makePort(trees.nursery), portAt, 2300],
-    [makeMeadows(trees.nursery), meadowsAt, 2450],
-    [makePalisades(trees.nursery), palisadesAt, 3400],
-  ]
-  world.add(signals.group, ...scenic.map(([scene]) => scene.group))
-  function scenery(lap, s, drive) {
-    for (const [scene, start, length, street, reach = 350] of scenic) {
-      const local = (street ? s : lap) - start
-      scene.group.visible = local > -reach && local < length + reach
-      if (!scene.group.visible) continue
-      scene.group.position.set(local, 0, (street ? avenueZ : 0) - drive.offset)
-      scene.update(local, drive.conditions, drive.elapsed, drive.reduced)
-    }
-    signals.group.visible = s > turnAt + 210 && s < turnAt + 790
-    if (signals.group.visible) {
-      signals.group.position.set(s - turnAt, 0, avenueZ - drive.offset)
-      signals.update(s - turnAt, drive)
-    }
-  }
-  function district(scene, s, drive) {
-    scene.group.visible = s > -270 && s < 670
-    if (!scene.group.visible) return
-    scene.group.position.set(s, 0, avenueZ - drive.offset)
-    scene.update(s, drive.conditions, drive.elapsed, drive.intersection)
-  }
+    traffic = makeTraffic(particles < 1)
+  const scenery = makeScenery(world, trees.nursery)
   const sky = makeHorizon()
-  const rain = makeRain()
+  const rain = makeRain(particles)
   const lighting = atmosphere(world, sky, road.poles)
   world.environment = environment
   world.add(sky, road.group, trees.group, traffic.group, rain.mesh)
@@ -304,7 +247,8 @@ export function createHighway(environment) {
       const close =
         seated && (drive.mirror === side || (drive.mirror == null && camera.zoom > 1.65))
       const crop = mirrorWindow(side, seated)
-      const [width, height] = mirrorSize(side, close, viewportWidth)
+      const [w, h] = mirrorSize(side, close, viewportWidth)
+      const width = w * mirrorScale, height = h * mirrorScale
       // A zoom or camera change must refresh immediately even while paused.
       const age = drive.elapsed - lastTime
       if (
@@ -389,6 +333,7 @@ export function createHighway(environment) {
     }
     traffic.update(drive, camera, conditions)
     rain.update(drive, camera.userData.viewportHeight * camera.aspect < 680)
+    scenery.update(lap, s, drive, conditions)
     // The footwell fills the frame. Continue the trip and audio but skip
     // both highway render passes and the mirror target while it is selected.
     if (drive.preset === 'pedals') {
@@ -397,18 +342,6 @@ export function createHighway(environment) {
       return null
     }
     road.update(distance, drive.offset, conditions, drive.yaw, drive.braking)
-    scenery(lap, s, drive)
-    streetLife.update(lap, s, drive)
-    waterfront.update(lap, drive.offset, conditions, drive.elapsed)
-    district(city, s - cityAt, drive)
-    district(suburbs, s - suburbsAt, drive)
-    tunnel.visible = s > tunnelAt - 265 && s < jerseyAt + 265
-    if (tunnel.visible) tunnel.position.set(s - tunnelAt, 0, avenueZ - drive.offset)
-    jersey.group.visible = s > jerseyAt - 265 && s < walkAt + 265
-    if (jersey.group.visible) {
-      jersey.group.position.set(s - jerseyAt, 0, avenueZ - drive.offset)
-      jersey.update(drive.conditions)
-    }
     trees.group.position.z = -drive.offset
     trees.update(distance, drive.conditions)
     if (cabin) updateMirrors(renderer, camera, drive)
@@ -418,24 +351,25 @@ export function createHighway(environment) {
     if (cabin || drive.intro) renderer.clearDepth()
     return cabin ? textures : null
   }
-  function dispose() {
+  function releaseContext() {
+    scenery.cancel()
     for (const mirror of mirrors) mirror.target?.dispose()
-    const resources = new Set()
-    world.traverse((obj) => {
-      if (!obj.isMesh) return
-      if (obj.isInstancedMesh) resources.add(obj)
-      resources.add(obj.geometry)
-      resources.add(obj.material)
-      if (obj.material.map) resources.add(obj.material.map)
-    })
-    for (const item of resources) item.dispose()
+    disposeTree(world)
   }
   return {
     draw,
     driveCamera,
     lightVehicle: lighting.vehicle,
+    restoreContext(environment) {
+      world.environment = environment
+      for (const mirror of mirrors) mirror.lastTime = -Infinity
+    },
     makeBoarding,
-    dispose,
+    releaseContext,
+    dispose() {
+      releaseContext()
+      scenery.clear()
+    },
     createAudio: createDriveAudio,
   }
 }

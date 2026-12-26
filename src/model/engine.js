@@ -1,4 +1,4 @@
-import { CatmullRomCurve3, Vector3 } from 'three'
+import { CatmullRomCurve3, Group, Vector3 } from 'three'
 import { batchParts, makeKit, mix, samples } from './parts.js'
 import { panels } from '../inspection.js'
 
@@ -113,14 +113,27 @@ function bonnet(kit, hood) {
   line(m.dark, across(0.875, 0.045), 0.011)
 }
 
-export function addEngine(exterior, hood) {
+export function addEngine(exterior, hood, { deferEngine = false } = {}) {
   bonnet(exterior, hood)
-  // Keep the engine in a separate batch to skip hidden components while driving the exterior view.
-  const kit = makeKit()
-  buildBay(kit, hood)
-  const bay = batchParts(kit.body)
+  // Rigging, damage and inspection retain this same group from the first frame.
+  const bay = new Group()
   bay.name = 'engine-bay'
   exterior.body.add(bay)
+  const paint = exterior.m.paint
+  let built = false
+  function ensureEngine() {
+    if (built) return bay
+    const kit = makeKit()
+    // The paint controller already registered the exterior finish during startup.
+    if (deferEngine) kit.m.paint = paint
+    buildBay(kit, hood)
+    // Batch off the vehicle so its current tilt and lift never bake into the vertices.
+    bay.add(...batchParts(kit.body).children)
+    built = true
+    return bay
+  }
+  if (!deferEngine) ensureEngine()
+  return ensureEngine
 }
 
 function buildBay(kit, hood) {

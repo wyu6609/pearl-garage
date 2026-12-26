@@ -17,6 +17,9 @@ const sections = [
   ['health', 'Vehicle health', 'Health', HeartPulse],
   ['recall', 'Recall & coverage', 'Recall', ShieldCheck],
 ]
+function viewerPath(route) {
+  return routePath(route) + (new URLSearchParams(location.search).get('debug') === '1' ? '?debug=1' : '')
+}
 function readRoute() {
   const { route } = parseRoute(location)
   const path = routePath(route)
@@ -35,7 +38,7 @@ function today() {
 function Header({ section, add, navigate }) {
   function link(id) {
     return {
-      href: routePath(id),
+      href: viewerPath(id),
       onClick(event) {
         if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
         event.preventDefault()
@@ -103,14 +106,15 @@ function App() {
   }
   function navigate(next) {
     if (next !== route) {
-      history.pushState({ inspectionFromGarage: next === 'exploded' }, '', routePath(next))
+      history.pushState({ inspectionFromGarage: next === 'exploded' }, '', viewerPath(next))
     }
     syncRoute()
   }
-  function exitInspection() {
+  function exitInspection(reason) {
+    if (reason === 'loadError') message('Exploded view could not load. Refresh to try again.')
     if (history.state?.inspectionFromGarage) return history.back()
     // Direct links have no in-app page behind them.
-    history.replaceState(null, '', routePath('overview'))
+    history.replaceState(null, '', viewerPath('overview'))
     syncRoute()
   }
   useEffect(() => {
@@ -244,7 +248,7 @@ function App() {
       </main>
       {toast && (
         <div role="status" className="toast">
-          {toast.startsWith('Storage') ? <AlertCircle size={18} /> : <Check size={18} />}
+          {/^(Storage|Exploded view)/.test(toast) ? <AlertCircle size={18} /> : <Check size={18} />}
           {toast}
         </div>
       )}

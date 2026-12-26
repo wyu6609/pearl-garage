@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { Box3, Color, Group, Ray, Vector3 } from 'three'
 import { addTripCargo } from './tripCargo.js'
 import { makeKennels } from './kennels.js'
+import { disposeTree } from './renderResources.js'
 
 test('two compact carriers fit across each tier with clearance on both sides', () => {
   const { root, beds } = makeKennels()
@@ -92,4 +93,53 @@ test('four individual cats stay clear of their carrier walls and each gate can b
       assert.equal(cargo.pick(new Ray(new Vector3(3, y, z), new Vector3(-1, 0, 0))), -1)
     }
   }
+})
+
+test('distant cargo loads detail once, keeps the same focus and releases both levels', () => {
+  const car = new Group()
+  const cargo = addTripCargo(car, { distant: true })
+  const bed = car.getObjectByName('Carrier bed 1')
+  const state = { time: 2.15, mouths: [1, 0, 0.4, 0], panic: 0.93, index: 0, focus: 1 }
+  const center = cargo.update(state).center.clone()
+  const ray = new Ray(center.clone().add(new Vector3(1, 0, 0)), new Vector3(-1, 0, 0))
+  assert.equal(cargo.pick(ray), 0)
+  assert.equal(bed.children.length, 1)
+  const compact = bed.children[0]
+  const skins = car.getObjectsByProperty('isSkinnedMesh', true)
+  assert.equal(skins.length, 4)
+  for (const mesh of skins) {
+    assert.ok(mesh.geometry.index.count / 3 < 3000)
+    assert.equal(mesh.material.map, null)
+    mesh.skeleton.computeBoneTexture()
+  }
+  const farHead = compact.getObjectByName('Head and whiskers')
+  const pose = farHead.quaternion.clone()
+  cargo.setDetailed(true)
+  assert.ok(cargo.update(state).center.equals(center))
+  assert.equal(cargo.pick(ray), 0)
+  const close = bed.children[1]
+  assert.ok(close.visible && !compact.visible)
+  assert.ok(close.getObjectByName('Head and whiskers').quaternion.equals(pose))
+  assert.equal(close.getObjectByName('Mouth').visible, true)
+  const fur = new Set()
+  const eyes = new Set()
+  car.traverseVisible((part) => {
+    if (part.name === 'Head and whiskers') fur.add(part.material.map)
+    if (part.name === 'Irides') eyes.add(part.material.map)
+  })
+  assert.equal(fur.size, 1)
+  assert.equal(eyes.size, 4)
+  for (const active of [false, true, true, false]) {
+    cargo.setDetailed(active)
+    assert.equal(bed.children.length, 2)
+    assert.equal(close.visible, active)
+    assert.equal(compact.visible, !active)
+  }
+  cargo.setVisible(false)
+  assert.equal(cargo.update(state), null)
+  let released = 0
+  for (const texture of [...fur, ...eyes, ...skins.map((mesh) => mesh.skeleton.boneTexture)])
+    texture.addEventListener('dispose', () => released++)
+  disposeTree(car)
+  assert.equal(released, 9)
 })

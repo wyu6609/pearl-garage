@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Box3, Vector3 } from 'three'
-import { makeTripCat } from './tripCats.js'
+import { makeTripCat, makeTripCats } from './tripCats.js'
 
 test('all four cats have distinct coats and finite facial geometry in every morph', () => {
   const coats = []
@@ -22,6 +22,42 @@ test('all four cats have distinct coats and finite facial geometry in every morp
         assert.ok(attr.array.every(Number.isFinite), name)
       }
     })
+  }
+})
+
+test('each distant cat keeps its markings, moving joints and animated bounds inside one draw', () => {
+  const point = new Vector3()
+  const coats = []
+  for (const { root, pose } of makeTripCats(true)) {
+    const [mesh] = root.getObjectsByProperty('isMesh', true)
+    assert.equal(root.getObjectsByProperty('isMesh', true).length, 1)
+    assert.ok(mesh.isSkinnedMesh && mesh.frustumCulled)
+    const colors = mesh.geometry.attributes.color.array
+    for (const other of coats) assert.notDeepEqual(colors, other)
+    coats.push(colors)
+    const ears = root.getObjectsByProperty('name', 'Pinna')
+    const rest = ears.map((ear) => ear.quaternion.clone())
+    root.position.set(1.62, 1.05, -0.185)
+    root.rotation.y = 1.3
+    let blink = false
+    for (let i = 0; i < 160; i++) {
+      pose(i / 30, 1, 1)
+      assert.equal(mesh.morphTargetInfluences[0], 1)
+      if (mesh.morphTargetInfluences[1] > 0.95) blink = true
+      if (i % 20) continue
+      root.updateMatrixWorld(true)
+      for (let k = 0; k < mesh.geometry.attributes.position.count; k++) {
+        mesh.getVertexPosition(k, point)
+        assert.ok(mesh.boundingSphere.containsPoint(point))
+        point.multiplyScalar(root.scale.x)
+        assert.ok(Math.abs(point.x) < 0.222 && Math.abs(point.z) < 0.129)
+        assert.ok(point.y >= -0.002 && point.y < 0.25)
+      }
+    }
+    assert.ok(blink)
+    ears.forEach((ear, i) => assert.ok(!ear.quaternion.equals(rest[i])))
+    pose(9, 1, 1, true)
+    assert.deepEqual(mesh.morphTargetInfluences, [0, 0])
   }
 })
 

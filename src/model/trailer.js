@@ -65,5 +65,9 @@ export function makeTrailer(vehicle, shadow, plateMaterial, camper = false) {
     if (load) load.visible = camper || door > 0
     shell.update(door, trailerSignals(on, signals, hazards, fit > 0.975), cabin)
   }
-  return { update, hide, plate: shell.plate, inspectionRoots, camper, shadow }
+  function detach() {
+    // The leads can move between the adapter and the chassis during hookup.
+    return new Group().add(frame.adapter, hitch)
+  }
+  return { update, hide, detach, plate: shell.plate, inspectionRoots, camper, shadow }
 }

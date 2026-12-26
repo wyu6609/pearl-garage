@@ -131,23 +131,22 @@ export function createHybrid(refresh, { createAudio = hybridAudio, inspecting = 
     else unlockSound()
     refresh()
   }
-  function frame(now, dt) {
+  function frame(now, dt, out = {}) {
     const { mode } = phase
     const elapsed = Math.max(0, (now - changed) / 1000)
     const running = mode === 'gas'
     const intensity = running ? Math.min(elapsed * 2.5, 1) : 0
     const kick = running || stopping ? Math.exp(-elapsed * 4) : 0
     const awake = motion.matches || poweredAt === null ? 1 : Math.max(0, (now - poweredAt) / 1000)
-    return {
-      dt,
-      mode,
-      // The screens stay powered when the gasoline engine cycles off.
-      poweredSeconds: mode === 'off' ? 0 : awake,
-      highBeams,
-      engine: intensity,
-      phase: elapsed,
-      shake: motion.matches ? 0 : 0.42 * intensity + 1.9 * kick,
-    }
+    out.dt = dt
+    out.mode = mode
+    // The screens stay powered when the gasoline engine cycles off.
+    out.poweredSeconds = mode === 'off' ? 0 : awake
+    out.highBeams = highBeams
+    out.engine = intensity
+    out.phase = elapsed
+    out.shake = motion.matches ? 0 : 0.42 * intensity + 1.9 * kick
+    return out
   }
   function syncActivity() {
     const active = !document.hidden && !driving && !inspecting

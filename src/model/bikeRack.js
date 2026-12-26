@@ -1,3 +1,4 @@
+import { Group } from 'three'
 import { makeTrek } from './trek.js'
 import { makeYakima } from './yakima.js'
 import { ease } from '../rack.js'
@@ -34,7 +35,7 @@ export function makeBikeRack(body) {
   // These coordinates are relative to the car. +X points out of the hitch.
   body.add(rack, inner, outer)
   let previous, previousTilt
-  return (time, tilt = 0) => {
+  function pose(time, tilt = 0) {
     if (previous === time && previousTilt === tilt) return
     previous = time
     previousTilt = tilt
@@ -72,4 +73,6 @@ export function makeBikeRack(body) {
       straps[i].scale.y = Math.max(0.001, lock)
     }
   }
+  pose.detach = () => new Group().add(rack, inner, outer)
+  return pose
 }

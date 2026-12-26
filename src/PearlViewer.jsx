@@ -112,6 +112,7 @@ function connectViewer(
   reportDriveError,
   editPlate,
   initialInspection,
+  inspectionFailed,
 ) {
   let view = 'exterior'
   const garage = createGarageAudio()
@@ -163,6 +164,11 @@ function connectViewer(
     lastTime,
     spinning = !reduced.matches,
     ready = false
+  let contextLost = false, pendingMode, hoverFrame, hoverEvent
+  let continuous = false
+  const noSwitches = []
+  // Synchronous simulation inputs only. Never hand mutable frame data to React.
+  const renderState = {}, catState = {}
 
   const meows = createCatAudio()
   let preparedForCats = null
@@ -179,7 +185,7 @@ function connectViewer(
   )
   function placeSwitches() {
     const atWheel = drive?.preset === 'cabin' && !drive.intro && drive.mirror == null
-    switches = !free && view === 'cabin' && (!drive || atWheel) ? scene.locateControls(!!drive) : []
+    switches = !free && view === 'cabin' && (!drive || atWheel) ? scene.locateControls(!!drive) : noSwitches
     if (!atWheel && !markers.navigation.hidden) markers.navigation.hidden = true
     for (const target of switches) {
       const icon = markers[target.name]
@@ -281,15 +287,27 @@ function connectViewer(
     })
   }
   function requestDraw() {
+    if (contextLost || disposed || pendingMode) return
     if (idleTimer) {
       clearTimeout(idleTimer)
       idleTimer = null
     }
     if (!frame && (inView || exploded) && !covered && !document.hidden) frame = requestAnimationFrame(draw)
   }
+  function animateNext() {
+    continuous = true
+    requestDraw()
+  }
+  function settle() {
+    // A final sharp frame after animation or orbit stops. Further input
+    // cancels this timer, so a drag can't keep resizing the drawing buffer.
+    if (scene.scaledDown()) idleTimer = setTimeout(requestDraw, 240)
+  }
   function draw(time) {
     frame = null
-    if (document.hidden || (!inView && !exploded) || covered || !canvas.clientWidth || !canvas.clientHeight) return
+    const sample = continuous
+    continuous = false
+    if (contextLost || pendingMode || disposed || document.hidden || (!inView && !exploded) || covered || !canvas.clientWidth || !canvas.clientHeight) return
     const elapsed = lastTime ? Math.max(0, (time - lastTime) * 0.001) : 0
     const dt = Math.min(0.15, elapsed)
     // Keep Pearl facing the viewer until the title has cleared and both
@@ -320,7 +338,11 @@ function connectViewer(
       }
       exploded.amount = track.from + (exploded.target - track.from) * p
       if (p === 1) spreadMotion = null
-      publish()
+      // Keep motion at display cadence. React only needs the slider readout.
+      if (!spreadMotion || !track.published || time - track.published >= 50) {
+        track.published = time
+        publish()
+      }
     }
     const moving = assembly.step(time)
     const doorsMoving = (drive || free) && roadDoors.step(time)
@@ -449,22 +471,14 @@ function connectViewer(
       preparedForCats = garage.context
       meows.prepare(preparedForCats)
     }
-    const pets = cats.step(drive?.paused ? 0 : dt, {
-      hatch,
-      inspecting,
-      rack: carrier.active,
-      travelling,
-      mph: free?.mph ?? drive?.mph ?? 0,
-      quiet: !!(
-        free?.test ||
-        drive?.paused ||
-        drive?.intro ||
-        drive?.remark ||
-        free?.remark ||
-        free?.parking
-      ),
-      reduced: reduced.matches,
-    })
+    catState.hatch = hatch
+    catState.inspecting = inspecting
+    catState.rack = carrier.active
+    catState.travelling = travelling
+    catState.mph = free?.mph ?? drive?.mph ?? 0
+    catState.quiet = !!(free?.test || drive?.paused || drive?.intro || drive?.remark || free?.remark || free?.parking)
+    catState.reduced = reduced.matches
+    const pets = cats.step(drive?.paused ? 0 : dt, catState)
     // Reuse Drive's return sequence so a loaded carrier tips away
     // before the liftgate can open into it.
     const returning = free?.parking?.blend ?? 0
@@ -478,31 +492,31 @@ function connectViewer(
       : null
     let animating = false
     try {
-      animating = scene.draw(camera.azimuth, camera.elevation, camera.zoom, {
-        ...hybrid.frame(time, dt),
-        welcome: welcome.current === 'waiting' ? 0 : welcome.current,
-        view,
-        drive,
-        rackTime: carrier.time,
-        trail: trail.pose,
-        door,
-        roofTime: roof.time,
-        roofKind: roof.kind,
-        boxLid: roof.lid,
-        tentDeploy: roof.deploy,
-        exploded,
-        parkBlend: spreadMotion?.entry ? 1 - ease(exploded.amount, 0, 0.16) : 0,
-        roofCloseUp: roof.closeUp,
-        free,
-        hazards,
-        rackTilt: exploded ? 0 : free ? introRackTilt(restorePanels) : assembly.rackTilt,
-        rackCloseUp: carrier.closeUp,
-        passengerTime: carrier.passenger,
-        passengerIdle: waiting,
-        cats: pets,
-        consoleView: !drive && !free && view === 'cabin' && !!cabinCamera,
-        opened: restorePanels ? panelPose(restorePanels) : drive || free ? roadDoors.positions : assembly.positions,
-      })
+      hybrid.frame(time, dt, renderState)
+      renderState.frameInterval = sample ? dt : 0
+      renderState.welcome = welcome.current === 'waiting' ? 0 : welcome.current
+      renderState.view = view
+      renderState.drive = drive
+      renderState.rackTime = carrier.time
+      renderState.trail = trail.pose
+      renderState.door = door
+      renderState.roofTime = roof.time
+      renderState.roofKind = roof.kind
+      renderState.boxLid = roof.lid
+      renderState.tentDeploy = roof.deploy
+      renderState.exploded = exploded
+      renderState.parkBlend = spreadMotion?.entry ? 1 - ease(exploded.amount, 0, 0.16) : 0
+      renderState.roofCloseUp = roof.closeUp
+      renderState.free = free
+      renderState.hazards = hazards
+      renderState.rackTilt = exploded ? 0 : free ? introRackTilt(restorePanels) : assembly.rackTilt
+      renderState.rackCloseUp = carrier.closeUp
+      renderState.passengerTime = carrier.passenger
+      renderState.passengerIdle = waiting
+      renderState.cats = pets
+      renderState.consoleView = !drive && !free && view === 'cabin' && !!cabinCamera
+      renderState.opened = restorePanels ? panelPose(restorePanels) : drive || free ? roadDoors.positions : assembly.positions
+      animating = scene.draw(camera.azimuth, camera.elevation, camera.zoom, renderState)
       // Wait for the first WebGL draw, including the initial inspection build.
       if (spreadMotion?.cue && effects) {
         const { from, duration, elapsed } = spreadMotion
@@ -566,24 +580,26 @@ function connectViewer(
     }
     if (free) {
       const test = free.test
-      if (test?.paused) return
+      if (test?.paused) return settle()
       const idle = test?.phase === 'result' || (test?.phase === 'ready' && test.arrival === 1)
-      if (!idle) requestDraw()
+      if (!idle) animateNext()
       else if (!free.reduced) {
         // Keep the gallery alive at a lower cadence while the cars are still.
         idleTimer = setTimeout(requestDraw, Math.max(0, 66 - (performance.now() - time)))
-      }
+      } else settle()
       return
     }
     if (drive) {
-      if (!drive.paused || doorsMoving) requestDraw()
+      if (!drive.paused || doorsMoving) animateNext()
+      else settle()
       return
     }
     if (exploded) {
-      if (spreadMotion || moving) requestDraw()
+      if (spreadMotion || moving) animateNext()
+      else settle()
       return
     }
-    const idling = hybrid.state().mode === 'gas' && (view !== 'cabin' || !reduced.matches)
+    const idling = renderState.mode === 'gas' && (view !== 'cabin' || !reduced.matches)
     if (
       moving ||
       hazards ||
@@ -596,12 +612,35 @@ function connectViewer(
       animating ||
       idling
     )
-      requestDraw()
+      animateNext()
     else if (waiting || hatch) {
       // Cap idle-only rendering. Input, doors and orbit still draw immediately.
       const interval = reduced.matches ? 64 : 32
       idleTimer = setTimeout(requestDraw, Math.max(0, interval - (performance.now() - time)))
-    }
+    } else settle()
+  }
+  // Enter the mode synchronously so audio still unlocks on the original
+  // gesture. Hold its clock until the renderer arrives. A stale import
+  // cannot restart a mode after Back, Done, or a component unmount.
+  function prepareMode(promise) {
+    pendingMode = promise
+    promise.then(() => {
+      if (disposed || pendingMode !== promise) return
+      pendingMode = null
+      lastTime = null
+      requestDraw()
+    }, (error) => {
+      if (disposed || pendingMode !== promise) return
+      pendingMode = null
+      if (free) {
+        finishFreePark()
+        reportDriveError()
+      } else if (exploded) {
+        if (import.meta.env.DEV) console.error(error)
+        endInspection()
+        inspectionFailed('loadError')
+      }
+    })
   }
   function setDriveView(preset) {
     if (!drive) return
@@ -762,7 +801,7 @@ function connectViewer(
     publish()
   }
   function syncDriveSound() {
-    const active = !drive?.paused && !document.hidden && inView && !covered
+    const active = !contextLost && !drive?.paused && !document.hidden && inView && !covered
     if (!active) {
       garage.stop()
       meows.stop()
@@ -1008,6 +1047,7 @@ function connectViewer(
     feedback.cancel()
     meows.stop()
     hybrid.setDriving(true)
+    prepareMode(scene.preparePractice())
     resetFreeDrive()
     if (effects) toggleFreeSound()
   }
@@ -1102,6 +1142,7 @@ function connectViewer(
   }
   function endFreeDrive() {
     if (!free) return
+    if (pendingMode) return finishFreePark()
     if (free.test || free.parking?.lab) return leaveCrashTest()
     if (free.reduced || free.parking) return finishFreePark()
     const park = parkFreeDoors()
@@ -1230,6 +1271,7 @@ function connectViewer(
     if (drive) finishPark()
     if (free) finishFreePark()
     if (cinema) setCinematic(false)
+    prepareMode(scene.prepareInspection())
     feedback.cancel()
     meows.stop()
     garage.stop()
@@ -1263,6 +1305,7 @@ function connectViewer(
     restoreView()
   }
   function restoreView() {
+    pendingMode = null
     fingers.clear()
     view = savedView.view
     spinning = savedView.spinning && !reduced.matches
@@ -1752,7 +1795,7 @@ function connectViewer(
     { passive: false },
   )
   on('pointerdown', (e) => {
-    if (free || drive?.intro || e.button !== 0 || fingers.size >= 2) return
+    if (pendingMode || contextLost || free || drive?.intro || e.button !== 0 || fingers.size >= 2) return
     if (!cinema && !drive && e.pointerType === 'mouse') spin(false)
     e.currentTarget.setPointerCapture(e.pointerId)
     keyTap = false
@@ -1765,19 +1808,25 @@ function connectViewer(
       tappable: fingers.size === 0,
     })
   })
+  function hover() {
+    hoverFrame = null
+    const e = hoverEvent
+    hoverEvent = null
+    if (fingers.size || contextLost || covered || disposed || document.hidden) return
+    if (drive?.preset === 'cabin') {
+      canvas.style.cursor =
+        drive.mirror != null || drive.tabletView
+          ? 'zoom-out'
+          : tabletAt(e) || mirrorAt(e) != null ? 'zoom-in' : ''
+    } else if (!drive && view === 'cabin') highlight(switchAt(e.clientX, e.clientY, false))
+  }
   on('pointermove', (e) => {
     const pointer = fingers.get(e.pointerId)
     if (!pointer) {
-      if (drive?.preset === 'cabin' && e.pointerType === 'mouse') {
-        canvas.style.cursor =
-          drive.mirror != null || drive.tabletView
-            ? 'zoom-out'
-            : tabletAt(e) || mirrorAt(e) != null
-              ? 'zoom-in'
-              : ''
+      if (e.pointerType === 'mouse' && (drive?.preset === 'cabin' || (!drive && view === 'cabin'))) {
+        hoverEvent = e
+        hoverFrame ??= requestAnimationFrame(hover)
       }
-      if (!drive && view === 'cabin' && e.pointerType === 'mouse')
-        highlight(switchAt(e.clientX, e.clientY, false))
       return
     }
     if (pointer.tappable) {
@@ -1791,6 +1840,7 @@ function connectViewer(
     const dy = e.clientY - pointer.y
     pointer.x = e.clientX
     pointer.y = e.clientY
+    continuous = true
     if (distance) adjust(0, 0, separation() / distance)
     else if (view === 'cabin')
       adjust((dx * Math.PI * 1.12) / canvas.clientWidth, (dy * 1.7) / canvas.clientHeight)
@@ -1846,13 +1896,18 @@ function connectViewer(
       tap(e.clientX, e.clientY, e.pointerType !== 'mouse')
     }
   })
-  on('pointerleave', () => highlight(null))
+  on('pointerleave', () => {
+    cancelAnimationFrame(hoverFrame)
+    hoverFrame = hoverEvent = null
+    highlight(null)
+  })
   for (const event of ['pointercancel', 'lostpointercapture']) {
     on(event, (e) => fingers.delete(e.pointerId))
   }
   on(
     'wheel',
     (e) => {
+      if (pendingMode || contextLost) return
       if (e.ctrlKey || e.metaKey || (!exploded && document.activeElement !== canvas && !e.shiftKey))
         return
       e.preventDefault()
@@ -1879,7 +1934,7 @@ function connectViewer(
   }
   on('keydown', (e) => {
     const key = e.key.length === 1 ? e.key.toLowerCase() : e.key
-    if (free || e.ctrlKey || e.metaKey || e.altKey) return
+    if (pendingMode || contextLost || free || e.ctrlKey || e.metaKey || e.altKey) return
     if (drive?.intro) return
     if (
       drive?.preset === 'cabin' &&
@@ -1915,7 +1970,25 @@ function connectViewer(
     e.preventDefault()
     shortcuts[key]()
   })
-  on('webglcontextlost', fail)
+  on('webglcontextlost', (event) => {
+    event.preventDefault()
+    contextLost = true
+    cancelAnimationFrame(frame)
+    frame = null
+    clearTimeout(idleTimer)
+    fingers.clear()
+    syncDriveSound()
+    scene.releaseContext()
+  })
+  on('webglcontextrestored', () => {
+    try {
+      scene.restoreContext()
+      contextLost = false
+      resume()
+    } catch (error) {
+      fail(error)
+    }
+  })
   function resume() {
     lastTime = null
     syncDriveSound()
@@ -1953,6 +2026,10 @@ function connectViewer(
     requestDraw()
   })
   resize.observe(canvas)
+  if (initialInspection) {
+    welcome.current = null
+    beginInspection()
+  }
   requestDraw()
   return {
     setCovered(value) {
@@ -2043,6 +2120,7 @@ function connectViewer(
       resize.disconnect()
       visibility.disconnect()
       cancelAnimationFrame(frame)
+      cancelAnimationFrame(hoverFrame)
       clearTimeout(idleTimer)
       drive?.audio?.close()
       stopCrashSound()
@@ -2482,6 +2560,7 @@ export function PearlViewer({
           driveFailed,
           editPlate,
           inspectionRef.current,
+          exitInspection,
         )
         controls.current.setCovered(coveredRef.current)
       })
@@ -2493,7 +2572,7 @@ export function PearlViewer({
   // Keep the original viewer mounted so the camera and accessories survive.
   useEffect(() => {
     inspectionRef.current = inspecting
-    if (!ready) return
+    if (!controls.current) return
     if (inspecting) {
       welcome.current = null
       setEditingPlate(false)

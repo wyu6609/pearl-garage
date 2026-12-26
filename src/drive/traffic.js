@@ -230,7 +230,7 @@ function shadowMesh() {
   return shadow
 }
 
-export function makeTraffic() {
+export function makeTraffic(compact = false) {
   const group = new T.Group()
   const cars = createCars(),
     trucks = createTrucks()
@@ -245,6 +245,13 @@ export function makeTraffic() {
   group.add(library)
   const fleet = {}
   const power = { value: 0 }
+  // Keep nearby vehicles reflective. Distant traffic still uses the same
+  // paint, vertex colors, signal geometry and emissive night-light shader.
+  const distant = compact && new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide })
+  if (distant) {
+    lightLenses(distant, power)
+    library.add(new T.Mesh(new T.BufferGeometry(), distant))
+  }
   let glow
   for (const [i, kind] of ['car', 'semi', 'box', 'pickup', 'van'].entries()) {
     const lights = {}
@@ -343,6 +350,7 @@ export function makeTraffic() {
       const options = fleet[spot.kind]
       const model = options[spot.style % options.length]
       if (body.geometry !== model.body.geometry) fit(model)
+      if (distant) body.material = range2 > 85 ** 2 ? distant : model.body.material
       car.position.set(x, spot.y, z)
       if (Math.abs(x) < 22 && Math.abs(z) < 12) {
         box.copy(model.bounds).translate(car.position)

@@ -454,5 +454,10 @@ export function makeRoofKit(body) {
     tent?.pose(camping ? p.box : 0, p.lock, deploy, height)
   }
   pose.inspectionRoots = empty
+  pose.detach = () => {
+    const removed = new T.Group().add(rack.root, box.root)
+    if (tent) removed.add(platform.root, tent.root)
+    return removed
+  }
   return pose
 }

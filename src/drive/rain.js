@@ -4,7 +4,7 @@ import { junctions, routeLength } from './route.js'
 
 // A single draw of narrow rain streaks in road space. Falling drops wrap
 // around Pearl, so looking sideways or backwards changes their perspective.
-export function makeRain() {
+export function makeRain(density = 1) {
   const geometry = new T.InstancedBufferGeometry()
   geometry.setAttribute(
     'position',
@@ -12,7 +12,7 @@ export function makeRain() {
   )
   geometry.setIndex([0, 1, 2, 2, 1, 3])
   let seed = 3487
-  const seeds = Float32Array.from({ length: 4 * 4600 }, () => {
+  const seeds = Float32Array.from({ length: 4 * Math.ceil(4600 * density) }, () => {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
     return seed / 4294967296
   })
@@ -73,7 +73,7 @@ export function makeRain() {
     const { rain, night } = drive.conditions
     mesh.visible = rain > 0.005
     if (!mesh.visible) return
-    geometry.instanceCount = drive.reduced ? 1000 : small ? 3000 : 4600
+    geometry.instanceCount = drive.reduced ? 1000 : Math.ceil((small ? 3000 : 4600) * density)
     uniforms.clock.value = drive.elapsed
     uniforms.travel.value = drive.distance % 64
     uniforms.speed.value = drive.speed

@@ -66,7 +66,8 @@ export function frameCamera(
   }
   if (view === 'exterior') {
     const broadside = Math.abs(Math.sin(a))
-    const sides = Math.max(...doors.map((key) => opened[key] || 0))
+    let sides = 0
+    for (const key of doors) sides = Math.max(sides, opened[key] || 0)
     const tall = Math.max(opened.hood || 0, opened.hatch || 0)
     // The open gate and the tilted bikes occupy the same rear overhang.
     const hatch = opened.hatch || 0

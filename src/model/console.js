@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { selectorTilt as tilt, selectorTravel } from './selector.js'
-import { batchParts, mix, samples } from './parts'
+import { batchParts, mix, samples } from './parts.js'
 
 // Driver's side is on the left on the US car. Use a single plane for the
 // raked switch deck, with measurements in mm from the lip of the storage tray.
@@ -118,9 +118,11 @@ function gearSelector(body, firstPart) {
   lever.name = 'Gear selector'
   lever.add(...body.children.slice(firstPart))
   body.add(batchParts(lever))
-  const parked = lever.children.map(({ geometry }) => ({
-    positions: geometry.attributes.position.array.slice(),
-    normals: geometry.attributes.normal.array.slice(),
+  // These snapshots must stay one-to-one with the flexing vertices.
+  // Mark both streams dynamic before the static garage batches are indexed.
+  const parked = lever.children.map(({ geometry: { attributes } }) => ({
+    positions: attributes.position.setUsage(T.DynamicDrawUsage).array.slice(),
+    normals: attributes.normal.setUsage(T.DynamicDrawUsage).array.slice(),
   }))
   const n = new T.Vector3()
   let displacement = 0

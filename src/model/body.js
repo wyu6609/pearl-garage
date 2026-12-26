@@ -120,7 +120,7 @@ const levels = [
   1.047,
 ]
 const centers = [-1.345, 1.345]
-function shell(k) {
+function shell(k, deferEngine) {
   const { grid, strip, line, m, box } = k
   const row = (f, w, y) => samples(54, (u) => [f(y, (2 * u - 1) * w), y, (2 * u - 1) * w])
   const cap = (f, w, ys, split) => {
@@ -289,9 +289,9 @@ function shell(k) {
         0.002,
       )
   })
-  addEngine(k, hood)
+  return addEngine(k, hood, { deferEngine })
 }
-export function makePearl() {
+export function makePearl({ deferEngine = false } = {}) {
   const kit = { ...makeKit(), front, rear, belt, sill, cowl, side, quarterEnd }
   const optics = smokedOptics(kit.m)
   function build(name, make) {
@@ -300,7 +300,7 @@ export function makePearl() {
     for (const part of kit.body.children.slice(first)) part.userData.assembly ??= name
     return result
   }
-  build('body', () => shell(kit))
+  const ensureEngine = build('body', () => shell(kit, deferEngine))
   addWheelLiners(kit)
   const roofEdge = build('roof', () => addCabin(kit, optics))
   build('nose', () => addNose(kit))
@@ -313,5 +313,5 @@ export function makePearl() {
   build('trim', () => addInterior(kit, roofEdge))
   const updateDashboard = build('dash', () => addDashboard(kit))
   build('seats', () => addSeats(kit))
-  return { body: batchParts(kit.body), updateDashboard }
+  return { body: batchParts(kit.body), updateDashboard, ensureEngine }
 }

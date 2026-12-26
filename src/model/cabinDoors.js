@@ -28,7 +28,7 @@ export function cabinDoorAt(body, camera, x, y) {
 
   // Wing mirrors share the door's hinge and some of its batched materials.
   // Keep the view through the glass and the mirror controls independent.
-  const piece = object.geometry.userData.pieces?.find(({ end }) => end > faceIndex * 3)
+  const piece = object.geometry.userData.pieces?.find(({ end, until }) => (until ?? end) > faceIndex * 3)
   if (piece?.assembly === 'mirror' || object.material.name === 'side-glass') return null
 
   // A seat, occupant or the dash in front of the door wins the hit.

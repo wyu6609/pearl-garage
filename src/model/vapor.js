@@ -10,9 +10,6 @@ const sides = [-1, 1]
 
 const lifetime = 1.35
 const duration = (speed) => lifetime / (1 + Math.abs(speed) * 0.084)
-const interval = 1 / 30
-const movingInterval = 1 / 60
-const capacity = 2 * (Math.ceil(lifetime / movingInterval) + 1)
 
 // Precompute the density field once. Each billboard samples a different part
 // at a different angle, so the two jets don't look like repeated cutouts.
@@ -46,7 +43,10 @@ function wisps() {
   return map
 }
 
-export function createVapor(scene, body) {
+export function createVapor(scene, body, density = 1) {
+  const interval = 1 / (30 * density)
+  const movingInterval = interval / 2
+  const capacity = 2 * (Math.ceil(lifetime / movingInterval) + 1)
   const geometry = new THREE.InstancedBufferGeometry()
   geometry.setAttribute(
     'position',
@@ -170,7 +170,7 @@ export function createVapor(scene, body) {
       z + (jet - carried) * dz + drift * dx,
       radius,
     )
-    swirl.setXYZW(i, Math.cos(turn), Math.sin(turn), alpha, 0.21 * Math.sin(phase))
+    swirl.setXYZW(i, Math.cos(turn), Math.sin(turn), alpha / density, 0.21 * Math.sin(phase))
   }
 
   // Free Drive stores ground coordinates directly. Drive uses station and

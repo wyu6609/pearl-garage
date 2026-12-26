@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
 // Measurements in mm, facing the hatch (+X). Each coat has its own pattern,
 // including the length of the blaze between the eyes and the front socks.
@@ -116,12 +117,14 @@ function irisTexture(eye, pupil) {
 }
 
 // Bake all of the coat, pads and small details into one mesh per joint.
-function batch(parent, name, material, pivot = [0, 0, 0]) {
+function batch(parent, name, material, pivot = [0, 0, 0], joints) {
   const pos = [],
     tint = [],
     uv = [],
     idx = []
-  const mesh = new T.Mesh(new T.BufferGeometry(), material)
+  const geometry = new T.BufferGeometry()
+  const mesh = joints ? new T.Bone() : new T.Mesh(geometry, material)
+  if (joints) joints.push({ mesh, geometry })
   mesh.name = name
   mesh.position.set(...pivot)
   parent.add(mesh)
@@ -137,12 +140,15 @@ function batch(parent, name, material, pivot = [0, 0, 0]) {
         const { r, g, b } = color.isColor ? color : rgb(color)
         tint.push(r, g, b)
         pos.push(x - pivot[0], y - pivot[1], z - pivot[2])
-        if (typeof tile === 'function') uv.push(...tile(x, y, z))
-        else uv.push(tile * (u + 0.012 * sin(16 * v + 8 * u)), tile * v * 0.5)
+        if (!joints) {
+          if (typeof tile === 'function') uv.push(...tile(x, y, z))
+          else uv.push(tile * (u + 0.012 * sin(16 * v + 8 * u)), tile * v * 0.5)
+        }
         if (j < m && i < n) idx.push(k, k + n + 1, k + 1, k + 1, k + n + 1, k + n + 2)
       }
   }
   function oval([x, y, z], [a, b, c], paint, n = 16, tile = 1) {
+    if (joints) n = n > 24 ? 12 : 8
     sheet(
       n,
       n / 2,
@@ -176,18 +182,74 @@ function batch(parent, name, material, pivot = [0, 0, 0]) {
     )
   }
   function finish() {
-    const geo = mesh.geometry
-    geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3))
-    geo.setAttribute('color', new T.Float32BufferAttribute(tint, 3))
-    geo.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
-    geo.setIndex(idx)
-    geo.computeVertexNormals()
+    geometry.setAttribute('position', new T.Float32BufferAttribute(pos, 3))
+    geometry.setAttribute('color', new T.Float32BufferAttribute(tint, 3))
+    if (!joints) geometry.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
+    geometry.setIndex(idx)
+    geometry.computeVertexNormals()
+    pos.length = tint.length = uv.length = idx.length = 0
     return mesh
   }
-  return { sheet, oval, strand, finish, mesh }
+  return { sheet, oval, strand, finish, mesh, geometry }
+}
+
+// Behind tinted glass each cat fits into one draw. The vertices are already
+// local to their joint, so identity inverse binds retain the original pivots.
+function distantSkin(root, joints, material, head, iris) {
+  const bones = joints.map(({ mesh }) => mesh)
+  const parts = joints.map(({ mesh, geometry }, i) => {
+    const position = geometry.attributes.position
+    const indices = new Uint8Array(4 * position.count)
+    const weights = new Uint8Array(4 * position.count)
+    for (let j = 0; j < indices.length; j += 4) {
+      indices[j] = i
+      weights[j] = 255
+    }
+    geometry.setAttribute('skinIndex', new T.BufferAttribute(indices, 4))
+    geometry.setAttribute('skinWeight', new T.BufferAttribute(weights, 4, true))
+    // Jaw and blink are independent even when both happen during a meow.
+    const target = geometry.morphAttributes.position?.[0]
+    geometry.morphAttributes.position = [
+      mesh === head ? target : position,
+      mesh === iris ? target : position,
+    ]
+    return geometry
+  })
+  const skin = new T.SkinnedMesh(mergeGeometries(parts), material)
+  skin.bind(new T.Skeleton(bones, bones.map(() => new T.Matrix4())), new T.Matrix4())
+  // Conservative all-pose envelope in millimetres, including ears and paws.
+  skin.boundingSphere = new T.Sphere(new T.Vector3(0, 125, 0), 300)
+  root.add(skin)
+  for (const part of parts) part.dispose()
+  joints.length = 0
+  return skin
+}
+
+function makeCoat(distant) {
+  if (distant) {
+    const material = new T.MeshLambertMaterial({ side: T.DoubleSide, vertexColors: true })
+    material.color.setScalar(0.78) // Average of the close-up fur tile.
+    return material
+  }
+  return new T.MeshStandardMaterial({
+    side: T.DoubleSide,
+    vertexColors: true,
+    roughness: 0.96,
+    map: furMap(),
+  })
+}
+
+// Share the coat texture within one car. Each iris keeps its own animated UVs.
+export function makeTripCats(distant = false) {
+  const material = makeCoat(distant)
+  return coats.map((_, i) => buildTripCat(i, distant, material))
 }
 
 export function makeTripCat(index) {
+  return buildTripCat(index, false, makeCoat(false))
+}
+
+function buildTripCat(index, distant, coatMaterial) {
   const coat = coats[index]
   const slate = rgb(coat.fur).multiplyScalar(1.1),
     white = rgb(coat.bib).multiplyScalar(1.11),
@@ -197,17 +259,14 @@ export function makeTripCat(index) {
   root.name = 'Travel cat ' + (index + 1)
   const scale = [1, 0.964, 0.942, 0.992][index] * 0.001
   root.scale.setScalar(scale)
-  const coatMaterial = new T.MeshStandardMaterial({
-    side: T.DoubleSide,
-    vertexColors: true,
-    roughness: 0.96,
-    map: furMap(),
-  })
+  const joints = distant ? [] : null
+  const part = (parent, name, pivot, material = coatMaterial) =>
+    batch(parent, name, material, pivot, joints)
   let state = index + 31
   const rand = () => (state = Math.imul(state, 16807) >>> 0) / 4294967296
-  const body = batch(root, 'Tucked hind legs and socks', coatMaterial)
-  const chest = batch(root, 'Breathing chest', coatMaterial)
-  const head = batch(root, 'Head and whiskers', coatMaterial)
+  const body = part(root, 'Tucked hind legs and socks')
+  const chest = part(root, 'Breathing chest')
+  const head = part(root, 'Head and whiskers')
   const ears = []
   const restingTurn = [-0.068, -0.035, 0.064, -0.034][index]
   const earAngle = [0.072, 0.045, 0.155, 0.356][index]
@@ -236,7 +295,7 @@ export function makeTripCat(index) {
   chest.oval([69, 86, 0], [76, 84, 67], collar, 54, 4)
   // Keep the ruff wispy on its profile. Each tapered tuft is batched with
   // its root instead of drawing layers of transparent hair cards.
-  for (let i = 0; i < 400; i++) {
+  for (let i = 0; !distant && i < 400; i++) {
     const t = (rand() - 0.5) * 3.1
     const v = 0.25 + 0.8 * rand()
     const x = 69 + 76 * cos(t) * cos(v),
@@ -264,7 +323,7 @@ export function makeTripCat(index) {
     body.oval([62, 65, 49 * s], [43, 58, 30], sock, 18, 2)
     body.oval([110 + reach, 23.5, 42 * s], [77, 22, 20], sock, 24, 3)
     body.oval([168 + reach, 19, 38 * s], [28, 17, 20], sock, 18, 1)
-    for (let toe = -1; toe <= 1; toe++)
+    for (let toe = -1; !distant && toe <= 1; toe++)
       body.oval([185 + reach - abs(toe) * 4, 13.1, s * 38 + toe * 12], [17, 13, 10], sock, 12)
   }
   const side = index % 2 ? 1 : -1
@@ -285,8 +344,8 @@ export function makeTripCat(index) {
         0,
         Math.max(0.95 * smooth(v, 0.91, 0.99), 0.88 * smooth(cos(v * 55), -0.2, 0.6)),
       ),
-    44,
-    12,
+    distant ? 12 : 44,
+    distant ? 5 : 12,
   )
   body.finish()
   chest.finish()
@@ -383,13 +442,13 @@ export function makeTripCat(index) {
       tint.lerp(rgb(plain ? 0xbaaa96 : 0xf1d6b5), front * (0.52 * cheekLight + 0.22 * browLight))
     return tint
   }
-  const skullU = 112,
-    skullV = 68
+  const skullU = distant ? 24 : 112,
+    skullV = distant ? 14 : 68
   head.sheet(skullU, skullV, skullPoint, mask, (x, y, z) => [
     (z * (1 + 0.29 * sin(0.047 * y)) + 0.16 * x) / 42,
     (y + 0.012 * z * z - 0.12 * x) / 42,
   ])
-  for (let i = 0; i < 870; i++) {
+  for (let i = 0; !distant && i < 870; i++) {
     const s = i % 2 ? 1 : -1
     const [x, y, z] = skullPoint(0.5 + s * (0.105 + 0.235 * rand()), 0.195 + 0.48 * rand())
     if (abs(z) < eyeGap + width + 3) continue
@@ -408,7 +467,7 @@ export function makeTripCat(index) {
   }
 
   // Soften the border of the jaw where the fur overlaps the chest.
-  for (let i = 0; i < 640; i++) {
+  for (let i = 0; !distant && i < 640; i++) {
     const s = i % 2 ? 1 : -1
     const [x, y, z] = skullPoint(0.5 + s * (0.07 + 0.26 * rand()), 0.045 + 0.26 * rand())
     if (abs(z) < 18 || x < 1) continue
@@ -425,7 +484,7 @@ export function makeTripCat(index) {
   // Sweep a cupped pinna. The two folds stand proud of the shaded concha
   // and roll into the back of the ear. The broad roots nest in the temples.
   for (const s of [-1, 1]) {
-    const ear = batch(head.mesh, 'Pinna', coatMaterial, [1, 25, s * 36])
+    const ear = part(head.mesh, 'Pinna', [1, 25, s * 36])
     const h = [61, 68, 61, 59][index] + s * [1.5, -1, 2, 1][index]
     function pinna(u, v) {
       const t = tau * (u - 0.5)
@@ -445,8 +504,8 @@ export function makeTripCat(index) {
       )
       return color(0.73 + 0.21 * v, 0.07 * gaussian((rim - 0.17) / 0.026)).lerp(pink, inside)
     }
-    ear.sheet(36, 22, pinna, pinnaColor, 1.7)
-    for (let i = 0; i < 135; i++) {
+    ear.sheet(distant ? 10 : 36, distant ? 6 : 22, pinna, pinnaColor, 1.7)
+    for (let i = 0; !distant && i < 135; i++) {
       const side = i % 3 ? -1 : 1
       const v = 0.25 + rand() * 0.63
       const [x, y, z] = pinna(0.5 + side * (0.112 + 0.081 * rand()), v)
@@ -468,18 +527,18 @@ export function makeTripCat(index) {
 
   // The iris texture is computed once. Use the same image for both eyes,
   // projected in head space so that their catchlights point the same way.
-  const irisMap = irisTexture(coat.eyes, [4.12, 4.83, 5.84, 4.27][index])
-  const eyeMaterial = new T.MeshBasicMaterial({
+  const irisMap = distant ? null : irisTexture(coat.eyes, [4.12, 4.83, 5.84, 4.27][index])
+  const eyeMaterial = distant ? coatMaterial : new T.MeshBasicMaterial({
     map: irisMap,
     vertexColors: true,
     side: T.DoubleSide,
   })
-  const eyes = batch(head.mesh, 'Irides', eyeMaterial)
+  const eyes = part(head.mesh, 'Irides', undefined, eyeMaterial)
   const cant = [1.12, 1.46, 1.21, 1.23][index]
   for (const s of [-1, 1]) {
     eyes.sheet(
-      36,
-      18,
+      distant ? 8 : 36,
+      distant ? 4 : 18,
       (u, v) => {
         const f = 2 * u - 1
         const z = s * (eyeGap + width * f)
@@ -490,6 +549,10 @@ export function makeTripCat(index) {
       (x, y, z, u, v) => {
         const edge = Math.min(v, 0.78 * (1 - v), 1.4 * u, 1.1 * (1 - u))
         const shade = 1 - 0.37 * smooth(v, 0.59, 0.96)
+        if (distant) {
+          const pupil = smooth(abs(u - 0.5), 0.12, 0.28) * smooth(edge, 0, 0.09)
+          return rgb(0x151413).lerp(rgb(coat.eyes), pupil).multiplyScalar(shade)
+        }
         return rgb(0x352c28)
           .lerp(rgb(0xffffff), smooth(edge, 0.02, 0.096))
           .multiplyScalar(shade)
@@ -498,7 +561,7 @@ export function makeTripCat(index) {
     )
   }
   const iris = eyes.finish()
-  const vertices = iris.geometry.attributes.position
+  const vertices = eyes.geometry.attributes.position
   const closed = vertices.clone()
   for (let i = 0; i < vertices.count; i++) {
     const z = vertices.getZ(i)
@@ -506,16 +569,16 @@ export function makeTripCat(index) {
     const y = 1.5 + cant * f - 3.6 * (1 - f * f) + 0.058 * vertices.getY(i)
     closed.setXYZ(i, profile(y, z) + 0.7, y, z)
   }
-  iris.geometry.morphAttributes.position = [closed]
-  iris.updateMorphTargets()
+  eyes.geometry.morphAttributes.position = [closed]
+  if (!distant) iris.updateMorphTargets()
 
   // The dark interior tapers to the two lip corners. Pull the lower jaw
   // down to reveal the tongue while the paired whisker pads stay in place.
   const lipY = (z) => -30.7 - 1.55 * sin(abs(z) * 0.18) - 0.045 * abs(z)
-  const lips = batch(head.mesh, 'Mouth', coatMaterial, [60, -31, 0])
+  const lips = part(head.mesh, 'Mouth', [60, -31, 0])
   lips.sheet(
-    28,
-    14,
+    distant ? 6 : 28,
+    distant ? 3 : 14,
     (u, v) => {
       const a = 2 * u - 1,
         z = 12 * a
@@ -530,8 +593,8 @@ export function makeTripCat(index) {
   const mouth = lips.finish()
   const leather = rgb(plain ? 0x986459 : 0xed999a)
   head.sheet(
-    28,
-    14,
+    distant ? 6 : 28,
+    distant ? 3 : 14,
     (u, v) => {
       const f = 2 * u - 1
       const z = f * (1.2 + 7.6 * v + 2.5 * sin(v * PI))
@@ -551,7 +614,7 @@ export function makeTripCat(index) {
   )
   const onFace = (y, z, lift = 0.38) => [profile(y, z) + lift, y, z]
   const line = plain ? 0x372b27 : 0x673e3a
-  for (const s of [-1, 1]) {
+  for (const s of distant ? [] : [-1, 1]) {
     head.strand(
       [0, 4, 9, 13, 17.5].map((a) => onFace(lipY(a), s * a)),
       (t) => 0.64 - 0.5 * t,
@@ -595,11 +658,12 @@ export function makeTripCat(index) {
       )
     }
   }
-  head.strand([onFace(lipY(0), 0), onFace(-27, 0), onFace(-23.6, 0)], 0.42, 0x955e59, 6, 4)
-  head.finish()
+  if (!distant)
+    head.strand([onFace(lipY(0), 0), onFace(-27, 0), onFace(-23.6, 0)], 0.42, 0x955e59, 6, 4)
+  const skull = head.finish()
   // Blend the lower face into a meowing pose. Move the cheeks with the
   // jaw and pull the lips apart to reveal the mouth behind them.
-  const skin = head.mesh.geometry.attributes.position
+  const skin = head.geometry.attributes.position
   const meow = skin.clone()
   for (let i = 0; i < (skullU + 1) * (skullV + 1); i++) {
     const x = skin.getX(i),
@@ -610,8 +674,12 @@ export function makeTripCat(index) {
       smooth(x, 20, 36) * smooth(-y, 31, 34) * gaussian((y + 34.7) / 4.5) * gaussian(z / 17)
     meow.setXYZ(i, x - 2.6 * jaw - 9 * inset, y - 9 * jaw, z)
   }
-  head.mesh.geometry.morphAttributes.position = [meow]
-  head.mesh.updateMorphTargets()
+  head.geometry.morphAttributes.position = [meow]
+  const compact = distant ? distantSkin(root, joints, coatMaterial, skull, iris) : null
+  if (!distant) skull.updateMorphTargets()
+  const jaw = compact ?? skull
+  const lids = compact ?? iris
+  const lungs = chest.mesh
 
   function pose(time, mouthOpen = 0, panic = 0, reduced = false) {
     if (reduced) mouthOpen = 0
@@ -620,32 +688,34 @@ export function makeTripCat(index) {
     const breath = sin(t * (1.9 + index * 0.11) + 0.45 * sin(0.85 * t))
     const turn = restingTurn + 0.11 * sin(0.7 * t) + 0.054 * sin(1.56 * t + 0.6)
     const bob = sin(1.4 * t)
-    chest.mesh.scale.y = 1 + breath * 0.014
-    head.mesh.position.set(111, 148 + 1.3 * breath + 1.9 * bob, turn * 13)
-    head.mesh.rotation.set(
+    lungs.scale.y = 1 + breath * 0.014
+    skull.position.set(111, 148 + 1.3 * breath + 1.9 * bob, turn * 13)
+    skull.rotation.set(
       coat.tilt + 0.034 * sin(t * 0.96),
       turn,
       0.036 * bob + 0.082 * worry + 0.07 * mouthOpen,
       'YXZ',
     )
-    head.mesh.morphTargetInfluences[0] = mouthOpen
+    jaw.morphTargetInfluences[0] = mouthOpen
     mouth.visible = mouthOpen > 0.015
-    mouth.scale.y = mouthOpen
-    irisMap.offset.set(
-      0.022 * sin(t * 0.83) + 0.013 * sin(t * 1.7),
-      0.013 * cos(t * 0.64) - 0.018 * worry,
-    )
+    if (compact && !mouth.visible) mouth.scale.setScalar(0)
+    else mouth.scale.set(1, mouthOpen, 1)
     const cycle = (t + 1.38) % (4.91 + index * 0.39)
     const blink = 1 - smooth(abs(cycle - 0.22), 0.03, 0.195)
     const sleepy = 0.012 + 0.101 * smooth(sin(0.37 * t + index), 0.23, 0.98)
-    iris.morphTargetInfluences[0] = reduced
+    const shut = reduced
       ? 0
       : Math.max(blink, sleepy + 0.045 * breath - 0.23 * worry - 0.1 * mouthOpen, 0)
-    // Let the lids occlude the iris instead of squashing the pupil.
-    const shut = iris.morphTargetInfluences[0]
-    irisMap.repeat.y = 1 - 0.95 * shut
-    irisMap.offset.y += 0.38 * shut
-    eyeMaterial.color.setScalar(1 - 0.97 * shut ** 4)
+    lids.morphTargetInfluences[compact ? 1 : 0] = shut
+    if (irisMap) {
+      // Let the lids occlude the iris instead of squashing the pupil.
+      irisMap.offset.set(
+        0.022 * sin(t * 0.83) + 0.013 * sin(t * 1.7),
+        0.013 * cos(t * 0.64) - 0.018 * worry + 0.38 * shut,
+      )
+      irisMap.repeat.y = 1 - 0.95 * shut
+      eyeMaterial.color.setScalar(1 - 0.97 * shut ** 4)
+    }
     for (let j = 0; j < 2; j++) {
       const p = (t + 2.2 * j) % (5.9 + index * 0.11)
       const flick = gaussian((p - 0.45) / 0.12) - 0.35 * gaussian((p - 0.72) / 0.1)

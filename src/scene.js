@@ -1,14 +1,10 @@
-import { splitCabin } from './model/labCamera.js'
-import { makeCrashStage } from './model/crashStage.js'
 import * as THREE from 'three'
+import { deviceProfile, renderProfile, renderStats, resolution } from './renderQuality.js'
+import { closedTrim, disposeTree, parkedWheels, releaseParkBuffers } from './model/renderResources.js'
+import { indexParts, expandParts } from './model/indexedParts.js'
 import { panelPose, introRackTilt, seatedAt, startAt, roadMix } from './drive/entrance.js'
 import { engineMix } from './drive/trip.js'
 import { isHeadlamp } from './inspection'
-import { makeCrashDamage } from './model/crashDamage.js'
-import { makePracticeCourse } from './model/practiceCourse.js'
-import { makeRearCamera } from './model/rearCamera.js'
-import { parkingCamera } from './model/parkingCamera.js'
-import { followPearl, freeCockpit, makeTracks } from './model/freeCamera.js'
 import { frameCamera, rig } from './model/articulation'
 import { cabinDoorAt } from './model/cabinDoors.js'
 import { addDriver } from './model/driver'
@@ -24,7 +20,6 @@ import { makeTrailer } from './model/trailer.js'
 import { limitSportMotion, sportTravel } from './model/sportPackage.js'
 import { makeBikeRack } from './model/bikeRack'
 import { rackAngle, rackDuration, ease } from './rack'
-import { makeExploded } from './model/exploded.js'
 import { makePearl } from './model/body'
 import { makeBodyPaint } from './model/bodyPaint.js'
 import { switches } from './model/dashboard'
@@ -195,19 +190,32 @@ function groundShadow(carrier = false, foot = false, trailer = false) {
 }
 
 export function createScene(canvas) {
+  const device = deviceProfile()
   const gl = canvas.getContext('webgl2', {
     alpha: true,
-    antialias: true,
+    antialias: device.antialias,
     powerPreference: 'low-power',
   })
   if (!gl) throw new Error('WebGL 2 unavailable')
-  const renderer = new THREE.WebGLRenderer({ canvas, context: gl, alpha: true, antialias: true })
+  const renderer = new THREE.WebGLRenderer({ canvas, context: gl, alpha: true, antialias: device.antialias })
+  const profile = renderer.capabilities.maxTextureSize <= 4096
+    ? renderProfile({ ...device, dpr: device.ceiling, maxTextureSize: 4096 })
+    : device
+  // Pearl uses contact decals. No depth atlas or moving shadow pass is needed.
+  renderer.shadowMap.enabled = renderer.shadowMap.autoUpdate = false
+  const stats = renderStats(canvas, renderer, profile.tier)
   renderer.toneMapping = THREE.NeutralToneMapping
   renderer.toneMappingExposure = 0.93
   const scene = new THREE.Scene()
   const vehicle = new THREE.Group()
   const camera = new THREE.PerspectiveCamera(17.7, 1, 0.024, 60)
   let stage,
+    practiceTools,
+    makeExploded,
+    ensureEngine,
+    restoreParts,
+    parked,
+    trim,
     practice,
     damage,
     updateDriver,
@@ -233,10 +241,9 @@ export function createScene(canvas) {
     highway,
     walker,
     shadow
-  const studioRatio = Math.min(2, Math.max(1.35, window.devicePixelRatio || 1))
-  // Cap fill rate on high-density phones, then adapt only after sustained slow frames.
-  let driveRatio = Math.min(1.5, window.devicePixelRatio || 1),
-    slow = 0
+  const studioRatio = resolution(profile)
+  const driveRatio = resolution(profile)
+  const inspectionRatio = resolution(profile)
   const fill = new THREE.DirectionalLight(0xfffcf8, 0)
   const key = new THREE.DirectionalLight(0xfffcf8, 0.89)
   const rim = new THREE.DirectionalLight(0xf7f9ff, 0.82)
@@ -304,7 +311,10 @@ export function createScene(canvas) {
   function collectSurfaces() {
     hitSurfaces.length = 0
     let cover
+    // Tap the original panel meshes even when their finish is drawn together.
+    if (trim.batches.visible) hitSurfaces.push(...trim.sources)
     scene.traverseVisible((object) => {
+      if (object.parent === trim.batches) return
       if (object.isMesh && (object.userData.plate || object.userData.trailerBody || !object.material.map?.isCanvasTexture))
         hitSurfaces.push(object)
       if (object.material?.name === 'pearl-lens-cover') cover = object
@@ -339,54 +349,90 @@ export function createScene(canvas) {
     }
     return null
   }
-  const dispose = () => {
-    stage?.dispose()
-    trailKit?.dispose()
-    damage?.dispose()
+  function releasePractice() {
     if (practice) {
       scene.remove(practice.root)
       practice.dispose()
+      practice = null
+      mirrors.releasePractice()
+      tracks.mesh.removeFromParent()
+      disposeTree(tracks.mesh)
+      tracks = null
     }
-    rearCamera?.dispose()
-    highway?.dispose()
+    if (rearCamera) {
+      rearCamera.dispose()
+      rearCamera = null
+    }
+  }
+  function releaseRoad() {
+    if (!highway) return
+    highway.lightVehicle(scene, key, rim, ambient, fill, null, 0)
+    mirrors.setRoad(null)
+    highway.dispose()
+    highway = null
+    if (walker) {
+      for (const item of [walker.root, walker.left.shadow, walker.right.shadow]) {
+        item.removeFromParent()
+        // The seated driver and boarding figure share a fabric texture.
+        disposeTree(item, item === walker.root ? body : null)
+      }
+      walker = null
+    }
+  }
+  function releaseInspection() {
+    if (!inspection) return
+    inspection.dispose()
+    inspection = null
+    guide = null
+    scene.add(vehicle)
+    hitSurfaces.length = 0
+  }
+  function removeEquipment(item) {
+    hitSurfaces.length = 0
+    disposeTree(item.detach(), vehicle)
+    mirrors.invalidate()
+  }
+  const dispose = () => {
+    stats?.dispose()
+    releaseInspection()
+    stage?.dispose()
+    damage?.dispose()
+    restoreParts?.()
+    trailKit?.dispose()
+    releasePractice()
+    releaseRoad()
     mirrors?.dispose()
     vapor?.dispose()
-    const geometries = new Set(),
-      materials = new Set()
-    scene.traverse((obj) => {
-      if (obj.isInstancedMesh) obj.dispose()
-      if (obj.isSkinnedMesh) obj.skeleton.dispose()
-      if (obj.isMesh || obj.isPoints) {
-        geometries.add(obj.geometry)
-        materials.add(obj.material)
-      }
-    })
-    geometries.forEach((g) => g.dispose())
-    materials.forEach((mat) => {
-      mat.map?.dispose()
-      mat.dispose()
-    })
+    disposeTree(scene)
     lighting?.dispose()
     renderer.dispose()
     // React Fast Refresh reuses the canvas for the next viewer. Forcing
     // context loss here would also invalidate that new renderer.
     if (!import.meta.hot || !canvas.isConnected) renderer.forceContextLoss()
   }
-  try {
+  function bakeStudio() {
     const environment = studioMap()
     const pmrem = new THREE.PMREMGenerator(renderer)
-    lighting = pmrem.fromEquirectangular(environment)
-    scene.environment = lighting.texture
+    try {
+      // A fresh generator needs to allocate its own intermediate blur levels.
+      lighting = pmrem.fromEquirectangular(environment)
+      scene.environment = lighting.texture
+    } finally {
+      environment.dispose()
+      pmrem.dispose()
+    }
+  }
+  try {
+    bakeStudio()
     scene.environmentIntensity = 0.81
-    environment.dispose()
-    pmrem.dispose()
-    ;({ body, updateDashboard } = makePearl())
+    ;({ body, updateDashboard, ensureEngine } = makePearl({ deferEngine: true }))
+    indexParts(body)
     carParts = body.children.slice()
-    cargo = addTripCargo(body)
     tablet = body.getObjectByName('Infotainment')
     pose = rig(body)
-    updateDriver = addDriver(body)
-    mirrors = createMirrors(body, scene, renderer)
+    trim = closedTrim(body)
+    updateDriver = addDriver(body, { deferDriver: true })
+    mirrors = createMirrors(body, scene, renderer, profile.mirrorScale)
     paint = makeBodyPaint(body, mirrors.invalidate)
     body.traverse((part) => {
       const { material } = part
@@ -396,16 +442,16 @@ export function createScene(canvas) {
     lights = runningLights(body)
     scene.add(fill)
     wheels = makeWheels()
+    parked = parkedWheels(wheels)
     shadow = groundShadow()
-    vehicle.add(body, wheels, shadow)
+    vehicle.add(body, wheels, parked, shadow)
     scene.add(vehicle)
-    vapor = createVapor(scene, body)
+    vapor = createVapor(scene, body, profile.particles)
     key.position.set(-4, 4.2, 9)
     rim.position.set(4, 4.55, -9)
     scene.add(key, rim, ambient)
-    renderer.setPixelRatio(studioRatio)
     camera.layers.enable(1)
-    grid = studioGrid(studioRatio)
+    grid = studioGrid(profile.ceiling)
     scene.add(grid)
   } catch (error) {
     dispose()
@@ -459,7 +505,23 @@ export function createScene(canvas) {
     return frustum.setFromProjectionMatrix(projection).intersectsSphere(bounds)
   }
   let tracks
-  let width, height
+  let width, height, guide, scaledDown = false
+  function drawParts(a, e, zoom, exploded, rackTime, roofTime, roofKind, blend, parkFov) {
+    inspection.frame(camera, a, e, zoom, exploded, rackTime > 0, roofTime > 0, roofKind)
+    if (blend) {
+      camera.position.lerp(point, blend)
+      camera.fov += (parkFov - camera.fov) * blend
+      camera.zoom += (1 - camera.zoom) * blend
+      camera.updateProjectionMatrix()
+    }
+    fill.position.copy(camera.position)
+    fill.intensity = 0.55
+    renderer.render(scene, camera)
+    if (!guide?.isConnected) guide = canvas.parentElement?.querySelector('.assembly-guide')
+    inspection.guide(guide, camera, width, height)
+    stats?.end()
+    return false
+  }
   function draw(
     a,
     e,
@@ -487,6 +549,7 @@ export function createScene(canvas) {
       welcome = null,
       highBeams = false,
       dt = 0,
+      frameInterval = 0,
       mode = 'off',
       poweredSeconds = 1,
       engine = 0,
@@ -496,30 +559,31 @@ export function createScene(canvas) {
       opened = {},
     } = {},
   ) {
-    if ((free || (drive && !drive.paused)) && dt > 0) {
-      slow = dt > 0.041 ? slow + 1 : Math.max(0, slow - 1)
-      if (slow >= 24 && driveRatio > 0.8) {
-        driveRatio = Math.max(0.8, driveRatio - 0.25)
-        slow = 0
-      }
-    }
-    const ratio =
-      drive || free
-        ? Math.min(
-            driveRatio,
-            Math.sqrt(1900000 / Math.max(1, canvas.clientWidth * canvas.clientHeight)),
-          )
-        : studioRatio
-    if (renderer.getPixelRatio() !== ratio) renderer.setPixelRatio(ratio)
-    if (width !== canvas.clientWidth || height !== canvas.clientHeight) {
-      width = canvas.clientWidth
-      height = canvas.clientHeight
-      renderer.setSize(width, height, false)
+    stats?.begin()
+    const w = canvas.clientWidth, h = canvas.clientHeight
+    const sizing = exploded ? inspectionRatio : drive || free ? driveRatio : studioRatio
+    const ratio = sizing(w, h, frameInterval, !!(drive || free))
+    scaledDown = ratio < sizing.ceiling
+    if (width !== w || height !== h || renderer.getPixelRatio() !== ratio) {
+      width = w
+      height = h
+      renderer.setDrawingBufferSize(width, height, ratio)
       camera.aspect = width / height
       camera.userData.viewportHeight = height
       camera.updateProjectionMatrix()
     }
+    // The viewer finishes equipment changes on entry and freezes the build
+    // until Done. Once the entry blend ends, only the inspection rig moves.
+    if (exploded && inspection && !parkBlend)
+      return drawParts(a, e, zoom, exploded, rackTime, roofTime, roofKind, 0, camera.fov)
     const test = free?.test
+    if (inspection && !exploded) releaseInspection()
+    if (!drive) releaseRoad()
+    if (!free || test) releasePractice()
+    if (damage && (test || !free?.hits?.length)) {
+      damage.dispose()
+      damage = null
+    }
     if (test) {
       if (!stage) paint.setTesting(true)
       rackTime = roofTime = passengerTime = rackTilt = 0
@@ -529,16 +593,26 @@ export function createScene(canvas) {
       stage = null
       paint.setTesting(false)
     }
+    if (restoreParts && !test && !free?.hits?.length) {
+      restoreParts()
+      restoreParts = null
+    }
     // Impact Lab uses the stock test car. Exploded View inspects the
     // installed wheels and equipment with the carrier latched.
     if (test) trail = null
+    // Instanced wheels are shared only at rest. The inspection, swap,
+    // steering and impact code always sees the original four hub objects.
+    parked.visible = !drive && !free && !exploded && !trail?.wheels && !trail?.sport &&
+      !trail?.exchange && view === 'exterior' && zoom <= 1.4
+    wheels.visible = !parked.visible
     if (exploded) rackTilt = 0
     if (trail) trailKit ??= makeTrailPackage(body, wheels)
     else if (trailKit) {
       trailKit.dispose()
       trailKit = null
     }
-    cargo.setVisible(!test)
+    if (!test && !exploded) cargo ??= addTripCargo(body, { distant: profile.tier !== 'High' })
+    cargo?.setVisible(!test && !exploded)
     const intro = drive?.intro
     const walking = intro && intro.time < seatedAt
     const road = intro ? roadMix(intro.time, intro.parking) : Number(!!drive)
@@ -547,8 +621,13 @@ export function createScene(canvas) {
     const travel = trail?.sport ? sportTravel(free?.speed ?? drive?.speed ?? 0) : 0
     const rideHeight = trailKit?.update(trail, rackTilt, rackTime ? rackTilt : 0, travel) ?? 0
     const towing = !!trail?.trailer
-    if (!towing || trailer?.camper !== !!trail.camper) {
-      trailer?.hide()
+    if (trailer && (!towing || trailer.camper !== !!trail.camper)) {
+      trailer.hide()
+      if (profile.tier !== 'High') {
+        trailers.delete(trailer.camper)
+        plates.splice(plates.indexOf(trailer.plate), 1)
+        removeEquipment(trailer)
+      }
       trailer = null
     }
     if (towing && !trailer) {
@@ -577,8 +656,18 @@ export function createScene(canvas) {
       passenger.pose(passengerTime, drive ?? passengerIdle, rideHeight)
       if (!boarding) passenger.left.shadow.visible = passenger.right.shadow.visible = false
     }
-    const closeUp = cargo.update(cats)
+    if (!test && !exploded) cargo.setDetailed(view !== 'exterior' || zoom > 1.4 ||
+      !!(opened.hatch || opened.rearLeft || opened.rearRight || cats?.focus))
+    const closeUp = test || exploded ? null : cargo.update(cats)
     if (trail?.hood) opened = { ...opened, hood: Math.max(opened.hood || 0, trail.hood) }
+    if (ensureEngine && (opened.hood > 0 || test || exploded || free?.hits?.length)) {
+      indexParts(ensureEngine())
+      ensureEngine = null
+    }
+    if (test || free?.hits?.length) restoreParts ??= expandParts(body, profile.tier !== 'High')
+    trim.show(!test && !exploded && !damage && !free?.hits?.length &&
+      view === 'exterior' && zoom <= 1.4 && !opened.hood && !opened.hatch &&
+      !opened.frontLeft && !opened.frontRight && !opened.rearLeft && !opened.rearRight)
     pose(exploded ? {} : opened)
     if (walking && intro.time >= 0) showWalker(intro, opened.frontLeft, rideHeight)
     else if (walker)
@@ -586,11 +675,20 @@ export function createScene(canvas) {
     const fitment = trailKit?.fitment ?? null
     const tentMounted = roofTime > 0 && roofKind === 'tent'
     if (inspection && (inspection.trail !== fitment || inspection.tentMounted !== tentMounted)) {
-      inspection.dispose()
-      inspection = null
+      releaseInspection()
     }
     const spare = ease(trail?.carrier ?? 0, 0, 0.24)
     const platform = ease(trail?.roof ?? 0, 0, 0.47)
+    if (!test && profile.tier !== 'High') {
+      if (rack && !rackTime) {
+        removeEquipment(rack)
+        rack = null
+      }
+      if (roofKit && !roofTime) {
+        removeEquipment(roofKit)
+        roofKit = null
+      }
+    }
     if (rackTime && !rack) rack = makeBikeRack(body)
     if ((rackTime || spare) && !rackShadow) {
       rackShadow = groundShadow(true)
@@ -656,25 +754,22 @@ export function createScene(canvas) {
     floor.speed.value = Math.abs(free?.speed ?? 0)
     floor.phase.value.set(free ? (2 * free.x) % 8 : 0, free ? (-2 * free.z) % 8 : 0)
     grid.scale.setScalar(free ? 6 : 1)
-    if (free && !tracks) {
-      tracks = makeTracks()
+    if (free && !test && !tracks) {
+      tracks = practiceTools.makeTracks()
       scene.add(tracks.mesh)
     }
-    if (free && !practice) {
-      practice = makePracticeCourse()
+    if (free && !test && !practice) {
+      practice = practiceTools.makePracticeCourse()
       scene.add(practice.root)
     }
     // The garage, Drive and inspection all share the original batches.
     // Restore them before any other view can consume this run's meshes.
     if (!test && free?.hits?.length) {
       if (!damage) {
-        damage = makeCrashDamage(carParts)
+        damage = practiceTools.makeCrashDamage(carParts)
         scene.add(damage.root)
       }
       damage.update(free)
-    } else if (damage) {
-      damage.dispose()
-      damage = null
     }
     practice?.update(test ? null : free)
     tracks?.update(test ? null : free)
@@ -689,7 +784,7 @@ export function createScene(canvas) {
     if (test) {
       grid.visible = false
       vehicle.rotation.y = 0
-      stage ??= makeCrashStage(scene, body, wheels, carParts, shadow, free.bikes)
+      stage ??= practiceTools.makeCrashStage(scene, body, wheels, carParts, shadow, free.bikes)
       stage.update(camera, test, free.reduced)
       vapor.lab(test, free.reduced)
       fill.position.set(-1, 3, 5)
@@ -711,7 +806,7 @@ export function createScene(canvas) {
         // Each cabin camera can exclude its own housing from its feed.
         camera.layers.enable(2)
         camera.layers.enable(3)
-        if (test.shot === 'dummy') splitCabin(renderer, scene, camera, test, width, height)
+        if (test.shot === 'dummy') practiceTools.splitCabin(renderer, scene, camera, test, width, height)
         else {
           renderer.render(scene, camera)
           stage.monitor(renderer, free.balcony, width, height)
@@ -719,11 +814,16 @@ export function createScene(canvas) {
       } finally {
         camera.layers.mask = mask
       }
+      stats?.end()
       return false
     }
     vehicle.rotation.y = free?.yaw ?? drive?.yaw ?? 0
     wheels.userData.roll(free?.distance ?? drive?.wheelDistance ?? 0, free?.steer ?? 0, free)
-    function frameGarage() {
+    if (!free && !drive && (!exploded || parkBlend)) {
+      if (!exploded) {
+        camera.near = 0.024
+        camera.far = 60
+      }
       frameCamera(
         camera,
         view,
@@ -753,41 +853,38 @@ export function createScene(canvas) {
       body.rotation.set(0, 0, 0)
       body.position.set(0, 0, 0)
       if (!inspection) {
+        // A direct visit skips Park's first draw. Initialize the cluster
+        // and signals before collecting the visible parts in that case.
+        if (!cargo) {
+          lights(mode !== 'off', highBeams, a, canvas.height, view, null, null)
+          updateDashboard(mode, poweredSeconds, highBeams)
+        }
         body.getObjectByName('engine-bay').visible = true
         const towParts = towing ? trailer.inspectionRoots(rideHeight) : null
         const platform = tentMounted ? roofKit.inspectionRoots : []
         inspection = makeExploded(carParts, wheels, fitment, towParts, paint.tint, platform)
+        // Invisible groups still participate in Three's matrix traversal.
+        // Park owns the original meshes and gets the same rig back on exit.
+        vehicle.removeFromParent()
         scene.add(inspection.root)
+        inspection.accessories(body.children)
+        if (profile.tier !== 'High') releaseParkBuffers(vehicle, inspection.root)
       }
-      inspection.accessories(body.children)
       // Recompute the parked framing for the full-screen canvas. Both
       // cameras share the same orbit, but inspection uses body coordinates
       // and fits each moving part instead of the parked car envelope.
       if (parkBlend) {
-        frameGarage()
         point.copy(camera.position)
         point.y -= rideHeight
       }
-      const parkFov = camera.fov
-      inspection.frame(camera, a, e, zoom, exploded, rackTime > 0, roofTime > 0, roofKind)
-      if (parkBlend) {
-        camera.position.lerp(point, parkBlend)
-        camera.fov += (parkFov - camera.fov) * parkBlend
-        camera.zoom += (1 - camera.zoom) * parkBlend
-        camera.updateProjectionMatrix()
-      }
-      fill.position.copy(camera.position)
-      fill.intensity = 0.55
-      renderer.render(scene, camera)
-      inspection.guide(canvas.parentElement?.querySelector('.assembly-guide'), camera, width, height)
-      return false
+      return drawParts(a, e, zoom, exploded, rackTime, roofTime, roofKind, parkBlend, camera.fov)
     }
     if (free) {
-      if (view === 'cabin') freeCockpit(camera, free, dt)
+      if (view === 'cabin') practiceTools.freeCockpit(camera, free, dt)
       else {
-        followPearl(camera, free, rackTime ? 1 : spare * 0.46, roofTime ? 1 : platform, dt, towing)
+        practiceTools.followPearl(camera, free, rackTime ? 1 : spare * 0.46, roofTime ? 1 : platform, dt, towing)
         if (returning)
-          parkingCamera(camera, free, returning, {
+          practiceTools.parkingCamera(camera, free, returning, {
             frameCamera,
             opened,
             rackTime,
@@ -814,10 +911,6 @@ export function createScene(canvas) {
       engine = 0
       shake = 0
       highBeams = false
-    } else {
-      camera.near = 0.024
-      camera.far = 60
-      frameGarage()
     }
     // Keep close inspection views and the driver's eyes attached to the lift.
     // Free Drive's cockpit already follows the entire body matrix below.
@@ -925,7 +1018,7 @@ export function createScene(canvas) {
         : cabinPractice ? mirrors.practiceView(free) : null,
     )
     if (free?.reverse) {
-      rearCamera ??= makeRearCamera(renderer, scene, body, tablet, grid)
+      rearCamera ??= practiceTools.makeRearCamera(renderer, scene, body, tablet, grid, profile.mirrorScale)
       rearCamera.update(free, fitment?.carrierEye)
     }
     // Wheels start rolling before the highway appears and stop after it fades.
@@ -937,6 +1030,7 @@ export function createScene(canvas) {
     } finally {
       renderer.autoClear = true
     }
+    stats?.end()
     return dissipating || waking
   }
   function roofAt(x, y, tent) {
@@ -961,14 +1055,47 @@ export function createScene(canvas) {
     )
   }
   function prepareDrive(make) {
-    highway ??= make(scene.environment)
+    highway ??= make(scene.environment, profile)
     return highway.createAudio
   }
   return {
     draw,
+    scaledDown: () => scaledDown,
+    async preparePractice() {
+      practiceTools ??= await import('./model/practiceScene.js')
+    },
+    async prepareInspection() {
+      if (!makeExploded) ({ makeExploded } = await import('./model/exploded.js'))
+    },
+    releaseContext() {
+      // Drop the old renderer's disposal listeners while the context is
+      // still lost. CPU attributes and transforms survive and upload again
+      // on demand, including any detached or currently hidden batches.
+      rearCamera?.dispose()
+      rearCamera = null
+      mirrors.dispose()
+      highway?.releaseContext()
+      disposeTree(scene)
+      if (!vehicle.parent) disposeTree(vehicle)
+      lighting.dispose()
+      lighting = null
+    },
+    restoreContext() {
+      bakeStudio()
+      mirrors.invalidate()
+      rearCamera?.update(null)
+      highway?.restoreContext(scene.environment)
+      width = height = 0
+    },
     renderStill() {
       // Repaint the last pose without ticking the simulation. The browser
       // can discard the WebGL buffer as soon as this task finishes.
+      if (scaledDown && !inspection && !practice && !highway) {
+        const ratio = studioRatio(width, height, 0)
+        renderer.setDrawingBufferSize(width, height, ratio)
+        grid.material.uniforms.pixelRatio.value = ratio
+        scaledDown = false
+      }
       renderer.render(scene, camera)
       if (gl.isContextLost()) throw new Error('WebGL context lost')
       return canvas
@@ -976,7 +1103,7 @@ export function createScene(canvas) {
     roofAt,
     kennelAt(x, y) {
       pick.setFromCamera({ x, y }, camera)
-      return cargo.pick(pick.ray)
+      return cargo?.pick(pick.ray) ?? -1
     },
     pickPart: (x, y) => inspection?.pick(camera, x, y),
     passengerInFrame,

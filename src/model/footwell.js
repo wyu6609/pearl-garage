@@ -185,14 +185,7 @@ function makePedal(body, material, brake) {
   }
 }
 
-export function addFootwell(body) {
-  const material = new T.MeshStandardMaterial({
-    roughness: 0.76,
-    vertexColors: true,
-    side: T.DoubleSide,
-  })
-  const gas = makePedal(body, material, false),
-    brake = makePedal(body, material, true)
+function addLegs(body, material) {
   const shoe = makeAirMax(material)
   const shin = build(material, (_box, _cord, rings) => {
     rings(
@@ -212,17 +205,6 @@ export function addFootwell(body) {
       ([h, w], c, s) => [w * c, h, w * s],
     )
   })
-  const lining = build(material, (box) => {
-    box(0x1f2228, -0.578, 0.43, 0.422, 0.42, 0.007, 0.546)
-    for (let i = 0; i < 21; i++)
-      box(0x2b3036, -0.593, 0.434, 0.176 + i * 0.024, 0.356, 0.002, 0.01, 0)
-    box(0x22262c, -0.869, 0.61, 0.426, 0.057, 0.32, 0.581, 0.023)
-    box(0x292e34, -0.734, 0.568, 0.596, 0.022, 0.233, 0.124, 0.01, 0.69)
-    for (let j = -4; j <= 4; j++)
-      box(0x11151c, -0.724, 0.576, 0.596 + j * 0.012, 0.006, 0.201, 0.007, 0.002, 0.69)
-  })
-  lining.name = 'Footwell lining'
-  body.add(lining)
   function leg(right) {
     const calf = right ? shin : shin.clone()
     const foot = right ? shoe : shoe.clone()
@@ -242,16 +224,39 @@ export function addFootwell(body) {
       calf.quaternion.setFromUnitVectors(up, direction.normalize())
     }
   }
-  const left = leg(false),
-    right = leg(true)
+  return { left: leg(false), right: leg(true) }
+}
+
+export function addFootwell(body, { deferDriver = false } = {}) {
+  const material = new T.MeshStandardMaterial({
+    roughness: 0.76,
+    vertexColors: true,
+    side: T.DoubleSide,
+  })
+  const gas = makePedal(body, material, false),
+    brake = makePedal(body, material, true)
+  const lining = build(material, (box) => {
+    box(0x1f2228, -0.578, 0.43, 0.422, 0.42, 0.007, 0.546)
+    for (let i = 0; i < 21; i++)
+      box(0x2b3036, -0.593, 0.434, 0.176 + i * 0.024, 0.356, 0.002, 0.01, 0)
+    box(0x22262c, -0.869, 0.61, 0.426, 0.057, 0.32, 0.581, 0.023)
+    box(0x292e34, -0.734, 0.568, 0.596, 0.022, 0.233, 0.124, 0.01, 0.69)
+    for (let j = -4; j <= 4; j++)
+      box(0x11151c, -0.724, 0.576, 0.596 + j * 0.012, 0.006, 0.201, 0.007, 0.002, 0.69)
+  })
+  lining.name = 'Footwell lining'
+  body.add(lining)
+  let legs = deferDriver ? null : addLegs(body, material)
   const footrest = new T.Vector3(-0.72, 0.579, 0.596),
     target = new T.Vector3()
   return (drive, seatShift, hidden) => {
     const t = drive?.foot ?? 0
     target.lerpVectors(gas(drive?.throttle ?? 0), brake(drive?.brake ?? 0), t)
+    if (!legs && hidden) return
+    legs ??= addLegs(body, material)
     // Lift off one pad before crossing the gap to the other.
     target.x += 0.045 * sin(PI * t)
-    left(footrest, seatShift, hidden)
-    right(target, seatShift, hidden)
+    legs.left(footrest, seatShift, hidden)
+    legs.right(target, seatShift, hidden)
   }
 }
