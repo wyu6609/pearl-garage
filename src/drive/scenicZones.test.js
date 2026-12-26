@@ -75,6 +75,12 @@ test('the next landmark warms once, survives context release and leaves no jobs 
   draw(530)
   assert.equal(world.getObjectByName('New York Harbor'), harbor)
   assert.equal(harbor.position.x, 530 - harborStart)
+  drive.preset = 'pedals'
+  draw(535)
+  assert.equal(harbor.visible, false)
+  drive.preset = 'cabin'
+  draw(540)
+  assert.equal(harbor.visible, true)
 
   // Jump past the pending bridge before the idle callback runs.
   draw(approachLength + centralAt + 20)

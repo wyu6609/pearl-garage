@@ -39,7 +39,7 @@
 .orbit-stage canvas:active {
   cursor: grabbing;
 }
-/* Only mounted with ?debug=1. Follow the canvas inset below the inspection
+/* Enabled in Controls or with ?debug=1. Follow the canvas inset below the inspection
    title and leave the camera and drive controls unobstructed. */
 .orbit-stage [data-render-stats] {
   position: absolute;
@@ -51,6 +51,7 @@
   color: white;
   font: 11px/1.4 monospace;
   white-space: pre;
+  text-align: left;
   padding: 5px 8px;
   border-radius: 5px;
 }

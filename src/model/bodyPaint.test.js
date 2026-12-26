@@ -87,6 +87,44 @@ test('Impact Lab uses stock paint, then restores the last garage color and cache
   view.dispose()
 })
 
+test('parked mirrors skip offscreen and dragging passes, refresh one at a time and flush for photos', () => {
+  const { body } = fixture()
+  let glass
+  body.traverse(mesh => {
+    if (mesh.material?.name === 'rear-facing-mirror') glass = mesh
+  })
+  const extra = glass.clone()
+  extra.material = glass.material.clone()
+  glass.parent.add(extra)
+  const camera = new PerspectiveCamera(70, 1, 0.01, 20)
+  const { center, aim } = glass.material.uniforms
+  const target = glass.localToWorld(center.value.clone())
+  camera.position.copy(target).addScaledVector(aim.value, 3)
+  let draws = 0
+  const mirrors = createMirrors(body, new Group(), {
+    setRenderTarget() {},
+    render() { draws++ },
+  })
+  const refresh = limit => mirrors.update(camera, {}, false, false, false, false, false, false, limit)
+  camera.lookAt(camera.position.clone().add(aim.value))
+  assert.equal(refresh(1), false)
+  assert.equal(draws, 0)
+  camera.lookAt(target)
+  assert.equal(refresh(0), true)
+  assert.equal(draws, 0)
+  assert.equal(refresh(1), true)
+  assert.equal(draws, 1)
+  assert.equal(refresh(1), false)
+  assert.equal(draws, 2)
+  refresh(1)
+  assert.equal(draws, 2)
+  mirrors.setScale(0.5)
+  assert.equal(refresh(0), true)
+  mirrors.finish(camera)
+  assert.equal(draws, 4)
+  mirrors.dispose()
+})
+
 test('an actual paint change invalidates the parked side mirror once', () => {
   const { body } = fixture()
   const camera = new PerspectiveCamera()

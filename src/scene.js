@@ -1,6 +1,7 @@
 import * as THREE from 'three'
-import { deviceProfile, renderProfile, renderStats, resolution } from './renderQuality.js'
+import { deviceProfile, graphicsSettings, saveGraphics, renderStats, resolution } from './renderQuality.js'
 import { closedTrim, disposeTree, parkedWheels, releaseParkBuffers } from './model/renderResources.js'
+import { orbitDetail } from './model/orbitDetail.js'
 import { indexParts, expandParts } from './model/indexedParts.js'
 import { panelPose, introRackTilt, seatedAt, startAt, roadMix } from './drive/entrance.js'
 import { engineMix } from './drive/trip.js'
@@ -194,7 +195,8 @@ function groundShadow(carrier = false, foot = false, trailer = false) {
 }
 
 export function* buildScene(canvas) {
-  const device = deviceProfile()
+  let graphics = graphicsSettings()
+  const device = deviceProfile(graphics.preset)
   const gl = canvas.getContext('webgl2', {
     alpha: true,
     antialias: device.antialias,
@@ -202,12 +204,11 @@ export function* buildScene(canvas) {
   })
   if (!gl) throw new Error('WebGL 2 unavailable')
   const renderer = new THREE.WebGLRenderer({ canvas, context: gl, alpha: true, antialias: device.antialias })
-  const profile = renderer.capabilities.maxTextureSize <= 4096
-    ? renderProfile({ ...device, dpr: device.ceiling, maxTextureSize: 4096 })
-    : device
+  let profile = deviceProfile(graphics.preset, renderer.capabilities.maxTextureSize)
+  graphics.recommended = profile.recommended
   // Pearl uses contact decals. No depth atlas or moving shadow pass is needed.
   renderer.shadowMap.enabled = renderer.shadowMap.autoUpdate = false
-  const stats = renderStats(canvas, renderer, profile.tier)
+  let stats = graphics.stats ? renderStats(canvas, renderer, profile.tier) : null
   renderer.toneMapping = THREE.NeutralToneMapping
   renderer.toneMappingExposure = 0.93
   const scene = new THREE.Scene()
@@ -220,6 +221,7 @@ export function* buildScene(canvas) {
     ensureEngine,
     restoreParts,
     parked,
+    detail,
     trim,
     practice,
     damage,
@@ -246,9 +248,30 @@ export function* buildScene(canvas) {
     highway,
     walker,
     shadow
-  const studioRatio = resolution(profile)
-  const driveRatio = resolution(profile)
-  const inspectionRatio = resolution(profile)
+  let studioRatio = resolution(profile)
+  let driveRatio = resolution(profile)
+  let inspectionRatio = resolution(profile)
+  function setGraphics(next) {
+    const changed = next.preset !== graphics.preset
+    if (changed || next.adaptive !== graphics.adaptive) {
+      saveGraphics(next)
+      const previous = profile
+      profile = deviceProfile(next.preset, renderer.capabilities.maxTextureSize)
+      studioRatio = resolution(profile)
+      driveRatio = resolution(profile)
+      inspectionRatio = resolution(profile)
+      if (previous.tier !== profile.tier) {
+        mirrors.setScale(profile.mirrorScale)
+        vapor.dispose()
+        vapor = createVapor(scene, body, profile.particles)
+      }
+    }
+    if (changed || next.stats !== graphics.stats) {
+      stats?.dispose()
+      stats = next.stats ? renderStats(canvas, renderer, profile.tier) : null
+    }
+    graphics = { ...next, recommended: profile.recommended }
+  }
   const fill = new THREE.DirectionalLight(0xfffcf8, 0)
   const key = new THREE.DirectionalLight(0xfffcf8, 0.89)
   const rim = new THREE.DirectionalLight(0xf7f9ff, 0.82)
@@ -401,6 +424,7 @@ export function* buildScene(canvas) {
   }
   const dispose = () => {
     stats?.dispose()
+    detail?.release()
     releaseInspection()
     stage?.dispose()
     damage?.dispose()
@@ -459,6 +483,7 @@ export function* buildScene(canvas) {
     scene.add(fill)
     wheels = makeWheels()
     parked = parkedWheels(wheels)
+    detail = orbitDetail(body, parked)
     shadow = groundShadow()
     vehicle.add(wheels, parked, shadow)
     vapor = createVapor(scene, body, profile.particles)
@@ -526,7 +551,7 @@ export function* buildScene(canvas) {
     return frustum.setFromProjectionMatrix(projection).intersectsSphere(bounds)
   }
   let tracks
-  let width, height, guide, scaledDown = false
+  let width, height, guide, scaledDown = false, deferred = false
   function drawParts(a, e, zoom, exploded, rackTime, roofTime, roofKind, blend, parkFov) {
     inspection.frame(camera, a, e, zoom, exploded, rackTime > 0, roofTime > 0, roofKind)
     if (blend) {
@@ -571,6 +596,8 @@ export function* buildScene(canvas) {
       highBeams = false,
       dt = 0,
       frameInterval = 0,
+      orbiting = false,
+      dragging = false,
       mode = 'off',
       poweredSeconds = 1,
       engine = 0,
@@ -583,8 +610,12 @@ export function* buildScene(canvas) {
     stats?.begin()
     const w = canvas.clientWidth, h = canvas.clientHeight
     const sizing = exploded ? inspectionRatio : drive || free ? driveRatio : studioRatio
-    const ratio = sizing(w, h, frameInterval, !!(drive || free))
+    const park = !drive && !free && !exploded
+    const allowDetail = park && profile.tier === 'Low' && graphics.adaptive
+    detail.enable(allowDetail)
+    const ratio = sizing(w, h, frameInterval, !!(drive || free), park && orbiting, graphics.adaptive)
     scaledDown = ratio < sizing.ceiling
+    deferred = false
     if (width !== w || height !== h || renderer.getPixelRatio() !== ratio) {
       width = w
       height = h
@@ -688,7 +719,7 @@ export function* buildScene(canvas) {
       passenger.pose(passengerTime, drive ?? passengerIdle, rideHeight)
       if (!boarding) passenger.left.shadow.visible = passenger.right.shadow.visible = false
     }
-    if (!test && !exploded) cargo.setDetailed(view !== 'exterior' || zoom > 1.4 ||
+    if (!test && !exploded) cargo.setDetailed(profile.tier === 'High' || view !== 'exterior' || zoom > 1.4 ||
       !!(opened.hatch || opened.rearLeft || opened.rearRight || cats?.focus))
     const closeUp = test || exploded ? null : cargo.update(cats)
     if (trail?.hood) opened = { ...opened, hood: Math.max(opened.hood || 0, trail.hood) }
@@ -906,9 +937,9 @@ export function* buildScene(canvas) {
       return drawParts(a, e, zoom, exploded, rackTime, roofTime, roofKind, parkBlend, camera.fov)
     }
     if (free) {
-      if (view === 'cabin') practiceTools.freeCockpit(camera, free, dt)
+      if (view === 'cabin') practiceTools.freeCockpit(camera, free, Math.min(dt, 0.05))
       else {
-        practiceTools.followPearl(camera, free, rackTime ? 1 : spare * 0.46, roofTime ? 1 : platform, dt, towing)
+        practiceTools.followPearl(camera, free, rackTime ? 1 : spare * 0.46, roofTime ? 1 : platform, Math.min(dt, 0.05), towing)
         if (returning)
           practiceTools.parkingCamera(camera, free, returning, {
             frameCamera,
@@ -1028,7 +1059,7 @@ export function* buildScene(canvas) {
       : vapor.update(dt, view === 'cabin' ? 0 : engine)
     // Capture the upright rack again once the closed gate has latched.
     if (!rackTilt || opened.hatch === 1)
-      mirrors.update(
+      deferred = mirrors.update(
         camera,
         opened,
         view === 'cabin',
@@ -1037,6 +1068,7 @@ export function* buildScene(canvas) {
         free?.preset === 'cabin' || (drive?.preset === 'cabin' && !intro),
         passengerTime === aboardAt,
         roofTime === roofDuration || platform === 1,
+        park && view === 'exterior' && profile.tier !== 'High' ? (dragging ? 0 : 1) : Infinity,
       )
     const cabinPractice = free?.preset === 'cabin'
     mirrors.setRoad(
@@ -1051,9 +1083,15 @@ export function* buildScene(canvas) {
     drive?.audio?.update(drive, camera, road)
     free?.audio?.update(pilot, camera, 1)
     renderer.autoClear = !road
+    // Only the final, distant Park pass can use a lighter index. Mirror
+    // captures, close views, accessories and interaction always see Park.
+    const preview = allowDetail && scaledDown && orbiting && !trail?.shot && !towing && !rackTime && !roofTime &&
+      trim.batches.visible && parked.visible && detail.fits(camera, canvas.height)
     try {
+      if (preview) detail.show()
       renderer.render(scene, camera)
     } finally {
+      if (preview) detail.restore()
       renderer.autoClear = true
     }
     stats?.end()
@@ -1086,7 +1124,10 @@ export function* buildScene(canvas) {
   }
   return {
     draw,
-    scaledDown: () => scaledDown,
+    getGraphics: () => graphics,
+    setGraphics,
+    needsSettle: () => scaledDown || deferred,
+    pendingMirrors: () => deferred,
     async preparePractice() {
       practiceTools ??= await import('./model/practiceScene.js')
     },
@@ -1095,6 +1136,7 @@ export function* buildScene(canvas) {
     },
     releaseInspection,
     releaseContext() {
+      detail.release()
       // Drop the old renderer's disposal listeners while the context is
       // still lost. CPU attributes and transforms survive and upload again
       // on demand, including any detached or currently hidden batches.
@@ -1123,6 +1165,7 @@ export function* buildScene(canvas) {
         grid.material.uniforms.pixelRatio.value = ratio
         scaledDown = false
       }
+      mirrors.finish(camera)
       renderer.render(scene, camera)
       if (gl.isContextLost()) throw new Error('WebGL context lost')
       return canvas

@@ -86,6 +86,10 @@
 .orbit-dock .viewer-controls {
   width: min(100%, 684px);
   right: 0;
+  z-index: 21;
+  max-height: calc(var(--stage) + var(--heading) - 4px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 .viewer-controls .controls-inner {
   padding: 9px 8px;
@@ -95,6 +99,61 @@
 }
 .viewer-controls .control-row button:not(.icon-btn) {
   padding-inline: 12px;
+}
+.graphics-settings {
+  margin: 6px auto 0;
+  width: min(100%, 430px);
+  border-top: 1px solid var(--line);
+  padding: 11px 4px 0;
+  font-size: 13px;
+  letter-spacing: -0.015em;
+}
+.graphics-label,
+.graphics-options {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  padding-inline: 4px;
+}
+.graphics-label span {
+  color: var(--muted);
+  font-size: 12px;
+}
+.graphics-presets {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  background: #eff0f2;
+  border-radius: 24px;
+  padding: 3px;
+  margin-top: 8px;
+}
+.graphics-presets button {
+  min-height: 36px;
+  font-size: inherit;
+  font-weight: 600;
+  border-radius: 20px;
+  color: #454950;
+}
+.graphics-presets button[aria-pressed='true'] {
+  color: white;
+  background: var(--ink);
+}
+.graphics-options label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 42px;
+  cursor: pointer;
+  font-size: clamp(11px, 3.5vw, 13px);
+  font-weight: 550;
+}
+.graphics-options input {
+  accent-color: var(--red);
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  cursor: pointer;
 }
 .orbit-dock[data-drawer]:not([data-drawer='']) .orbit-status {
   visibility: hidden;

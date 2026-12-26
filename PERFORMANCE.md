@@ -1,8 +1,33 @@
 # Pearl rendering performance
 
-Open [the garage](https://wyu6609.github.io/pearl-garage/?debug=1) or [the exploded model](https://wyu6609.github.io/pearl-garage/explodedview/?debug=1) with `?debug=1`. Remove the query to disable the overlay. The counter includes mirror captures, highway rendering and other extra passes. It reads Three.js once per displayed frame and updates the text twice a second. **Idle** means the viewer stopped requesting frames. Rotate the car or play the separation animation to measure motion.
+In Park, open **Controls > Graphics**. **Auto** follows the recommended tier. Choose **Low**, **Medium** or **High** to override it. The quality and adaptive resolution choices are saved in this browser. Switching preserves the current camera and car. WebGL fixes multisampling when the canvas is created, so a change to that particular setting takes effect when the viewer next opens.
 
-## Local comparison
+**Frame stats** toggles the overlay for this viewer. Direct links to [the garage](https://wyu6609.github.io/pearl-garage/?debug=1) and [the exploded model](https://wyu6609.github.io/pearl-garage/explodedview/?debug=1) also accept `?debug=1`. The overlay reports average milliseconds between frames, FPS, active tier, DPR, calls, triangles and resource counts. Calls include mirror and road passes. **Idle** means the viewer stopped requesting frames.
+
+## Park orbit
+
+Auto recommends Low with up to four logical cores, up to 4 GB of reported memory, or a maximum texture dimension of 4096 or less. Remaining mobile devices and computers reporting up to 6 GB get Medium. Other devices get High. Browsers can omit or round these values.
+
+- Adaptive resolution caps the moving image immediately on Low and Medium. It keeps the same budget across short gaps in drag, keyboard, pinch and wheel input. A settled view returns to its normal pixel budget. Disable this option for fixed resolution and full geometry.
+- Low can reuse the original vertex buffers with a shorter triangle index during a distant orbit. A projection check limits the reduction to fine features. The full index remains in use for interactions, still images, mirrors, close-ups, open panels and Explode.
+- Low and Medium defer new exterior reflection captures during manual camera motion. They refresh at most one visible mirror per frame afterward. The studio environment is baked and there is no shadow-map or full-screen effects pass.
+
+### Orbit measurements
+
+Compared with `93581ce` using local production builds and Chromium SwiftShader. Each run started in the closed stock garage with reduced motion, a 360 × 760 viewport, DPR 2, four logical cores and 3 GB reported memory. Each of three paired runs used a fresh page and replayed 72 frames of the same horizontal and vertical orbit with four pointer updates per frame. The order alternated. Values are medians across runs.
+
+| During the orbit | Before | After |
+| --- | ---: | ---: |
+| FPS | 11.8 | 18.5 |
+| Average frame interval | 85.0 ms | 54.0 ms |
+| 95th percentile frame interval | 116.7 ms | 66.7 ms |
+| Maximum calls per frame including mirrors | 330 | 201 |
+| Main-pass triangles | 839,844 | 732,609 |
+| First moving buffer | 540 × 496 | 324 × 297 |
+
+The settled view returned to 540 × 496 and 839,844 triangles. The shorter index added about 0.26 MiB of WebGL buffers in the stock test. No mirror captures occurred during the drag. A separate test ending with three mirrors in view refreshed them one per frame after release. A software renderer with device hints cannot establish performance on a physical phone.
+
+## Earlier local comparison
 
 The reference was commit `afc98a1`. The optimized build used the Low tier. Both runs used the stock vehicle, the same camera, a fresh Chromium page at 360 by 760 CSS pixels, DPR 2, reduced motion, four reported logical cores and 3 GB reported device memory. Assets came from local production builds. Chromium used the SwiftShader software renderer. Hardware hints select a quality tier and do not reproduce a phone's GPU, memory limits or thermal behavior.
 

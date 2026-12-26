@@ -20,7 +20,7 @@ export function addTripCargo(body, { distant = false } = {}) {
     for (let i = 0; i < beds.length; i++) beds[i].add(group[i].root)
     return group
   }
-  const compact = distant ? addCats(true) : null
+  let compact = distant ? addCats(true) : null
   let detailed = distant ? null : addCats(false)
   let cats = compact ?? detailed
   const target = { center: centers[0], amount: 0 }
@@ -34,7 +34,8 @@ export function addTripCargo(body, { distant = false } = {}) {
     // render one. Opening the hatch repeatedly never builds another copy.
     setDetailed(active) {
       active = !!active
-      if (!compact || active === (cats === detailed)) return
+      if (active === (cats === detailed)) return
+      compact ??= addCats(true)
       detailed ??= addCats(false)
       for (let i = 0; i < beds.length; i++) {
         compact[i].root.visible = !active

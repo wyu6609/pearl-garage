@@ -76,6 +76,7 @@ export function createPanels(onMove = () => {}, rackState = () => 'empty') {
     begin(key, performance.now())
   }
   function step(time) {
+    let moving = false
     for (const key in transitions) {
       if (transitions[key].waiting) begin(key, time)
       while (transitions[key] && !transitions[key].waiting) {
@@ -88,8 +89,9 @@ export function createPanels(onMove = () => {}, rackState = () => 'empty') {
         delete transitions[key]
         if (key === 'hatch') begin(key, start + duration)
       }
+      if (transitions[key]) moving = true
     }
-    return Object.keys(transitions).length > 0
+    return moving
   }
   return {
     positions,

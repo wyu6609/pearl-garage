@@ -296,7 +296,7 @@ function caption(id, t, p, installing, lit) {
 
 export function trailSequence(camera, carrier, roof) {
   const selected = new Set(['spoiler'])
-  let job, savedBikes, shot
+  let job, savedBikes, shot, stockPose
   let lit = true
   const hasLights = () => roof?.tent || poweredMounts.some(id => selected.has(id))
   const fittingPhase = () => job.phase === job.id ? job.installing : !job.installing
@@ -483,10 +483,14 @@ export function trailSequence(camera, carrier, roof) {
       // The base mesh includes the black spoiler. Hiding it needs an explicit pose.
       if (!job && selected.size === 1 && selected.has('spoiler') &&
         !roof?.tent && !(roof?.time && roof.kind === 'tent')) return null
+      // The stock garage still needs a pose to hide the optional spoiler.
+      // Keep that immutable snapshot instead of rebuilding it every orbit.
+      const stock = !job && !shot && !selected.size
+      if (stock && stockPose?.lit === lit) return stockPose
       const wheelJob = job?.phase === 'sport' || job?.phase === 'wheels'
       const sport = wheelJob ? job.phase === 'sport' : selected.has('sport')
       const ditch = progress('ditch')
-      return {
+      const pose = {
         ...(sport
           ? sportPose(wheelJob ? job.time : sportDuration, !wheelJob || fittingPhase())
           : { wheels: progress('wheels') }),
@@ -506,6 +510,8 @@ export function trailSequence(camera, carrier, roof) {
         shot,
         wheelJob,
       }
+      if (stock) stockPose = Object.freeze(pose)
+      return pose
     },
     get caption() {
       if (job) {

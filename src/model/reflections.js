@@ -99,6 +99,8 @@ export function createMirrors(body, scene, renderer, scale = 1) {
   )
   const look = new T.Vector3()
   const localEye = new T.Vector3()
+  const projection = new T.Matrix4()
+  const view = new T.Frustum()
   const mirrors = []
   body.traverse((mesh) => {
     if (mesh.material?.name !== 'rear-facing-mirror') return
@@ -107,6 +109,7 @@ export function createMirrors(body, scene, renderer, scale = 1) {
     reflection.value = target.texture
     mirrors.push({ mesh, center: center.value, target, wing: wing.value })
   })
+  let pending = false, lastPose, lastSeated
   function update(
     eye,
     opened,
@@ -116,7 +119,9 @@ export function createMirrors(body, scene, renderer, scale = 1) {
     seated = false,
     passenger = false,
     roof = false,
+    budget = Infinity,
   ) {
+    pending = false
     // Cache in the vehicle's frame of reference. Idling, zooming and orbiting
     // do not require any additional passes over the car.
     let pose =
@@ -132,12 +137,35 @@ export function createMirrors(body, scene, renderer, scale = 1) {
       if (openness > 0 && openness < 1) return
       pose = 2 * pose + openness
     }
+    lastPose = pose
+    lastSeated = seated
+    capture(eye, pose, seated, budget)
+    return pending
+  }
+  function capture(eye, pose, seated, budget) {
     let capturing = false
+    let checked = false
+    pending = false
     for (const mirror of mirrors) {
       const { mesh, center, target, wing } = mirror
       if (mirror.pose === pose) continue
       mesh.worldToLocal(localEye.copy(eye.position)).sub(center)
       if (localEye.dot(mesh.material.uniforms.aim.value) <= 0) continue
+      if (budget !== Infinity) {
+        if (!checked) {
+          eye.updateMatrixWorld()
+          view.setFromProjectionMatrix(projection.multiplyMatrices(eye.projectionMatrix, eye.matrixWorldInverse))
+          checked = true
+        }
+        if (!view.intersectsObject(mesh)) continue
+      }
+      // A first orbit can expose three uncached mirrors back to back.
+      // Keep the last texture while dragging and refresh after release.
+      if (budget <= 0) {
+        pending = true
+        break
+      }
+      budget--
       if (!capturing) {
         for (const other of mirrors) other.mesh.visible = false
         capturing = true
@@ -223,6 +251,16 @@ export function createMirrors(body, scene, renderer, scale = 1) {
   }
   return {
     update,
+    finish(eye) {
+      if (pending) capture(eye, lastPose, lastSeated, Infinity)
+    },
+    setScale(value) {
+      for (const mirror of mirrors) {
+        mirror.target.setSize((mirror.wing ? 832 : 1280) * value, (mirror.wing ? 576 : 512) * value)
+        mirror.pose = undefined
+      }
+      pending = false
+    },
     invalidate() {
       for (const mirror of mirrors) mirror.pose = undefined
       if (practice) practice.time = -1

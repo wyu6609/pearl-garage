@@ -4,6 +4,7 @@ const keys = {
   hybrid: 'pearl-hybrid-power-v1',
   plate: 'pearl-plate-v1',
   builds: 'pearl-builds-v1',
+  graphics: 'pearl-graphics-v1',
 }
 
 export function read(key, fallback) {

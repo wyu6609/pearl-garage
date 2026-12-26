@@ -81,6 +81,7 @@ import { createLockFeedback } from './lockFeedback.js'
 import { practiceFeedback, resumePracticeVoice, selectorSound } from './practiceFeedback.js'
 import { createDriveAudio } from './drive/audio.js'
 import { loadingProgress, runStartup } from './viewerLoading.js'
+import { presets as graphicsPresets } from './renderQuality.js'
 
 const views = { exterior: 'Exterior', cabin: 'Cabin', hood: 'Engine', hatch: 'Trunk' }
 const angles = {
@@ -168,6 +169,8 @@ function connectViewer(
     ready = false
   let contextLost = false, pendingMode, hoverFrame, hoverEvent
   let continuous = false
+  let inputPending = false, orbitUntil = 0
+  let dragWidth = 1, dragHeight = 1
   const noSwitches = []
   // Synchronous simulation inputs only. Never hand mutable frame data to React.
   const renderState = {}, catState = {}
@@ -193,9 +196,12 @@ function connectViewer(
       const icon = markers[target.name]
       if (!icon) continue
       if (icon.hidden === target.visible) icon.hidden = !target.visible
-      if (target.visible)
+      if (target.visible && (target.x !== target.lastX || target.y !== target.lastY)) {
+        target.lastX = target.x
+        target.lastY = target.y
         icon.style.transform =
           'translate3d(' + target.x + 'px,' + target.y + 'px,0) translate(-50%,-50%)'
+      }
     }
   }
   function switchAt(x, y, touch, targets = switches) {
@@ -235,6 +241,7 @@ function connectViewer(
         : roof.caption || trail.caption || carrier.caption
     update({
       ready,
+      graphics: scene.getGraphics(),
       spinning,
       rackOn: carrier.active,
       library,
@@ -301,9 +308,12 @@ function connectViewer(
     requestDraw()
   }
   function settle() {
+    // Refresh at most one pending reflection per frame at the settled DPR.
+    // These are isolated renders, not timing samples from continuous motion.
+    if (!renderState.dragging && scene.pendingMirrors()) return requestDraw()
     // A final sharp frame after animation or orbit stops. Further input
     // cancels this timer, so a drag can't keep resizing the drawing buffer.
-    if (scene.scaledDown()) idleTimer = setTimeout(requestDraw, 240)
+    if (scene.needsSettle()) idleTimer = setTimeout(requestDraw, 260)
   }
   function draw(time) {
     frame = null
@@ -312,6 +322,10 @@ function connectViewer(
     if (contextLost || pendingMode || disposed || document.hidden || (!inView && !exploded) || covered || !canvas.clientWidth || !canvas.clientHeight) return
     const elapsed = lastTime ? Math.max(0, (time - lastTime) * 0.001) : 0
     const dt = Math.min(0.15, elapsed)
+    // Keep one resolution through gaps in a drag, pinch or scroll burst.
+    // Time comes from the frame so a busy first draw cannot miss the boost.
+    if (inputPending) orbitUntil = time + 220
+    inputPending = false
     // Keep Pearl facing the viewer until the title has cleared and both
     // lamps have finished their welcome. Count visible frames only.
     if (typeof welcome.current === 'number' && ready) {
@@ -319,7 +333,7 @@ function connectViewer(
       if (welcome.current >= 1) welcome.current = null
     }
     if (spinning && welcome.current === null) {
-      camera.azimuth += Math.min(0.1, dt) * (cinema ? 0.112 : 0.185)
+      camera.azimuth += Math.min(0.05, dt) * (cinema ? 0.112 : 0.185)
     }
     lastTime = time
     if (spreadMotion) {
@@ -496,6 +510,8 @@ function connectViewer(
     try {
       hybrid.frame(time, dt, renderState)
       renderState.frameInterval = sample ? dt : 0
+      renderState.dragging = time < orbitUntil && !drive && !free && !exploded
+      renderState.orbiting = renderState.dragging || (spinning && welcome.current === null && ready)
       renderState.welcome = welcome.current === 'waiting' ? 0 : welcome.current
       renderState.view = view
       renderState.drive = drive
@@ -1385,6 +1401,10 @@ function connectViewer(
       return
     }
     if (drive?.intro || drive?.tabletView) return
+    if (!drive && !free) {
+      inputPending = true
+      continuous = true
+    }
     trackingMirror = false
     trail.cancelLook()
     carrier.cancelLook()
@@ -1417,8 +1437,11 @@ function connectViewer(
       drive?.mirror != null ? 9 : drive?.preset === 'cabin' ? 2.75 : drive ? 1.45 : maxZoom(view),
     )
     if (zoom !== camera.zoom) {
+      // Only the disabled states of the two zoom buttons depend on this.
+      const edge = (camera.zoom <= minZoom) !== (zoom <= minZoom) ||
+        (camera.zoom >= maxZoom(view)) !== (zoom >= maxZoom(view))
       camera.zoom = zoom
-      publish()
+      if (edge) publish()
     }
     requestDraw()
   }
@@ -1817,6 +1840,10 @@ function connectViewer(
   )
   on('pointerdown', (e) => {
     if (pendingMode || contextLost || free || drive?.intro || e.button !== 0 || fingers.size >= 2) return
+    cancelAnimationFrame(hoverFrame)
+    hoverFrame = hoverEvent = null
+    dragWidth = canvas.clientWidth || 1
+    dragHeight = canvas.clientHeight || 1
     if (!cinema && !drive && e.pointerType === 'mouse') spin(false)
     e.currentTarget.setPointerCapture(e.pointerId)
     keyTap = false
@@ -1844,7 +1871,7 @@ function connectViewer(
   on('pointermove', (e) => {
     const pointer = fingers.get(e.pointerId)
     if (!pointer) {
-      if (e.pointerType === 'mouse' && (drive?.preset === 'cabin' || (!drive && view === 'cabin'))) {
+      if (!fingers.size && e.pointerType === 'mouse' && (drive?.preset === 'cabin' || (!drive && view === 'cabin'))) {
         hoverEvent = e
         hoverFrame ??= requestAnimationFrame(hover)
       }
@@ -1864,8 +1891,8 @@ function connectViewer(
     continuous = true
     if (distance) adjust(0, 0, separation() / distance)
     else if (view === 'cabin')
-      adjust((dx * Math.PI * 1.12) / canvas.clientWidth, (dy * 1.7) / canvas.clientHeight)
-    else adjust((-dx * Math.PI * 1.5) / canvas.clientWidth, dy / canvas.clientHeight)
+      adjust((dx * Math.PI * 1.12) / dragWidth, (dy * 1.7) / dragHeight)
+    else adjust((-dx * Math.PI * 1.5) / dragWidth, dy / dragHeight)
   })
   on('pointerup', (e) => {
     const pointer = fingers.get(e.pointerId)
@@ -2012,6 +2039,8 @@ function connectViewer(
   })
   function resume() {
     lastTime = null
+    orbitUntil = 0
+    inputPending = false
     syncDriveSound()
     requestDraw()
   }
@@ -2040,6 +2069,8 @@ function connectViewer(
   )
   document.addEventListener('visibilitychange', resume, { signal: events.signal })
   const resize = new ResizeObserver(() => {
+    dragWidth = canvas.clientWidth || 1
+    dragHeight = canvas.clientHeight || 1
     if (drive?.tabletView && canvas.clientWidth && canvas.clientHeight)
       Object.assign(camera, scene.tabletFocus(canvas.clientWidth / canvas.clientHeight))
     if (drive?.mirror != null && canvas.clientWidth && canvas.clientHeight)
@@ -2058,6 +2089,11 @@ function connectViewer(
       resume()
     },
     requestDraw,
+    setGraphics(next) {
+      scene.setGraphics(next)
+      publish()
+      requestDraw()
+    },
     setPlate: scene.setPlate,
     setCinematic,
     prepareEntrance() {
@@ -2398,6 +2434,38 @@ function CameraButton({ controls, onCapture }) {
   )
 }
 
+function GraphicsControls({ value, onChange }) {
+  return (
+    <div className="graphics-settings" role="group" aria-label="Graphics settings">
+      <div className="graphics-label">
+        <strong>Graphics</strong>
+        <span>Recommended · {value.recommended}</span>
+      </div>
+      <div className="graphics-presets" role="group" aria-label="Graphics quality">
+        {graphicsPresets.map(preset => (
+          <button key={preset} type="button" aria-pressed={value.preset === preset}
+            title={preset === 'Auto' ? 'Use the recommended quality for this device' : preset + ' quality'}
+            onClick={() => onChange({ ...value, preset })}>
+            {preset}
+          </button>
+        ))}
+      </div>
+      <div className="graphics-options">
+        <label title="Reduce resolution during motion and sharpen after you stop">
+          <input type="checkbox" checked={value.adaptive}
+            onChange={e => onChange({ ...value, adaptive: e.target.checked })} />
+          Adaptive resolution
+        </label>
+        <label title="Show FPS, frame time, resolution and rendering counts">
+          <input type="checkbox" checked={value.stats}
+            onChange={e => onChange({ ...value, stats: e.target.checked })} />
+          Frame stats
+        </label>
+      </div>
+    </div>
+  )
+}
+
 function ViewerProgress({ stage, inspection, direct }) {
   const [visible, setVisible] = useState(!!stage)
   useEffect(() => {
@@ -2498,6 +2566,7 @@ export function PearlViewer({
   const [
     {
       ready,
+      graphics,
       spinning,
       cinematic,
       driveView,
@@ -3093,6 +3162,9 @@ export function PearlViewer({
                 >
                   <RectangleEllipsis size={17} aria-hidden="true" /> Edit plate
                 </button>
+                {expanded && (
+                  <GraphicsControls value={graphics} onChange={controls.current.setGraphics} />
+                )}
                 <p className="orbit-instructions">
                   <span className="orbit-mouse">
                     Click the car, then scroll to zoom. Drag up or down to tilt.

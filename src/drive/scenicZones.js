@@ -119,7 +119,10 @@ export function makeScenery(world, nursery) {
         ? lap >= zone.from && lap <= zone.to
         : lap > zone.from && lap < zone.to
       if (inside) {
-        if (!visible) continue
+        if (!visible) {
+          if (zone.scene) zone.scene.group.visible = false
+          continue
+        }
         // A jump or busy main thread can outrun the idle callback.
         if (!zone.scene) build(zone)
         zone.scene.group.visible = true

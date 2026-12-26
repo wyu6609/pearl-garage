@@ -2,6 +2,36 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { renderProfile, resolution } from './renderQuality.js'
 
+test('overrides keep the hardware recommendation and safe phone ceiling', () => {
+  const phone = { dpr: 3, mobile: true, cores: 8, memory: 3 }
+  for (const tier of ['Low', 'Medium', 'High']) {
+    const p = renderProfile(phone, tier)
+    assert.equal(p.recommended, 'Low')
+    assert.equal(p.tier, tier)
+    assert.equal(p.ceiling, 1.5)
+    assert.equal(p.antialias, false)
+  }
+  assert.equal(renderProfile(phone, 'unknown').tier, 'Low')
+  assert.equal(renderProfile({ cores: 12, memory: 8 }, 'Low').recommended, 'High')
+})
+
+test('Park motion has a first-frame budget, a sustained floor, and a sharp final frame', () => {
+  for (const [tier, first] of [['Low', 0.9], ['Medium', 1.2], ['High', 1.5]]) {
+    const size = resolution(renderProfile({ dpr: 2, mobile: true }, tier))
+    const orbit = (dt, adaptive) => size(360, 331, dt, false, true, adaptive)
+    assert.equal(orbit(0), first)
+    for (let i = 0; i < 17; i++) assert.equal(orbit(0.05), first)
+    const slow = orbit(0.05)
+    assert.ok(slow < first && slow >= 0.75)
+    assert.equal(orbit(0), slow)
+    assert.equal(orbit(0.1, false), 1.5)
+    assert.equal(size(360, 331, 0), 1.5)
+    assert.equal(orbit(0.03), slow)
+    for (let i = 0; i < 480; i++) orbit(1 / 60)
+    assert.equal(orbit(0.03), first)
+  }
+})
+
 test('mobile caps, desktop caps and resource limits do not depend on a model name', () => {
   const high = renderProfile({ dpr: 3, mobile: false, cores: 8, memory: 8 })
   const ios = renderProfile({ dpr: 3, mobile: true })

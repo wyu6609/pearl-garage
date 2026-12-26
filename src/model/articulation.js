@@ -23,6 +23,8 @@ export function rig(body) {
   }
 }
 
+const verticalAngle = (span, distance) => (Math.atan(span / (2 * distance)) * 360) / Math.PI
+
 // Adapt the framing to both the available width and height.
 export function frameCamera(
   camera,
@@ -48,7 +50,6 @@ export function frameCamera(
   const aspect = camera.aspect
   if (trail?.carrier) rack = 0.46 * ease(trail.carrier, 0, 0.24)
   if (trail?.roof) roof = ease(trail.roof, 0, 0.47)
-  const verticalAngle = (span, distance) => (Math.atan(span / (2 * distance)) * 360) / Math.PI
   let radius,
     x = 0,
     y = 0.806,
