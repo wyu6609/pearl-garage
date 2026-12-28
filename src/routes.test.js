@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { animationLanguage, animationRoute, parseRoute, routePath, slugs } from './routes.js'
+import { animationLanguage, animationRoute, captionLanguage, parseRoute, routePath, slugs, tourNames, tourVideo } from './routes.js'
 
 test('garage links round-trip at the host root and the Pages project root', () => {
   for (const base of ['/', '/pearl-garage/']) {
@@ -21,9 +21,17 @@ test('old dashboard links still open the right tab and preserve the project dire
   assert.equal(parseRoute({ pathname: '/pearl-garage/health/', hash: '#other' }).route, 'health')
 })
 
+test('Mandarin and Cantonese share captions and have distinct video downloads', () => {
+  assert.deepEqual(Object.keys(tourNames).slice(0, 3), ['en', 'cmn', 'zh'])
+  assert.equal(captionLanguage('zh'), 'zh')
+  assert.equal(captionLanguage('cmn'), 'zh')
+  assert.ok(tourVideo('cmn').endsWith('/Pearl-RAV4-cmn.mp4'))
+  assert.ok(tourVideo('zh').endsWith('/Pearl-RAV4-zh.mp4'))
+})
+
 test('animation links select the correct audio track and retain the garage asset root', () => {
   for (const base of ['/', '/pearl-garage/', '/preview/pearl-garage/']) {
-    for (const [lang, code] of [['en', 'en'], ['zh', 'zh'], ['hi', 'hi'], ['bn-BD', 'bn']]) {
+    for (const [lang, code] of [['en', 'en'], ['zh', 'zh'], ['cmn', 'cmn'], ['hi', 'hi'], ['bn-BD', 'bn']]) {
       const route = 'animation-' + lang
       assert.equal(animationRoute(lang), route)
       assert.equal(animationRoute(code), route)

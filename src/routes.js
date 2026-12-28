@@ -1,4 +1,7 @@
-const tracks = ['en', 'zh', 'hi', 'bn-BD']
+export const tourNames = { en: 'English', cmn: '普通话', zh: '粤语', hi: 'हिन्दी', 'bn-BD': 'বাংলা' }
+const tracks = Object.keys(tourNames)
+// Both Chinese narrations use the same Simplified Chinese captions and labels.
+export const captionLanguage = track => track === 'cmn' ? 'zh' : track
 export function animationRoute(lang) {
   const track = tracks.find(id => id === lang || id.split('-')[0] === lang)
   return 'animation-' + (track ?? 'en')

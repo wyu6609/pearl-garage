@@ -53,6 +53,9 @@ https://freesound.org/people/nekoninja/sounds/414042/
 https://freesound.org/people/tuberatanka/sounds/110011/
 
 Pearl hybrid tour
-The four narration tracks in tour/ are mono MP3 encodes of Pearl Unreal
-Engine's Tour.wav, Tour.zh.wav, Tour.hi.wav and Tour.bn-BD.wav. The matching
-English, Cantonese, Hindi and Bengali captions are in src/animation/.
+The English, Cantonese, Hindi and Bengali tracks in tour/ are mono MP3
+encodes of Pearl Unreal Engine's Tour.wav, Tour.zh.wav, Tour.hi.wav and
+Tour.bn-BD.wav. Mandarin (cmn.mp3) uses a synthetic Mandarin voice from
+MeloTTS via sherpa-onnx with the original Pearl score and effects.
+Captions are in src/animation/. Mandarin and Cantonese share zh.srt
+and the Simplified Chinese component labels.

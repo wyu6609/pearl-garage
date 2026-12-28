@@ -33,7 +33,7 @@ test('Pages preloads only the static graph of each viewer, once per hashed file'
   plugin.generateBundle.handler.call({
     emitFile(file) { bundle[file.fileName] = file },
   }, {}, bundle)
-  for (const slug of ['animation', 'animation/en', 'animation/zh', 'animation/hi', 'animation/bn', 'animation/bn-BD']) {
+  for (const slug of ['animation', 'animation/en', 'animation/zh', 'animation/cmn', 'animation/hi', 'animation/bn', 'animation/bn-BD']) {
     assert.ok(bundle[slug + '/index.html'], slug)
   }
   for (const [route, slug] of pageRoutes) {

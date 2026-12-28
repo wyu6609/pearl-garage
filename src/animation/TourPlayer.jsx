@@ -6,11 +6,10 @@ import {
 import { chapters, duration, parseCaptions, shotAt, shots } from './timeline.js'
 import { playback } from './playback.js'
 import { translations } from './translations.js'
-import { tourVideo } from '../routes.js'
+import { captionLanguage, tourNames, tourVideo } from '../routes.js'
 
-const tracks = { en: 'English', zh: '粤语', hi: 'हिन्दी', 'bn-BD': 'বাংলা' }
 const files = import.meta.glob('./*.srt', { eager: true, query: '?raw', import: 'default' })
-const subtitles = Object.fromEntries(Object.keys(tracks).map(id => [id, parseCaptions(files['./' + id + '.srt'])]))
+const subtitles = Object.fromEntries(Object.entries(files).map(([path, data]) => [path.slice(2, -4), parseCaptions(data)]))
 const paths = {
   engine: ['Pistons', 'Rods', 'Crankshaft'],
   shaft: ['Crankshaft', 'Input shaft', 'Carrier'],
@@ -38,7 +37,10 @@ const home = () => ({ yaw: 0, pitch: 0, zoom: 1 })
 function Flow({ view, end, labels }) {
   const path = paths[view] ?? (view === 'generator' ? paths.regen
     : view === 'front' || view === 'rear' ? paths.chassis : paths.ev)
-  if (end) return <div className="tour-mpg"><span><b>41</b> Hybrid SE</span><span><b>27</b> Gas AWD XLE</span></div>
+  if (end) return <div className="tour-mpg">
+    <span><b>41</b> {labels?.['Hybrid SE'] ?? 'Hybrid SE'}</span>
+    <span><b>27</b> {labels?.['Gas AWD XLE'] ?? 'Gas AWD XLE'}</span>
+  </div>
   return (
     <div className="tour-flow">
       {path.map((name, i) => {
@@ -59,8 +61,12 @@ function Tool({ label, Icon, ...props }) {
 export function TourPlayer({ tour, audio, close, onError, lang, changeTour, autoplay }) {
   const [time, setTime] = useState(0)
   const [status, update] = useState({})
-  const zh = lang === 'zh'
-  const copy = translations[lang]
+  const textLang = captionLanguage(lang)
+  const zh = textLang === 'zh'
+  const languageLabel = zh ? '解说与字幕' : 'Narration and captions'
+  const playLabel = zh ? ['播放', '暂停', '重播'] : ['Play', 'Pause', 'Replay']
+  const audioLabel = zh ? ['静音', '取消静音', '重试解说'] : ['Mute', 'Unmute', 'Retry narration']
+  const copy = translations[textLang]
   const track = useRef(lang)
   const [started, setStarted] = useState(autoplay)
   const [cc, setCC] = useState(true)
@@ -76,7 +82,7 @@ export function TourPlayer({ tour, audio, close, onError, lang, changeTour, auto
   const { view } = cue
   const [title, why] = copy?.shots[index] ?? [cue.title, cue.why]
   const ended = time >= duration
-  const caption = cc && subtitles[lang].find(c => time >= c.start && time < c.end)
+  const caption = cc && subtitles[textLang].find(c => time >= c.start && time < c.end)
 
   function reset() {
     orbit.current = home()
@@ -124,7 +130,7 @@ export function TourPlayer({ tour, audio, close, onError, lang, changeTour, auto
       }
       try {
         tour.render(seconds, orbit.current, last && clockwork.playing ? (now - last) / 1000 : 0,
-          markers.current, translations[track.current]?.labels)
+          markers.current, translations[captionLanguage(track.current)]?.labels)
       } catch (error) {
         if (import.meta.env.DEV) console.error(error)
         onError(true)
@@ -184,7 +190,7 @@ export function TourPlayer({ tour, audio, close, onError, lang, changeTour, auto
     changeTour(e.target.value)
   }
   return (
-    <div className="tour-ui" lang={lang} onKeyDown={onKey}
+    <div className="tour-ui" lang={zh ? 'zh-Hans' : lang} onKeyDown={onKey}
       onPointerDown={e => { if (!e.target.closest('.tour-picker')) setMenu(false) }}>
       <div className="tour-top">
         <div className="tour-brand"><CarFront size={23} /> Pearl <span>RAV4 Hybrid SE</span></div>
@@ -193,7 +199,7 @@ export function TourPlayer({ tour, audio, close, onError, lang, changeTour, auto
             <ListVideo size={19} /> {zh ? '章节' : 'Chapters'} <ChevronDown size={15} />
           </button>
           {menu && (
-            <div className="tour-menu" role="group" aria-label="Jump to a part">
+            <div className="tour-menu" role="group" aria-label={zh ? '跳转到部件' : 'Jump to a part'}>
               {chapters.map(([start, label], i) => (
                 <div key={start}>
                   <button className="tour-chapter" onClick={() => seek(start)} aria-current={chapter === i}>
@@ -209,19 +215,20 @@ export function TourPlayer({ tour, audio, close, onError, lang, changeTour, auto
             </div>
           )}
         </div>
-        <label className="tour-language" title="Narration and captions">
-          <Languages size={18} /><span>{tracks[lang]}</span>
-          <select aria-label="Narration and captions" value={lang} onChange={selectLanguage}>
-            {Object.entries(tracks).map(([id, name]) => <option value={id} key={id}>{name}</option>)}
+        <label className="tour-language" title={languageLabel}>
+          <Languages size={18} /><span>{tourNames[lang]}</span>
+          <select aria-label={languageLabel} value={lang} onChange={selectLanguage}>
+            {Object.entries(tourNames).map(([id, name]) => <option value={id} lang={id} key={id}>{name}</option>)}
           </select>
         </label>
         <a className="tour-download" href={tourVideo(lang)} download
           aria-label={zh ? '下载 MP4' : 'Download MP4'} title={zh ? '下载 MP4' : 'Download MP4'}>
           <Download size={17} /><span>MP4</span>
         </a>
-        <button type="button" className="tour-leave" aria-label="Exit animation" onClick={close}><X size={18} /> {zh ? '退出' : 'Exit'}</button>
+        <button type="button" className="tour-leave" aria-label={zh ? '退出动画' : 'Exit animation'} onClick={close}><X size={18} /> {zh ? '退出' : 'Exit'}</button>
       </div>
-      <div ref={viewport} className="tour-viewport" role="group" aria-label="Drag to orbit, scroll to zoom. Space pauses. Left and right skip five seconds." tabIndex={0}
+      <div ref={viewport} className="tour-viewport" role="group" tabIndex={0}
+        aria-label={zh ? '拖动旋转，滚动缩放。空格键暂停，左右方向键快退或快进五秒。' : 'Drag to orbit, scroll to zoom. Space pauses. Left and right skip five seconds.'}
         onPointerDown={e => {
           e.currentTarget.setPointerCapture(e.pointerId)
           drag.current = { x: e.clientX, y: e.clientY }
@@ -239,7 +246,7 @@ export function TourPlayer({ tour, audio, close, onError, lang, changeTour, auto
         </div>
       </div>
       {!started && !playing && <button className="tour-start" onClick={toggle}>
-        <Play size={22} fill="currentColor" /> {{ zh: '播放动画', hi: 'एनिमेशन चलाएँ', 'bn-BD': 'অ্যানিমেশন চালান' }[lang] ?? 'Play animation'}
+        <Play size={22} fill="currentColor" /> {{ zh: '播放动画', hi: 'एनिमेशन चलाएँ', 'bn-BD': 'অ্যানিমেশন চালান' }[textLang] ?? 'Play animation'}
       </button>}
       <div className="tour-overlay">
         {manual ? <button onClick={reset}><RotateCcw size={15} /> {zh ? '重置视角' : 'Reset view'}</button>
@@ -248,7 +255,7 @@ export function TourPlayer({ tour, audio, close, onError, lang, changeTour, auto
         {pending && <span role="status">{zh ? '正在缓冲音频' : 'Buffering audio'}</span>}
       </div>
       <div className="tour-bottom">
-        <div className="tour-subtitles">{caption && <span lang={lang}>{caption.text}</span>}</div>
+        <div className="tour-subtitles">{caption && <span>{caption.text}</span>}</div>
         <div className="tour-info">
           <div className="tour-copy">
             <small>{String(chapter + 1).padStart(2, '0')} / 09 &nbsp; {copy?.chapters[chapter] ?? chapters[chapter][1]}</small>
@@ -262,19 +269,19 @@ export function TourPlayer({ tour, audio, close, onError, lang, changeTour, auto
             {chapters.slice(1).map(([t]) => <b key={t} style={{ left: (t / duration * 100) + '%' }} />)}
           </div>
           <input type="range" min="0" max={duration} step=".05" value={time}
-            aria-label="Animation timeline" aria-valuetext={clock(time) + ' of 2:49'}
+            aria-label={zh ? '动画进度' : 'Animation timeline'} aria-valuetext={clock(time) + (zh ? ' / ' : ' of ') + clock(duration)}
             onChange={e => { reset(); setTime(clockwork.seek(+e.target.value)) }} />
         </div>
         <div className="tour-actions">
-          <Tool label="Previous part" Icon={SkipBack} onClick={() => seek(shots[Math.max(0, index - 1)].start)} />
-          <Tool className="tour-play" label={ended ? 'Replay' : playing ? 'Pause' : 'Play'}
+          <Tool label={zh ? '上一个部件' : 'Previous part'} Icon={SkipBack} onClick={() => seek(shots[Math.max(0, index - 1)].start)} />
+          <Tool className="tour-play" label={playLabel[ended ? 2 : playing ? 1 : 0]}
             Icon={ended ? RotateCcw : playing ? Pause : Play} onClick={toggle} />
-          <Tool label="Next part" Icon={SkipForward} disabled={index === shots.length - 1}
+          <Tool label={zh ? '下一个部件' : 'Next part'} Icon={SkipForward} disabled={index === shots.length - 1}
             onClick={() => seek(shots[index + 1].start)} />
           <time>{clock(time)} <span>/ {clock(duration)}</span></time>
-          <Tool label="Part labels" Icon={Tags} aria-pressed={labels} onClick={() => { showLabels(!labels); invalidate.current() }} />
-          <Tool label="Captions" Icon={Captions} aria-pressed={cc} onClick={() => setCC(!cc)} />
-          <Tool label={silent ? 'Retry narration' : muted ? 'Unmute' : 'Mute'} Icon={muted || silent ? VolumeX : Volume2}
+          <Tool label={zh ? '部件名称' : 'Part labels'} Icon={Tags} aria-pressed={labels} onClick={() => { showLabels(!labels); invalidate.current() }} />
+          <Tool label={zh ? '字幕' : 'Captions'} Icon={Captions} aria-pressed={cc} onClick={() => setCC(!cc)} />
+          <Tool label={audioLabel[silent ? 2 : muted ? 1 : 0]} Icon={muted || silent ? VolumeX : Volume2}
             onClick={() => clockwork.toggleMute()} />
         </div>
       </div>

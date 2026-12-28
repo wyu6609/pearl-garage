@@ -9,7 +9,7 @@ import { Health, Coverage } from './Archive'
 import './style.css'
 import './hostInsets.css'
 import { read, persist } from './storage'
-import { animationLanguage, animationRoute, garageBase, parseRoute, routePath } from './routes.js'
+import { animationLanguage, animationRoute, garageBase, parseRoute, routePath, tourNames } from './routes.js'
 
 const sections = [
   ['overview', 'Overview', 'Pearl', CarFront],
@@ -139,7 +139,7 @@ function App() {
     }
   }, [])
   useEffect(() => {
-    const title = language ? 'RAV4 Hybrid 3D Tour (' + language + ')'
+    const title = language ? 'RAV4 Hybrid 3D Tour (' + tourNames[language] + ')'
       : inspecting ? 'Exploded view' : sections.find(([id]) => id === section)[1]
     document.title = route === 'overview' ? 'Pearl Garage | RAV4 Hybrid' : title + ' | Pearl Garage'
   }, [route])

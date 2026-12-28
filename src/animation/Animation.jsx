@@ -1,8 +1,20 @@
 import React, { useLayoutEffect, useRef, useState } from 'react'
 import { X } from 'lucide-react'
-import { garageBase, tourVideo } from '../routes.js'
+import { captionLanguage, garageBase, tourVideo } from '../routes.js'
 import { loadingProgress, runStartup } from '../viewerLoading.js'
 import './animation.css'
+
+const chineseSteps = {
+  'Scene files': '加载场景', 'Studio lighting': '设置灯光', 'Body panels': '组装车身',
+  'Cabin and glass': '安装座舱和玻璃', 'Dashboard and seats': '安装仪表板和座椅',
+  'Paint and trim': '应用车漆和饰件', 'Model geometry': '构建车辆模型',
+  'Wheels and mirrors': '安装车轮和后视镜', 'Rendering the garage': '渲染车库',
+  'Loading animation files': '加载动画文件', 'Preparing the engine bay': '准备发动机舱',
+  'Separating body panels': '拆分车身面板', 'Connecting cooling and fuel lines': '连接冷却和燃油管路',
+  'Assembling subframes': '组装副车架', 'Fitting the body': '安装车身', 'Mounting wheels': '安装车轮',
+  'Connecting pistons and gears': '连接活塞和齿轮', 'Fitting suspension, steering and brakes': '安装悬架、转向和制动系统',
+  'Lighting the studio': '设置灯光', 'Preparing playback': '准备播放', Ready: '准备就绪',
+}
 
 // Prime one element on the original tap, including iOS. Its clock starts
 // after the scene has drawn, so a slow build cannot skip the opening shot.
@@ -68,15 +80,15 @@ export function Animation({ controls, primed, ready, unavailable, stage, languag
   const [progressValue, progressStep] = progress
   const value = base ? base.percent : primed ? progressValue : Math.round(55 + progressValue * .45)
   const step = base ? base.detail : progressStep
-  const zh = language === 'zh'
+  const zh = captionLanguage(language) === 'zh'
   return (
-    <dialog ref={dialog} className="tour" aria-label="Pearl hybrid animation" onCancel={e => { e.preventDefault(); exitTour() }}>
+    <dialog ref={dialog} className="tour" lang={zh ? 'zh-Hans' : undefined} aria-label={zh ? 'Pearl 混动系统动画' : 'Pearl hybrid animation'} onCancel={e => { e.preventDefault(); exitTour() }}>
       {player && !failed && !unavailable ? (
         <player.Viewer audio={audio} tour={player.tour} close={exitTour} onError={fail}
           lang={language} changeTour={changeTour} autoplay={!!primed} />
       ) : (
         <div className="tour-prep" data-loading={showProgress || failed || !!unavailable}>
-          <button type="button" className="tour-leave" aria-label="Exit animation" onClick={exitTour}><X size={20} /> {zh ? '退出' : 'Exit'}</button>
+          <button type="button" className="tour-leave" aria-label={zh ? '退出动画' : 'Exit animation'} onClick={exitTour}><X size={20} /> {zh ? '退出' : 'Exit'}</button>
           <div role="status" hidden={!showProgress && !failed && !unavailable}>
             <small>PEARL &nbsp; / &nbsp; RAV4 HYBRID SE</small>
             {failed || unavailable ? (
@@ -88,8 +100,8 @@ export function Animation({ controls, primed, ready, unavailable, stage, languag
             ) : (
               <>
                 <h2>{zh ? '正在准备动画' : 'Preparing animation'}</h2>
-                <progress aria-label="Loading animation" value={value} max="100" />
-                <p>{step}<b>{value}%</b></p>
+                <progress aria-label={zh ? '加载动画' : 'Loading animation'} value={value} max="100" />
+                <p>{zh ? chineseSteps[step] ?? '正在加载' : step}<b>{value}%</b></p>
               </>
             )}
           </div>

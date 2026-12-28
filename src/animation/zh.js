@@ -38,6 +38,7 @@ export const zhShots = [
 ]
 
 export const zhLabels = {
+  'Hybrid SE': '混动 SE', 'Gas AWD XLE': '汽油四驱 XLE',
   'Input shaft': '输入轴', Transmission: '变速器',
   'Front motor': '前电机', 'Traction battery': '动力电池', 'Rear motor': '后电机',
   Piston: '活塞', Crankshaft: '曲轴', 'Sun gear': '太阳轮', 'Planet gear': '行星齿轮',

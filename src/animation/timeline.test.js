@@ -4,10 +4,12 @@ import test from 'node:test'
 import { chapters, duration, parseCaptions, shotAt, shots } from './timeline.js'
 import { playback } from './playback.js'
 import { translations } from './translations.js'
+import { captionLanguage, tourNames } from '../routes.js'
 
 test('each translation has matching chapter titles, shot descriptions and shaft labels', () => {
-  for (const lang of ['zh', 'hi', 'bn-BD']) {
-    const copy = translations[lang]
+  for (const lang of Object.keys(tourNames)) {
+    if (lang === 'en') continue
+    const copy = translations[captionLanguage(lang)]
     assert.equal(copy.chapters.length, chapters.length)
     assert.equal(copy.shots.length, shots.length)
     assert.ok(copy.shots.every(([title, why]) => title && why))
@@ -40,12 +42,13 @@ test('the nine chapters cover every camera cut, including a direct seek to the f
   assert.equal(shotAt(132).cue.view, 'regen')
 })
 
-for (const lang of ['en', 'zh', 'hi', 'bn-BD']) {
+for (const lang of Object.keys(tourNames)) {
   test(lang + ' narration and captions cover the full timeline', () => {
-    const cues = parseCaptions(readFileSync(new URL('./' + lang + '.srt', import.meta.url), 'utf8'))
+    const textLang = captionLanguage(lang)
+    const cues = parseCaptions(readFileSync(new URL('./' + textLang + '.srt', import.meta.url), 'utf8'))
     const { size } = statSync(new URL('../../public/audio/tour/' + lang + '.mp3', import.meta.url))
     assert.ok(Math.abs(size / 8000 - duration) < .2)
-    assert.equal(cues.length, lang === 'zh' ? 37 : 53)
+    assert.equal(cues.length, textLang === 'zh' ? 37 : 53)
     assert.ok(cues[0].start < 1 && cues.at(-1).end > duration - 2)
     for (const [i, cue] of cues.entries()) {
       assert.ok(cue.text.trim())
@@ -83,6 +86,10 @@ test('narration owns the playhead through pause, mute, language changes, bufferi
   assert.ok(audio.src.endsWith('audio/tour/zh.mp3'))
   assert.equal(audio.currentTime, 130)
   player.play(true)
+  player.language('cmn')
+  assert.ok(state.muted && state.playing && !state.pending)
+  assert.ok(audio.src.endsWith('audio/tour/cmn.mp3'))
+  assert.equal(audio.currentTime, 130)
   audio.dispatchEvent(new Event('ended'))
   assert.equal(player.tick(54000), duration)
   assert.equal(state.playing, false)

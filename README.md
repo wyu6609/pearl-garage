@@ -13,7 +13,8 @@ The tour runs **2 minutes and 49 seconds** across **9 chapters and 29 shots**. C
 | Narration | Interactive tour | Video download |
 | --- | --- | --- |
 | English | [Play in English](https://wyu6609.github.io/pearl-garage/animation/en/) | [English MP4](https://github.com/wyu6609/pearl-garage/releases/download/pearl-tour-v1/Pearl-RAV4-en.mp4) |
-| Cantonese | [粵語](https://wyu6609.github.io/pearl-garage/animation/zh/) | [Cantonese MP4](https://github.com/wyu6609/pearl-garage/releases/download/pearl-tour-v1/Pearl-RAV4-zh.mp4) |
+| Mandarin | [普通话](https://wyu6609.github.io/pearl-garage/animation/cmn/) | [Mandarin MP4](https://github.com/wyu6609/pearl-garage/releases/download/pearl-tour-v1/Pearl-RAV4-cmn.mp4) |
+| Cantonese | [粤语](https://wyu6609.github.io/pearl-garage/animation/zh/) | [Cantonese MP4](https://github.com/wyu6609/pearl-garage/releases/download/pearl-tour-v1/Pearl-RAV4-zh.mp4) |
 | Hindi | [हिन्दी](https://wyu6609.github.io/pearl-garage/animation/hi/) | [Hindi MP4](https://github.com/wyu6609/pearl-garage/releases/download/pearl-tour-v1/Pearl-RAV4-hi.mp4) |
 | Bengali | [বাংলা](https://wyu6609.github.io/pearl-garage/animation/bn/) | [Bengali MP4](https://github.com/wyu6609/pearl-garage/releases/download/pearl-tour-v1/Pearl-RAV4-bn-BD.mp4) |
 

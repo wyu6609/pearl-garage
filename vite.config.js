@@ -1,15 +1,16 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
-import { animationLanguage, pageRoutes, slugs } from './src/routes.js'
+import { animationLanguage, captionLanguage, pageRoutes, slugs, tourNames } from './src/routes.js'
 
 // Link previews are read before React loads. Give each narration its own
 // canonical share URL, even for clients that only look at Open Graph tags.
-const tourNames = { en: 'English', zh: '粤语', hi: 'हिन्दी', 'bn-BD': 'বাংলা' }
 function sharePage(html, route) {
   const lang = animationLanguage(route)
   if (!lang) return html
   const title = 'Pearl Garage | RAV4 Hybrid 3D Tour (' + tourNames[lang] + ')'
-  const description = 'Follow the crankshaft, electric motors and regenerative brakes through a narrated 3D tour of the RAV4 Hybrid.'
+  const description = captionLanguage(lang) === 'zh'
+    ? '跟随' + tourNames[lang] + '解说，探索丰田 RAV4 混动版的曲轴、电动机和制动能量回收系统。'
+    : 'Follow the crankshaft, electric motors and regenerative brakes through a narrated 3D tour of the RAV4 Hybrid.'
   return html.replaceAll('Pearl Garage | RAV4 Hybrid', title)
     .replace(/((?:name|property)="(?:og:|twitter:)?description"\s+content=")[^"]+"/g, '$1' + description + '"')
     .replace(/(property="og:url" content="[^"]+\/")/, (_, match) => match.slice(0, -1) + slugs[route] + '/"')
