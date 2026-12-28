@@ -47,6 +47,30 @@ export function tourLayout(view, w, h) {
   return { x: 0, y, width: w, height: h - y - Math.min(35, Math.round(h * .07)) }
 }
 
+// Query once per context. MAX_SAMPLES can exceed the limits of either
+// attachment, and some mobile GPUs round every nonzero request up to 4x.
+export function glassSampling(renderer, requested) {
+  const max = renderer.capabilities?.maxSamples ?? 0
+  if (!requested || max < 2) return () => 0
+  const gl = renderer.getContext?.()
+  let counts = [Math.min(requested, max)]
+  if (gl?.getInternalformatParameter) {
+    const supported = format =>
+      gl.getInternalformatParameter(gl.RENDERBUFFER, format, gl.SAMPLES) ?? []
+    const depth = supported(gl.DEPTH_COMPONENT24)
+    counts = Array.from(supported(gl.SRGB8_ALPHA8))
+      .filter(n => n >= 2 && n <= Math.min(4, max) && depth.includes(n))
+      .sort((a,b) => b - a)
+  }
+  return pixels => {
+    // Limit transient colour + depth to 16M samples across wide displays.
+    const limit = 16000000 / pixels
+    const best = counts.find(n => n <= requested && n <= limit)
+    const smallest = counts.at(-1)
+    return best ?? (smallest <= limit ? smallest : 0)
+  }
+}
+
 export function createGlassCar(renderer, shell, power, chassis, profile = {}) {
   const scene = new T.Scene()
   scene.background = new T.Color(0xffffff)
@@ -61,8 +85,8 @@ export function createGlassCar(renderer, shell, power, chassis, profile = {}) {
   })
   const assemblies = []
   // The offscreen glass pass does not inherit canvas MSAA.
-  const samples = Math.min(profile.glassSamples ?? 0, renderer.capabilities?.maxSamples ?? 0)
-  const target = new T.WebGLRenderTarget(1, 1, { colorSpace: T.SRGBColorSpace, samples })
+  const samplesFor = glassSampling(renderer, profile.glassSamples)
+  const target = new T.WebGLRenderTarget(1, 1, { colorSpace: T.SRGBColorSpace })
   // A single quad reuses the glass pass. It occupies just the locator's
   // rectangle for close-ups, or the whole backdrop for a system shot.
   const coverage = new T.Vector2()
@@ -158,6 +182,8 @@ export function createGlassCar(renderer, shell, power, chassis, profile = {}) {
       const pitch = T.MathUtils.clamp(24 + orbit.pitch, -80, 80) * rad
       shell.frame(camera, yaw, pitch, 1.02, { mode: 'all', amount: 0 })
     }
+    // A change in sample count always coincides with setSize reallocating the buffers.
+    target.samples = samplesFor(tw * th)
     target.setSize(tw, th)
     const saved = renderer.getRenderTarget()
     try {

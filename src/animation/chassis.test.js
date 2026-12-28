@@ -47,6 +47,10 @@ test('spring seats track wheel travel while the chassis end remains anchored', (
 test('the rack slides with steering angle and both ends of the linkage turn', () => {
   const knuckles = part('Steering').children.filter((node) => node.name === 'Steering knuckle')
   assert.equal(knuckles.length, 2)
+  const shafts = part('Steering').children.filter(node => node.name === 'Front half-shaft')
+  assert.equal(shafts.length,2)
+  update('chassis',0)
+  assert.ok(shafts.every(shaft => !shaft.visible))
   for (const t of [95.1, 96.3, 99.7, 104.1]) {
     update('steering', t)
     const yaw = (1.22 * Math.sin(t * 1.9)) / 14.3
@@ -54,6 +58,8 @@ test('the rack slides with steering angle and both ends of the linkage turn', ()
     const rods = part('Steering').children.filter(node => node.name === 'Tie rod')
     for (let i=0;i<2;i++) {
       const arm = knuckles[i], rod = rods[i]
+      assert.ok(shafts[i].visible)
+      near(shafts[i].position.distanceTo(arm.position),0)
       const side = Math.sign(arm.position.z)
       const outer = new Vector3(-1203,362,648*side).sub(arm.position)
         .applyQuaternion(arm.quaternion).add(arm.position)
@@ -77,6 +83,9 @@ test('brake stroke compresses the fixed-end spring and both pads meet the stoppe
     const pin = new Vector3(15,-72,0).applyQuaternion(pedal.quaternion).add(pedal.position)
     const clevis = new Vector3(188,0,0).multiply(rod.scale).applyQuaternion(rod.quaternion).add(rod.position)
     near(pin.distanceTo(clevis),0)
+    near(rod.scale.x,1)
+    near(rod.position.x,part('Master pistons').position.x - 985)
+    near(pin.distanceTo(rod.position),188)
   }
   const rotor = part('Front brake').getObjectByName('Brake rotor')
   update('disc', 123, 0.64)

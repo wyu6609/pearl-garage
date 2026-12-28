@@ -142,8 +142,13 @@ export function steering(parent, parts) {
   housing.rod(cast, [-1096, 425, -291], [-1160, 365, -291], 29)
   // Rack casing, end glands and pinion bearing boss: leave the toothed
   // section exposed rather than hide the rack-and-pinion engagement.
-  for (const [a, b] of [[-309, 170]]) {
-    housing.rod(cast, [-1160, 365, a], [-1160, 365, b], 23, 32)
+  housing.rod(cast, [-1160, 365, -309], [-1160, 365, 199], 23, 32)
+  housing.box(cast, [-1160, 344, 298], [31, 9, 206], 3)
+  housing.box(cast, [-1192, 360, 381], [25, 51, 13], 4)
+  housing.rod(cast, [-1192, 378, 381], [-1164, 398, 342], 12)
+  for (const d of [49, 60, 135]) {
+    housing.rod(steel, pinion.clone().addScaledVector(lowerAxis, d).toArray(),
+      pinion.clone().addScaledVector(lowerAxis, d + 7).toArray(), 16, 24)
   }
   housing.rod(cast, pinion.clone().addScaledVector(lowerAxis, 18).toArray(),
     pinion.clone().addScaledVector(lowerAxis, 49).toArray(), 25, 32)
@@ -153,18 +158,21 @@ export function steering(parent, parts) {
   }
   assist.finish()
   const links = [-1, 1].map((s) => {
-    const boot = parts(parent, 'Steering boot', [-1160, 365, 336 * s])
+    // Beyond the cutaway, the driver-side gland sits outboard of the pinion.
+    const start = s > 0 ? 407 : 336
+    const span = s > 0 ? 90 : 110
+    const boot = parts(parent, 'Steering boot', [-1160, 365, start * s])
     const arm = parts(parent, 'Steering knuckle', [-1345, 364, 685 * s])
     const end = parts(parent, 'Tie rod', [-1203, 362, 648 * s])
     const point = (d) => [-1160, 365, s * d]
-    housing.rod(steel, point(309), point(336), 34)
+    housing.rod(steel, point(start - 27), point(start), 34)
     for (let i = 0; i < 10; i++) {
-      const d = 336 + i * 11, crest = 36 - i * 1.5, valley = crest - 8
+      const d = start + i * span / 10, crest = 36 - i * 1.5, valley = crest - 8
       boot.rod(rubber, point(d), point(d + 5), valley, 28, crest)
-      boot.rod(rubber, point(d + 5), point(d + 11), crest, 28, valley)
+      boot.rod(rubber, point(d + 5), point(d + span / 10), crest, 28, valley)
     }
-    boot.rod(bright, point(336), point(340), 30, 32)
-    boot.rod(bright, point(442), point(447), 16, 24)
+    boot.rod(bright, point(start), point(start + 4), 30, 32)
+    boot.rod(bright, point(start + span - 4), point(start + span + 1), 16, 24)
     rack.rod(brass, point(521), point(532), 16, 6)
     end.tube(steel, [point(542), point(570), [-1173, 349, 610 * s], [-1203, 325, 648 * s]], 14)
     end.rod(bright, [-1203, 304, 648 * s], [-1203, 387, 648 * s], 12)
@@ -174,7 +182,32 @@ export function steering(parent, parts) {
     rack.rod(steel, point(532), point(542), 13, 24)
     rack.rod(bright, point(538), point(546), 17, 24)
     arm.rod(cast, [-1345, 364, 685 * s], [-1203, 362, 648 * s], 21)
-    arm.rod(steel, [-1345, 364, 641 * s], [-1345, 364, 804 * s], 48)
+    // The inboard shaft stays fixed while the carrier steers around the outer CV.
+    const axle = parts(parent, 'Front half-shaft', [-1345, 364, 685 * s])
+    const hubPoint = d => [-1345, 364, d * s]
+    axle.rod(bright, hubPoint(230), hubPoint(685), 16, 24)
+    axle.rod(steel, hubPoint(205), hubPoint(289), 43, 32)
+    axle.rod(cast, hubPoint(196), hubPoint(210), 50, 24)
+    axle.rod(steel, hubPoint(647), hubPoint(685), 47, 32, 53)
+    for (const [base, dir] of [[289,1],[647,-1]]) {
+      const p = d => hubPoint(base + d * dir)
+      for (let i = 0; i < 6; i++) {
+        const d = 17 * i, r = 43 - 4 * i
+        axle.rod(rubber, p(d), p(d + 8), r, 24, r + 7)
+        axle.rod(rubber, p(d + 8), p(d + 17), r + 7, 24, r - 4)
+      }
+      axle.rod(bright, p(0), p(6), 48, 24)
+      axle.rod(bright, p(101), p(109), 21, 24)
+    }
+    axle.finish(.35, .46)
+    arm.rod(steel, hubPoint(685), hubPoint(804), 53, 32, 41)
+    arm.rod(cast, hubPoint(707), hubPoint(769), 63, 36)
+    arm.rod(bright, hubPoint(770), hubPoint(781), 55, 32)
+    arm.rod(cast, hubPoint(737), [-1345, 269, 698 * s], 35, 24, 21)
+    arm.rod(bright, [-1345, 251, 698 * s], [-1345, 280, 698 * s], 17, 6)
+    arm.rod(steel, hubPoint(823), hubPoint(844), 37, 32)
+    arm.rod(bright, hubPoint(844), hubPoint(858), 23, 6)
+    arm.rod(steel, hubPoint(858), hubPoint(865), 14, 24)
     arm.rod(bright, [-1345, 364, 804 * s], [-1345, 364, 823 * s], 78)
     for (let i = 0; i < 5; i++) {
       const x = -1345 + 57 * Math.cos((i * 2 * Math.PI) / 5),
@@ -197,8 +230,8 @@ export function steering(parent, parts) {
     const link = new T.Vector3()
     return (yaw, travel, all) => {
       // The complete chassis already supplies the wheel hubs.
-      arm.node.visible = !all
-      boot.node.scale.z = 1 + (s * travel) / 110
+      axle.node.visible = arm.node.visible = !all
+      boot.node.scale.z = 1 + (s * travel) / span
       // Solve each knuckle angle independently to keep the tie rod rigid
       // between the rack ball and outer steering joint (Ackermann-like).
       let angle = yaw

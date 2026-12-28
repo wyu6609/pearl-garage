@@ -37,6 +37,7 @@ export function renderProfile({
   return {
     tier,
     recommended,
+    maxDimension: maxTextureSize || Infinity,
     mobile,
     ceiling: Math.min(dpr || 1, low ? 1 : sharp ? 3 : 1.5),
     antialias: !low,
@@ -73,7 +74,8 @@ export function resolution(profile, park = false) {
     const area = Math.max(1, width * height)
     const budget = driving ? Math.min(1900000, profile.pixels) : profile.pixels
     const ceiling = driving ? Math.min(profile.ceiling, 1.5) : profile.ceiling
-    const max = Math.min(ceiling, Math.sqrt(budget / area))
+    const max = Math.min(ceiling, Math.sqrt(budget / area),
+      (profile.maxDimension ?? Infinity) / Math.max(width, height, 1))
     size.ceiling = max
     if (!adaptive) return max
     // An input burst can be shorter than a sustained performance sample.

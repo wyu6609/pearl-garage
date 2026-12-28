@@ -1,6 +1,30 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { glassSampling } from './animation/glassCar.js'
 import { renderProfile, resolution } from './renderQuality.js'
+
+test('MSAA respects common colour/depth modes and offscreen allocation budget', () => {
+  const support = (color, depth) => ({
+    capabilities: { maxSamples: 8 },
+    getContext: () => ({
+      SRGB8_ALPHA8: 1, DEPTH_COMPONENT24: 2,
+      getInternalformatParameter: (_, format) => new Int32Array(format === 1 ? color : depth)
+    })
+  })
+  const high = glassSampling(support([8,4,2],[4,2]),4)
+  assert.equal(high(440 * 956 * 9),4)
+  assert.equal(high(8000000),2)
+  assert.equal(glassSampling(support([4],[2]),4)(1e6),0)
+  assert.equal(glassSampling(support([4],[4]),2)(2e6),4)
+  assert.equal(glassSampling(support([4],[4]),4)(8e6),0)
+  assert.equal(glassSampling(support([4],[4]),0)(1e6),0)
+})
+
+test('narrow players respect the GPU dimension limit independently of area', () => {
+  const size = resolution(renderProfile({ mobile: false, maxTextureSize: 8192, dpr: 3 }, 'High'))
+  assert.equal(size(4096, 250, 0),2)
+  assert.equal(size(250, 4096, 0, false, false, false),2)
+})
 
 const phoneHints = {
   mobile: true, iphone: true, dpr: 3, shortSide: 440, cores: 4, maxTextureSize: 8192,

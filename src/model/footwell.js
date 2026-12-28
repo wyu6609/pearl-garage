@@ -174,7 +174,14 @@ function makePedal(body, material, brake) {
     box(0x50575d, -0.026, 0, 0, 0.006, h - 0.008, w - 0.009, 0.003)
     box(0x272b30, -0.006, 0, 0, 0.005, h - 0.007, w - 0.007, 0.002)
     for (const z of [-1,1]) box(0x111418, -0.002, 0, z*(w/2-0.006), 0.005, h-0.015, 0.004, 0.001)
-    const count = brake ? 5 : 8
+    if (!brake) {
+      for (let i = -3; i <= 3; i++)
+        box(0x272b30, -0.002, 0, i*0.006, 0.005, h-0.026, 0.0035, 0.001)
+      for (const y of [-1,1])
+        box(0x272b30, -0.002, y*(h/2-0.009), 0, 0.005, 0.004, w-0.015, 0.001)
+      return
+    }
+    const count = 5
     for (let i = 0; i < count; i++) {
       const y = ((i + 0.5) / count - 0.5) * (h - 0.014)
       box(0x22252a, -0.002, y, 0, 0.005, ((h - 0.014) / count) * 0.65, w - 0.015, 0.002)
