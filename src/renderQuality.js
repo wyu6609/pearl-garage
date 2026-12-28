@@ -26,27 +26,24 @@ export function renderProfile({
   const limitedMemory = memory > 0 && memory <= 4
   const limitedTexture = maxTextureSize > 0 && maxTextureSize <= 4096
   const limitedCores = cores > 0 && cores <= 4 && !(iphone && !memory)
-  const densePhone = mobile && dpr >= 2.5 && maxTextureSize >= 8192 &&
+  const densePhone = mobile && dpr >= 2.5 && (!maxTextureSize || maxTextureSize >= 8192) &&
     ((iphone && shortSide >= 390 && !memory) || (memory >= 8 && cores >= 6))
   const constrained = limitedMemory || limitedCores || limitedTexture
   const recommended = constrained ? 'Low' : densePhone ? 'High' : mobile || memory <= 6 ? 'Medium' : 'High'
   const tier = presets.includes(preset) && preset !== 'Auto' ? preset : recommended
   const low = tier === 'Low'
   const medium = tier === 'Medium'
-  const ceiling = Math.min(dpr || 1, mobile ? 1.5 : 2)
-  // Selecting High explicitly opts into a sharper Park canvas on capable
-  // phones. Auto, Drive and inspection retain their original mobile caps.
-  const sharpPark = preset === 'High' && densePhone && !constrained
+  const sharp = !low && !medium && !constrained
   return {
     tier,
     recommended,
     mobile,
-    parkDpr: sharpPark ? Math.min(dpr, 3) : null,
-    ceiling: Math.min(ceiling, low || medium ? 1.5 : 2),
-    antialias: !low && !(mobile && dpr > 1),
-    pixels: low ? 850000 : medium ? 1500000 : 3600000,
-    orbitDpr: low ? 0.9 : medium ? 1.2 : 2,
-    orbitPixels: low ? 300000 : medium ? 750000 : 3600000,
+    ceiling: Math.min(dpr || 1, low ? 1 : sharp ? 3 : 1.5),
+    antialias: !low,
+    glassSamples: low ? 0 : medium || constrained ? 2 : 4,
+    pixels: low ? 850000 : sharp ? 8000000 : 2000000,
+    orbitDpr: low ? 0.9 : medium || constrained ? 1.2 : 3,
+    orbitPixels: low ? 300000 : medium || constrained ? 1250000 : 8000000,
     mirrorScale: low ? 0.5 : medium ? 0.75 : 1,
     particles: low ? 0.5 : medium ? 0.75 : 1,
   }
@@ -70,12 +67,12 @@ export function deviceProfile(preset, maxTextureSize) {
 // of a parked inspection. Never feed the idle timer or a tab resume into this.
 export function resolution(profile, park = false) {
   let slow = 0, fast = 0, tenths = 10
-  const highPhone = park && profile.mobile && profile.tier === 'High'
-  const sharp = highPhone && profile.parkDpr
+  const highPhone = park && profile.mobile && profile.tier === 'High' && profile.ceiling > 1.5
+  const sharp = profile.tier === 'High' && profile.ceiling > 1.5
   function size(width, height, elapsed, driving = false, orbit = false, adaptive = true) {
     const area = Math.max(1, width * height)
-    const budget = driving ? Math.min(1900000, profile.pixels) : sharp ? 2000000 : profile.pixels
-    const ceiling = driving ? Math.min(profile.ceiling, 1.5) : sharp || profile.ceiling
+    const budget = driving ? Math.min(1900000, profile.pixels) : profile.pixels
+    const ceiling = driving ? Math.min(profile.ceiling, 1.5) : profile.ceiling
     const max = Math.min(ceiling, Math.sqrt(budget / area))
     size.ceiling = max
     if (!adaptive) return max
@@ -87,7 +84,7 @@ export function resolution(profile, park = false) {
       slow = elapsed > 0.038 ? slow + 1 : Math.max(0, slow - 2)
       fast = elapsed < (sharp ? 0.034 : 0.022) ? fast + 1 : 0
       if (slow >= 18 || fast >= 150) {
-        tenths = Math.max(6, Math.min(10, tenths + (slow >= 18 ? -2 : 1)))
+        tenths = Math.max(6, Math.min(10, tenths + (slow >= 18 ? (sharp ? -1 : -2) : 1)))
         slow = fast = 0
       }
     } else {
@@ -97,7 +94,7 @@ export function resolution(profile, park = false) {
     }
     // Auto-spin can run indefinitely. Never let a High phone sit at the
     // Low motion resolution just because the camera hasn't come to rest.
-    const floor = highPhone ? (sharp ? 2 : 1.5) : orbit ? 0.75 : 0.8
+    const floor = sharp ? Math.min(1.5, limit) : orbit ? 0.75 : 0.8
     return Math.min(limit, Math.max(floor, tenths * limit / 10))
   }
   return size

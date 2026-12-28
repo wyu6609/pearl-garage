@@ -51,7 +51,18 @@ test('the rack slides with steering angle and both ends of the linkage turn', ()
     update('steering', t)
     const yaw = (1.22 * Math.sin(t * 1.9)) / 14.3
     near(part('Sliding rack').position.z, -142 * Math.sin(yaw))
-    for (const arm of knuckles) near(arm.rotation.y, yaw)
+    const rods = part('Steering').children.filter(node => node.name === 'Tie rod')
+    for (let i=0;i<2;i++) {
+      const arm = knuckles[i], rod = rods[i]
+      const side = Math.sign(arm.position.z)
+      const outer = new Vector3(-1203,362,648*side).sub(arm.position)
+        .applyQuaternion(arm.quaternion).add(arm.position)
+      const inner = new Vector3(-1160,365,542*side + part('Sliding rack').position.z)
+      const rest = new Vector3(43,3,-106*side)
+      near(rod.position.distanceTo(outer),0)
+      near(rod.position.distanceTo(inner),rest.length())
+      near(rest.applyQuaternion(rod.quaternion).add(rod.position).distanceTo(inner),0)
+    }
     assert.ok(part('Pinion').quaternion.angleTo(part('Steering').quaternion) > 0.001)
   }
 })
@@ -60,6 +71,13 @@ test('brake stroke compresses the fixed-end spring and both pads meet the stoppe
   update('hydraulic', Math.PI / 2.9)
   near(part('Master pistons').position.x, -10.5)
   near(part('Return spring').scale.x, 1 - 10.5 / 32)
+  for (const t of [0,.3,Math.PI/2.9,2]) {
+    update('hydraulic',t)
+    const pedal = part('Brake pedal'), rod = part('Brake pushrod and clevis')
+    const pin = new Vector3(15,-72,0).applyQuaternion(pedal.quaternion).add(pedal.position)
+    const clevis = new Vector3(188,0,0).multiply(rod.scale).applyQuaternion(rod.quaternion).add(rod.position)
+    near(pin.distanceTo(clevis),0)
+  }
   const rotor = part('Front brake').getObjectByName('Brake rotor')
   update('disc', 123, 0.64)
   const open = part('Outboard brake pad').position.z

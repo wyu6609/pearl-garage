@@ -154,6 +154,15 @@ function makePedal(body, material, brake) {
   const w = brake ? 0.126 : 0.063,
     h = brake ? 0.079 : 0.126
   const arm = build(material, (box) => {
+    // Reinforced pedal arm, pivot sleeve and a small pressed-steel clevis.
+    box(0x384149, 0, 0, 0, 0.038, 0.035, 0.047, 0.007)
+    for (const z of [-0.023, 0.023]) box(0x9fa6ad, 0, 0, z, 0.021, 0.021, 0.006, 0.004)
+    if (brake) {
+      for (const z of [-0.017, 0.017]) box(0x5e6871, 0.013, -0.065, z, 0.027, 0.024, 0.006, 0.003)
+      box(0x9da6ac, 0.014, -0.065, 0, 0.013, 0.013, 0.043, 0.004)
+    } else {
+      box(0x242b32, -0.012, -0.012, 0, 0.037, 0.044, 0.036, 0.006)
+    }
     // Bend behind the top of the shoe plate, leaving the rubber ribs clear.
     const x = dx - 0.092,
       y = dy + 0.023
@@ -162,7 +171,9 @@ function makePedal(body, material, brake) {
   })
   const pad = build(material, (box) => {
     box(0x171b21, -0.017, 0, 0, 0.024, h, w, 0.008)
-    box(0x8b9096, -0.006, 0, 0, 0.005, h - 0.007, w - 0.007, 0.002)
+    box(0x50575d, -0.026, 0, 0, 0.006, h - 0.008, w - 0.009, 0.003)
+    box(0x272b30, -0.006, 0, 0, 0.005, h - 0.007, w - 0.007, 0.002)
+    for (const z of [-1,1]) box(0x111418, -0.002, 0, z*(w/2-0.006), 0.005, h-0.015, 0.004, 0.001)
     const count = brake ? 5 : 8
     for (let i = 0; i < count; i++) {
       const y = ((i + 0.5) / count - 0.5) * (h - 0.014)

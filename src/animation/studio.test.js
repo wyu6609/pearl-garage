@@ -4,7 +4,7 @@ import * as T from 'three'
 import { buildTour, createRigCache } from './studio.js'
 import { duration, shots } from './timeline.js'
 
-function setup(rigCache) {
+function setup(rigCache, profile = { ceiling: 1, pixels: 2e6 }, maxSamples = 4) {
   const hood = new T.Mesh(new T.BoxGeometry(1, 0.02, 1), new T.MeshBasicMaterial())
   hood.userData.panel = 'hood'
   hood.position.set(-1, 1, 0)
@@ -12,13 +12,14 @@ function setup(rigCache) {
   // Three updates world transforms just before a real WebGL draw.
   const renderer = {
     domElement: canvas,
+    capabilities: { maxSamples, maxTextureSize: 8192 },
     renderLists: { dispose() {} },
     glassDraws: 0,
     getRenderTarget() { return this.target ?? null },
     setRenderTarget(target) { this.target = target },
-    setDrawingBufferSize(w, h) {
-      canvas.width = w
-      canvas.height = h
+    setDrawingBufferSize(w, h, ratio) {
+      canvas.width = Math.floor(w * ratio)
+      canvas.height = Math.floor(h * ratio)
     },
     render(scene, camera) {
       scene.updateMatrixWorld(true)
@@ -39,7 +40,7 @@ function setup(rigCache) {
     renderer,
     rigCache,
     shadow: new T.Mesh(),
-    profile: { ceiling: 1, pixels: 2e6 },
+    profile,
     carParts: [hood],
     wheels: new T.Group(),
   })
@@ -193,4 +194,21 @@ test('exiting the tour frees the glass pass without disposing the cached drivetr
     cache.dispose()
   }
   assert.equal(released, 1)
+})
+
+test('glass follows actual adaptive framebuffer size and clamps MSAA to hardware', () => {
+  const home = { yaw: 0, pitch: 0, zoom: 1 }
+  for (const [requested, supported, expected] of [[0,4,0],[2,4,2],[4,2,2],[4,0,0]]) {
+    const { tour, renderer, canvas } = setup(undefined, { tier:'High', ceiling:3, pixels:8e6, glassSamples:requested }, supported)
+    try {
+      Object.assign(canvas,{clientWidth:440,clientHeight:956})
+      tour.render(12,home,0)
+      assert.equal(canvas.width,1320)
+      assert.equal(renderer.glassTarget.samples,expected)
+      assert.equal(renderer.glassTarget.width,1320)
+      const before = renderer.glassTarget.width
+      for(let i=0;i<36;i++) tour.render(12,home,.06)
+      assert.ok(renderer.glassTarget.width < before)
+    } finally { tour.dispose() }
+  }
 })

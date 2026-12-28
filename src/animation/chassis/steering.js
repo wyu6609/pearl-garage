@@ -104,6 +104,23 @@ export function steering(parent, parts) {
           .translate(...pinion.toArray()),
       )
   }
+  // Fixed column supports surround the rotating shaft. Keep an open cutaway
+  // along the shaft so the collapsible section and universal joint remain visible.
+  const column = parts(parent, 'Column housing')
+  for (const d of [64, 199, 251]) {
+    column.rod(cast, at(d), at(d + 12), 29, 32)
+    column.rod(bright, at(d + 12), at(d + 16), 23, 32)
+  }
+  for (const z of [-1, 1]) {
+    const a = V(at(72)).add(V([0, 0, z * 24]))
+    const b = V(at(196)).add(V([0, 0, z * 24]))
+    column.rod(cast, a.toArray(), b.toArray(), 5, 16)
+    column.box(cast, V(at(72)).add(V([0, 0, z * 42])).toArray(), [54, 10, 42], 4)
+    column.rod(bright, V(at(72)).add(V([0, -9, z * 45])).toArray(),
+      V(at(72)).add(V([0, 10, z * 45])).toArray(), 6, 6)
+  }
+  column.finish(.44, .43)
+  for (let d = 105; d < 190; d += 11) wheel.rod(steel, at(d), at(d + 5), 16, 24)
   wheel.finish(0.25)
   intermediate.finish(0.7)
   gear.finish(0.61)
@@ -123,6 +140,17 @@ export function steering(parent, parts) {
   }
   for (const z of [-273, -97]) housing.rod(steel, [-1096, 425, z], [-1096, 425, z + 8], 49)
   housing.rod(cast, [-1096, 425, -291], [-1160, 365, -291], 29)
+  // Rack casing, end glands and pinion bearing boss: leave the toothed
+  // section exposed rather than hide the rack-and-pinion engagement.
+  for (const [a, b] of [[-309, 170]]) {
+    housing.rod(cast, [-1160, 365, a], [-1160, 365, b], 23, 32)
+  }
+  housing.rod(cast, pinion.clone().addScaledVector(lowerAxis, 18).toArray(),
+    pinion.clone().addScaledVector(lowerAxis, 49).toArray(), 25, 32)
+  for (const z of [-235, 183]) {
+    housing.box(cast, [-1160, 340, z], [78, 15, 47], 5)
+    for (const x of [-1186, -1134]) housing.rod(bright, [x, 337, z], [x, 352, z], 7, 6)
+  }
   assist.finish()
   const links = [-1, 1].map((s) => {
     const boot = parts(parent, 'Steering boot', [-1160, 365, 336 * s])
@@ -130,11 +158,21 @@ export function steering(parent, parts) {
     const end = parts(parent, 'Tie rod', [-1203, 362, 648 * s])
     const point = (d) => [-1160, 365, s * d]
     housing.rod(steel, point(309), point(336), 34)
-    for (let i = 0; i < 10; i++)
-      boot.rod(rubber, point(336 + i * 11), point(347 + i * 11), 36 - i * 1.5, 24, 24 - i * 1.3)
+    for (let i = 0; i < 10; i++) {
+      const d = 336 + i * 11, crest = 36 - i * 1.5, valley = crest - 8
+      boot.rod(rubber, point(d), point(d + 5), valley, 28, crest)
+      boot.rod(rubber, point(d + 5), point(d + 11), crest, 28, valley)
+    }
+    boot.rod(bright, point(336), point(340), 30, 32)
+    boot.rod(bright, point(442), point(447), 16, 24)
     rack.rod(brass, point(521), point(532), 16, 6)
     end.tube(steel, [point(542), point(570), [-1173, 349, 610 * s], [-1203, 325, 648 * s]], 14)
     end.rod(bright, [-1203, 304, 648 * s], [-1203, 387, 648 * s], 12)
+    end.rod(cast, [-1203, 318, 648 * s], [-1203, 341, 648 * s], 22, 28)
+    end.rod(rubber, [-1203, 341, 648 * s], [-1203, 356, 648 * s], 20, 24, 11)
+    end.rod(bright, [-1203, 373, 648 * s], [-1203, 386, 648 * s], 17, 6)
+    rack.rod(steel, point(532), point(542), 13, 24)
+    rack.rod(bright, point(538), point(546), 17, 24)
     arm.rod(cast, [-1345, 364, 685 * s], [-1203, 362, 648 * s], 21)
     arm.rod(steel, [-1345, 364, 641 * s], [-1345, 364, 804 * s], 48)
     arm.rod(bright, [-1345, 364, 804 * s], [-1345, 364, 823 * s], 78)
@@ -147,13 +185,29 @@ export function steering(parent, parts) {
     end.finish()
     arm.finish()
     const radial = end.node.position.clone().sub(arm.node.position)
-    const rest = V(point(542)).sub(end.node.position).normalize()
+    const rackEnd = V(point(542))
+    const rest = rackEnd.clone().sub(end.node.position)
+    const length = rest.length()
+    rest.normalize()
+    const outer = new T.Vector3(), inner = new T.Vector3(), vertical = V([0, 1, 0])
+    const error = (yaw, travel) => {
+      outer.copy(radial).applyAxisAngle(vertical, yaw).add(arm.node.position)
+      return outer.distanceToSquared(inner.set(rackEnd.x, rackEnd.y, rackEnd.z + travel)) - length * length
+    }
     const link = new T.Vector3()
     return (yaw, travel, all) => {
       // The complete chassis already supplies the wheel hubs.
       arm.node.visible = !all
       boot.node.scale.z = 1 + (s * travel) / 110
-      arm.node.rotation.y = yaw
+      // Solve each knuckle angle independently to keep the tie rod rigid
+      // between the rack ball and outer steering joint (Ackermann-like).
+      let angle = yaw
+      for (let i = 0; i < 8; i++) {
+        const slope = (error(angle + .0001, travel) - error(angle - .0001, travel)) / .0002
+        if (Math.abs(slope) < 1e-6) break
+        angle -= error(angle, travel) / slope
+      }
+      arm.node.rotation.y = angle
       end.node.position.copy(radial).applyQuaternion(arm.node.quaternion).add(arm.node.position)
       link
         .set(-1160, 365, 542 * s + travel)

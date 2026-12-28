@@ -202,7 +202,7 @@ export function* buildScene(canvas, direct = false) {
   const gl = canvas.getContext('webgl2', {
     alpha: true,
     antialias: device.antialias,
-    powerPreference: 'low-power',
+    powerPreference: device.tier === 'High' ? 'high-performance' : 'low-power',
   })
   if (!gl) throw new Error('WebGL 2 unavailable')
   const renderer = new THREE.WebGLRenderer({ canvas, context: gl, alpha: true, antialias: device.antialias })

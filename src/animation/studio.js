@@ -128,7 +128,7 @@ export function* buildTour(studio) {
     ;({ power, chassis } = yield* cache.acquire(scene))
     scene.add(shell.root, power.root, chassis.root)
     labels = createLabels(scene)
-    glass = createGlassCar(renderer, shell, power, chassis)
+    glass = createGlassCar(renderer, shell, power, chassis, profile)
     scene.add(glass.backdrop)
     yield [88, 'Lighting the studio']
     cache.check()

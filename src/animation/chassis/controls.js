@@ -32,6 +32,12 @@ export function accelerator(parent, parts) {
     fixed.rod(steel, [-854, 718, 266], [-850, 718, 266 + 41 * s], 11)
     fixed.rod(bright, [-857, 718, 266 + 39 * s], [-843, 718, 266 + 39 * s], 6, 6)
   }
+  // Heel hinge, bolted sensor housing, cable strain relief and return stop.
+  fixed.rod(cast, [-650, 454, 225], [-650, 454, 307], 9, 28)
+  for (const z of [225, 307]) fixed.rod(bright, [-650, 454, z - 3], [-650, 454, z + 3], 12, 24)
+  fixed.box(cast, [-821, 782, 266], [31, 24, 36], 5)
+  fixed.box(rubber, [-808, 799, 266], [15, 22, 28], 3)
+  for (const y of [689, 741]) fixed.rod(bright, [-862, y, 266], [-848, y, 266], 7, 6)
   fixed.finish(0.17)
   const pad = parts(parent, 'Accelerator tread', heel)
   const tip = (x, y, z = 0) => [
@@ -45,6 +51,8 @@ export function accelerator(parent, parts) {
     for (const y of [14 + i * 4.5, 154 + i * 4.5]) pad.box(cast, tip(9, y), [3, 2.5, 48], 1, 0.56)
   for (const y of [120, 154]) pad.box(cast, tip(-15, y), [18, 4, 34], 1, 0.56)
   pad.box(cast, tip(-24, 137), [4, 36, 33], 1, 0.56)
+  pad.box(steel, tip(-10, 90), [5, 170, 49], 3, 0.56)
+  for (const z of [-19, 19]) pad.box(cast, tip(-13, 90, z), [10, 145, 5], 2, 0.56)
   pad.finish(0.08, 0.56)
   const rocker = parts(parent, 'Sensor rocker', pivot)
   const [x, y] = tip(-16, 133)
@@ -107,8 +115,21 @@ export function hydraulics(parent, parts) {
   pedal.rod(brass, [-797, 698, 402], [-797, 698, 444], 6)
   pedal.box(cast, [-707, 594, 423], [24, 79, 126], 5)
   for (let i = -2; i <= 2; i++) pedal.box(rubber, [-692, 594 + 13 * i, 423], [6, 9, 111], 2)
+  // Stamped pedal arm and raised rubber blocks, with a pinned clevis.
+  for (const z of [-8, 8]) pedal.box(cast, [-797, 660, 423 + z], [18, 70, 4], 3)
+  pedal.box(steel, [-717, 594, 423], [8, 73, 121], 4)
+  for (const z of [-44, 44]) pedal.rod(bright, [-725, 594, 423 + z], [-710, 594, 423 + z], 5, 6)
   pedal.finish(0.2)
-  rod.rod(steel, [-985, 698, 423], [-827, 698, 423], 7)
+  const pushrod = parts(parent, 'Brake pushrod and clevis', [-985, 698, 423])
+  pushrod.rod(steel, [-985, 698, 423], [-818, 698, 423], 7, 24)
+  for (const z of [407, 439]) {
+    pushrod.box(steel, [-806, 698, z], [28, 20, 5], 3)
+    pushrod.rod(bright, [-797, 698, z - 4], [-797, 698, z + 4], 9, 24)
+  }
+  pushrod.finish()
+  fixed.rod(rubber, [-980, 698, 423], [-949, 698, 423], 19, 28, 10)
+  fixed.box(cast, [-805, 725, 464], [33, 33, 20], 4)
+  fixed.rod(bright, [-805, 725, 449], [-805, 725, 478], 5, 12)
   fixed.box(steel, [-980, 698, 423], [13, 98, 103], 6)
   fixed.box(bright, [-1100, 751, 437], [140, 49, 91], 7)
   fixed.box(0xe5e3cf, [-1100, 812, 423], [127, 60, 76], 12)
@@ -221,6 +242,12 @@ export function hydraulics(parent, parts) {
     const stroke = 0.5 - 0.5 * Math.cos(t * 2.9)
     pedal.node.rotation.z = -0.15 * stroke
     rod.node.position.x = -10.5 * stroke
+    const pin = new T.Vector3(15, -72, 0).applyQuaternion(pedal.node.quaternion)
+      .add(pedal.node.position).sub(pushrod.node.position)
+    pushrod.node.rotation.z = Math.atan2(pin.y, pin.x)
+    // The rod telescopes into the master cylinder while the clevis follows
+    // the pedal pin. Keep the entire joint connected throughout the stroke.
+    pushrod.node.scale.x = pin.length() / 188
     spring.node.scale.x = 1 - (10.5 * stroke) / 32
     for (const { marker, path } of pulses) {
       marker.visible = stroke > 0.04

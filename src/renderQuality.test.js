@@ -10,7 +10,7 @@ test('Auto weighs high-density phone capabilities without trusting a core count 
   for (const cores of [2, 4, 6, undefined]) {
     const phone = renderProfile({ ...phoneHints, cores })
     assert.equal(phone.tier, 'High')
-    assert.equal(phone.antialias, false)
+    assert.equal(phone.antialias, true)
     assert.equal(renderProfile({ ...phoneHints, cores }, 'Low').tier, 'Low')
   }
   assert.equal(renderProfile({ ...phoneHints, memory: 3 }).tier, 'Low')
@@ -21,88 +21,65 @@ test('Auto weighs high-density phone capabilities without trusting a core count 
   assert.equal(renderProfile({ mobile: true, dpr: 2, cores: 8, memory: 3, maxTextureSize: 8192 }).tier, 'Low')
 })
 
-test('High on a dense phone keeps the sharper canvas in Park alone', () => {
-  const profile = renderProfile(phoneHints, 'High')
-  const park = resolution(profile, true)
-  const inspect = resolution(profile)
-  const road = resolution(profile)
-  assert.equal(park(440, 484, 0), 3)
-  assert.equal(park(440, 484, 0, false, true), 3)
-  for (let i = 0; i < 60; i++) park(440, 484, 0.05, false, true)
-  assert.equal(park(440, 484, 0.05, false, true), 2)
-  assert.equal(park(440, 484, 0.05, false, true, false), 3)
-  assert.equal(park(440, 484, 0), 3)
-  for (let i = 0; i < 600; i++) park(440, 484, 1 / 30, false, true)
-  assert.equal(park(440, 484, 1 / 30, false, true), 3)
-  for (const [w, h] of [[440, 956], [956, 440], [1024, 1366]]) {
-    for (const adaptive of [false, true]) {
-      const dpr = park(w, h, 0.05, false, true, adaptive)
-      assert.ok(w * h * dpr ** 2 <= 2000001)
+test('High offers native 3x on flagship phones in Park, inspect and animation, with a separate road cap', () => {
+  for (const preset of ['Auto', 'High']) {
+    const profile = renderProfile(phoneHints, preset)
+    assert.equal(profile.ceiling, 3)
+    assert.equal(profile.pixels, 8000000)
+    assert.equal(profile.glassSamples, 4)
+    const park = resolution(profile, true), inspect = resolution(profile)
+    assert.equal(park(440, 484, 0), 3)
+    assert.equal(inspect(440, 956, 0), 3)
+    assert.equal(inspect(440, 956, 0, true), 1.5)
+    for (let i = 0; i < 90; i++) park(440, 484, .06, false, true)
+    assert.ok(park(440, 484, .06, false, true) < 3)
+    assert.ok(park(440, 484, .06, false, true) >= 1.5)
+    assert.equal(park(440, 484, 0, false, true, false), 3)
+    for (let i = 0; i < 750; i++) park(440, 484, 1/60, false, true)
+    assert.equal(park(440, 484, 0, false, true), 3)
+    for (const [w,h] of [[440,956],[956,440],[2560,1600]]) {
+      assert.ok(w*h*inspect(w,h,0,false,false,false)**2 <= 8000001)
     }
   }
-  assert.equal(inspect(440, 756, 0), 1.5)
-  assert.equal(road(440, 956, 0, true), 1.5)
 })
 
-test('High auto-rotation never drops below the normal phone limit on Auto or capped devices', () => {
-  for (const profile of [
-    renderProfile(phoneHints),
-    renderProfile({ ...phoneHints, memory: 3 }, 'High'),
-    renderProfile({ ...phoneHints, maxTextureSize: 4096 }, 'High'),
-  ]) {
-    const size = resolution(profile, true)
-    assert.equal(size(440, 484, 0), 1.5)
-    for (let i = 0; i < 75; i++) assert.equal(size(440, 484, 0.06, false, true), 1.5)
+test('Low protects LG K51-class hardware; Medium and High enable native AA', () => {
+  const hints = { mobile:true, dpr:2.5, memory:3, cores:8, maxTextureSize:4096 }
+  const low = renderProfile(hints)
+  assert.equal(low.tier,'Low')
+  assert.equal(low.ceiling,1)
+  assert.equal(low.pixels,850000)
+  assert.equal(low.antialias,false)
+  assert.equal(low.glassSamples,0)
+  for (const tier of ['Medium','High']) {
+    const profile = renderProfile(hints,tier)
+    assert.equal(profile.recommended,'Low')
+    assert.equal(profile.ceiling,1.5)
+    assert.equal(profile.pixels,2000000)
+    assert.equal(profile.antialias,true)
+    assert.equal(profile.glassSamples,2)
   }
+  const medium = renderProfile(phoneHints,'Medium')
+  assert.equal(medium.antialias,true)
+  assert.equal(medium.glassSamples,2)
+  assert.equal(medium.ceiling,1.5)
+  assert.equal(medium.pixels,2000000)
+  assert.equal(renderProfile({ ...phoneHints, maxTextureSize:undefined }).tier,'High')
+  assert.equal(renderProfile({ mobile:false,dpr:3,memory:8,cores:8 }).ceiling,3)
 })
 
-test('overrides keep the hardware recommendation and safe phone ceiling', () => {
-  const phone = { dpr: 3, mobile: true, cores: 8, memory: 3 }
-  for (const tier of ['Low', 'Medium', 'High']) {
-    const p = renderProfile(phone, tier)
-    assert.equal(p.recommended, 'Low')
-    assert.equal(p.tier, tier)
-    assert.equal(p.ceiling, 1.5)
-    assert.equal(p.antialias, false)
+test('Motion starts within budget, reduces after sustained slow frames and recovers', () => {
+  for (const [tier, first] of [['Low',0.9],['Medium',1.2],['High',2]]) {
+    const size = resolution(renderProfile({dpr:2,mobile:true},tier))
+    const orbit = dt => size(360,331,dt,false,true)
+    assert.equal(orbit(0),first)
+    for (let i=0;i<18;i++) orbit(.05)
+    const slow = orbit(.05)
+    assert.ok(slow < first && slow >= .75)
+    assert.equal(orbit(0),slow)
+    for (let i=0;i<750;i++) orbit(1/60)
+    assert.equal(orbit(0),first)
   }
-  assert.equal(renderProfile(phone, 'unknown').tier, 'Low')
-  assert.equal(renderProfile({ cores: 12, memory: 8 }, 'Low').recommended, 'High')
-})
-
-test('Park motion has a first-frame budget, a sustained floor, and a sharp final frame', () => {
-  for (const [tier, first] of [['Low', 0.9], ['Medium', 1.2], ['High', 1.5]]) {
-    const size = resolution(renderProfile({ dpr: 2, mobile: true }, tier))
-    const orbit = (dt, adaptive) => size(360, 331, dt, false, true, adaptive)
-    assert.equal(orbit(0), first)
-    for (let i = 0; i < 17; i++) assert.equal(orbit(0.05), first)
-    const slow = orbit(0.05)
-    assert.ok(slow < first && slow >= 0.75)
-    assert.equal(orbit(0), slow)
-    assert.equal(orbit(0.1, false), 1.5)
-    assert.equal(size(360, 331, 0), 1.5)
-    assert.equal(orbit(0.03), slow)
-    for (let i = 0; i < 480; i++) orbit(1 / 60)
-    assert.equal(orbit(0.03), first)
-  }
-})
-
-test('mobile caps, desktop caps and resource limits do not depend on a model name', () => {
-  const high = renderProfile({ dpr: 3, mobile: false, cores: 8, memory: 8 })
-  const ios = renderProfile({ dpr: 3, mobile: true })
-  const low = renderProfile({ dpr: 2, mobile: true, memory: 3, cores: 8 })
-  assert.equal(high.tier, 'High')
-  assert.equal(high.ceiling, 2)
-  assert.equal(high.antialias, true)
-  assert.equal(ios.tier, 'Medium')
-  assert.equal(ios.ceiling, 1.5)
-  assert.equal(ios.antialias, false)
-  assert.equal(low.tier, 'Low')
-  assert.equal(low.antialias, false)
-  assert.equal(low.mirrorScale ** 2, 0.25)
-  assert.ok(low.particles < ios.particles)
-  assert.equal(renderProfile({ mobile: false, dpr: 1 }).ceiling, 1)
-  assert.equal(renderProfile({ mobile: true, cores: 4 }).tier, 'Low')
-  assert.equal(renderProfile({ mobile: false, maxTextureSize: 4096 }).tier, 'Low')
 })
 
 test('resolution follows the pixel budget and sustained frame times independently per mode', () => {

@@ -47,7 +47,7 @@ export function tourLayout(view, w, h) {
   return { x: 0, y, width: w, height: h - y - Math.min(35, Math.round(h * .07)) }
 }
 
-export function createGlassCar(renderer, shell, power, chassis) {
+export function createGlassCar(renderer, shell, power, chassis, profile = {}) {
   const scene = new T.Scene()
   scene.background = new T.Color(0xffffff)
   const camera = new T.PerspectiveCamera()
@@ -60,7 +60,9 @@ export function createGlassCar(renderer, shell, power, chassis) {
     color: 0xf02e32, transparent: true, toneMapped: false,
   })
   const assemblies = []
-  const target = new T.WebGLRenderTarget(1, 1, { colorSpace: T.SRGBColorSpace })
+  // The offscreen glass pass does not inherit canvas MSAA.
+  const samples = Math.min(profile.glassSamples ?? 0, renderer.capabilities?.maxSamples ?? 0)
+  const target = new T.WebGLRenderTarget(1, 1, { colorSpace: T.SRGBColorSpace, samples })
   // A single quad reuses the glass pass. It occupies just the locator's
   // rectangle for close-ups, or the whole backdrop for a system shot.
   const coverage = new T.Vector2()
@@ -130,7 +132,14 @@ export function createGlassCar(renderer, shell, power, chassis) {
     backdrop.material.depthWrite = !!layout && orbit.zoom > 1
     // Reuse a stationary locator across animation frames. A system-wide
     // shot shares the exact projection of the animated foreground instead.
-    const key = layout && [view, w, h, orbit.yaw, orbit.pitch].join('/')
+    const width = layout?.x || w
+    const height = layout?.y || (layout && h < 350 ? Math.max(1, h - 42) : h)
+    const limit = renderer.capabilities?.maxTextureSize ?? 4096
+    const scale = Math.min(renderer.domElement.width / w, limit / width, limit / height,
+      Math.sqrt((profile.pixels ?? 2000000) / (width * height)))
+    const tw = Math.max(1, Math.floor(width * scale))
+    const th = Math.max(1, Math.floor(height * scale))
+    const key = layout && [view, w, h, tw, th, orbit.yaw, orbit.pitch].join('/')
     if (key && key === previous) return
     for (const { rig, group, parts, brake } of assemblies) {
       const active = (rig.root.visible && group.visible && group.parent.visible) || (brake && view === 'disc')
@@ -141,8 +150,6 @@ export function createGlassCar(renderer, shell, power, chassis) {
       }
     }
     // Short landscape players place the shot title below the car.
-    const width = layout?.x || w
-    const height = layout?.y || (layout && h < 350 ? Math.max(1, h - 42) : h)
     coverage.set(width / w, height / h)
     if (layout) {
       camera.aspect = width / height
@@ -151,8 +158,7 @@ export function createGlassCar(renderer, shell, power, chassis) {
       const pitch = T.MathUtils.clamp(24 + orbit.pitch, -80, 80) * rad
       shell.frame(camera, yaw, pitch, 1.02, { mode: 'all', amount: 0 })
     }
-    const scale = Math.min(1920 / width, 1200 / height, layout ? 1.65 : renderer.domElement.width / w)
-    target.setSize(Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale)))
+    target.setSize(tw, th)
     const saved = renderer.getRenderTarget()
     try {
       renderer.setRenderTarget(target)
