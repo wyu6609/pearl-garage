@@ -6,7 +6,7 @@ import { paintName } from './paint.js'
 import { INTERVAL } from './data'
 import { PearlViewer } from './PearlViewer'
 
-export function Overview({ plan, odo, edit, open, covered, showIntro, inspecting, enterInspection, exitInspection }) {
+export function Overview({ plan, odo, edit, open, covered, showIntro, inspecting, enterInspection, exitInspection, animation }) {
   const { target, remaining, estimated, progress } = plan
   const [intro, setIntro] = useState(
     () => showIntro && !window.matchMedia('(prefers-reduced-motion: reduce)').matches,
@@ -29,6 +29,7 @@ export function Overview({ plan, odo, edit, open, covered, showIntro, inspecting
     >
       <div className="showroom">
         <PearlViewer
+          animation={animation}
           intro={intro && !inspecting}
           onLoaded={dismiss}
           inspecting={inspecting}

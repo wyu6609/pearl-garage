@@ -279,7 +279,7 @@ export function makeTrailWheels(wheels, template, fitment = trailFit) {
     const originals = rim.children
       .filter((m) => m.name !== 'Brake rotor')
       .map((m) => [m, m.visible])
-    const strut = hub.getObjectByName('SE front coil')?.parent
+    const strut = hub.getObjectByName('SE front coil')?.parent ?? hub.getObjectByName('Rear SE coil spring and damper')
     const start = strut?.position.y
     const base = hub.position.y
     const direction = Math.sign(hub.position.x * hub.position.z)

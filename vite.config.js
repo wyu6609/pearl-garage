@@ -1,10 +1,25 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
-import { slugs } from './src/routes.js'
+import { animationLanguage, pageRoutes, slugs } from './src/routes.js'
+
+// Link previews are read before React loads. Give each narration its own
+// canonical share URL, even for clients that only look at Open Graph tags.
+const tourNames = { en: 'English', zh: '粤语', hi: 'हिन्दी', 'bn-BD': 'বাংলা' }
+function sharePage(html, route) {
+  const lang = animationLanguage(route)
+  if (!lang) return html
+  const title = 'Pearl Garage | RAV4 Hybrid 3D Tour (' + tourNames[lang] + ')'
+  const description = 'Follow the crankshaft, electric motors and regenerative brakes through a narrated 3D tour of the RAV4 Hybrid.'
+  return html.replaceAll('Pearl Garage | RAV4 Hybrid', title)
+    .replace(/((?:name|property)="(?:og:|twitter:)?description"\s+content=")[^"]+"/g, '$1' + description + '"')
+    .replace(/(property="og:url" content="[^"]+\/")/, (_, match) => match.slice(0, -1) + slugs[route] + '/"')
+}
 
 // Start fetching the viewer alongside React. Follow only static imports of
-// the selected route so an ordinary visit never downloads Drive or Explode.
-function preloadViewer(page, bundle, inspecting) {
+// the selected route so the garage can defer animation code until idle.
+function preloadViewer(page, bundle, route) {
+  const animation = animationLanguage(route)
+  if (!animation && route !== 'overview' && route !== 'exploded') return page
   const chunks = Object.values(bundle).filter((item) => item.type === 'chunk')
   const files = new Set()
   function visit(chunk) {
@@ -15,7 +30,11 @@ function preloadViewer(page, bundle, inspecting) {
   // A chunk shared with a second mode may not have a facade module ID.
   const entry = (path) => chunks.find((chunk) => chunk.moduleIds.some((id) => id.endsWith(path)))
   visit(entry('/src/scene.js'))
-  if (inspecting) visit(entry('/src/model/exploded.js'))
+  if (route === 'exploded') visit(entry('/src/model/exploded.js'))
+  if (animation) {
+    visit(entry('/src/animation/studio.js'))
+    visit(entry('/src/animation/TourPlayer.jsx'))
+  }
   const links = [...files].map((file) => `<link rel="modulepreload" crossorigin href="./${file}">`)
   return links.length ? page.replace('</head>', '  ' + links.join('\n    ') + '\n  </head>') : page
 }
@@ -31,11 +50,14 @@ function garagePages() {
       handler(_, bundle) {
         const root = bundle['index.html']
         const page = root.source
-        root.source = preloadViewer(page, bundle, false)
-        for (const slug of Object.values(slugs)) {
-          if (!slug) continue
-          const html = slug === slugs.exploded ? preloadViewer(page, bundle, true) : page
-          const source = html.replace(/(href|src)="\.\//g, '$1="../')
+        for (const [route, slug] of pageRoutes) {
+          const html = sharePage(preloadViewer(page, bundle, route), route)
+          if (!slug) {
+            root.source = html
+            continue
+          }
+          const prefix = '../'.repeat(slug.split('/').length)
+          const source = html.replace(/(href|src)="\.\//g, '$1="' + prefix)
           this.emitFile({ type: 'asset', fileName: slug + '/index.html', source })
         }
       },

@@ -7,6 +7,7 @@ import { headlampMotion } from './headlamps.js'
 import { trekComponents } from './trek.js'
 import { boxModel } from '../roofKit.js'
 import { addEngineInternals } from './engineInternals.js'
+import { addEngineSystems } from './engineSystems.js'
 import { addHybridAncillaries } from './hybridAncillaries.js'
 import { addBodyHarness } from './bodyHarness.js'
 import { addEngineHarness } from './engineHarness.js'
@@ -75,6 +76,9 @@ const systems = {
   inner: ['inner'],
   outer: ['outer'],
   engineCore: ['engine'],
+  fuel: ['fuel'],
+  cooling: ['cooling'],
+  manifold: ['manifold'],
   transaxle: transmission,
   inverter: ['inverter'],
   battery: ['battery'],
@@ -82,9 +86,9 @@ const systems = {
   exhaust: ['exhaust'],
   suspension: ['brakes', 'strut', 'suspension'],
   floor: ['floor', 'underCover'],
-  engine: ['engine', ...transmission, 'bay', 'inverter', 'engineHardware'],
+  engine: ['engine', ...transmission, 'bay', 'inverter', 'engineHardware', 'fuel', 'cooling', 'manifold'],
   hybrid: ['inverter', ...transmission, 'battery', 'cables', 'rear'],
-  underside: ['chassis', 'sparePan', 'hitch', 'suspension', 'exhaust', 'floor', 'underCover', 'rear', 'brakes', 'strut'],
+  underside: ['chassis', 'sparePan', 'hitch', 'suspension', 'exhaust', 'manifold', 'floor', 'underCover', 'rear', 'brakes', 'strut'],
 }
 const side = (z) => (z < 0 ? -1 : 1)
 const layer = (section, name, ...offset) => ({ section, name, offset })
@@ -231,7 +235,7 @@ function measure(position, first, last, transform) {
 
 // Pack the newly modeled mechanical internals in a few indexed draws.
 // Each range retains its source name for hit testing, including small fixings.
-function* mechanicalBatches(output, paintTint, guard) {
+function* mechanicalBatches(output, paintTint, guard, animated) {
   const buckets = new Map()
   const tint = new T.Color()
   function add(section, name, g, color, move, metalness = 0.45, roughness = 0.4, painted = false) {
@@ -245,9 +249,12 @@ function* mechanicalBatches(output, paintTint, guard) {
     if (!g.index) indexGeometry(g)
     buckets.get(key).items.push({ name, g, color, move })
   }
-  addEngineInternals(add)
+  addEngineSystems(add)
   yield 'hybrid'
-  addHybrid(add)
+  if (!animated) {
+    addEngineInternals(add)
+    addHybrid(add)
+  }
   addHybridAncillaries(add)
   yield 'chassis'
   addUnderpinnings(add, guard)
@@ -535,7 +542,7 @@ export function makeExploded(...args) {
   return finishBuild(assembleExploded(...args))
 }
 
-export function* assembleExploded(parts, wheels, trail = null, trailerRoots = null, paintTint = null, tentRoots = []) {
+export function* assembleExploded(parts, wheels, trail = null, trailerRoots = null, paintTint = null, tentRoots = [], { animated = false } = {}) {
   const root = new T.Group(),
     batches = [],
     visible = [],
@@ -592,10 +599,12 @@ export function* assembleExploded(parts, wheels, trail = null, trailerRoots = nu
   }
   let selected, built = false
   try {
+    // Keep the subframes, suspension, cooling, fuel and exhaust in the
+    // cutaway. Only the animated powertrain has its own moving replacement.
     yield* mechanicalBatches((section, geometry, material, pieces) => {
       ownedMaterials.add(material)
       output(section, geometry, material, pieces)
-    }, paintTint, trail?.guard)
+    }, paintTint, trail?.guard, animated)
     yield 'panels'
     // Some accessories travel with a hinged body panel. Collect them once
     // and keep their hardware and light effects out of the painted shell.
@@ -608,7 +617,7 @@ export function* assembleExploded(parts, wheels, trail = null, trailerRoots = nu
     copyBody(parts, equipment, output, trail)
     yield 'equipment'
     wheels.traverseVisible((mesh) => {
-      if (mesh.isMesh) copyAssembly(mesh, 'wheel', output, trail)
+      if (mesh.isMesh && !mesh.userData.rearSuspension) copyAssembly(mesh, 'wheel', output, trail)
     })
     for (const mesh of equipment) {
       if (mesh.userData.sportPart || mesh.userData.trailPart || mesh.geometry.userData.pieces)

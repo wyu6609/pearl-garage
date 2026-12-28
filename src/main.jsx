@@ -9,7 +9,7 @@ import { Health, Coverage } from './Archive'
 import './style.css'
 import './hostInsets.css'
 import { read, persist } from './storage'
-import { garageBase, parseRoute, routePath } from './routes.js'
+import { animationLanguage, animationRoute, garageBase, parseRoute, routePath } from './routes.js'
 
 const sections = [
   ['overview', 'Overview', 'Pearl', CarFront],
@@ -82,7 +82,8 @@ const modalTitles = {
 function App() {
   const [route, setRoute] = useState(readRoute)
   const inspecting = route === 'exploded'
-  const section = inspecting ? 'overview' : route
+  const language = animationLanguage(route)
+  const section = inspecting || language ? 'overview' : route
   // Only a full page load on Overview should start the intro.
   const [showIntro, setShowIntro] = useState(route === 'overview')
   const [odo, setOdo] = useState(() =>
@@ -102,12 +103,24 @@ function App() {
     setShowIntro(false)
     setRoute(next)
     close()
-    if (next !== 'exploded') window.scrollTo(0, 0)
+    if (next !== 'exploded' && !animationLanguage(next)) window.scrollTo(0, 0)
   }
   function navigate(next) {
     if (next !== route) {
-      history.pushState({ inspectionFromGarage: next === 'exploded' }, '', viewerPath(next))
+      history.pushState({ inspectionFromGarage: next === 'exploded', tourFromGarage: !!animationLanguage(next) }, '', viewerPath(next))
     }
+    syncRoute()
+  }
+  function changeTour(lang) {
+    const next = animationRoute(lang)
+    if (!language) return navigate(next)
+    // Changing the narration keeps the same playback session and Back stop.
+    history.replaceState(history.state, '', viewerPath(next))
+    setRoute(next)
+  }
+  function exitTour() {
+    if (history.state?.tourFromGarage) return history.back()
+    history.replaceState(null, '', viewerPath('overview'))
     syncRoute()
   }
   function exitInspection(reason) {
@@ -126,7 +139,8 @@ function App() {
     }
   }, [])
   useEffect(() => {
-    const title = inspecting ? 'Exploded view' : sections.find(([id]) => id === section)[1]
+    const title = language ? 'RAV4 Hybrid 3D Tour (' + language + ')'
+      : inspecting ? 'Exploded view' : sections.find(([id]) => id === section)[1]
     document.title = route === 'overview' ? 'Pearl Garage | RAV4 Hybrid' : title + ' | Pearl Garage'
   }, [route])
   useEffect(() => {
@@ -220,6 +234,7 @@ function App() {
         {section === 'overview' && (
           <Overview
             showIntro={showIntro}
+            animation={{ language, changeTour, exitTour }}
             inspecting={inspecting}
             enterInspection={() => navigate('exploded')}
             exitInspection={exitInspection}

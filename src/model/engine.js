@@ -401,22 +401,36 @@ function buildBay(kit, hood) {
     24,
   )
   mark('inverter')
-  // The inspection model replaces this simplified ECM with the two-plug unit.
-  block(m.gunmetal, 387, 605, 959, 40, 170, 117, 6)
-  for (let i = 0; i < 8; i++) block(m.metal, 381, 547 + i * 16, 1005, 29, 6, 27)
-  block(m.black, 390, 553, 1023, 51, 60, 30, 4)
+  // The deferred bay shows the same twin lever plugs, finned ECM, pump
+  // and supply pipe as inspection. Only the visible shells are needed here.
+  block(m.gunmetal, 390, 605, 955, 37, 169, 120, 6)
+  block(alloy, 371, 605, 955, 6, 161, 112)
+  for (let i = 0; i < 14; i++) block(m.metal, 411, 536 + i * 10.5, 955, 12, 4, 94)
+  for (const s of [-1, 1]) {
+    const d = 605 + s * 43
+    block(m.black, 390, d, 1017, 30, 74, 8)
+    block(plastic, 390, d, 1032, 35, 72, 22, 3)
+    block(resin, 390, d, 1045, 41, 52, 5)
+    for (const dz of [-19, 19]) block(resin, 390 + dz, d, 1037, 3, 26, 15)
+    hose(m.dark, 8, [[390, d, 1044], [390, d, 1057], [383, d + 26, 1054], [369, 732, 1015]])
+  }
   hose(
     m.dark,
-    17,
+    14,
     [
-      [387, 571, 1017],
-      [387, 671, 1034],
-      [375, 728, 1037],
+      [369, 732, 1015],
       [394, 764, 996],
       [420, 730, 944],
     ],
-    24,
+    10,
   )
+  disk(m.gunmetal, 94, 621, 905, 16, 33)
+  disk(alloy, 94, 621, 938, 19, 18)
+  disk(m.metal, 94, 621, 944, 20, 2)
+  hose(m.black, 5.5, [[100, 630, 928], [100, 669, 928], [100, 730, 915], [100, 787, 892], [111, 825, 842]])
+  hose(m.metal, 4, [[96, 613, 924], [113, 603, 924], [116, 580, 917], [100, 551, 897], [88, 466, 897]])
+  block(plastic, 100, 669, 928, 15, 27, 15)
+  block(alloy, 113, 598, 924, 13, 12, 13)
 
   mark('inspectionBacking')
   // Reservoirs with pink coolant, mould lines and warning caps.
@@ -451,7 +465,13 @@ function buildBay(kit, hood) {
     block(plastic, z, d, y - 13, w + 6, l + 6, 26, 8)
     block(m.dark, z, d, y - 27, w + 10, l + 10, 6)
     block(m.black, z, d - l / 2 - 5, y - 28, 36, 16, 33, 3)
-    if (z === 486) mark('inspectionBacking') // detailed fuse block in inspection
+    if (z === 486) {
+      // Raised lid rails and identification plate above the relay carrier.
+      for (const edge of [-46, 46]) block(m.gunmetal, z + edge, d, y, 3, 202, 2)
+      block(resin, z, 558, y, 48, 69, 1)
+      for (let i = 0; i < 11; i++) block(m.black, z, 531 + i * 5.5, y + 1, 28, (i % 3) + 1, 1)
+      mark('inspectionBacking')
+    }
   }
   hose(m.dark, 44, [
     [448, 237, 886],

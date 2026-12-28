@@ -21,6 +21,16 @@
   border-radius: 30px;
   box-shadow: 0 2px 6px #24262c0a;
 }
+.drive-entry > .animation-entry {
+  padding-right: 17px;
+  color: white;
+  background: var(--red);
+}
+.drive-entry > .animation-entry:hover { background: #c9081c; }
+.drive-entry > .animation-entry:disabled { opacity: .55; cursor: wait; }
+@media (max-width: 500px) {
+  .drive-entry > .animation-entry { padding-inline: 11px; gap: 5px; }
+}
 .drive-entry > button[aria-expanded='true'] svg:last-child {
   transform: rotate(180deg);
 }

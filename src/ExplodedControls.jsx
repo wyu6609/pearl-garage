@@ -27,7 +27,10 @@ const tabs = {
     ['hitch', 'Hitch'],
     ['wiring', 'Wiring'],
   ],
-  engine: ['Engine', ['engineCore', 'Inline four'], ['transaxle', 'eCVT']],
+  engine: [
+    'Engine', ['engineCore', 'Inline four'], ['transaxle', 'eCVT'],
+    ['fuel', 'Fuel injection'], ['manifold', 'Manifolds'], ['cooling', 'Cooling'],
+  ],
   hybrid: [
     'Hybrid',
     ['transaxle', 'eCVT'],

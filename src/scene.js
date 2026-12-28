@@ -1124,6 +1124,23 @@ export function* buildScene(canvas) {
   }
   return {
     draw,
+    // The animation borrows the idle WebGL context and stock shell. The next
+    // garage frame reapplies the selected camera, panels and equipment.
+    tourStudio() {
+      width = height = 0
+      trim.show(false)
+      pose({})
+      body.rotation.set(0, 0, 0)
+      body.position.set(0, 0, 0)
+      wheels.visible = true
+      if (ensureEngine) {
+        indexParts(ensureEngine())
+        ensureEngine = null
+      }
+      body.getObjectByName('engine-bay').visible = true
+      return { renderer, environment: scene.environment, profile, carParts, wheels, shadow, grid,
+        fitment: trailKit?.fitment, adaptive: graphics.adaptive }
+    },
     getGraphics: () => graphics,
     setGraphics,
     needsSettle: () => scaledDown || deferred,

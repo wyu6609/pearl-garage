@@ -1,19 +1,34 @@
-// A single list for the navigation and the static GitHub Pages entries.
+const tracks = ['en', 'zh', 'hi', 'bn-BD']
+export function animationRoute(lang) {
+  const track = tracks.find(id => id === lang || id.split('-')[0] === lang)
+  return 'animation-' + (track ?? 'en')
+}
+export const animationLanguage = route => tracks.find(id => route === 'animation-' + id)
+export const tourVideo = lang =>
+  'https://github.com/wyu6609/pearl-garage/releases/download/pearl-tour-v1/Pearl-RAV4-' + lang + '.mp4'
+
+// Canonical links use short language codes. Keep the full track ID for audio.
 export const slugs = {
   overview: '',
   maintenance: 'service-log',
   health: 'health',
   recall: 'recall',
   exploded: 'explodedview',
+  ...Object.fromEntries(tracks.map(id => [animationRoute(id), 'animation/' + id.split('-')[0]])),
 }
-const entries = Object.entries(slugs)
+// Also emit real Pages entries for the two aliases. readRoute normalizes them
+// without adding another Back stop when someone follows a shared link.
+export const pageRoutes = [
+  ...Object.entries(slugs),
+  [animationRoute('en'), 'animation'],
+  [animationRoute('bn-BD'), 'animation/bn-BD'],
+]
 export function parseRoute({ pathname, hash }) {
   const path = pathname.replace(/\/index\.html$/, '/').replace(/\/$/, '')
-  const leaf = path.slice(path.lastIndexOf('/') + 1)
-  const current = entries.find(([, slug]) => slug && slug === leaf)
-  const base = current ? path.slice(0, -leaf.length) : path + '/'
+  const current = pageRoutes.find(([, slug]) => slug && path.endsWith('/' + slug))
+  const base = current ? path.slice(0, -current[1].length) : path + '/'
   const legacy = hash?.slice(1)
-  const alias = legacy && entries.find(([id, slug]) => legacy === id || legacy === slug)
+  const alias = legacy && pageRoutes.find(([id, slug]) => legacy === id || legacy === slug)
   return { base, route: alias?.[0] ?? current?.[0] ?? 'overview' }
 }
 

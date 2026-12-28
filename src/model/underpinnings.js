@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { addRearSuspension } from './rearSuspension.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 
 // Model-space millimetres, including the separation vectors. X points aft.
@@ -10,8 +11,7 @@ const steel = 0x87919b,
   iron = 0x565e66,
   coated = 0x323b46
 const resin = 0x292d34,
-  rubber = 0x15181d,
-  blue = 0x0079ef
+  rubber = 0x15181d
 const hot = 0xaa8864,
   inox = 0xb9b0a3
 const sides = [-1, 1]
@@ -192,49 +192,6 @@ function controlArms(add, x, s) {
   }
   link('Ball joint', bright, point(0, 248, 663), point(0, 302, 663), 17, [0, -70, s * 176])
   link('Dust seal', rubber, point(0, 266, 663), point(0, 291, 663), 30, [0, -55, s * 176], 16, 20)
-}
-
-function rearSpring(add, s) {
-  // Separate coil and damper on the rear multi-link assembly.
-  const { path, link } = shapes(add, 'suspension', [0, -511, 622 * s])
-  const center = 543 * s
-  const base = (y) => [1432, y, center]
-  const coil = Array.from({ length: 97 }, (_, i) => {
-    const t = i / 96,
-      angle = t * Math.PI * 11
-    const r = 64 - 10 * Math.abs(2 * t - 1) ** 8
-    return [1432 + r * Math.cos(angle), 322 + 263 * t, center + r * Math.sin(angle)]
-  })
-  path('Rear SE coil spring', blue, coil, 8.6, [0, 22, 0], 100)
-  for (const d of sides) {
-    const y = d < 0 ? 320 : 586
-    link('Rubber spring isolator', rubber, base(y), base(y + d * 14), 73, [0, 22 + 28 * d, 0], 24)
-    link(
-      'Rear spring seat',
-      coated,
-      base(y + d * 13),
-      base(y + d * 28),
-      87,
-      [0, 22 + 49 * d, 0],
-      24,
-      76,
-    )
-  }
-  const shock = (y) => [1523 - (y - 301) * 0.18, y, s * (631 - (y - 301) * 0.062)]
-  const damper = (name, color, start, end, r, h) =>
-    link(name, color, shock(start), shock(end), r, [64, h, 153 * s], 18)
-  damper('Gas damper', blue, 303, 530, 26, -28)
-  damper('Damper collar', iron, 507, 535, 29, -28)
-  damper('Damper piston rod', bright, 532, 752, 10, 4)
-  damper('Dust cover', rubber, 561, 712, 28, 48)
-  damper('Upper shock mount', iron, 712, 738, 44, 82)
-  damper('Damper bushing', rubber, 738, 756, 36, 103)
-  damper('Shock retaining nut', steel, 756, 767, 15, 128)
-  link('Lower shock mount', coated, [1497, 303, 631 * s], [1547, 303, 631 * s], 31, [
-    64,
-    -37,
-    153 * s,
-  ])
 }
 
 function cradle(add, x) {
@@ -826,7 +783,7 @@ export function addUnderpinnings(add, guard = false) {
     for (const s of sides) {
       axle(add, x, s)
       controlArms(add, x, s)
-      if (x > 0) rearSpring(add, s)
+      if (x > 0) addRearSuspension(add, s)
     }
   }
   steering(add)

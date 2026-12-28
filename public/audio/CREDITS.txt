@@ -51,3 +51,8 @@ https://freesound.org/people/Kinoton/sounds/584895/
 https://freesound.org/people/XiscoVar/sounds/474983/
 https://freesound.org/people/nekoninja/sounds/414042/
 https://freesound.org/people/tuberatanka/sounds/110011/
+
+Pearl hybrid tour
+The four narration tracks in tour/ are mono MP3 encodes of Pearl Unreal
+Engine's Tour.wav, Tour.zh.wav, Tour.hi.wav and Tour.bn-BD.wav. The matching
+English, Cantonese, Hindi and Bengali captions are in src/animation/.

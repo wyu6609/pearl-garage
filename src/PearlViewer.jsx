@@ -18,12 +18,15 @@ import {
   VolumeX,
   Power,
   ChevronDown,
+  CirclePlay,
 } from 'lucide-react'
 import { Photo } from './ui'
 import { PlateEditor, savedPlate } from './PlateEditor'
 import { persist } from './storage'
 import { CinemaControls } from './CinemaControls'
-import { DriveControls, DriveButton } from './DriveControls'
+import { Animation, prepareNarration } from './animation/Animation.jsx'
+import { DriveControls } from './DriveControls'
+// import { DriveButton } from './DriveControls'
 import {
   createEntrance,
   createParking,
@@ -2095,6 +2098,7 @@ function connectViewer(
       requestDraw()
     },
     setPlate: scene.setPlate,
+    tourStudio: scene.tourStudio,
     setCinematic,
     prepareEntrance() {
       const line = reduced.matches ? null : nextJoke()
@@ -2467,10 +2471,34 @@ function GraphicsControls({ value, onChange }) {
   )
 }
 
+// Import only the modules. Geometry and audio still wait for the chosen
+// view. A failed speculative load leaves the normal entry path in charge.
+let warmingViews = false
+function warmParkViews() {
+  if (warmingViews || document.hidden || navigator.onLine === false) return
+  const link = navigator.connection
+  if (link?.saveData || ['slow-2g', '2g', '3g'].includes(link?.effectiveType) ||
+      (link?.downlink > 0 && link.downlink < 1.5)) return
+  warmingViews = true
+  Promise.all([
+    import('./model/exploded.js'),
+    import('./animation/studio.js'),
+    import('./animation/TourPlayer.jsx'),
+  ]).catch(() => { warmingViews = false })
+}
+
 function ViewerProgress({ stage, inspection, direct }) {
-  const [visible, setVisible] = useState(!!stage)
+  const loading = !!stage
+  const delayed = inspection && !direct
+  const [visible, setVisible] = useState(loading && !delayed)
   useEffect(() => {
-    if (stage) {
+    if (loading) {
+      if (visible) return
+      if (delayed) {
+        // One deadline across all milestones. A fast inspection never flashes.
+        const timer = setTimeout(() => setVisible(true), 250)
+        return () => clearTimeout(timer)
+      }
       setVisible(true)
       return
     }
@@ -2478,8 +2506,8 @@ function ViewerProgress({ stage, inspection, direct }) {
     // The last tick fades independently. The viewer is already interactive.
     const timer = setTimeout(() => setVisible(false), 160)
     return () => clearTimeout(timer)
-  }, [stage, visible])
-  if (!stage && !visible) return null
+  }, [loading, delayed, visible])
+  if (!visible) return null
   const { percent, detail, recent } = stage
     ? loadingProgress(stage, inspection, direct)
     : { percent: 100, detail: 'Ready', recent: [] }
@@ -2505,6 +2533,7 @@ function ViewerProgress({ stage, inspection, direct }) {
 }
 
 export function PearlViewer({
+  animation,
   intro,
   onLoaded,
   covered,
@@ -2524,12 +2553,13 @@ export function PearlViewer({
   const explodeButton = useRef(null)
   const driveButton = useRef(null)
   const drivePicker = useRef(null)
+  const tour = animation.language
+  const narration = useRef(null)
   const [driveLoad, setDriveLoad] = useState('idle')
   const [loadStage, setLoadStage] = useState('viewer')
   const driveFailed = () => setDriveLoad('error')
   const [plate, setPlate] = useState(savedPlate)
   const [editingPlate, setEditingPlate] = useState(false)
-  const suspended = covered || editingPlate
   function editPlate() {
     controls.current?.stopSpin()
     setEditingPlate(true)
@@ -2548,7 +2578,7 @@ export function PearlViewer({
       controls.current?.requestDraw()
     }
   }
-  const coveredRef = useRef(suspended)
+  const coveredRef = useRef(covered || editingPlate)
   const controlsButton = useRef(null)
   const canvas = useRef(null)
   const dashboard = useRef(null)
@@ -2559,11 +2589,6 @@ export function PearlViewer({
       controls.current?.requestDraw()
     }
   }, [intro])
-  useEffect(() => {
-    if (suspended) welcome.current = null
-    coveredRef.current = suspended
-    controls.current?.setCovered(suspended)
-  }, [suspended])
   const [
     {
       ready,
@@ -2611,6 +2636,31 @@ export function PearlViewer({
     },
     setState,
   ] = useState({})
+  // Direct links must render the first garage frame before the tour can
+  // borrow its WebGL context. Covering the viewer earlier stops that frame.
+  const suspended = covered || editingPlate || (!!tour && ready)
+  const parked = ready && !suspended && !inspecting && !exploded && !cinematic && !driveView &&
+    !manual && !installing && !drawer && graphics.recommended !== 'Low' && graphics.preset !== 'Low'
+  useEffect(() => {
+    if (!parked || warmingViews) return
+    let idle
+    const timer = setTimeout(() => {
+      if (window.requestIdleCallback) idle = window.requestIdleCallback(warmParkViews)
+      else warmParkViews()
+    }, 1500)
+    return () => {
+      clearTimeout(timer)
+      if (idle != null) window.cancelIdleCallback(idle)
+    }
+  }, [parked])
+  useEffect(() => {
+    if (suspended) welcome.current = null
+    coveredRef.current = suspended
+    controls.current?.setCovered(suspended)
+  }, [suspended])
+  useEffect(() => {
+    if (!tour) narration.current = null
+  }, [tour])
   useEffect(() => {
     if (ready || unavailable) onLoaded()
   }, [ready, unavailable, onLoaded])
@@ -2743,7 +2793,7 @@ export function PearlViewer({
     if (document.fullscreenEnabled) stage.current.requestFullscreen?.().catch(() => {})
   }
 
-  const progress = !unavailable && (
+  const progress = !unavailable && !tour && (
     <ViewerProgress
       key={exploded ? 'inspection' : 'garage'}
       stage={exploded?.loading || (!ready && loadStage)}
@@ -2757,7 +2807,8 @@ export function PearlViewer({
       aria-label="Interactive 3D view"
       data-expanded={expanded}
       data-workshop={workshop ? drawer : undefined}
-      data-cinematic={!!cinematic}
+      data-cinematic={!!cinematic || !!tour}
+      data-animation={!!tour}
       data-exploded={!!exploded}
       data-free={!!manual}
       data-driving={!!driveView}
@@ -2793,6 +2844,7 @@ export function PearlViewer({
           <Info size={19} />
         </button>
       </div>
+      {/* Scenic Drive and Free drive are temporarily hidden. Keep their controls for re-enabling.
       {ready && !cinematic && (
         <DriveButton
           trigger={driveButton}
@@ -2810,6 +2862,25 @@ export function PearlViewer({
           load={driveLoad}
           start={startDrive}
         />
+      )}
+      */}
+      {ready && !cinematic && !inspecting && (
+        <div className="drive-entry">
+          <button
+            type="button"
+            className="animation-entry"
+            aria-haspopup="dialog"
+            disabled={installing}
+            onClick={() => {
+              setDrawer(null)
+              controls.current.setCovered(true)
+              narration.current = prepareNarration('en')
+              animation.changeTour('en')
+            }}
+          >
+            <CirclePlay size={18} aria-hidden="true" /> Animation
+          </button>
+        </div>
       )}
       {ready && (
         <button
@@ -2829,7 +2900,7 @@ export function PearlViewer({
         data-mode={mode}
         data-drl={drl}
         data-high-beams={highBeams}
-        data-view={view}
+        data-view={tour ? 'exterior' : view}
       >
         {!intro && progress}
         {!unavailable && (
@@ -2898,6 +2969,10 @@ export function PearlViewer({
             spinning={spinning}
           />
         )}
+        {tour && (
+          <Animation controls={controls} primed={narration.current} ready={ready} unavailable={unavailable}
+            stage={loadStage} {...animation} />
+        )}
         {driveView && (
           <DriveControls
             companion={rackOn}
@@ -2937,7 +3012,7 @@ export function PearlViewer({
         </WorkshopPanel>
       )}
       {!ready ? (
-        <div className="viewer-loading">
+        !tour && <div className="viewer-loading">
           {unavailable && <p role="status">3D view unavailable · Showing Pearl’s photo</p>}
         </div>
       ) : (

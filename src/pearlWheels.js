@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { centerCap } from './model/wheelCap.js'
+import { rearSuspension } from './model/rearSuspension.js'
 
 const turn = 2 * Math.PI
 const polar = (r, a, z) => [r * Math.cos(a), r * Math.sin(a), z]
@@ -436,7 +437,7 @@ export function brakeMotion(name, side, front) {
 // The axle is local Z, positive outboard. Match the non-Prime SE rotor
 // envelopes (diameter, thickness, hat height) and five-stud pattern in mm.
 // Sources: R1 Concepts 2581281 / 2581071. Small castings are illustrative.
-function brakeSet(front) {
+export function brakeSet(front) {
   const [diameter, thickness, height] = front ? [305, 28, 49.6] : [281, 12, 44.3]
   const r = diameter / 2
   const back = 30 - height,
@@ -935,7 +936,7 @@ export function makeWheels() {
         // Positive caster sets both top mounts slightly aft of the hubs.
         front.rotation.z = -side * 0.112
         hub.add(front)
-      }
+      } else hub.add(rearSuspension(side))
       group.add(hub)
     }
   }
