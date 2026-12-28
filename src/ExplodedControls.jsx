@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react'
 import { Layers3, Minus, Plus, RotateCcw, X, Scan } from 'lucide-react'
+import { useLanguage } from './language.jsx'
 import './exploded.css'
 
 const tabs = {
@@ -22,7 +23,7 @@ const tabs = {
   chassis: [
     'Chassis',
     ['frame', 'Frame'],
-    ['leftTrim', 'Trim'],
+    ['leftTrim', 'Body trim'],
     ['frontBumper', 'Bumpers'],
     ['hitch', 'Hitch'],
     ['wiring', 'Wiring'],
@@ -203,6 +204,7 @@ function equipmentHint(mode, { sport, spoiler, wheels, roof, tent, carrier, trai
 }
 
 export function ExplodedControls({ state, controls, stage, trigger, onDone }) {
+  const { t } = useLanguage()
   useEffect(() => {
     const canvas = stage.current.querySelector('canvas')
     const button = trigger.current
@@ -245,9 +247,9 @@ export function ExplodedControls({ state, controls, stage, trigger, onDone }) {
     <div className="exploded-tools">
       <div className="assembly-head">
         <h2>
-          <Layers3 size={21} aria-hidden="true" /> Exploded view
+          <Layers3 size={21} aria-hidden="true" /> {t('Exploded view')}
         </h2>
-        <div role="group" className="assembly-tabs" aria-label="Vehicle systems">
+        <div role="group" className="assembly-tabs" aria-label={t('Vehicle systems')}>
           {Object.entries(systems)
             .filter(([id]) => id === 'trailer' ? state.equipment.trailer : !['bikes', 'trail', 'sport'].includes(id) || state[id])
             .map(([id, [label]]) => (
@@ -257,23 +259,23 @@ export function ExplodedControls({ state, controls, stage, trigger, onDone }) {
                 aria-pressed={group === id}
                 onClick={() => change(id, id)}
               >
-                {label}
+                {t(label)}
               </button>
             ))}
         </div>
         <button className="assembly-done" type="button" onClick={onDone}>
-          <X size={17} /> Done
+          <X size={17} /> {t('Done')}
         </button>
       </div>
       <div
         role="group"
         className="assembly-detail"
         data-count={options.length}
-        aria-label="Inspect components"
+        aria-label={t('Inspect components')}
       >
         {options.map(([id, label]) => (
           <button type="button" key={id} aria-pressed={mode === id} onClick={() => change(id)}>
-            {label}
+            {t(label)}
           </button>
         ))}
       </div>
@@ -287,7 +289,7 @@ export function ExplodedControls({ state, controls, stage, trigger, onDone }) {
           {part ? (
             <>
               <i />
-              {part}
+              {t(part)}
             </>
           ) : (
             routes[mode] ? (
@@ -295,11 +297,11 @@ export function ExplodedControls({ state, controls, stage, trigger, onDone }) {
                 {routes[mode].map(([color, label]) => (
                   <span key={label}>
                     <i style={{ backgroundColor: color }} />
-                    {label}
+                    {t(label)}
                   </span>
                 ))}
               </span>
-            ) : (hint ?? 'Drag to rotate · Tap a part to trace it')
+            ) : t(hint ?? 'Drag to rotate · Tap a part to trace it')
           )}
         </div>
         <div className="assembly-strip">
@@ -309,11 +311,11 @@ export function ExplodedControls({ state, controls, stage, trigger, onDone }) {
             onClick={() => controls.current.separate(target ? 0 : 1, true)}
           >
             {target ? <RotateCcw size={16} /> : <Layers3 size={16} />}
-            {target ? 'Assemble' : 'Explode'}
+            {t(target ? 'Assemble' : 'Explode')}
           </button>
           <label>
             <input
-              aria-label="Part separation"
+              aria-label={t('Part separation')}
               type="range"
               min="0"
               max="100"
@@ -324,18 +326,18 @@ export function ExplodedControls({ state, controls, stage, trigger, onDone }) {
             <span>{level}%</span>
           </label>
           <div className="assembly-zoom">
-            <button type="button" aria-label="Zoom out" onClick={() => controls.current.zoomOut()}>
+            <button type="button" aria-label={t('Zoom out')} onClick={() => controls.current.zoomOut()}>
               <Minus size={17} />
             </button>
             <button
               type="button"
-              aria-label="Fit to view"
-              title="Fit to view"
+              aria-label={t('Fit to view')}
+              title={t('Fit to view')}
               onClick={() => change(mode)}
             >
               <Scan size={17} />
             </button>
-            <button type="button" aria-label="Zoom in" onClick={() => controls.current.zoomIn()}>
+            <button type="button" aria-label={t('Zoom in')} onClick={() => controls.current.zoomIn()}>
               <Plus size={17} />
             </button>
           </div>

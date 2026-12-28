@@ -3,6 +3,7 @@ import { addInstruments } from './instrumentCluster.js'
 import { addConsole } from './console'
 import { batchParts, mix, samples } from './parts'
 import { hub, columnTilt } from './steering.js'
+import { addHandwheel } from './handwheel.js'
 import { tabletCenter } from './sightlines.js'
 import { drawNavigation, navigationFrame } from '../drive/navigation.js'
 
@@ -480,8 +481,6 @@ export function addDashboard(kit) {
       hub.y + y * Math.cos(tilt) + x * Math.sin(tilt),
       c + z,
     ]
-    const circle = (r, x) =>
-      samples(76, (u) => p(r * Math.cos(2 * Math.PI * u), r * Math.sin(2 * Math.PI * u), x))
     knob(rubber, ...p(0, 0, -0.107), 0.064, 0.169, tilt)
     // The switches on the column stay fixed as the wheel turns.
     for (const s of [-1, 1]) {
@@ -504,135 +503,15 @@ export function addDashboard(kit) {
         0.013,
       )
     }
-    const first = kit.body.children.length
-    const ring = new T.Mesh(new T.TorusGeometry(0.174, 0.018, 12, 84), pad)
-    ring.geometry.rotateY(Math.PI / 2).rotateZ(tilt)
-    ring.position.set(...p(0, 0))
-    kit.body.add(ring)
-    line(satin, circle(0.158, 0.006), 0.0022)
-    for (const s of [-1, 1]) {
-      const rim = (pts) => pts.map(([z, y, x]) => p(z * s, y, x))
-      // Side grips and thumb switches
-      line(
-        satin,
-        samples(20, (t) =>
-          p(s * 0.174 * Math.cos(t * 1.2 - 0.6), 0.174 * Math.sin(t * 1.2 - 0.6), 0),
-        ),
-        0.019,
-      )
-      const controls = (relief) =>
-        rim([
-          [0.056, 0.039, relief],
-          [0.123, 0.029, relief],
-          [0.153, 0.012, relief],
-          [0.164, -0.029, relief],
-          [0.066, -0.041, relief],
-          [0.056, 0.039, relief],
-        ])
-      strip(satin, controls(-0.025), controls(0.015))
-      patch(m.seam, controls(0.015))
-      knob(rubber, ...p(s * 0.116, 0.004, 0.017), 0.022, 0.006, tilt)
-      knob(m.seam, ...p(s * 0.116, 0.004, 0.021), 0.02, 0.005, tilt)
-      knob(satin, ...p(s * 0.116, 0.004, 0.025), 0.008, 0.004, tilt)
-      for (let j = 0; j < 4; j++) {
-        const a = (j * Math.PI) / 2
-        knob(
-          trim,
-          ...p(s * 0.116 + 0.014 * Math.cos(a), 0.004 + 0.014 * Math.sin(a), 0.024),
-          0.00145,
-          0.001,
-          tilt,
-        )
-      }
-      line(
-        rubber,
-        rim([
-          [0.068, -0.017, 0.017],
-          [0.156, -0.017, 0.017],
-        ]),
-        0.0017,
-      )
-      for (let j = 0; j < 3; j++) {
-        box(
-          pad,
-          p(s * (0.086 + 0.025 * j), -0.026, 0.017),
-          [0.004, 0.012, 0.022],
-          0.001,
-        ).rotation.z = tilt
-        line(
-          trim,
-          [p(s * (0.083 + 0.025 * j), -0.026, 0.02), p(s * (0.09 + 0.025 * j), -0.026, 0.02)],
-          0.0009,
-        )
-      }
+    const finishes = {
+      leather: satin, seam: rubber, black: piano, switch: m.seam,
+      silver: trim, chrome: m.badge, ink: trim, pad,
     }
-    const spoke = (pts) => pts.map(([z, y]) => p(z, y, 0.014))
-    const outside = spoke([
-      [-0.08, -0.042],
-      [-0.034, -0.162],
-      [-0.025, -0.17],
-      [0.025, -0.17],
-      [0.034, -0.162],
-      [0.08, -0.042],
-    ])
-    const inside = spoke([
-      [-0.064, -0.042],
-      [-0.021, -0.146],
-      [-0.015, -0.153],
-      [0.015, -0.153],
-      [0.021, -0.146],
-      [0.064, -0.042],
-    ])
-    patch(satin, inside)
-    strip(trim, outside, inside)
-    const airbag = (scale, x) =>
-      [
-        [0, -0.096],
-        [0.038, -0.094],
-        [0.079, -0.035],
-        [0.087, -0.018],
-        [0.087, 0.012],
-        [0.078, 0.041],
-        [0.071, 0.048],
-        [0.052, 0.052],
-        [-0.052, 0.052],
-        [-0.071, 0.048],
-        [-0.078, 0.041],
-        [-0.087, 0.012],
-        [-0.087, -0.018],
-        [-0.079, -0.035],
-        [-0.038, -0.094],
-        [0, -0.096],
-      ].map(([z, y]) => p(z * scale, y * scale, x))
-    strip(rubber, airbag(1, -0.018), airbag(1, 0.033))
-    strip(m.gunmetal, airbag(1, 0.033), airbag(0.967, 0.037))
-    strip(pad, airbag(0.967, 0.037), airbag(0.91, 0.045))
-    patch(pad, airbag(0.91, 0.045))
-    knob(satin, ...p(0, 0, 0.046), 0.032, 0.005, tilt).geometry.scale(1, 0.73, 1)
-    for (const [w, h, v, r] of [
-      [0.033, 0.022, 0, 0.0026],
-      [0.009, 0.019, -0.001, 0.0023],
-      [0.023, 0.008, 0.009, 0.0022],
-    ]) {
-      const points = samples(
-        32,
-        (t) =>
-          new T.Vector3(
-            ...p(w * Math.cos(t * Math.PI * 2), v + h * Math.sin(t * Math.PI * 2), 0.051),
-          ),
-      )
-      const emblem = new T.TubeGeometry(
-        new T.CatmullRomCurve3(points.slice(0, -1), true),
-        32,
-        r,
-        6,
-        true,
-      )
-      kit.body.add(new T.Mesh(emblem, m.badge))
-    }
-    // Batch the rim, horn and spokes around the tilted steering axis.
     const rim = new T.Group()
-    rim.add(...kit.body.children.slice(first))
+    addHandwheel((finish, geometry) => {
+      geometry.scale(.001, .001, .001).translate(...hub.toArray())
+      rim.add(new T.Mesh(geometry, finishes[finish]))
+    })
     batchParts(rim)
     const wheel = new T.Group()
     wheel.name = 'steering-wheel'

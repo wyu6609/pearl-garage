@@ -2,13 +2,16 @@ import React from 'react'
 import { ChevronRight } from 'lucide-react'
 import { checks, tires, LAST_SERVICE } from './data'
 import { Disclosure, Facts, fmt, date, recall, Photo } from './ui'
+import { useLanguage } from './language.jsx'
+
 export function Health({ odo, openRecord }) {
+  const { t, locale } = useLanguage()
   return (
     <section className="subpage narrow">
       <div className="page-title">
         <div>
-          <h1>Vehicle health</h1>
-          <p>Based on service records through {date(LAST_SERVICE)}.</p>
+          <h1>{t('Vehicle health')}</h1>
+          <p>{t('Based on service records through {date}.', { date: date(LAST_SERVICE, locale) })}</p>
         </div>
       </div>
       <div className="list">
@@ -21,14 +24,14 @@ export function Health({ odo, openRecord }) {
           <Facts
             items={[
               ['Size', '225/60R18'],
-              ['Likely installation', date(tires.date)],
-              ['Estimated odometer', '~' + fmt(tires.estimatedOdo) + ' mi'],
+              ['Likely installation', date(tires.date, locale)],
+              ['Estimated odometer', '~' + fmt(tires.estimatedOdo, locale) + ' ' + t('mi')],
               [
                 'Estimated use',
                 tires.odoBounds
-                  .map((m) => fmt(Math.max(0, odo.miles - m)))
+                  .map((m) => fmt(Math.max(0, odo.miles - m), locale))
                   .reverse()
-                  .join('–') + ' mi',
+                  .join('–') + ' ' + t('mi'),
               ],
             ]}
           />
@@ -37,19 +40,19 @@ export function Health({ odo, openRecord }) {
             installation and steady driving between visits. Tread depth is unknown.
           </p>
           <button className="text-link" onClick={() => openRecord(tires.date)}>
-            View tire record <ChevronRight size={16} />
+            {t('View tire record')} <ChevronRight size={16} />
           </button>
         </Disclosure>
         {checks.map((c) => (
           <Disclosure key={c.title} image={c.image} title={c.title} status={c.status}>
             <p>{c.desc}</p>
             <p>
-              {c.recordDate ? date(c.recordDate) : 'No replacement record'}
-              {c.odo ? ' · ' + fmt(c.odo) + ' mi' : ''}
+              {c.recordDate ? date(c.recordDate, locale) : t('No replacement record')}
+              {c.odo ? ' · ' + fmt(c.odo, locale) + ' ' + t('mi') : ''}
             </p>
             {c.recordDate && (
               <button className="text-link" onClick={() => openRecord(c.recordDate)}>
-                View service record <ChevronRight size={16} />
+                {t('View service record')} <ChevronRight size={16} />
               </button>
             )}
           </Disclosure>
@@ -59,37 +62,38 @@ export function Health({ odo, openRecord }) {
   )
 }
 export function Coverage({ openRecord }) {
+  const { t, locale } = useLanguage()
   return (
     <section className="subpage narrow">
       <div className="page-title">
-        <h1>Recall &amp; coverage</h1>
+        <h1>{t('Recall & coverage')}</h1>
       </div>
       <div className="list">
         <Disclosure
           image="hybrid"
           title="Cablegate · 25TD01"
-          subtitle={date(recall.date)}
+          subtitle={date(recall.date, locale)}
           status="Completed"
         >
-          <Photo name="hybrid" alt="Hybrid drivetrain illustration" className="recall-photo" />
+          <Photo name="hybrid" alt={t('Hybrid drivetrain illustration')} className="recall-photo" />
           <p>
             Hudson Toyota inspected the rear motor cable and installed a connector seal under operation
             25TD01R2. The invoice does not show a full cable replacement.
           </p>
           <Facts
             items={[
-              ['Odometer', fmt(recall.odo) + ' mi'],
-              ['Owner cost', '$0.00 · Warranty'],
+              ['Odometer', fmt(recall.odo, locale) + ' ' + t('mi')],
+              ['Owner cost', '$0.00 · ' + t('Warranty')],
             ]}
           />
           <button className="text-link" onClick={() => openRecord(recall.date)}>
-            View repair record <ChevronRight size={16} />
+            {t('View repair record')} <ChevronRight size={16} />
           </button>
         </Disclosure>
       </div>
-      <h2 className="subheading">Prepaid maintenance</h2>
+      <h2 className="subheading">{t('Prepaid maintenance')}</h2>
       <div className="list">
-        <Disclosure title="Hudson Toyota" subtitle="Oct 14, 2026">
+        <Disclosure title="Hudson Toyota" subtitle={date('2026-10-14', locale)}>
           <Facts
             items={[
               ['Service plan', '$325.00'],
@@ -102,19 +106,19 @@ export function Coverage({ openRecord }) {
             visits or the coverage end date.
           </p>
           <button className="text-link" onClick={() => openRecord('2026-10-14')}>
-            View purchase record <ChevronRight size={16} />
+            {t('View purchase record')} <ChevronRight size={16} />
           </button>
         </Disclosure>
-        <Disclosure title="Team Toyota of Glen Mills" subtitle="Mar 12, 2024">
+        <Disclosure title="Team Toyota of Glen Mills" subtitle={date('2024-03-12', locale)}>
           <Facts
             items={[
               ['Toyota Service Care', '$339.20'],
-              ['Term', '2 years'],
-              ['Last recorded use', 'Nov 24, 2025'],
+              ['Term', t('{n} years', { n: fmt(2, locale) })],
+              ['Last recorded use', date('2025-11-24', locale)],
             ]}
           />
           <button className="text-link" onClick={() => openRecord('2024-03-12')}>
-            View purchase record <ChevronRight size={16} />
+            {t('View purchase record')} <ChevronRight size={16} />
           </button>
         </Disclosure>
       </div>

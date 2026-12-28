@@ -1,0 +1,236 @@
+1
+00:00:00,500 --> 00:00:02,810
+What if slowing down for a red light
+
+2
+00:00:02,850 --> 00:00:05,060
+could help power your next start?
+
+3
+00:00:05,100 --> 00:00:08,110
+In the 2022 Toyota RAV4 Hybrid SE,
+
+4
+00:00:08,150 --> 00:00:11,260
+a gasoline engine and
+electric motors share the work.
+
+5
+00:00:11,350 --> 00:00:13,810
+Inside the 2.5-liter engine,
+
+6
+00:00:13,850 --> 00:00:17,960
+four pistons turn a single crankshaft.
+
+7
+00:00:18,100 --> 00:00:20,760
+That shaft drives a power-split device.
+
+8
+00:00:20,850 --> 00:00:24,460
+It turns a carrier
+holding four small gears.
+
+9
+00:00:24,500 --> 00:00:26,760
+They orbit a central sun gear,
+
+10
+00:00:26,800 --> 00:00:29,460
+connected to
+a motor-generator called MG1.
+
+11
+00:00:29,600 --> 00:00:33,060
+MG1 can generate electricity.
+By varying its speed,
+
+12
+00:00:33,100 --> 00:00:37,850
+it lets the engine run efficiently
+as road speed changes.
+
+13
+00:00:38,200 --> 00:00:41,160
+Beneath the rear seat,
+a lithium-ion battery
+
+14
+00:00:41,200 --> 00:00:43,960
+stores energy
+for the next stretch of road.
+
+15
+00:00:44,100 --> 00:00:47,060
+Follow the orange cables to the front.
+
+16
+00:00:47,120 --> 00:00:49,190
+The inverter converts direct current
+
+17
+00:00:49,230 --> 00:00:51,460
+from the battery
+into alternating current.
+
+18
+00:00:51,600 --> 00:00:53,960
+That powers MG2, the electric motor
+
+19
+00:00:54,000 --> 00:00:56,960
+that can get the car moving on its own.
+
+20
+00:00:57,200 --> 00:00:59,710
+Press the accelerator a little harder.
+
+21
+00:00:59,800 --> 00:01:03,960
+Now the engine and
+front motor can pull together.
+
+22
+00:01:04,150 --> 00:01:06,510
+But look between the axles.
+
+23
+00:01:06,550 --> 00:01:09,960
+There’s no driveshaft
+running to the back.
+
+24
+00:01:10,100 --> 00:01:12,510
+When extra traction helps,
+
+25
+00:01:12,550 --> 00:01:16,960
+a separate motor drives the rear wheels
+through its own reduction gears.
+
+26
+00:01:17,100 --> 00:01:19,410
+Over bumps, the suspension helps keep
+
+27
+00:01:19,450 --> 00:01:21,460
+all four tires in contact with the road.
+
+28
+00:01:21,550 --> 00:01:26,300
+Up front, a coil spring wraps
+around each MacPherson strut.
+
+29
+00:01:26,550 --> 00:01:29,760
+At the rear,
+several links guide each wheel.
+
+30
+00:01:29,800 --> 00:01:32,060
+The shock sits beside the spring,
+
+31
+00:01:32,100 --> 00:01:34,960
+leaving room for the rear motor.
+
+32
+00:01:35,150 --> 00:01:39,900
+Turn the steering wheel.
+Follow the shaft beneath the dash.
+
+33
+00:01:40,100 --> 00:01:44,360
+Universal joints carry that rotation
+through two bends.
+
+34
+00:01:44,400 --> 00:01:47,960
+With electric assistance,
+a gear called the pinion
+
+35
+00:01:48,050 --> 00:01:51,960
+slides the rack sideways.
+Tie rods turn the front wheels.
+
+36
+00:01:52,150 --> 00:01:54,960
+As the light turns red,
+a sensor measures
+
+37
+00:01:55,000 --> 00:01:57,960
+how far you press the brake pedal.
+
+38
+00:01:58,050 --> 00:02:02,800
+The controller divides the work
+between two braking systems.
+
+39
+00:02:03,100 --> 00:02:06,960
+Hydraulic pressure squeezes
+brake pads against spinning discs.
+
+40
+00:02:07,050 --> 00:02:09,960
+The motor can slow the car, too.
+
+41
+00:02:10,200 --> 00:02:12,260
+This is regenerative braking.
+
+42
+00:02:12,300 --> 00:02:16,010
+The wheels roll forward,
+but energy flows in reverse.
+
+43
+00:02:16,050 --> 00:02:18,510
+The wheels drive MG2 as a generator.
+
+44
+00:02:18,550 --> 00:02:20,310
+Its resistance slows the car.
+
+45
+00:02:20,350 --> 00:02:23,460
+Follow the green pulses
+back to the battery.
+
+46
+00:02:23,600 --> 00:02:25,610
+When the light turns green,
+
+47
+00:02:25,650 --> 00:02:28,960
+that stored energy helps you pull away.
+
+48
+00:02:29,150 --> 00:02:33,900
+In a conventional car,
+friction brakes turn motion into heat.
+
+49
+00:02:34,100 --> 00:02:36,810
+Toyota’s hybrid
+saves some for the next start,
+
+50
+00:02:36,850 --> 00:02:39,460
+cutting fuel use in stop-and-go traffic.
+
+51
+00:02:39,600 --> 00:02:43,510
+The EPA rates the gas-only
+RAV4 XLE with all-wheel drive
+
+52
+00:02:43,550 --> 00:02:46,280
+at 27 miles per gallon in the city.
+
+53
+00:02:46,320 --> 00:02:48,650
+The Hybrid SE gets 41.

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useMemo } from 'react'
 import { createRoot } from 'react-dom/client'
 import { CarFront, ClipboardList, HeartPulse, ShieldCheck, Plus, Check, AlertCircle } from 'lucide-react'
 import { BASE_ODO, BASE_DATE, ANNUAL_MILES, records, dealerVisits, dealerCounts } from './data'
@@ -6,6 +6,8 @@ import { forecast, Modal, Facts } from './ui'
 import { Overview, ServicePlan } from './Overview'
 import { ServiceLog } from './ServiceLog'
 import { Health, Coverage } from './Archive'
+import { LanguageContext, LanguageMenu, useLanguage } from './language.jsx'
+import { localization, validLanguage } from './localization.js'
 import './style.css'
 import './hostInsets.css'
 import { read, persist } from './storage'
@@ -35,7 +37,8 @@ function today() {
   return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10)
 }
 
-function Header({ section, add, navigate }) {
+function Header({ section, add, navigate, onLanguage }) {
+  const { track, t } = useLanguage()
   function link(id) {
     return {
       href: viewerPath(id),
@@ -53,21 +56,24 @@ function Header({ section, add, navigate }) {
           <span>
             <img alt="" src={garageBase + 'icons/pearl-180.png?v=white'} />
           </span>
-          My Garage
+          {t('My Garage')}
         </a>
-        <nav aria-label="Garage">
+        <nav aria-label={t('Garage')}>
           {sections.map(([id, full, short, Icon]) => (
             <a key={id} {...link(id)} aria-current={section === id ? 'page' : undefined}>
               <Icon size={22} />
-              <span className="full">{full}</span>
-              <span className="short">{short}</span>
+              <span className="full">{t(full)}</span>
+              <span className="short">{t(short)}</span>
             </a>
           ))}
         </nav>
-        <button className="primary add" onClick={add}>
-          <Plus size={18} strokeWidth={2.1} />
-          Log service
-        </button>
+        <div className="header-actions">
+          <LanguageMenu value={track} onChange={onLanguage} label={t('Language')} />
+          <button className="primary add" onClick={add} aria-label={t('Log service')}>
+            <Plus size={18} strokeWidth={2.1} />
+            <span>{t('Log service')}</span>
+          </button>
+        </div>
       </div>
     </header>
   )
@@ -83,6 +89,16 @@ function App() {
   const [route, setRoute] = useState(readRoute)
   const inspecting = route === 'exploded'
   const language = animationLanguage(route)
+  const [preference, setPreference] = useState(() => validLanguage(read('language', 'en')))
+  const preferredLanguage = language ?? preference
+  const translations = useMemo(() => localization(preferredLanguage), [preferredLanguage])
+  const { locale, t } = translations
+  useEffect(() => {
+    // Shared tour URLs take precedence, including on Back and Forward.
+    if (language) setPreference(language)
+    document.documentElement.lang = locale
+    persist('language', preferredLanguage)
+  }, [language, preferredLanguage, locale])
   const section = inspecting || language ? 'overview' : route
   // Only a full page load on Overview should start the intro.
   const [showIntro, setShowIntro] = useState(route === 'overview')
@@ -96,7 +112,7 @@ function App() {
   const [removal, selectRemoval] = useState(null)
   const [revision, refresh] = useState(0)
   const all = [...custom, ...records].sort((a, b) => b.date.localeCompare(a.date))
-  const plan = forecast(odo, custom)
+  const plan = forecast(odo, custom, locale)
   const close = () => open(null)
   function syncRoute() {
     const next = readRoute()
@@ -139,10 +155,10 @@ function App() {
     }
   }, [])
   useEffect(() => {
-    const title = language ? 'RAV4 Hybrid 3D Tour (' + tourNames[language] + ')'
-      : inspecting ? 'Exploded view' : sections.find(([id]) => id === section)[1]
+    const title = language ? t('RAV4 Hybrid 3D Tour') + ' (' + tourNames[language] + ')'
+      : inspecting ? t('Exploded view') : t(sections.find(([id]) => id === section)[1])
     document.title = route === 'overview' ? 'Pearl Garage | RAV4 Hybrid' : title + ' | Pearl Garage'
-  }, [route])
+  }, [route, t])
   useEffect(() => {
     if (section !== 'maintenance') focusRow(null)
   }, [section])
@@ -228,13 +244,13 @@ function App() {
   }
   const edit = () => open('mileage')
   return (
-    <>
-      <Header navigate={navigate} section={section} add={() => open('entry')} />
+    <LanguageContext.Provider value={translations}>
+      <Header navigate={navigate} section={section} add={() => open('entry')} onLanguage={setPreference} />
       <main key={section}>
         {section === 'overview' && (
           <Overview
             showIntro={showIntro}
-            animation={{ language, changeTour, exitTour }}
+            animation={{ language, preferredLanguage, changeTour, exitTour }}
             inspecting={inspecting}
             enterInspection={() => navigate('exploded')}
             exitInspection={exitInspection}
@@ -264,7 +280,7 @@ function App() {
       {toast && (
         <div role="status" className="toast">
           {/^(Storage|Exploded view)/.test(toast) ? <AlertCircle size={18} /> : <Check size={18} />}
-          {toast}
+          {t(toast)}
         </div>
       )}
       {modal && (
@@ -280,16 +296,14 @@ function App() {
                 ]}
               />
               <p className="muted">
-                Toyota Service History confirms these visits, including campaign 25TD01. The dates use
-                years from dated records and the mileage sequence. Purchases, estimates and independent
-                work are separate.
+                {t('Toyota Service History confirms these visits, including campaign 25TD01. The dates use years from dated records and the mileage sequence. Purchases, estimates and independent work are separate.')}
               </p>
             </>
           )}
           {modal === 'mileage' && (
             <form onSubmit={saveMileage}>
               <label>
-                Odometer (mi)
+                {t('Odometer (mi)')}
                 <input
                   name="miles"
                   type="number"
@@ -301,11 +315,11 @@ function App() {
                 />
               </label>
               <label>
-                Reading date
+                {t('Reading date')}
                 <input name="date" type="date" required defaultValue={odo.date} />
               </label>
               <label>
-                Estimated miles per year
+                {t('Estimated miles per year')}
                 <input
                   name="annual"
                   required
@@ -316,29 +330,29 @@ function App() {
                   defaultValue={odo.annual}
                 />
               </label>
-              <p className="muted">This reading updates the service forecast in this browser.</p>
+              <p className="muted">{t('This reading updates the service forecast in this browser.')}</p>
               <button className="primary wide" type="submit">
-                Save mileage
+                {t('Save mileage')}
               </button>
             </form>
           )}
           {modal === 'entry' && (
             <form onSubmit={saveEntry}>
               <label>
-                Service title
+                {t('Service title')}
                 <input name="title" required pattern=".*\S.*" maxLength={90} />
               </label>
               <label>
-                Shop or dealership
+                {t('Shop or dealership')}
                 <input name="shop" required pattern=".*\S.*" maxLength={90} />
               </label>
               <div className="fields">
                 <label>
-                  Date
+                  {t('Date')}
                   <input name="date" required type="date" defaultValue={today()} />
                 </label>
                 <label>
-                  Odometer (mi)
+                  {t('Odometer (mi)')}
                   <input
                     type="number"
                     name="odo"
@@ -351,50 +365,50 @@ function App() {
               </div>
               <div className="fields">
                 <label>
-                  Category
+                  {t('Category')}
                   <select name="type">
-                    {['Maintenance', 'Tires', 'Recall', 'Bodywork', 'Plan'].map((t) => (
-                      <option key={t}>{t}</option>
+                    {['Maintenance', 'Tires', 'Recall', 'Bodywork', 'Plan'].map((type) => (
+                      <option key={type} value={type}>{t(type)}</option>
                     ))}
                   </select>
                 </label>
                 <label>
-                  Cost ($)
+                  {t('Cost ($)')}
                   <input type="number" name="amount" min="0" step="0.01" inputMode="decimal" />
                 </label>
               </div>
               <label>
-                Work completed
+                {t('Work completed')}
                 <textarea name="notes" rows={3} />
               </label>
               <p className="muted">
-                Saved in this browser only. A newer, higher reading updates your odometer. A maintenance
-                entry with mileage starts a new service interval.
+                {t('Saved in this browser only. A newer, higher reading updates your odometer. A maintenance entry with mileage starts a new service interval.')}
               </p>
               <button className="primary wide save-record" type="submit">
-                Save record
+                {t('Save record')}
               </button>
             </form>
           )}
           {modal === 'remove' && (
             <>
               <p>
-                Remove “{custom.find((x) => x.id === removal)?.title}” from this browser? Your odometer
-                will stay the same.
+                {t('Remove “{title}” from this browser? Your odometer will stay the same.', {
+                  title: custom.find((x) => x.id === removal)?.title,
+                })}
               </p>
               <div className="actions">
                 <button className="secondary" onClick={close}>
-                  Cancel
+                  {t('Cancel')}
                 </button>
                 <button className="primary remove" onClick={deleteEntry}>
-                  Remove entry
+                  {t('Remove entry')}
                 </button>
               </div>
             </>
           )}
         </Modal>
       )}
-    </>
+    </LanguageContext.Provider>
   )
 }
 createRoot(document.getElementById('root')).render(<App />)

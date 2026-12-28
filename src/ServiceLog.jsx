@@ -12,6 +12,7 @@ import {
 import { date, fmt, recordId, money, Photo, Facts } from './ui'
 import { details } from './recordDetails'
 import { dealerVisits } from './data'
+import { useLanguage } from './language.jsx'
 
 const titles = {
   '2026-10-14': 'Oil, rotation & plan',
@@ -66,40 +67,43 @@ function compare(a, b, k, dir) {
 }
 const showCost = (r) => r.custom || r.type !== 'Purchase'
 function Amount({ r }) {
+  const { t, locale } = useLanguage()
   if (!showCost(r)) return null
   if (r.approvedAmount != null)
     return (
       <span className="approx">
-        {money(r.approvedAmount)}
-        <small>Pre-approved</small>
+        {money(r.approvedAmount, locale)}
+        <small>{t('Pre-approved')}</small>
       </span>
     )
-  return money(r.amount)
+  return money(r.amount, locale, t('Unknown'))
 }
 function Mileage({ r }) {
+  const { t, locale } = useLanguage()
   if (r.odo != null)
     return (
       <>
-        {fmt(r.odo)}
-        <span className="mi-unit"> mi</span>
+        {fmt(r.odo, locale)}
+        <span className="mi-unit"> {t('mi')}</span>
       </>
     )
   if (r.estimatedOdo != null)
     return (
       <span className="approx">
-        ~{fmt(r.estimatedOdo)}
-        <small>Est. mi</small>
+        ~{fmt(r.estimatedOdo, locale)}
+        <small>{t('Est. mi')}</small>
       </span>
     )
-  return <span className="unknown">Unknown</span>
+  return <span className="unknown">{t('Unknown')}</span>
 }
 function RecordDetails({ r, remove }) {
+  const { t, locale } = useLanguage()
   const detail = detailOf(r)
   return (
     <div className="record-detail">
       <div className="detail-text">
         <div className="record-context">
-          {date(r.date)} · {r.shop}
+          {date(r.date, locale)} · {r.shop}
           {r.place ? ' · ' + r.place : ''}
         </div>
         <h3>{r.title}</h3>
@@ -119,19 +123,23 @@ function RecordDetails({ r, remove }) {
             [
               'Mileage',
               r.odo != null
-                ? fmt(r.odo) + ' mi'
+                ? fmt(r.odo, locale) + ' ' + t('mi')
                 : r.estimatedOdo != null
-                  ? fmt(r.estimatedOdo) + ' mi (est.)'
-                  : 'Unknown',
+                  ? t('{n} mi (est.)', { n: fmt(r.estimatedOdo, locale) })
+                  : t('Unknown'),
             ],
-            ...(r.odoBounds ? [['Possible range', r.odoBounds.map(fmt).join('–') + ' mi']] : []),
+            ...(r.odoBounds
+              ? [['Possible range', r.odoBounds.map((n) => fmt(n, locale)).join('–') + ' ' + t('mi')]]
+              : []),
             ...(detail.breakdown || []),
-            ...(r.approvedAmount != null ? [['Pre-approved', money(r.approvedAmount)]] : []),
+            ...(r.approvedAmount != null ? [['Pre-approved', money(r.approvedAmount, locale)]] : []),
             ...(showCost(r)
               ? [
                   [
                     detail.costLabel || (r.custom ? 'Amount' : 'Final payment'),
-                    r.amount == null && !r.custom ? 'Unverified' : money(r.amount),
+                    r.amount == null && !r.custom
+                      ? t('Unverified')
+                      : money(r.amount, locale, t('Unknown')),
                   ],
                 ]
               : []),
@@ -139,14 +147,14 @@ function RecordDetails({ r, remove }) {
         />
       </div>
       <div className="evidence">
-        <strong>{r.status}</strong>
-        {r.odoSource && <p>Mileage from {r.odoSource}.</p>}
+        <strong>{t(r.status)}</strong>
+        {r.odoSource && <p>{t('Mileage from {source}.', { source: r.odoSource })}</p>}
         {detail.notes.map((n, i) => (
-          <p key={i}>{n}</p>
+          <p key={i}>{r.custom ? t(n) : n}</p>
         ))}
         {r.custom && (
           <button className="text-link danger" onClick={() => remove(r.id)}>
-            Remove personal entry
+            {t('Remove personal entry')}
           </button>
         )}
       </div>
@@ -155,6 +163,12 @@ function RecordDetails({ r, remove }) {
 }
 
 export function ServiceLog({ records, remove, download, open, initialId }) {
+  const { t, locale } = useLanguage()
+  const monthDay = new Intl.DateTimeFormat(locale, {
+    month: locale.startsWith('en') ? 'short' : 'numeric',
+    day: 'numeric',
+  })
+  const displayYear = (value) => Number(value).toLocaleString(locale, { useGrouping: false })
   const [active, setActive] = useState(initialId)
   const [q, search] = useState('')
   const [filter, setFilter] = useState('All')
@@ -178,18 +192,24 @@ export function ServiceLog({ records, remove, download, open, initialId }) {
       const text = [
         r.date,
         date(r.date),
+        date(r.date, locale),
         r.shop,
         shortShop(r.shop),
         r.place,
         r.type,
+        t(r.type),
         r.title,
         titleOf(r),
         r.status,
+        t(r.status),
+        t(shortStatus(r.status)),
         r.odo,
         r.odo != null ? fmt(r.odo) : '',
+        r.odo != null ? fmt(r.odo, locale) : '',
         r.odoSource,
         r.estimatedOdo,
         r.estimatedOdo != null ? fmt(r.estimatedOdo) : '',
+        r.estimatedOdo != null ? fmt(r.estimatedOdo, locale) : '',
         r.note,
         r.amount,
         r.approvedAmount,
@@ -229,14 +249,17 @@ export function ServiceLog({ records, remove, download, open, initialId }) {
     <section className="subpage log-page">
       <div className="page-title">
         <div>
-          <h1>Service log</h1>
+          <h1>{t('Service log')}</h1>
           <button className="counts" onClick={() => open('visits')}>
-            {records.length} records · {dealerVisits.length} dealer visits <Info size={15} />
+            {t('{records} records · {visits} dealer visits', {
+              records: fmt(records.length, locale),
+              visits: fmt(dealerVisits.length, locale),
+            })} <Info size={15} />
           </button>
         </div>
-        <button className="secondary export" onClick={download} aria-label="Export log">
+        <button className="secondary export" onClick={download} aria-label={t('Export log')}>
           <Download size={17} />
-          <span>Export</span>
+          <span>{t('Export')}</span>
         </button>
       </div>
       <div className="tool-row">
@@ -245,12 +268,12 @@ export function ServiceLog({ records, remove, download, open, initialId }) {
           <input
             type="search"
             value={q}
-            placeholder="Search records"
-            aria-label="Search records"
+            placeholder={t('Search records')}
+            aria-label={t('Search records')}
             onChange={(e) => search(e.target.value)}
           />
           {q && (
-            <button aria-label="Clear search" className="icon-btn" onClick={() => search('')}>
+            <button aria-label={t('Clear search')} className="icon-btn" onClick={() => search('')}>
               <X size={18} />
             </button>
           )}
@@ -262,31 +285,31 @@ export function ServiceLog({ records, remove, download, open, initialId }) {
           aria-controls="log-filters"
         >
           <SlidersHorizontal size={17} />
-          Filters{count > 0 ? ' (' + count + ')' : ''}
+          {t('Filters')}{count > 0 ? ' (' + fmt(count, locale) + ')' : ''}
         </button>
         <div className={'log-filters' + (showFilters ? ' shown' : '')} id="log-filters">
           <select
-            aria-label="Service category"
+            aria-label={t('Service category')}
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
           >
-            <option value="All">All services</option>
-            {serviceTypes.map((t) => (
-              <option key={t}>{t}</option>
+            <option value="All">{t('All services')}</option>
+            {serviceTypes.map((type) => (
+              <option key={type} value={type}>{t(type)}</option>
             ))}
           </select>
-          <select aria-label="Shop" value={shop} onChange={(e) => setShop(e.target.value)}>
-            <option value="All">All shops</option>
+          <select aria-label={t('Shop')} value={shop} onChange={(e) => setShop(e.target.value)}>
+            <option value="All">{t('All shops')}</option>
             {shops.map((s) => (
               <option key={s} value={s}>
                 {shortShop(s)}
               </option>
             ))}
           </select>
-          <select aria-label="Filter year" value={year} onChange={(e) => setYear(e.target.value)}>
-            <option value="All">All years</option>
-            {years.map((t) => (
-              <option key={t}>{t}</option>
+          <select aria-label={t('Filter year')} value={year} onChange={(e) => setYear(e.target.value)}>
+            <option value="All">{t('All years')}</option>
+            {years.map((value) => (
+              <option key={value} value={value}>{displayYear(value)}</option>
             ))}
           </select>
         </div>
@@ -294,15 +317,17 @@ export function ServiceLog({ records, remove, download, open, initialId }) {
       {(count > 0 || q) && (
         <div className="results">
           <span role="status">
-            {list.length} {list.length === 1 ? 'record' : 'records'} found
+            {t(list.length === 1 ? '{n} record found' : '{n} records found', {
+              n: fmt(list.length, locale),
+            })}
           </span>
           <button onClick={reset} className="text-link">
-            Clear filters
+            {t('Clear filters')}
           </button>
         </div>
       )}
       <div className="table-wrap">
-        <table aria-label="Service history">
+        <table aria-label={t('Service history')}>
           <colgroup>
             {columns.map(([k]) => (
               <col className={'col-' + k} key={k} />
@@ -322,13 +347,13 @@ export function ServiceLog({ records, remove, download, open, initialId }) {
                     aria-sort={selected ? (sorting.dir === 1 ? 'ascending' : 'descending') : 'none'}
                   >
                     <button onClick={() => changeSort(k)}>
-                      {name}
+                      {t(name)}
                       {selected && <Direction size={14} />}
                     </button>
                   </th>
                 )
               })}
-              <th className="col-toggle" aria-label="Details" />
+              <th className="col-toggle" aria-label={t('Details')} />
             </tr>
           </thead>
           {list.map((r) => {
@@ -340,22 +365,22 @@ export function ServiceLog({ records, remove, download, open, initialId }) {
               <tbody key={id} className={'record' + (expanded ? ' expanded' : '')}>
                 <tr className="record-head" id={'row-' + id} onClick={toggleRecord}>
                   <td className="col-date">
-                    <time dateTime={r.date}>
-                      <span>{date(r.date).split(', ')[0]}</span>
-                      <span className="year">{r.date.slice(0, 4)}</span>
+                    <time dateTime={r.date} aria-label={date(r.date, locale)}>
+                      <span>{monthDay.format(new Date(r.date + 'T12:00:00'))}</span>
+                      <span className="year">{displayYear(r.date.slice(0, 4))}</span>
                     </time>
                   </td>
                   <th scope="row" className="col-title">
                     <button
                       className="row-trigger"
-                      aria-label={titleOf(r) + ', ' + date(r.date) + ', details'}
+                      aria-label={t('{title}, {date}, details', { title: titleOf(r), date: date(r.date, locale) })}
                       aria-expanded={expanded}
                       aria-controls={expanded ? 'detail-' + id : undefined}
                     >
                       {titleOf(r)}
                     </button>
                     <span className="compact-shop">{shortShop(r.shop)}</span>
-                    {flag && <span className="compact-flag">{shortStatus(r.status)}</span>}
+                    {flag && <span className="compact-flag">{t(shortStatus(r.status))}</span>}
                   </th>
                   <td className="col-shop">{r.shop}</td>
                   <td className="col-odo">
@@ -370,7 +395,7 @@ export function ServiceLog({ records, remove, download, open, initialId }) {
                   </td>
                   <td className="col-status">
                     <span className={'table-status ' + (flag ? 'warning' : '')}>
-                      {shortStatus(r.status)}
+                      {t(shortStatus(r.status))}
                     </span>
                   </td>
                   <td className="col-toggle">
@@ -388,7 +413,7 @@ export function ServiceLog({ records, remove, download, open, initialId }) {
             )
           })}
         </table>
-        {list.length === 0 && <div className="empty">No records match your search.</div>}
+        {list.length === 0 && <div className="empty">{t('No records match your search.')}</div>}
       </div>
     </section>
   )

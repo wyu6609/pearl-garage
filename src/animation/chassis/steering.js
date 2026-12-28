@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { hub, axis } from '../../model/steering.js'
+import { addHandwheel } from '../../model/handwheel.js'
 import { V, steel, bright, cast, rubber, copper, brass } from './parts.js'
 
 // Cardan coupling as in PearlMotion.cpp. The second journal stays normal to
@@ -55,22 +56,21 @@ export function steering(parent, parts) {
   const gear = parts(parent, 'Pinion', pinion.toArray())
   const first = coupling(parts, parent, top.toArray(), axis, middleAxis, wheel, intermediate)
   const second = coupling(parts, parent, bottom.toArray(), middleAxis, lowerAxis, intermediate, gear)
-  const face = new T.Quaternion().setFromUnitVectors(V([0, 0, 1]), axis)
-  const rimPoint = (x, y, z) => V([x, y, z]).applyQuaternion(face).add(center).toArray()
+  const grips = parts(wheel.node, 'Rim and controls')
+  const trim = parts(wheel.node, 'Wheel brightwork')
+  if (!grips.ready) {
+    const colors = {
+      leather: 0x1e2025, seam: 0x090a0d, black: 0x14161b, switch: 0x303239,
+      silver: 0xc3c7cc, chrome: 0xf1f4f6, ink: 0xe9eef2, pad: 0x292c32,
+    }
+    addHandwheel((finish, geometry) => {
+      const part = finish === 'silver' || finish === 'chrome' ? trim : grips
+      part.add(colors[finish], geometry)
+    })
+  }
+  grips.finish(.04, .62)
+  trim.finish(.72, .24)
   const at = (d) => center.clone().addScaledVector(axis, -d).toArray()
-  if (!wheel.ready) {
-    wheel.add(rubber, new T.TorusGeometry(174, 18, 14, 72).applyQuaternion(face).translate(...at(0)))
-    wheel.add(steel, new T.TorusGeometry(157, 2.5, 8, 72).applyQuaternion(face).translate(...at(5)))
-  }
-  wheel.rod(cast, at(38), at(-20), 70, 36, 62)
-  wheel.rod(bright, at(-20), at(-24), 24, 28)
-  wheel.rod(rubber, at(-24), at(-25), 20, 28)
-  for (const s of [-1, 1]) {
-    wheel.rod(cast, rimPoint(s * 55, 0, 0), rimPoint(s * 163, -5, 0), 39, 18, 23)
-    wheel.rod(steel, rimPoint(s * 44, -42, 0), rimPoint(s * 24, -167, 0), 14)
-    wheel.rod(bright, rimPoint(s * 111, 2, 28), rimPoint(s * 111, 2, 34), 20)
-    wheel.rod(rubber, rimPoint(s * 111, 2, 34), rimPoint(s * 111, 2, 36), 16)
-  }
   wheel.rod(bright, at(24), at(280), 13)
   for (const d of [55, 92, 227]) wheel.rod(cast, at(d), at(d + 22), 23, 12)
   intermediate.rod(

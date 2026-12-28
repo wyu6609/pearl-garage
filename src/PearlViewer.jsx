@@ -21,6 +21,7 @@ import {
   CirclePlay,
 } from 'lucide-react'
 import { Photo } from './ui'
+import { useLanguage } from './language.jsx'
 import { PlateEditor, savedPlate } from './PlateEditor'
 import { persist } from './storage'
 import { CinemaControls } from './CinemaControls'
@@ -229,8 +230,8 @@ function connectViewer(
     canvas.title =
       name === 'console'
         ? cabinCamera
-          ? 'Return to cabin'
-          : 'Inspect center console'
+          ? canvas.dataset.returnLabel
+          : canvas.dataset.consoleLabel
         : name
           ? markers[name].dataset.label
           : ''
@@ -269,7 +270,8 @@ function connectViewer(
         test: free.test && { ...free.test, driverView: isDummyCamera(free) },
         staged: free.staged,
       },
-      rackCaption: sequence.progress ? sequence.progress + ' · ' + caption
+      rackProgress: sequence.progress,
+      rackCaption: sequence.progress ? caption
         : !installing() && towable(library.current.hitch) && !roof.busy
           ? door.testing ? 'Brake lights on' : library.current.hitch === 'camper'
             ? 'Tap a side door or the galley hatch' : door.open ? 'Tap cargo to close the trailer' : 'Tap the rear door to see the cargo'
@@ -2197,6 +2199,7 @@ function connectViewer(
 }
 
 function ViewSelector({ controls, view, opened, close }) {
+  const { t } = useLanguage()
   const [menu, setMenu] = useState(false)
   const box = useRef(null)
   const trigger = useRef(null)
@@ -2231,7 +2234,7 @@ function ViewSelector({ controls, view, opened, close }) {
       className="view-selector garage-popover"
       id="garage-views"
       role="group"
-      aria-label="Explore Pearl"
+      aria-label={t('Explore Pearl')}
     >
       {Object.entries(views).map(([key, label]) => (
         <button
@@ -2239,7 +2242,7 @@ function ViewSelector({ controls, view, opened, close }) {
           aria-pressed={view === key || (key === 'exterior' && isHeadlamp(view))}
           onClick={() => select(key)}
         >
-          {label}
+          {t(label)}
         </button>
       ))}
       <div ref={box} className="door-picker">
@@ -2250,15 +2253,15 @@ function ViewSelector({ controls, view, opened, close }) {
           aria-pressed={isDoor}
           onClick={() => setMenu(!menu)}
         >
-          Doors
+          {t('Doors')}
           <ChevronDown size={14} />
         </button>
         {menu && (
-          <div className="door-menu" role="group" aria-label="Inspect a door" id="door-menu">
+          <div className="door-menu" role="group" aria-label={t('Inspect a door')} id="door-menu">
             {doors.map((key) => (
               <button key={key} aria-pressed={!!opened[key]} onClick={() => select(key)}>
-                {panels[key].label}
-                <small>{view === key ? 'Close' : opened[key] ? 'View' : 'Open'}</small>
+                {t(panels[key].label)}
+                <small>{t(view === key ? 'Close' : opened[key] ? 'View' : 'Open')}</small>
               </button>
             ))}
             <button
@@ -2267,7 +2270,7 @@ function ViewSelector({ controls, view, opened, close }) {
                 close()
               }}
             >
-              {allDoors ? 'Close' : 'Open'} four doors
+              {t(allDoors ? 'Close four doors' : 'Open four doors')}
             </button>
           </div>
         )}
@@ -2319,30 +2322,31 @@ function pearlSays(view, consoleView) {
 }
 
 function Guidance({ view, consoleView, catFocused }) {
-  if (consoleView) return 'Center console · Tap to return to the cabin'
+  const { t } = useLanguage()
+  if (consoleView) return t('Center console · Tap to return to the cabin')
   if (isHeadlamp(view))
     return (
       <>
-        <span className="orbit-mouse">Bi-LED headlight · Drag to inspect · Click to return</span>
-        <span className="orbit-touch">Bi-LED headlight · Swipe to inspect · Tap to return</span>
+        <span className="orbit-mouse">{t('Bi-LED headlight · Drag to inspect · Click to return')}</span>
+        <span className="orbit-touch">{t('Bi-LED headlight · Swipe to inspect · Tap to return')}</span>
       </>
     )
   if (view === 'hood')
-    return <span className="orange-cables">Orange cables carry high-voltage power</span>
+    return <span className="orange-cables">{t('Orange cables carry high-voltage power')}</span>
   if (view === 'hatch')
-    return catFocused ? 'Tap to see all four cats' : 'Tap a carrier for a closer look'
-  if (doors.includes(view)) return panels[view].label + ' door · Tap the door to close'
+    return t(catFocused ? 'Tap to see all four cats' : 'Tap a carrier for a closer look')
+  if (doors.includes(view)) return t('{name} door · Tap the door to close', { name: t(panels[view].label) })
   if (view === 'cabin')
     return (
       <>
-        <span className="orbit-mouse">Click a door, ignition or shifter · Drag to look around</span>
-        <span className="orbit-touch">Tap a door, ignition or shifter · Swipe to look around</span>
+        <span className="orbit-mouse">{t('Click a door, ignition or shifter · Drag to look around')}</span>
+        <span className="orbit-touch">{t('Tap a door, ignition or shifter · Swipe to look around')}</span>
       </>
     )
   return (
     <>
-      <span className="orbit-mouse">Drag to rotate · Click a plate, light or panel</span>
-      <span className="orbit-touch">Swipe to rotate · Tap a plate, light or panel</span>
+      <span className="orbit-mouse">{t('Drag to rotate · Click a plate, light or panel')}</span>
+      <span className="orbit-touch">{t('Swipe to rotate · Tap a plate, light or panel')}</span>
     </>
   )
 }
@@ -2392,6 +2396,7 @@ function studioPng(canvas) {
 }
 
 function CameraButton({ controls, onCapture }) {
+  const { t } = useLanguage()
   const [status, setStatus] = useState('idle')
   useEffect(() => {
     if (status !== 'error') return
@@ -2424,8 +2429,8 @@ function CameraButton({ controls, onCapture }) {
       <button
         type="button"
         className="camera-button"
-        aria-label="Download current view as PNG"
-        title="Download current view as PNG"
+        aria-label={t('Download current view as PNG')}
+        title={t('Download current view as PNG')}
         aria-busy={status === 'saving'}
         onClick={download}
       >
@@ -2433,7 +2438,7 @@ function CameraButton({ controls, onCapture }) {
       </button>
       {status === 'error' && (
         <span className="camera-error" role="alert">
-          Couldn’t save the image. Try again.
+          {t('Couldn’t save the image. Try again.')}
         </span>
       )}
     </>
@@ -2441,32 +2446,35 @@ function CameraButton({ controls, onCapture }) {
 }
 
 function GraphicsControls({ value, onChange }) {
+  const { t } = useLanguage()
   const active = value.preset === 'Auto' ? value.recommended : value.preset
   return (
-    <div className="graphics-settings" role="group" aria-label="Graphics settings">
+    <div className="graphics-settings" role="group" aria-label={t('Graphics settings')}>
       <div className="graphics-label">
-        <strong>Graphics · {active}</strong>
-        <span>Recommended · {value.recommended}</span>
+        <strong>{t('Graphics')} · {t(active)}</strong>
+        <span>{t('Recommended')} · {t(value.recommended)}</span>
       </div>
-      <div className="graphics-presets" role="group" aria-label="Graphics quality">
+      <div className="graphics-presets" role="group" aria-label={t('Graphics quality')}>
         {graphicsPresets.map(preset => (
           <button key={preset} type="button" aria-pressed={value.preset === preset}
-            title={preset === 'Auto' ? 'Use the recommended quality for this device' : preset + ' quality'}
+            title={preset === 'Auto'
+              ? t('Use the recommended quality for this device')
+              : t('{preset} quality', { preset: t(preset) })}
             onClick={() => onChange({ ...value, preset })}>
-            {preset}
+            {t(preset)}
           </button>
         ))}
       </div>
       <div className="graphics-options">
-        <label title="Reduce resolution during motion and sharpen after you stop">
+        <label title={t('Reduce resolution during motion and sharpen after you stop')}>
           <input type="checkbox" checked={value.adaptive}
             onChange={e => onChange({ ...value, adaptive: e.target.checked })} />
-          Adaptive resolution
+          {t('Adaptive resolution')}
         </label>
-        <label title="Show FPS, frame time, resolution and rendering counts">
+        <label title={t('Show FPS, frame time, resolution and rendering counts')}>
           <input type="checkbox" checked={value.stats}
             onChange={e => onChange({ ...value, stats: e.target.checked })} />
-          Frame stats
+          {t('Frame stats')}
         </label>
       </div>
     </div>
@@ -2474,6 +2482,7 @@ function GraphicsControls({ value, onChange }) {
 }
 
 function ViewerProgress({ stage, inspection, direct }) {
+  const { t } = useLanguage()
   const loading = !!stage
   const delayed = inspection && !direct
   const [visible, setVisible] = useState(loading && !delayed)
@@ -2497,7 +2506,7 @@ function ViewerProgress({ stage, inspection, direct }) {
   const { percent, detail, recent } = stage
     ? loadingProgress(stage, inspection, direct)
     : { percent: 100, detail: 'Ready', recent: [] }
-  const title = inspection ? 'Preparing exploded view' : 'Loading 3D view'
+  const title = t(inspection ? 'Preparing exploded view' : 'Loading 3D view')
   return (
     <div className="viewer-progress" data-complete={!stage}>
       <div className="progress-heading">
@@ -2508,11 +2517,11 @@ function ViewerProgress({ stage, inspection, direct }) {
         aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}>
         <span style={{ transform: 'scaleX(' + percent / 100 + ')' }} />
       </div>
-      <div role="log" aria-label="Component loading log" aria-relevant="additions">
+      <div role="log" aria-label={t('Component loading log')} aria-relevant="additions">
         {recent.map((item) => (
-          <span key={item} aria-hidden="true"><Check size={13} />{item}</span>
+          <span key={item} aria-hidden="true"><Check size={13} />{t(item)}</span>
         ))}
-        <span key={detail} className="progress-current">{detail}</span>
+        <span key={detail} className="progress-current">{t(detail)}</span>
       </div>
     </div>
   )
@@ -2528,6 +2537,7 @@ export function PearlViewer({
   enterInspection,
   exitInspection,
 }) {
+  const { t } = useLanguage()
   const [drawer, setDrawer] = useState(null)
   const expanded = drawer === 'controls'
   const dock = useRef(null)
@@ -2600,7 +2610,8 @@ export function PearlViewer({
       camperOpen,
       testingBrakes,
       exploded,
-      rackCaption,
+      rackCaption: captionKey,
+      rackProgress,
       driveMph,
       driveStation,
       conditions,
@@ -2622,6 +2633,7 @@ export function PearlViewer({
     },
     setState,
   ] = useState({})
+  const rackCaption = rackProgress ? rackProgress + ' · ' + t(captionKey) : captionKey && t(captionKey)
   // Direct links must render the first garage frame before the tour can
   // borrow its WebGL context. Covering the viewer earlier stops that frame.
   const suspended = covered || editingPlate || (!!tour && ready)
@@ -2805,7 +2817,7 @@ export function PearlViewer({
   return (
     <section
       className="pearl-viewer"
-      aria-label="Interactive 3D view"
+      aria-label={t('Interactive 3D view')}
       data-expanded={expanded}
       data-workshop={workshop ? drawer : undefined}
       data-cinematic={!!cinematic || !!tour}
@@ -2829,7 +2841,7 @@ export function PearlViewer({
           <h1>Pearl</h1>
           <p className="vehicle-model">2022 Toyota RAV4 Hybrid SE AWD</p>
           <p className="pearl-quote">
-            <q>{pearlSays(view, consoleView)}</q>
+            <q>{t(pearlSays(view, consoleView))}</q>
           </p>
           {intro && progress}
         </div>
@@ -2837,7 +2849,7 @@ export function PearlViewer({
           type="button"
           className="vehicle-info icon-btn"
           ref={infoButton}
-          aria-label="Vehicle details"
+          aria-label={t('Vehicle details')}
           aria-expanded={details}
           aria-controls={details ? 'vehicle-details' : undefined}
           onClick={() => toggleDrawer('details')}
@@ -2875,11 +2887,11 @@ export function PearlViewer({
             onClick={() => {
               setDrawer(null)
               controls.current.setCovered(true)
-              narration.current = prepareNarration('en')
-              animation.changeTour('en')
+              narration.current = prepareNarration(animation.preferredLanguage)
+              animation.changeTour(animation.preferredLanguage)
             }}
           >
-            <CirclePlay size={18} aria-hidden="true" /> Animation
+            <CirclePlay size={18} aria-hidden="true" /> {t('Animation')}
           </button>
         </div>
       )}
@@ -2888,8 +2900,8 @@ export function PearlViewer({
           type="button"
           ref={cinemaButton}
           className="icon-btn cinema-entry"
-          title="Cinematic mode"
-          aria-label="Cinematic mode"
+          title={t('Cinematic mode')}
+          aria-label={t('Cinematic mode')}
           onClick={enterCinema}
         >
           <Maximize size={18} />
@@ -2910,7 +2922,9 @@ export function PearlViewer({
             aria-busy={!ready || !!exploded?.loading}
             tabIndex={ready ? 0 : -1}
             role="application"
-            aria-label="Pearl, a 2022 Toyota RAV4 Hybrid SE in 3D"
+            data-return-label={t('Return to cabin')}
+            data-console-label={t('Inspect center console')}
+            aria-label={t('Pearl, a 2022 Toyota RAV4 Hybrid SE in 3D')}
             aria-describedby={
               workshop
                 ? 'workshop-help'
@@ -2934,17 +2948,17 @@ export function PearlViewer({
             hidden
             data-control="navigation"
             aria-pressed={!!navigation}
-            aria-label="Infotainment GPS"
+            aria-label={t('Infotainment GPS')}
             title={
               navigation
-                ? 'Return to the infotainment menu (G)'
-                : 'Show live GPS on the infotainment screen (G)'
+                ? t('Return to the infotainment menu (G)')
+                : t('Show live GPS on the infotainment screen (G)')
             }
           />
           <span
             aria-hidden="true"
             data-control="ignition"
-            data-label="Start or stop hybrid"
+            data-label={t('Start or stop hybrid')}
             data-on={mode !== 'off'}
           >
             <Power />
@@ -3002,7 +3016,7 @@ export function PearlViewer({
         )}
         {unavailable && (
           <div className="orbit-photo">
-            <Photo name="pearl" alt="Pearl, a white RAV4 Hybrid with black trim" />
+            <Photo name="pearl" alt={t('Pearl, a white RAV4 Hybrid with black trim')} />
           </div>
         )}
       </div>
@@ -3014,7 +3028,7 @@ export function PearlViewer({
       )}
       {!ready ? (
         !tour && <div className="viewer-loading">
-          {unavailable && <p role="status">3D view unavailable · Showing Pearl’s photo</p>}
+          {unavailable && <p role="status">{t('3D view unavailable · Showing Pearl’s photo')}</p>}
         </div>
       ) : (
         <>
@@ -3048,18 +3062,18 @@ export function PearlViewer({
               </span>
               {installing && (
                 <button className="skip-fitting" type="button" onClick={() => controls.current.skipFitting()}
-                  aria-label="Skip installation">
-                  <SkipForward size={14} aria-hidden="true" /> Skip
+                  aria-label={t('Skip installation')}>
+                  <SkipForward size={14} aria-hidden="true" /> {t('Skip')}
                 </button>
               )}
               <span className="orbit-keyboard">
-                {view === 'exterior' && 'L inspects a headlight. '}
-                {isHeadlamp(view) && 'L returns to the exterior. '}
-                {view === 'cabin' && 'Tap a visible door panel to open or close it. C toggles the center console close-up. '}
-                Arrow keys rotate and tilt. Plus and minus zoom. Home resets the view.
+                {view === 'exterior' && t('L inspects a headlight.') + ' '}
+                {isHeadlamp(view) && t('L returns to the exterior.') + ' '}
+                {view === 'cabin' && t('Tap a visible door panel to open or close it. C toggles the center console close-up.') + ' '}
+                {t('Arrow keys rotate and tilt. Plus and minus zoom. Home resets the view.')}
               </span>
             </p>
-            <div className="orbit-media" role="group" aria-label="View tools and accessories">
+            <div className="orbit-media" role="group" aria-label={t('View tools and accessories')}>
               <button
                 type="button"
                 className="spin-button"
@@ -3068,8 +3082,8 @@ export function PearlViewer({
                   setDrawer(null)
                   controls.current?.toggle()
                 }}
-                aria-label={spinning ? 'Pause 360° auto-spin' : 'Start 360° auto-spin'}
-                title={spinning ? 'Pause 360° auto-spin' : 'Start 360° auto-spin'}
+                aria-label={t(spinning ? 'Pause 360° auto-spin' : 'Start 360° auto-spin')}
+                title={t(spinning ? 'Pause 360° auto-spin' : 'Start 360° auto-spin')}
               >
                 <RotateCw size={18} aria-hidden="true" />
               </button>
@@ -3078,18 +3092,18 @@ export function PearlViewer({
                 type="button"
                 className="garage-gear"
                 ref={gearButton}
-                aria-label="Accessories and builds"
+                aria-label={t('Accessories and builds')}
                 aria-expanded={drawer === 'gear'}
                 aria-controls={drawer === 'gear' ? 'garage-gear' : undefined}
-                title="Accessories, presets and saved builds"
+                title={t('Accessories, presets and saved builds')}
                 data-equipped={library.current.paint !== ORIGINAL_PAINT || !!library.current.spoiler || library.current.roof !== 'none' ||
                   library.current.hitch !== 'none' || frontLights.some(id => library.current[id]) ||
                   library.current.sport || library.current.wheels}
                 onClick={() => toggleDrawer('gear')}
               >
                 <Luggage size={18} aria-hidden="true" />
-                <span className="gear-long">Accessories</span>
-                <span className="gear-short">Build</span>
+                <span className="gear-long">{t('Accessories')}</span>
+                <span className="gear-short">{t('Build')}</span>
                 <ChevronDown size={14} aria-hidden="true" />
               </button>
             </div>
@@ -3097,12 +3111,12 @@ export function PearlViewer({
               type="button"
               className="garage-views"
               ref={viewButton}
-              aria-label={'Views, ' + activeView}
+              aria-label={t('Views, {view}', { view: t(activeView) })}
               aria-expanded={drawer === 'views'}
               aria-controls={drawer === 'views' ? 'garage-views' : undefined}
               onClick={() => toggleDrawer('views')}
             >
-              {activeView} <ChevronDown size={15} aria-hidden="true" />
+              {t(activeView)} <ChevronDown size={15} aria-hidden="true" />
             </button>
             {drawer === 'views' && (
               <ViewSelector controls={controls} view={view} opened={opened} close={closeDrawer} />
@@ -3113,25 +3127,25 @@ export function PearlViewer({
                 ref={explodeButton}
                 className="explode-button"
                 data-pulse={!intro && !suspended && !expanded}
-                aria-label="Exploded view"
-                title="Exploded view"
+                aria-label={t('Exploded view')}
+                title={t('Exploded view')}
                 onClick={() => {
                   if (effects) controls.current.prepareInspection()
                   enterInspection()
                 }}
               >
-                <Layers3 size={18} aria-hidden="true" /> <span>Explode</span>
+                <Layers3 size={18} aria-hidden="true" /> <span>{t('Explode')}</span>
               </button>
               <button
                 type="button"
                 className="expand-controls"
-                aria-label="Controls"
+                aria-label={t('Controls')}
                 ref={controlsButton}
                 aria-expanded={expanded}
                 aria-controls="viewer-controls"
                 onClick={() => toggleDrawer('controls')}
               >
-                <SlidersHorizontal size={17} /> Controls
+                <SlidersHorizontal size={17} /> {t('Controls')}
               </button>
             </div>
             <div id="viewer-controls" className="viewer-controls garage-popover" hidden={!expanded}>
@@ -3140,58 +3154,58 @@ export function PearlViewer({
                   <div
                     className="hybrid-tools"
                     role="group"
-                    aria-label="Simulated vehicle controls"
+                    aria-label={t('Simulated vehicle controls')}
                   >
                     <button
                       type="button"
                       className="beam-switch"
-                      aria-label="High beams"
+                      aria-label={t('High beams')}
                       aria-pressed={highBeams}
                       disabled={mode === 'off'}
                       title={
-                        mode === 'off' ? 'Turn on Hybrid to use high beams' : 'Toggle high beams'
+                        t(mode === 'off' ? 'Turn on Hybrid to use high beams' : 'Toggle high beams')
                       }
                       onClick={() => controls.current?.hybrid.toggleHighBeams()}
                     >
                       <LampIcon />
-                      High beams
+                      {t('High beams')}
                     </button>
                     <button
                       type="button"
                       className="engine-switch"
-                      aria-label="Hybrid power"
+                      aria-label={t('Hybrid power')}
                       aria-pressed={mode !== 'off'}
-                      title="Switch hybrid power and cabin displays on or off"
+                      title={t('Switch hybrid power and cabin displays on or off')}
                       onClick={() => controls.current?.hybrid.togglePower()}
                     >
-                      <Power size={17} /> Hybrid
+                      <Power size={17} /> {t('Hybrid')}
                     </button>
                     <button
                       type="button"
                       className="sound-switch"
-                      aria-label="Hybrid sound"
+                      aria-label={t('Hybrid sound')}
                       aria-pressed={sound}
-                      title={sound ? 'Mute' : 'Play hybrid sound'}
+                      title={t(sound ? 'Mute' : 'Play hybrid sound')}
                       onClick={() => controls.current?.hybrid.toggleSound()}
                     >
-                      {sound ? <Volume2 size={18} /> : <VolumeX size={18} />} Sound
+                      {sound ? <Volume2 size={18} /> : <VolumeX size={18} />} {t('Sound')}
                     </button>
                   </div>
-                  <div className="orbit-tools" role="group" aria-label="3D view controls">
+                  <div className="orbit-tools" role="group" aria-label={t('3D view controls')}>
                     <button
                       className="panel-master"
                       title={
-                        allOpen ? 'Close doors, hood and liftgate' : 'Open doors, hood and liftgate'
+                        t(allOpen ? 'Close doors, hood and liftgate' : 'Open doors, hood and liftgate')
                       }
                       onClick={() => controls.current.group(allPanels, !allOpen)}
                     >
-                      {allOpen ? 'Close all' : 'Open all'}
+                      {t(allOpen ? 'Close all' : 'Open all')}
                     </button>
                     <div className="orbit-zoom">
                       <button
                         className="icon-btn"
-                        aria-label="Zoom out"
-                        title="Zoom out"
+                        aria-label={t('Zoom out')}
+                        title={t('Zoom out')}
                         disabled={zoom <= minZoom}
                         onClick={() => controls.current?.zoomOut()}
                       >
@@ -3199,8 +3213,8 @@ export function PearlViewer({
                       </button>
                       <button
                         className="icon-btn"
-                        aria-label="Zoom in"
-                        title="Zoom in"
+                        aria-label={t('Zoom in')}
+                        title={t('Zoom in')}
                         disabled={zoom >= maxZoom(view)}
                         onClick={() => controls.current?.zoomIn()}
                       >
@@ -3209,12 +3223,12 @@ export function PearlViewer({
                     </div>
                     <button
                       className="secondary"
-                      title="Reset view"
-                      aria-label="Reset view"
+                      title={t('Reset view')}
+                      aria-label={t('Reset view')}
                       onClick={() => controls.current?.reset()}
                     >
                       <RotateCcw size={17} />
-                      <span>Reset</span>
+                      <span>{t('Reset')}</span>
                     </button>
                   </div>
                 </div>
@@ -3222,11 +3236,11 @@ export function PearlViewer({
                   type="button"
                   className="effects-switch"
                   aria-pressed={effects}
-                  aria-label="Garage sounds"
-                  title="Doors, driver, accessory installs, trailer and exploded view sounds"
+                  aria-label={t('Garage sounds')}
+                  title={t('Doors, driver, accessory installs, trailer and exploded view sounds')}
                   onClick={() => controls.current.toggleEffects()}
                 >
-                  {effects ? <Volume2 size={16} /> : <VolumeX size={16} />} Garage sounds
+                  {effects ? <Volume2 size={16} /> : <VolumeX size={16} />} {t('Garage sounds')}
                 </button>
                 <button
                   type="button"
@@ -3237,16 +3251,16 @@ export function PearlViewer({
                   }}
                   aria-haspopup="dialog"
                 >
-                  <RectangleEllipsis size={17} aria-hidden="true" /> Edit plate
+                  <RectangleEllipsis size={17} aria-hidden="true" /> {t('Edit plate')}
                 </button>
                 {expanded && (
                   <GraphicsControls value={graphics} onChange={controls.current.setGraphics} />
                 )}
                 <p className="orbit-instructions">
                   <span className="orbit-mouse">
-                    Click the car, then scroll to zoom. Drag up or down to tilt.
+                    {t('Click the car, then scroll to zoom. Drag up or down to tilt.')}
                   </span>
-                  <span className="orbit-touch">Pinch to zoom · Drag up or down to tilt</span>
+                  <span className="orbit-touch">{t('Pinch to zoom · Drag up or down to tilt')}</span>
                 </p>
               </div>
             </div>

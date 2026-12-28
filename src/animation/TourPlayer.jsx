@@ -1,12 +1,13 @@
 import React, { useLayoutEffect, useRef, useState } from 'react'
 import {
   ArrowRight, BatteryCharging, Captions, CarFront, ChevronDown, CircleDot, Cog, Disc3, Download, Gauge,
-  Languages, ListVideo, Orbit, Pause, Play, RotateCcw, SkipBack, SkipForward, Tags, Volume2, VolumeX, X, Zap,
+  ListVideo, Orbit, Pause, Play, RotateCcw, SkipBack, SkipForward, Tags, Volume2, VolumeX, X, Zap,
 } from 'lucide-react'
+import { LanguageMenu } from '../language.jsx'
 import { chapters, duration, parseCaptions, shotAt, shots } from './timeline.js'
 import { playback } from './playback.js'
 import { translations } from './translations.js'
-import { captionLanguage, tourNames, tourVideo } from '../routes.js'
+import { captionLanguage, tourVideo } from '../routes.js'
 
 const files = import.meta.glob('./*.srt', { eager: true, query: '?raw', import: 'default' })
 const subtitles = Object.fromEntries(Object.entries(files).map(([path, data]) => [path.slice(2, -4), parseCaptions(data)]))
@@ -186,9 +187,6 @@ export function TourPlayer({ tour, audio, close, onError, lang, changeTour, auto
     if (e.key === '+' || e.key === '=') adjust(0, 0, 1.2)
     if (e.key === '-') adjust(0, 0, 1 / 1.2)
   }
-  function selectLanguage(e) {
-    changeTour(e.target.value)
-  }
   return (
     <div className="tour-ui" lang={zh ? 'zh-Hans' : lang} onKeyDown={onKey}
       onPointerDown={e => { if (!e.target.closest('.tour-picker')) setMenu(false) }}>
@@ -215,12 +213,7 @@ export function TourPlayer({ tour, audio, close, onError, lang, changeTour, auto
             </div>
           )}
         </div>
-        <label className="tour-language" title={languageLabel}>
-          <Languages size={18} /><span>{tourNames[lang]}</span>
-          <select aria-label={languageLabel} value={lang} onChange={selectLanguage}>
-            {Object.entries(tourNames).map(([id, name]) => <option value={id} lang={id} key={id}>{name}</option>)}
-          </select>
-        </label>
+        <LanguageMenu className="tour-language" label={languageLabel} value={lang} onChange={changeTour} />
         <a className="tour-download" href={tourVideo(lang)} download
           aria-label={zh ? '下载 MP4' : 'Download MP4'} title={zh ? '下载 MP4' : 'Download MP4'}>
           <Download size={17} /><span>MP4</span>
