@@ -2098,6 +2098,8 @@ function connectViewer(
       requestDraw()
     },
     setPlate: scene.setPlate,
+    warmViews: scene.warmViews,
+    prepareTour: scene.prepareTour,
     tourStudio: scene.tourStudio,
     setCinematic,
     prepareEntrance() {
@@ -2471,22 +2473,6 @@ function GraphicsControls({ value, onChange }) {
   )
 }
 
-// Import only the modules. Geometry and audio still wait for the chosen
-// view. A failed speculative load leaves the normal entry path in charge.
-let warmingViews = false
-function warmParkViews() {
-  if (warmingViews || document.hidden || navigator.onLine === false) return
-  const link = navigator.connection
-  if (link?.saveData || ['slow-2g', '2g', '3g'].includes(link?.effectiveType) ||
-      (link?.downlink > 0 && link.downlink < 1.5)) return
-  warmingViews = true
-  Promise.all([
-    import('./model/exploded.js'),
-    import('./animation/studio.js'),
-    import('./animation/TourPlayer.jsx'),
-  ]).catch(() => { warmingViews = false })
-}
-
 function ViewerProgress({ stage, inspection, direct }) {
   const loading = !!stage
   const delayed = inspection && !direct
@@ -2642,17 +2628,32 @@ export function PearlViewer({
   const parked = ready && !suspended && !inspecting && !exploded && !cinematic && !driveView &&
     !manual && !installing && !drawer && graphics.recommended !== 'Low' && graphics.preset !== 'Low'
   useEffect(() => {
-    if (!parked || warmingViews) return
-    let idle
-    const timer = setTimeout(() => {
-      if (window.requestIdleCallback) idle = window.requestIdleCallback(warmParkViews)
-      else warmParkViews()
-    }, 1500)
-    return () => {
+    if (!parked) return
+    let idle, timer, stop
+    function cancel() {
       clearTimeout(timer)
       if (idle != null) window.cancelIdleCallback(idle)
+      stop?.()
+      stop = null
     }
-  }, [parked])
+    function warm() {
+      if (!document.hidden) stop = controls.current?.warmViews()
+    }
+    function schedule() {
+      cancel()
+      if (document.hidden) return
+      timer = setTimeout(() => {
+        if (window.requestIdleCallback) idle = window.requestIdleCallback(warm, { timeout: 500 })
+        else warm()
+      }, 250)
+    }
+    schedule()
+    document.addEventListener('visibilitychange', schedule)
+    return () => {
+      document.removeEventListener('visibilitychange', schedule)
+      cancel()
+    }
+  }, [parked, graphics?.preset])
   useEffect(() => {
     if (suspended) welcome.current = null
     coveredRef.current = suspended
@@ -2729,7 +2730,7 @@ export function PearlViewer({
       .then(({ buildScene }) => {
         if (closed) return
         setLoadStage('studio')
-        cancelBuild = runStartup(buildScene(canvas.current), setLoadStage, connect, fail)
+        cancelBuild = runStartup(buildScene(canvas.current, !!tour || inspectionRef.current), setLoadStage, connect, fail)
       })
       .catch(fail)
     function connect(viewer) {
@@ -2795,7 +2796,7 @@ export function PearlViewer({
 
   const progress = !unavailable && !tour && (
     <ViewerProgress
-      key={exploded ? 'inspection' : 'garage'}
+      key={inspecting ? 'inspection' : 'garage'}
       stage={exploded?.loading || (!ready && loadStage)}
       inspection={!!exploded}
       direct={inspecting && !ready}

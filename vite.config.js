@@ -68,6 +68,7 @@ function garagePages() {
 
 export default defineConfig({
   base: './',
+  worker: { format: 'es' },
   plugins: [react(), garagePages()],
   build: {
     rollupOptions: {

@@ -1,7 +1,8 @@
 import * as T from 'three'
 import { brakeSet } from '../pearlWheels.js'
 import { addChassisParts } from '../model/chassis.js'
-import { group, parts } from './chassis/parts.js'
+import { group, createParts } from './chassis/parts.js'
+import { packGeometry, restoreGeometry } from './motionGeometry.js'
 import { accelerator, hydraulics } from './chassis/controls.js'
 import { suspension } from './chassis/suspension.js'
 import { steering } from './chassis/steering.js'
@@ -47,31 +48,57 @@ function frontBrake(parent, { caliper, rotor }) {
   }
 }
 
-export function createChassis() {
+// Both sides share one set of brake geometry. The close-up front pads
+// continue to use subarrays of the caliper instead of a second copy.
+function axleBrakes(front, prepared, capture) {
+  const key = front ? 'front' : 'rear'
+  if (prepared) {
+    const restore = ({ name, geometry, material }) => {
+      const mesh = new T.Mesh(restoreGeometry(geometry), new T.MeshStandardMaterial(material))
+      mesh.name = name
+      return mesh
+    }
+    return { rotor: restore(prepared[key].rotor), caliper: restore(prepared[key].caliper) }
+  }
+  const set = brakeSet(front)
+  if (capture) {
+    const pack = ({ name, geometry, material }) => {
+      const { side, vertexColors, metalness, roughness } = material
+      return { name, geometry: packGeometry(geometry), material: { side, vertexColors, metalness, roughness } }
+    }
+    capture[key] = { rotor: pack(set.rotor), caliper: pack(set.caliper) }
+  }
+  return set
+}
+
+export function createChassis(prepared, capture) {
   const root = new T.Group()
+  const parts = createParts(prepared, capture)
   const assembly = group(root, 'Running gear')
   assembly.scale.setScalar(0.001)
   const frame = parts(assembly, 'Body structure')
-  addChassisParts((section, name, geometry, color) => {
-    if (section === 'chassis' || section === 'sparePan') frame.add(color, geometry.scale(1000, 1000, 1000))
-  })
+  if (!prepared) {
+    addChassisParts((section, name, geometry, color) => {
+      if (section === 'chassis' || section === 'sparePan') frame.add(color, geometry.scale(1000, 1000, 1000))
+    })
+  }
   // The folded rails are open sheet-metal surfaces viewed from both sides.
   frame.finish(0.31, 0.4, T.DoubleSide)
   const front = group(assembly, 'Front suspension')
   const rear = group(assembly, 'Rear suspension')
-  const [struts, shocks] = suspension(front, rear)
+  const [struts, shocks] = suspension(front, rear, parts)
   const pedal = group(assembly, 'Accelerator')
   const column = group(assembly, 'Steering')
   const hydraulic = group(assembly, 'Brake controls')
   const disc = group(root, 'Front brake')
-  const press = accelerator(pedal),
-    turn = steering(column),
-    brake = hydraulics(hydraulic)
+  const press = accelerator(pedal, parts),
+    turn = steering(column, parts),
+    brake = hydraulics(hydraulic, parts)
   const brakes = group(root, 'Four-wheel disc brakes')
   const rotors = []
-  const set = brakeSet(true)
+  const set = axleBrakes(true, prepared, capture)
   for (const frontAxle of [true, false]) {
-    const { rotor, caliper } = frontAxle ? set : brakeSet(false)
+    const { rotor, caliper } = frontAxle ? set : axleBrakes(false, prepared, capture)
     const x = frontAxle ? -1.345 : 1.345
     for (const s of [-1, 1]) {
       const hub = group(brakes, 'Wheel hub', [x, 0.364, 0.805 * s])

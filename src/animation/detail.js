@@ -11,7 +11,7 @@ function group(parent, name, x = 0, y = 0, z = 0) {
   return node
 }
 
-export function createPowertrainDetails({ pack, inverter, transmission, add }) {
+export function createPowertrainDetails({ pack, inverter, transmission, add, prepared, capture }) {
   const battery = group(pack, 'Battery auxiliaries')
   const filter = group(battery, 'Underseat intake filter')
   const board = group(battery, 'Battery voltage sensor board')
@@ -41,11 +41,14 @@ export function createPowertrainDetails({ pack, inverter, transmission, add }) {
     if (/^Pump (scroll|outlet|O-ring)/.test(name)) return scroll
     if (/^(Inverter coolant pump|Pump )/.test(name)) return pump
     // Clamp pairs and hoses carry a common authored travel vector.
-    if (name.endsWith(' hose')) hoses.set(move.join(), group(cooling, name))
+    if (name.endsWith(' hose')) {
+      hoses.set(move.join(), group(cooling, name))
+      if (capture) capture.hoses.push(name)
+    }
     return hoses.get(move.join()) ?? radiator
   }
 
-  addHybridAncillaries((section, name, geometry, color, move) => {
+  function register(section, name, geometry, color, move) {
     const body = section === 'battery' ? batteryBody(name) : coolerBody(name, move)
     if (!body) return
     if (section === 'inverter' && name === body.name) {
@@ -53,11 +56,19 @@ export function createPowertrainDetails({ pack, inverter, transmission, add }) {
       // translation because the stack separates vertically at its installed X/Z.
       const delta = new Vector3(move[0] - .080, move[1], move[2] - .380)
       travels.push({ body, base: body.position.clone(), delta })
+      if (capture) capture.travels.push([body.name, delta.toArray()])
     }
     // The open duct profiles are authored without normals.
     if (!geometry.attributes.normal) geometry.computeVertexNormals()
     add(body, geometry, color)
-  })
+  }
+  if (prepared) {
+    for (const name of prepared.hoses) group(cooling, name)
+    for (const [name, offset] of prepared.travels) {
+      const body = cooling.getObjectByName(name)
+      travels.push({ body, base: body.position.clone(), delta: new Vector3().fromArray(offset) })
+    }
+  } else addHybridAncillaries(register)
 
   // The gerotor uses a seven-lobe driver and an eight-lobe outer rotor
   // on a parallel shaft offset by 3 mm. Leave the end cover off.

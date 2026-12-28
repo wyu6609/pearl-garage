@@ -98,6 +98,19 @@ test('navigation cancels the next frame and runs cleanup exactly once', t => {
   assert.equal(disposed, 1)
 })
 
+test('prepared views can finish several cheap setup stages in one frame', t => {
+  const tick = frames(t)
+  function* build() {
+    yield 'panels'
+    yield 'draw'
+    return 'scene'
+  }
+  const log = []
+  runStartup(build(), step => log.push(step), result => log.push(result), assert.fail, 6)
+  assert.equal(tick(), 0)
+  assert.deepEqual(log, ['scene'])
+})
+
 test('a scene failure reaches the fallback without scheduling more work', t => {
   const tick = frames(t)
   const error = new Error('WebGL unavailable')

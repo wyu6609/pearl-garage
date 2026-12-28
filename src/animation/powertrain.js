@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { addEngineInternals } from '../model/engineInternals.js'
 import { addHybrid } from '../model/hybridLayout.js'
 import { createPowertrainDetails } from './detail.js'
+import { packGeometry, restoreGeometry } from './motionGeometry.js'
 
 // Garage geometry is baked into the vehicle frame, in metres. Give each
 // rigid body a local pivot, then batch its fasteners, metals and trim into
@@ -20,7 +21,7 @@ function pivot(parent, name, x = 0, y = 0, z = 0) {
   return group
 }
 
-function batchParts() {
+function batchParts(root, prepared, capture) {
   const batches = new Map()
   const material = new T.MeshStandardMaterial({ vertexColors: true, metalness: 0.42, roughness: 0.34 })
   function add(body, geometry, color) {
@@ -35,17 +36,28 @@ function batchParts() {
     if (!batches.has(body)) batches.set(body, [])
     batches.get(body).push(geometry)
   }
+  function attach(body, geometry) {
+    const mesh = new T.Mesh(geometry, material)
+    mesh.name = body.name + ' assembly'
+    body.add(mesh)
+  }
   function finish() {
+    if (prepared) {
+      // Each rigid body has a unique name, even the individual pistons.
+      for (const [name, data] of Object.entries(prepared.batches)) {
+        attach(root.getObjectByName(name), restoreGeometry(data))
+      }
+      return
+    }
     for (const [body, parts] of batches) {
       const p = body.getWorldPosition(new T.Vector3())
       const geometry = mergeGeometries(parts).translate(-p.x, -p.y, -p.z)
-      const mesh = new T.Mesh(geometry, material)
-      mesh.name = body.name + ' assembly'
-      body.add(mesh)
+      if (capture) capture.batches[body.name] = packGeometry(geometry)
+      attach(body, geometry)
     }
     batches.clear()
   }
-  return { add, finish }
+  return { add: prepared ? null : add, finish }
 }
 
 // The last crank journal ends at Z=73 mm. Expose the drive connection in
@@ -56,6 +68,16 @@ function inputShaft(root, plate, add) {
   const shaft = pivot(root, 'Input shaft', crankX, crankY, 0.183)
   const exposed = pivot(shaft, 'Exposed splines')
   const seated = pivot(shaft, 'Seated splines')
+  if (add) buildInputShaft(shaft, exposed, seated, plate, add)
+  return (view, crank, engineVisible) => {
+    shaft.visible = engineVisible || view === 'shaft'
+    shaft.rotation.z = crank
+    exposed.visible = view === 'shaft'
+    seated.visible = !exposed.visible
+  }
+}
+
+function buildInputShaft(shaft, exposed, seated, plate, add) {
   const steel = 0x636f7b, bright = 0xd9e1e6, bronze = 0xeea13c, dark = 0x263240
   function turned(body, color, from, to, radius, end = radius) {
     const g = new T.CylinderGeometry(end, radius, to - from, 40).rotateX(PI / 2)
@@ -92,15 +114,9 @@ function inputShaft(root, plate, add) {
   turned(plate, steel, 0.106, 0.12, 0.032)
   turned(plate, bronze, 0.108, 0.111, 0.033)
   bolts(plate, 0.042, 0.117, 0.005)
-  return (view, crank, engineVisible) => {
-    shaft.visible = engineVisible || view === 'shaft'
-    shaft.rotation.z = crank
-    exposed.visible = view === 'shaft'
-    seated.visible = !exposed.visible
-  }
 }
 
-function engineRig(engine, crank) {
+function engineRig(engine, crank, prepared, capture) {
   const sump = pivot(engine, 'Sump')
   const cams = [-1, 1].map(s => pivot(engine, s < 0 ? 'Intake cam' : 'Exhaust cam', crankX + s * 0.054, 0.882))
   const cylinders = [0, 3, 1, 2].map((firingSlot, i) => {
@@ -116,18 +132,27 @@ function engineRig(engine, crank) {
     return { offset, piston, rod, valves }
   })
   // Rollers arrive in arc-length order along the original chain guides.
-  const track = []
+  const track = prepared ? prepared.track.map(p => new T.Vector3().fromArray(p)) : []
   let rollers
   const matrix = new T.Matrix4()
+  function chain(geometry) {
+    rollers = new T.InstancedMesh(geometry, new T.MeshStandardMaterial({
+      color: 0xc3cbd2, metalness: 0.56, roughness: 0.35,
+    }), 104)
+    rollers.name = 'Timing chain'
+    engine.add(rollers)
+  }
+  if (prepared) chain(restoreGeometry(prepared.roller))
   function body(name, p, geometry) {
     if (name === 'Timing chain roller') {
       if (!rollers) {
-        rollers = new T.InstancedMesh(geometry.center(), new T.MeshStandardMaterial({
-          color: 0xc3cbd2, metalness: 0.56, roughness: 0.35,
-        }), 104)
-        rollers.name = 'Timing chain'
-        engine.add(rollers)
+        chain(geometry.center())
+        if (capture) {
+          capture.roller = packGeometry(geometry)
+          capture.track = []
+        }
       }
+      if (capture) capture.track.push(p.toArray())
       track.push(p.clone())
       return
     }
@@ -175,9 +200,9 @@ function engineRig(engine, crank) {
 
 // Color the actual fixed copper turns to trace the rotating field. The
 // magnets and screws turn with the rotor, the coils never move with it.
-function windingField(motor) {
+function windingField(motor, prepared, capture) {
   const group = pivot(motor, 'MG2 coils')
-  const turns = []
+  const turns = prepared ? prepared.turns.map(turn => ({ ...turn, base: new T.Color().fromArray(turn.base) })) : []
   const highlight = new T.Color()
   let start = 0, active = false
   function register(geometry, color) {
@@ -185,7 +210,9 @@ function windingField(motor) {
     const p = geometry.boundingBox.getCenter(new T.Vector3())
     const angle = Math.atan2(p.y - crankY, p.x - motorX)
     const end = start + geometry.attributes.position.count
-    turns.push({ start, end, angle, base: new T.Color(color) })
+    const base = new T.Color(color)
+    turns.push({ start, end, angle, base })
+    if (capture) capture.turns.push({ start, end, angle, base: base.toArray() })
     start = end
     return group
   }
@@ -205,7 +232,7 @@ function windingField(motor) {
   return { register, update }
 }
 
-function frontDrive(split, transmission, mg1, mg2, add) {
+function frontDrive(split, transmission, mg1, mg2, add, prepared, capture) {
   const carrier = pivot(split, 'Planet carrier', crankX, crankY)
   const plate = pivot(carrier, 'Carrier plate')
   const shaftPose = inputShaft(split.parent, plate, add)
@@ -217,7 +244,7 @@ function frontDrive(split, transmission, mg1, mg2, add) {
   })
   const generator = pivot(mg1, 'MG1 rotor', crankX, crankY)
   const traction = pivot(mg2, 'MG2 rotor', motorX, crankY)
-  const field = windingField(mg2)
+  const field = windingField(mg2, prepared, capture)
   const output = pivot(transmission, 'Traction pinion', motorX, crankY)
   // Both pitch circles must meet the same countershaft.
   const primary = 102 * 0.00166, secondary = 65 * 0.00166
@@ -316,17 +343,21 @@ function rearDrive(rear) {
   return { body, update }
 }
 
-function electricalRig(pack, inverter) {
+function electricalRig(pack, inverter, prepared, capture) {
   const blower = pivot(pack, 'Battery fan', 0.693, 0.5, -0.546)
   const cells = pivot(pack, 'Cell banks')
   const bus = pivot(cells, 'Busbars')
   const layers = new Map()
+  if (prepared) for (const [lift, name] of prepared.layers) layers.set(lift, pivot(inverter, name))
   function body(id, name, move) {
     if (id === 'inverter') {
       // Use the authored separation of the capacitor, cooling, switching
       // and control layers. All the contacts stay attached to their boards.
       const lift = move[1]
-      if (!layers.has(lift)) layers.set(lift, pivot(inverter, name))
+      if (!layers.has(lift)) {
+        layers.set(lift, pivot(inverter, name))
+        if (capture) capture.layers.push([lift, name])
+      }
       return layers.get(lift)
     }
     if (/^(Pack lid|Lid |Upper mounting|Case |Pressed cover|Electrical hazard|High voltage|Pack data|Data plate|Terminal shield|Blower cover|Cooling louvre)/.test(name))
@@ -376,7 +407,7 @@ function flowTracer(parent, path, rear) {
   }
 }
 
-export function createPowertrain() {
+export function createPowertrain(prepared, capture) {
   const root = new T.Group()
   root.name = 'Powertrain'
   const engine = pivot(root, 'Engine')
@@ -386,12 +417,12 @@ export function createPowertrain() {
   const mg1 = pivot(root, 'MG1'), mg2 = pivot(root, 'MG2')
   const pack = pivot(root, 'Battery'), inverter = pivot(root, 'Inverter')
   const rear = pivot(root, 'Rear drive'), cables = pivot(root, 'Cables')
-  const { add, finish } = batchParts()
-  const details = createPowertrainDetails({ pack, inverter, transmission, add })
-  const combustion = engineRig(engine, crankshaft)
-  const front = frontDrive(split, transmission, mg1, mg2, add)
+  const { add, finish } = batchParts(root, prepared, capture)
+  const details = createPowertrainDetails({ pack, inverter, transmission, add, prepared, capture })
+  const combustion = engineRig(engine, crankshaft, prepared, capture)
+  const front = frontDrive(split, transmission, mg1, mg2, add, prepared, capture)
   const axle = rearDrive(rear)
-  const electrical = electricalRig(pack, inverter)
+  const electrical = electricalRig(pack, inverter, prepared, capture)
   const pulses = []
   const center = new T.Vector3()
   function register(id, name, geometry, color, move) {
@@ -403,19 +434,28 @@ export function createPowertrain() {
     } else if (id === 'inverter' || id === 'battery') {
       body = electrical.body(id, name, move)
     } else if (id === 'cables') {
-      if (name === 'Rear motor harness' || (name === 'Battery DC lead' && !pulses.length))
-        pulses.push(flowTracer(cables, geometry.parameters.path, name === 'Rear motor harness'))
+      if (name === 'Rear motor harness' || (name === 'Battery DC lead' && !pulses.length)) {
+        const rear = name === 'Rear motor harness'
+        const path = geometry.parameters.path
+        if (capture) capture.pulses.push({ path: path.toJSON(), rear })
+        pulses.push(flowTracer(cables, path, rear))
+      }
       body = cables
     } else if (id === 'transaxle' && name.startsWith('Oil pump')) body = details.oilPump(name)
     else body = front.body(id, name, geometry, color)
     add(body, geometry, name === 'Planet carrier' ? 0x485461 : color)
   }
-  addEngineInternals(register)
-  addHybrid(register)
-  // The HV inlet normally belongs to the exterior engine-bay cover. Bridge
-  // the gap to the loom when that cover is removed in the hybrid cutaway.
-  add(cables, new T.BoxGeometry(0.085, 0.053, 0.12).translate(-1.38, 0.774, 0.249), 0xff7217)
-  add(cables, new T.BoxGeometry(0.021, 0.065, 0.137).translate(-1.411, 0.774, 0.249), 0x353f4c)
+  if (prepared) {
+    for (const { path, rear } of prepared.pulses)
+      pulses.push(flowTracer(cables, new T.CatmullRomCurve3().fromJSON(path), rear))
+  } else {
+    addEngineInternals(register)
+    addHybrid(register)
+    // The HV inlet normally belongs to the exterior engine-bay cover. Bridge
+    // the gap to the loom when that cover is removed in the hybrid cutaway.
+    add(cables, new T.BoxGeometry(0.085, 0.053, 0.12).translate(-1.38, 0.774, 0.249), 0xff7217)
+    add(cables, new T.BoxGeometry(0.021, 0.065, 0.137).translate(-1.411, 0.774, 0.249), 0x353f4c)
+  }
   finish()
 
   function update(view, seconds, spread = 0) {

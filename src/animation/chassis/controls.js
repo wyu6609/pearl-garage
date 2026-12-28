@@ -1,10 +1,10 @@
 import * as T from 'three'
-import { parts, steel, bright, cast, rubber, copper, brass } from './parts.js'
+import { steel, bright, cast, rubber, copper, brass } from './parts.js'
 
 // Pearl Unreal's Accelerator.mjs hard points. The bent rod is a rigid lever.
 // Its follower slides in a guide behind the tread, whose axis changes with
 // pedal angle. Intersect that guide with the lever's fixed-radius circle.
-export function accelerator(parent) {
+export function accelerator(parent, parts) {
   const heel = [-650, 454, 266],
     pivot = [-828, 716, 266]
   const fixed = parts(parent, 'Pedal bracket')
@@ -82,7 +82,7 @@ export function accelerator(parent) {
 
 // Cutaway through the booster and ABS actuator. The two copper pulses follow
 // the master circuits to the valve block when the brake pedal is pressed.
-export function hydraulics(parent) {
+export function hydraulics(parent, parts) {
   const fixed = parts(parent, 'Brake booster')
   const pedal = parts(parent, 'Brake pedal', [-812, 770, 423])
   const rod = parts(parent, 'Master pistons')
@@ -115,8 +115,9 @@ export function hydraulics(parent) {
   fixed.box(brass, [-1096, 803, 462], [66, 14, 3], 1)
   fixed.rod(rubber, [-1130, 839, 423], [-1130, 867, 423], 28)
   fixed.rod(steel, [-1179, 698, 423], [-1166, 698, 423], 22, 8)
-  for (const a of [-1175, -1150, -1092, -1027, -998]) {
-    fixed.add(steel, new T.TorusGeometry(29, 4, 8, 30).rotateY(Math.PI / 2).translate(a, 698, 423))
+  if (!fixed.ready) {
+    for (const a of [-1175, -1150, -1092, -1027, -998])
+      fixed.add(steel, new T.TorusGeometry(29, 4, 8, 30).rotateY(Math.PI / 2).translate(a, 698, 423))
   }
   for (const x of [-1005, -1084]) {
     rod.rod(bright, [x - 23, 698, 423], [x + 23, 698, 423], 14)

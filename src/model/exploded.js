@@ -1,29 +1,23 @@
 import * as T from 'three'
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { indexGeometry } from './indexedParts.js'
+import { mergeAttributes } from 'three/addons/utils/BufferGeometryUtils.js'
+import { mechanicalBatches, prepareMotionBounds, wheelSections } from './mechanics.js'
+import { bodySources, cachedBody } from './bodyCache.js'
 import { finishBuild } from '../viewerLoading.js'
 import { brakeMotion } from '../pearlWheels.js'
 import { headlampMotion } from './headlamps.js'
 import { trekComponents } from './trek.js'
 import { boxModel } from '../roofKit.js'
-import { addEngineInternals } from './engineInternals.js'
-import { addEngineSystems } from './engineSystems.js'
-import { addHybridAncillaries } from './hybridAncillaries.js'
-import { addBodyHarness } from './bodyHarness.js'
-import { addEngineHarness } from './engineHarness.js'
-import { addDriverAssist } from './driverAssist.js'
-import { addHybrid } from './hybridLayout.js'
 import { backrestFold } from './seats.js'
-import { addChassisParts, chassisMotion } from './chassis.js'
-import { addSideDoorParts, sideDoorMotion } from './sideDoorParts.js'
-import { addLiftgateParts, liftgateMotion } from './liftgate.js'
-import { addFrontBumperParts, frontBumperMotion } from './frontBumper.js'
-import { addRearBumperParts, rearBumperMotion } from './rearBumper.js'
+import { chassisMotion } from './chassis.js'
+import { sideDoorMotion } from './sideDoorParts.js'
+import { liftgateMotion } from './liftgate.js'
+import { frontBumperMotion } from './frontBumper.js'
+import { rearBumperMotion } from './rearBumper.js'
 import { hitchMotion } from './curtHitch.js'
 import { forEachTrailerPart, spreadTrailer, trailerPart, towSections } from './trailerInspection.js'
-import { addRoofFasteners } from './roofFasteners.js'
-import { addSpareBay, cargoPose, cargoSections } from './spareBay.js'
-import { addUnderpinnings } from './underpinnings.js'
+import { cargoPose, cargoSections } from './spareBay.js'
+
+export { prepareMechanics } from './mechanics.js'
 
 // The garage batches by finish. Inspection keeps those batches, with one
 // translation vector per vertex. Every triangle in a part moves rigidly.
@@ -32,7 +26,6 @@ const transmission = ['transaxle', 'powerSplit', 'MG1', 'MG2']
 const roofAssembly = ['roofSkin', 'moonroof', 'roofRailLeft', 'roofRailRight']
 const sportAero = ['sportFront', 'sportSides', 'sportRear']
 const sportSections = [...sportAero, 'sportWheels']
-const wheelSections = new Set(['wheels', 'trailWheels', 'sportWheels'])
 const trailRoof = ['trailRoof', 'trailLights']
 const trailFront = ['trailGrille', 'trailGuard']
 const trailTent = [...trailRoof, 'tentkit']
@@ -226,119 +219,17 @@ function wheelMotion(source, z) {
 }
 
 const vec = () => new T.Vector3()
+const identity = new T.Matrix4()
 function measure(position, first, last, transform) {
-  const bounds = new T.Box3(),
-    point = vec()
-  for (let i = first; i < last; i++) bounds.expandByPoint(point.fromBufferAttribute(position, i))
-  return transform ? bounds.applyMatrix4(transform) : bounds
-}
-
-// Pack the newly modeled mechanical internals in a few indexed draws.
-// Each range retains its source name for hit testing, including small fixings.
-function* mechanicalBatches(output, paintTint, guard, animated) {
-  const buckets = new Map()
-  const tint = new T.Color()
-  function add(section, name, g, color, move, metalness = 0.45, roughness = 0.4, painted = false) {
-    const key = [section, metalness, roughness, painted].join('/')
-    if (!buckets.has(key)) buckets.set(key, { section, metalness, roughness, painted, items: [] })
-    // These untextured parts are generated solely for inspection. Keep
-    // sharp edges by comparing normals as well as positions, within one
-    // part only. Drop temporary UVs before queuing thousands of pieces.
-    g.deleteAttribute('uv')
-    if (!g.attributes.normal) g.computeVertexNormals()
-    if (!g.index) indexGeometry(g)
-    buckets.get(key).items.push({ name, g, color, move })
+  const bounds = new T.Box3()
+  const point = vec()
+  if (position.array instanceof Float32Array && !position.isInterleavedBufferAttribute &&
+      !position.normalized && position.itemSize === 3) {
+    for (let i = first * 3; i < last * 3; i += 3) bounds.expandByPoint(point.fromArray(position.array, i))
+  } else {
+    for (let i = first; i < last; i++) bounds.expandByPoint(point.fromBufferAttribute(position, i))
   }
-  addEngineSystems(add)
-  yield 'hybrid'
-  if (!animated) {
-    addEngineInternals(add)
-    addHybrid(add)
-  }
-  addHybridAncillaries(add)
-  yield 'chassis'
-  addUnderpinnings(add, guard)
-  addChassisParts(add)
-  addSpareBay(add)
-  addRoofFasteners(add)
-  yield 'wiring'
-  // Insulated runs live behind the trim. Uncover them only in the wiring
-  // diagrams, with the headliner branch separated from the floor looms.
-  addBodyHarness(
-    add,
-    (_, ...item) => add('distribution', ...item),
-    (_, name, g, color, move, ...finish) =>
-      add('roofWiring', name, g, color, [-0.07, 1.67, 0.035], ...finish),
-  )
-  addEngineHarness(add)
-  const sensors = { wiring: 'forwardCamera', liftgate: 'backupCamera', frontBumper: 'frontRadar' }
-  addDriverAssist((section, name, g, color, move, ...finish) => {
-    const id = section === 'rearBumper' ? (move[2] > 0 ? 'leftRadar' : 'rightRadar') : sensors[section]
-    add(id, name, g, color, move, ...finish)
-  })
-  yield 'doors'
-  addSideDoorParts(add)
-  addLiftgateParts(add)
-  addFrontBumperParts(add)
-  addRearBumperParts(add)
-  yield 'grouping'
-  for (const { section, metalness, roughness, painted, items } of buckets.values()) {
-    let count = 0,
-      indices = 0
-    for (const { g } of items) {
-      count += g.attributes.position.count
-      indices += g.index?.count ?? g.attributes.position.count
-    }
-    const g = new T.BufferGeometry()
-    // Positions and displacements retain their original float precision.
-    // Normalized shorts halve normal/color storage without changing edges.
-    const xyz = new Float32Array(count * 3),
-      normals = new Int16Array(count * 3),
-      rgb = new Uint16Array(count * 3)
-    const index = count > 65535 ? new Uint32Array(indices) : new Uint16Array(indices)
-    let n = 0,
-      k = 0
-    const pieces = []
-    for (const { g: part, name, color, move } of items) {
-      const position = part.attributes.position
-      xyz.set(position.array, n * 3)
-      const source = part.attributes.normal.array
-      tint.set(color)
-      const red = Math.round(tint.r * 65535)
-      const green = Math.round(tint.g * 65535)
-      const blue = Math.round(tint.b * 65535)
-      for (let j = 0, dest = n * 3; j < source.length; j += 3, dest += 3) {
-        normals[dest] = Math.round(source[j] * 32767)
-        normals[dest + 1] = Math.round(source[j + 1] * 32767)
-        normals[dest + 2] = Math.round(source[j + 2] * 32767)
-        rgb[dest] = red
-        rgb[dest + 1] = green
-        rgb[dest + 2] = blue
-      }
-      const size = part.index?.count ?? position.count
-      const indexStart = k
-      for (let i = 0; i < size; i++) index[k++] = n + (part.index ? part.index.getX(i) : i)
-      pieces.push({
-        name,
-        first: n,
-        end: n + position.count,
-        indexStart,
-        until: k,
-        offset: move,
-        bounds: measure(position, 0, position.count),
-      })
-      n += position.count
-      part.dispose()
-    }
-    items.length = 0
-    g.setAttribute('position', new T.BufferAttribute(xyz, 3))
-    g.setAttribute('normal', new T.BufferAttribute(normals, 3, true))
-    g.setAttribute('color', new T.BufferAttribute(rgb, 3, true))
-    g.setIndex(new T.BufferAttribute(index, 1))
-    const material = new T.MeshStandardMaterial({ metalness, roughness, vertexColors: true, side: T.DoubleSide })
-    if (painted && paintTint) material.color = paintTint
-    output(section, g, material, pieces)
-  }
+  return transform && !transform.equals(identity) ? bounds.applyMatrix4(transform) : bounds
 }
 
 // First detach the tongue from the receiver, then lift the mast, fork
@@ -365,11 +256,13 @@ function bikeMotion(station, assembly, transform) {
   return layer(station, name, ...delta.add(stations[station]).toArray())
 }
 
-function copyAssembly(source, kind, output, fitment = null) {
-  source.updateWorldMatrix(true, false)
+function copyAssembly(source, kind, output, fitment = null, transform = null) {
   // Mechanical internals are built in body coordinates. Express the
   // wheels and tow rig in that frame without moving the parked geometry.
-  const transform = source.matrixWorld.clone()
+  if (!transform) {
+    source.updateWorldMatrix(true, false)
+    transform = source.matrixWorld.clone()
+  }
   if (kind === 'wheel' || kind === 'trailer') transform.elements[13] -= fitment?.lift ?? 0
   const g = source.geometry,
     position = g.attributes.position
@@ -479,7 +372,7 @@ function copyAssembly(source, kind, output, fitment = null) {
 // Park keeps doors and hinged sections independent. In inspection their
 // hinge transforms are fixed. Combine compatible opaque finishes while
 // retaining each range's face and vertex address.
-function copyBody(parts, equipment, output, trail) {
+function* buildPanels(sources, output, trail) {
   const batches = new Map()
   function emit(section, g, material, pieces, pose) {
     // Only Park's indexed body and mapped inserts use this shortcut.
@@ -489,6 +382,21 @@ function copyBody(parts, equipment, output, trail) {
     const rigid = (g.userData.indexedSource || !!material.map) &&
       !material.transparent && !material.transmission && !material.isShaderMaterial &&
       pieces.every(p => p.offset[0] === offset[0] && p.offset[1] === offset[1] && p.offset[2] === offset[2])
+    // In body coordinates the part boxes already enclose every vertex.
+    // Include the other endpoint of each linear morph for frustum culling.
+    // Keep Three's original sphere for transparent depth sorting.
+    if (pose.equals(identity) && !material.transparent && !material.transmission) {
+      const box = new T.Box3(), end = new T.Box3(), delta = vec()
+      for (const p of pieces) {
+        box.union(p.bounds)
+        if (!rigid) {
+          // Morph deltas are rounded to Float32 before upload.
+          delta.set(Math.fround(p.offset[0]), Math.fround(p.offset[1]), Math.fround(p.offset[2]))
+          box.union(end.copy(p.bounds).translate(delta))
+        }
+      }
+      g.boundingSphere = box.getBoundingSphere(new T.Sphere())
+    }
     output(section, g, material, pieces, pose, rigid)
   }
   function collect(section, g, material, pieces, pose) {
@@ -506,23 +414,34 @@ function copyBody(parts, equipment, output, trail) {
     batch.geometries.push(g)
     batch.ranges.push(pieces)
   }
-  for (const unit of parts) {
-    const kind = unit.name === 'engine-bay' ? 'bay' : (unit.userData.panel ?? unit.userData.assembly)
-    unit.traverseVisible((mesh) => {
-      if (mesh.isMesh && !equipment.has(mesh)) copyAssembly(mesh, kind, collect, trail)
-    })
+  for (const { mesh, kind, pose } of sources) {
+    copyAssembly(mesh, kind, collect, trail, pose)
+    yield
   }
   for (const { section, material, pose, geometries, ranges } of batches.values()) {
     if (geometries.length === 1) {
       emit(section, geometries[0], material, ranges[0], pose)
       continue
     }
-    const merged = mergeGeometries(geometries)
+    const merged = new T.BufferGeometry()
+    for (const name of Object.keys(geometries[0].attributes))
+      merged.setAttribute(name, mergeAttributes(geometries.map(g => g.attributes[name])))
+    // Each batch already has a homogeneous layout. Write the merged index
+    // directly to its final typed buffer, avoiding a second large JS array.
+    if (geometries[0].index) {
+      const Index = merged.attributes.position.count > 65535 ? Uint32Array : Uint16Array
+      const length = geometries.reduce((total, g) => total + g.index.count, 0)
+      merged.setIndex(new T.BufferAttribute(new Index(length), 1))
+    }
     merged.userData.indexedSource = geometries.every(g => g.userData.indexedSource)
     const pieces = []
     let vertex = 0, index = 0
     for (let i = 0; i < geometries.length; i++) {
       const g = geometries[i]
+      if (g.index) {
+        const from = g.index.array, to = merged.index.array
+        for (let j = 0; j < from.length; j++) to[index + j] = vertex + from[j]
+      }
       for (const p of ranges[i]) {
         p.first += vertex
         p.end += vertex
@@ -535,14 +454,32 @@ function copyBody(parts, equipment, output, trail) {
       g.dispose()
     }
     emit(section, merged, material, pieces, pose)
+    yield
   }
+}
+
+function* copyBody(parts, equipment, output, trail, cache, trimSources) {
+  const sources = bodySources(parts, equipment, trimSources)
+  // A stock car with the optional spoiler hidden also has a fitment.
+  // Only Sport changes panel motions. Accessory meshes stay out of cache.
+  if (!cache || trail?.sport || trail?.inspectionRoots?.length || equipment.size) {
+    cache?.clear()
+    return yield* buildPanels(sources, output, trail)
+  }
+  yield* cachedBody(sources, cache, output, buildPanels)
+}
+
+// The garage drives this generator in short idle slices. A cancelled warm-up
+// leaves only complete finishes for the next inspection to consume.
+export function* warmBody(parts, cache, trimSources = []) {
+  yield* copyBody(parts, new Set(), null, null, cache, trimSources)
 }
 
 export function makeExploded(...args) {
   return finishBuild(assembleExploded(...args))
 }
 
-export function* assembleExploded(parts, wheels, trail = null, trailerRoots = null, paintTint = null, tentRoots = [], { animated = false } = {}) {
+export function* assembleExploded(parts, wheels, trail = null, trailerRoots = null, paintTint = null, tentRoots = [], { animated = false, prepared, bodyCache } = {}) {
   const root = new T.Group(),
     batches = [],
     visible = [],
@@ -553,24 +490,7 @@ export function* assembleExploded(parts, wheels, trail = null, trailerRoots = nu
   const point = vec(),
     direction = vec()
   function output(section, g, mat, pieces, transform, rigidBody = false) {
-    // Translating the mesh avoids a float morph texture when every
-    // vertex follows the same path. Keep wheel stacks independently pickable.
-    const rigid = rigidBody || (pieces.length === 1 &&
-      (wheelSections.has(section) || section === 'brakes' || section === 'strut'))
-    if (!rigid) {
-      const deltas = new Float32Array(g.attributes.position.count * 3)
-      const inverse = transform ? new T.Matrix3().setFromMatrix4(transform).invert() : null
-      for (const piece of pieces) {
-        direction.fromArray(piece.offset)
-        if (inverse) direction.applyMatrix3(inverse)
-        for (let i = piece.first; i < piece.end; i++) direction.toArray(deltas, i * 3)
-      }
-      g.morphTargetsRelative = true
-      g.morphAttributes.position = [new T.BufferAttribute(deltas, 3)]
-    }
-    // Relative morph bounds contain both endpoints of every linear
-    // trajectory. Matrix changes, including the cargo deck, apply outside.
-    g.computeBoundingSphere()
+    const rigid = prepareMotionBounds(section, g, pieces, transform, rigidBody)
     // Keep smoked lenses legible under the inspection lights even when
     // entering the viewer with the car switched off or reversing.
     if (section === 'rearLampLeft' || section === 'rearLampRight') {
@@ -604,7 +524,7 @@ export function* assembleExploded(parts, wheels, trail = null, trailerRoots = nu
     yield* mechanicalBatches((section, geometry, material, pieces) => {
       ownedMaterials.add(material)
       output(section, geometry, material, pieces)
-    }, paintTint, trail?.guard, animated)
+    }, paintTint, trail?.guard, animated, prepared)
     yield 'panels'
     // Some accessories travel with a hinged body panel. Collect them once
     // and keep their hardware and light effects out of the painted shell.
@@ -614,7 +534,7 @@ export function* assembleExploded(parts, wheels, trail = null, trailerRoots = nu
         if (mesh.isMesh) equipment.add(mesh)
       })
     }
-    copyBody(parts, equipment, output, trail)
+    finishBuild(copyBody(parts, equipment, output, trail, bodyCache))
     yield 'equipment'
     wheels.traverseVisible((mesh) => {
       if (mesh.isMesh && !mesh.userData.rearSuspension) copyAssembly(mesh, 'wheel', output, trail)

@@ -35,13 +35,25 @@ export function loadingProgress(stage, inspecting, direct) {
   return { detail, percent, recent }
 }
 
+// Prepared groups can be cheap enough to attach several in one frame.
+// Always give the browser a chance to paint after a costly group.
+export function advanceBuild(steps, budget = 0) {
+  if (!budget) return steps.next()
+  const end = performance.now() + budget
+  let step
+  do {
+    step = steps.next()
+  } while (!step.done && performance.now() < end)
+  return step
+}
+
 // Let the browser paint each milestone before tackling the next group of parts.
 // Closing the view also runs the generator's finally block for a partial build.
-export function runStartup(steps, report, complete, fail) {
+export function runStartup(steps, report, complete, fail, budget = 0) {
   let frame
   function advance() {
     try {
-      const { value, done } = steps.next()
+      const { value, done } = advanceBuild(steps, budget)
       if (done) {
         complete(value)
         return

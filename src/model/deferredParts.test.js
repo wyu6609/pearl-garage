@@ -75,6 +75,58 @@ test('the deferred engine retains its rig, paint and exact part boundaries after
   assert.deepEqual(ensureEngine().children.map((mesh) => mesh.id), ids)
 })
 
+test('idle engine preparation commits the indexed bay once, preserving paint and part order', () => {
+  const { body, bay, ensureEngine } = engineRig(true)
+  const reference = engineRig().bay
+  indexParts(reference)
+  const paint = makeBodyPaint(body, () => {})
+  const steps = ensureEngine.warm(indexParts)
+  assert.equal(steps.next().done, false)
+  paint.setPaint('#2468ad')
+  body.rotation.y = 0.62
+  body.updateMatrixWorld(true)
+  let slices = 0
+  for (const _ of steps) {
+    assert.equal(bay.children.length, 0)
+    slices++
+  }
+  assert.ok(slices > reference.children.length)
+  assert.equal(bay.children.length, reference.children.length)
+  for (const [i, mesh] of bay.children.entries()) {
+    const expected = reference.children[i].geometry
+    assert.deepEqual(mesh.geometry.userData.pieces, expected.userData.pieces)
+    assert.deepEqual(mesh.geometry.index?.array, expected.index?.array)
+    for (const key of Object.keys(expected.attributes))
+      assert.deepEqual(mesh.geometry.attributes[key].array, expected.attributes[key].array)
+  }
+  const finish = bay.children.find(mesh => mesh.material.name === 'pearl-paint').material
+  assert.equal(finish.color.getHex(), 0x2468ad)
+  assert.equal(ensureEngine.warm(indexParts).next().done, true)
+  assert.equal(ensureEngine(), bay)
+})
+
+test('canceling idle engine work leaves no partial bay and a hood click can finish a retry', () => {
+  const { bay, ensureEngine } = engineRig(true)
+  const seen = []
+  const prepare = () => ensureEngine.warm(group => {
+    indexParts(group)
+    seen.push(...group.children)
+  })
+  const canceled = prepare()
+  while (!seen.length) assert.equal(canceled.next().done, false)
+  canceled.return()
+  assert.equal(bay.children.length, 0)
+  seen.length = 0
+  const retry = prepare()
+  while (!seen.length) assert.equal(retry.next().done, false)
+  assert.equal(bay.children.length, 0)
+  assert.equal(ensureEngine(), bay)
+  assert.equal(retry.next().done, true)
+  assert.ok(seen.length > 1)
+  assert.equal(bay.children.length, seen.length)
+  seen.forEach((mesh, i) => assert.equal(bay.children[i], mesh))
+})
+
 function driverRig(deferDriver) {
   const body = new Group()
   const wheel = new Group()

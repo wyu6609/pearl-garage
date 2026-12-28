@@ -4,6 +4,14 @@ In Park, open **Controls > Graphics**. **Auto** follows the recommended tier. Ch
 
 **Frame stats** toggles the overlay for this viewer. Direct links to [the garage](https://wyu6609.github.io/pearl-garage/?debug=1) and [the exploded model](https://wyu6609.github.io/pearl-garage/explodedview/?debug=1) also accept `?debug=1`. The overlay reports average milliseconds between frames, FPS, active tier, DPR, calls, triangles and resource counts. Calls include mirror and road passes. **Idle** means the viewer stopped requesting frames.
 
+## Opening Exploded View and Animation
+
+Park draws the car first. Once it is interactive and the tab is visible, a worker prepares the common mechanical parts. The garage starts this work during idle time after a 250 ms grace period. Audio still waits for the selected animation. A direct link keeps a single progress bar while the car and requested view load. Inside the garage the existing indicator stays hidden for transitions under 250 ms.
+
+- High-tier desktops prepare the mechanical internals and moving rigs, then reuse the animation rigs across visits. The engine bay and stock body panels are built in small idle slices. The cache checks the current geometry and panel poses, so paint, accessory and equipment changes continue to work.
+- Eligible phones and Medium desktops retain only the shared mechanical buffers, about 16 MiB. Low-tier devices, offline browsers, Data Saver and slow connections skip speculative loading.
+- A disabled or stalled worker falls back to the same foreground builders. Leaving the garage, changing the graphics tier or losing the WebGL context releases prepared resources.
+
 ## Park orbit
 
 Auto prioritizes Low for devices reporting up to 4 GB of memory or a maximum texture dimension of 4096 or less. Four or fewer logical cores also suggest Low, except on iPhones with no memory reading. A core count alone can be misleading there. High-density phones with sufficient texture support can qualify for High. These are estimates of device capability. The viewer does not identify an exact phone model.
@@ -54,7 +62,7 @@ For a separate auto-spin check, I enabled rotation on the same software renderer
 - The standard DPR ceiling is 1.5 on mobile and 2 on desktop, with the manual High exception in Park described above. Each mode maintains its own timing history. A settled view returns to its pixel budget. High-DPR phones run without MSAA.
 - Low and Medium reduce the resolution of secondary cameras, rain and exhaust counts, and distant detail. Close cargo views restore the detailed animals. The model keeps the original mechanical part positions, seams and face order. The stock overview uses indexed geometry and instanced wheels. Hinged details regain independent draws when panels move.
 - Pearl uses painted contact shadows and environment lighting. The renderer allocates no shadow maps. Inspection keeps the original camera framing and uses rigid transforms when all vertices travel together. Parts with independent motion retain per-vertex displacements.
-- The garage defers inspection, Free Drive and road scene modules until requested. Auto Drive prepares approaching districts, then drops resources that no active district uses. Each teardown protects shared attributes, materials and textures. WebGL recovery rebuilds the lighting and mirror captures.
+- The garage defers Free Drive and road scene modules until requested. Auto Drive prepares approaching districts, then drops resources that no active district uses. Each teardown protects shared attributes, materials and textures. WebGL recovery rebuilds the lighting and mirror captures.
 
 ## Regression checks
 

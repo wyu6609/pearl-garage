@@ -1,10 +1,10 @@
 import * as T from 'three'
 import { addUnderpinnings } from '../../model/underpinnings.js'
-import { parts, group, V, up, steel, bright, cast, rubber, blue } from './parts.js'
+import { group, V, up, steel, bright, cast, rubber, blue } from './parts.js'
 
 // Local Y follows the shock axis. Its upper mount is fixed to the body and
 // the lower tube telescopes over the rod as the knuckle rises.
-function spring(parent, top, bottom, front, shockOnly = false) {
+function spring(parts, parent, top, bottom, front, shockOnly = false) {
   const mount = group(parent, 'Suspension mount', top)
   const axis = V(top).sub(V(bottom))
   const length = axis.length()
@@ -69,7 +69,7 @@ function spring(parent, top, bottom, front, shockOnly = false) {
   }
 }
 
-function corner(parent, front, s) {
+function corner(parts, parent, front, s) {
   const x = front ? -1345 : 1345
   const carrier = parts(parent, 'Wheel carrier', [x, 364, s * 685])
   const shaft = parts(parent, 'CV axle', [x, 364, s * 343])
@@ -78,9 +78,9 @@ function corner(parent, front, s) {
   const upper = !front && parts(parent, 'Upper control arm', [1403, 490, s * 332])
   const trailing = !front && parts(parent, 'Trailing arm', [920, 320, s * 614])
   const coil = front
-    ? spring(parent, [-1303, 803, 557 * s], [-1345, 424, 639 * s], true)
-    : spring(parent, [1490, 582, 493 * s], [1490, 317, 493 * s], false)
-  const damper = !front && spring(parent, [1525, 764, 596 * s], [1487, 339, 621 * s], false, true)
+    ? spring(parts, parent, [-1303, 803, 557 * s], [-1345, 424, 639 * s], true)
+    : spring(parts, parent, [1490, 582, 493 * s], [1490, 317, 493 * s], false)
+  const damper = !front && spring(parts, parent, [1525, 764, 596 * s], [1487, 339, 621 * s], false, true)
   if (!front) {
     arm.box(cast, [1490, 282, s * 493], [153, 22, 152], 10)
     carrier.rod(steel, [1382, 352, 673 * s], [1487, 339, 621 * s], 23)
@@ -117,12 +117,12 @@ function corner(parent, front, s) {
   }
 }
 
-export function suspension(front, rear) {
+export function suspension(front, rear, parts) {
   const frames = [parts(front, 'Front cradle'), parts(rear, 'Rear cradle')]
-  const ends = [front, rear].map((parent, i) => [-1, 1].map((s) => corner(parent, !i, s)))
+  const ends = [front, rear].map((parent, i) => [-1, 1].map((s) => corner(parts, parent, !i, s)))
   // Pull the actual cradle, bearings, shafts, and arm stampings from Garage.
   // Omit its static springs and rack in favour of the articulated versions.
-  addUnderpinnings((section, name, geometry, color) => {
+  function register(section, name, geometry, color) {
     if (section !== 'suspension') return
     if (
       /^(Steering rack|Steering intermediate|Inner tie|Outer tie|Tie rod|Electric steering|Cooling fin|Assist reduction|Pinion)/.test(
@@ -150,7 +150,8 @@ export function suspension(front, rear) {
     else if (/^(Rear lateral|Front lower|Pivot eye|Control arm|Bushing sleeve)/.test(name))
       target = Math.abs(z) > 650 ? carrier : x > 0 && x < 1000 ? trailing : y > 399 ? upper : arm
     target.add(color, geometry)
-  })
+  }
+  if (!frames[0].ready) addUnderpinnings(register)
   for (const s of [-1, 1]) {
     for (const x of [1361, 1445]) frames[1].rod(cast, [x, 303, 332 * s], [x, 490, 332 * s], 16)
     frames[1].rod(bright, [1340, 490, 332 * s], [1466, 490, 332 * s], 9)

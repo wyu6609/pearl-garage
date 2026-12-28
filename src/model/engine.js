@@ -131,23 +131,60 @@ export function addEngine(exterior, hood, { deferEngine = false } = {}) {
   bay.name = 'engine-bay'
   exterior.body.add(bay)
   const paint = exterior.m.paint
-  let built = false
-  function ensureEngine() {
-    if (built) return bay
+  let built = false, pending
+  function* prepare(index) {
     const kit = makeKit()
     // The paint controller already registered the exterior finish during startup.
     if (deferEngine) kit.m.paint = paint
-    buildBay(kit, hood)
+    yield* buildBay(kit, hood)
     // Batch off the vehicle so its current tilt and lift never bake into the vertices.
-    bay.add(...batchParts(kit.body).children)
+    // Keep the original material and part order but finish one draw at a time.
+    const finishes = new Map()
+    for (const mesh of [...kit.body.children]) {
+      if (!finishes.has(mesh.material)) finishes.set(mesh.material, new Group())
+      finishes.get(mesh.material).add(mesh)
+    }
+    const ready = []
+    for (const group of finishes.values()) {
+      batchParts(group)
+      yield
+      if (index) {
+        index(group)
+        yield
+      }
+      ready.push(...group.children)
+    }
+    // Inspection and the hood must never see a partially assembled bay.
+    bay.add(...ready)
     built = true
+  }
+  function* warm(index) {
+    try {
+      while (!built) {
+        pending ??= prepare(index)
+        if (!pending.next().done) yield
+      }
+    } finally {
+      // Canceled work has no GPU resources and can be discarded off-scene.
+      pending?.return()
+      pending = undefined
+    }
     return bay
   }
+  function ensureEngine() {
+    // A hood click during idle preparation finishes the same job immediately.
+    if (!built) {
+      const steps = warm()
+      while (!steps.next().done) {}
+    }
+    return bay
+  }
+  ensureEngine.warm = warm
   if (!deferEngine) ensureEngine()
   return ensureEngine
 }
 
-function buildBay(kit, hood) {
+function* buildBay(kit, hood) {
   const { m, box, patch, strip, grid } = kit
   // Component dimensions in mm as viewed from the grille. Positive Z is
   // the driver's side, depth is measured back towards the windscreen.
@@ -214,6 +251,7 @@ function buildBay(kit, hood) {
   for (const z of [-421, -18, 419]) block(m.black, z, 847, 1069, 31, 20, 28, 4)
   block(m.black, 0, 867, 1086, 1195, 32, 22, 7)
   for (let i = -19; i <= 19; i++) block(m.black, i * 19, 913, 1092, 9, 40, 2)
+  yield
   for (const s of [-1, 1]) {
     block(m.black, s * 546, 515, 795, 106, 913, 230)
     block(m.paint, s * 534, 687, 936, 96, 400, 127, 23)
@@ -229,6 +267,7 @@ function buildBay(kit, hood) {
       const [x, y, z] = hoodPoint(hood, 0.929 * s, t)
       bolt(z * 1000, (x + 2.15) * 1000, 1000 * y - 34, 6)
     }
+    yield
   }
   for (let i = 0; i < 4; i++) {
     const y = 985 - 14 * i
@@ -242,6 +281,7 @@ function buildBay(kit, hood) {
   }
 
   mark('bulkhead')
+  yield
   // A25A engine block, intake runners and alternately staggered fasteners.
   block(m.gunmetal, -132, 552, 810, 498, 412, 211, 22)
   block(alloy, -145, 567, 885, 472, 304, 138, 16)
@@ -264,6 +304,7 @@ function buildBay(kit, hood) {
   }
   block(m.black, -133, 334, 886, 389, 47, 47, 9)
   mark('intake')
+  yield
   // Moulded V face, oil recess, embossed Toyota ovals and dipstick loop.
   const cover = [
     [-351, 475],
@@ -341,6 +382,7 @@ function buildBay(kit, hood) {
   )
 
   mark('cover')
+  yield
   // Hybrid power control unit. The ribbed orange cable turns into the
   // raised high-voltage connector shield beside the engine.
   block(m.gunmetal, 241, 549, 814, 312, 380, 218, 25)
@@ -352,6 +394,7 @@ function buildBay(kit, hood) {
   mark('inverterLid')
   for (const z of [149, 359]) for (const d of [510, 731]) bolt(z, d, 979, 8)
   mark('inverterBolts')
+  yield
   block(m.black, 300, 602, 994, 91, 218, 36, 15)
   hose(
     orange,
@@ -373,6 +416,7 @@ function buildBay(kit, hood) {
   block(orange, 318, 599, 1043, 5, 117, 6)
   for (const d of [537, 672]) disk(m.amber, 285, d, 1044, 8, 4, 6)
   block(m.black, 286, 477, 977, 94, 38, 44, 8)
+  yield
   for (const z of [183, 220]) {
     block(m.black, z, 575, 988, 28, 61, 21, 4)
     hose(
@@ -401,6 +445,7 @@ function buildBay(kit, hood) {
     24,
   )
   mark('inverter')
+  yield
   // The deferred bay shows the same twin lever plugs, finned ECM, pump
   // and supply pipe as inspection. Only the visible shells are needed here.
   block(m.gunmetal, 390, 605, 955, 37, 169, 120, 6)
@@ -433,6 +478,7 @@ function buildBay(kit, hood) {
   block(alloy, 113, 598, 924, 13, 12, 13)
 
   mark('inspectionBacking')
+  yield
   // Reservoirs with pink coolant, mould lines and warning caps.
   block(coolant, -463, 403, 882, 101, 129, 125, 19)
   block(resin, -463, 403, 962, 106, 134, 59, 17)
@@ -454,6 +500,7 @@ function buildBay(kit, hood) {
     }
   }
   mark('coolant')
+  yield
   // Fuses, intake air filter, resonator, bellows and throttle assembly.
   for (const [z, d, y, w, l] of [
     [-466, 568, 994, 115, 124],
@@ -473,6 +520,7 @@ function buildBay(kit, hood) {
       mark('inspectionBacking')
     }
   }
+  yield
   hose(m.dark, 44, [
     [448, 237, 886],
     [290, 237, 886],
@@ -502,6 +550,7 @@ function buildBay(kit, hood) {
     [16, 484, 955],
   ])
   for (const s of [-1, 1]) bolt(31 + 36 * s, 393, 963)
+  yield
   hose(
     m.black,
     20,
@@ -544,6 +593,7 @@ function buildBay(kit, hood) {
     [113, 663, 1001],
     [133, 800, 994],
   ])
+  yield
   hose(alloy, 8, [
     [-373, 351, 855],
     [-367, 305, 937],
@@ -585,6 +635,7 @@ function buildBay(kit, hood) {
     [-403, 190, 881],
   ])
   for (const z of [-242, -135, -85]) block(m.seam, z, 364, 957, 15, 27, 27, 2)
+  yield
   for (const z of [-320, -233, -145, -56]) {
     block(alloy, z, 406, 957, 18, 35, 14)
     bolt(z, 403, 964, 6)
@@ -634,6 +685,7 @@ function buildBay(kit, hood) {
   block(orange, 269, 346, 1004, 84, 10, 1)
   for (const d of [329, 334, 339]) block(m.gunmetal, 262, d, 1004, 62, 2, 1)
   mark('airbox')
+  yield
   // Radiator top trim and central release catch.
   block(m.paint, 0, 133, 916, 1113, 68, 46, 6)
   block(m.dark, 0, 137, 962, 818, 148, 52, 10)
@@ -644,4 +696,5 @@ function buildBay(kit, hood) {
   block(resin, -81, 170, 991, 60, 28, 2)
   for (const z of [-94, -70]) disk(m.red, z, 170, 993, 8, 1, 14)
   for (const z of [-480, -363, -185, 54, 338, 485]) bolt(z, 149, Math.abs(z) > 450 ? 941 : 989, 9)
+  yield
 }

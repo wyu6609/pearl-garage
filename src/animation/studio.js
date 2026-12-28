@@ -1,11 +1,11 @@
 import * as T from 'three'
 import { assembleExploded } from '../model/exploded.js'
-import { disposeTree } from '../model/renderResources.js'
 import { resolution } from '../renderQuality.js'
-import { createPowertrain } from './powertrain.js'
-import { createChassis } from './chassis.js'
+import { createRigCache } from './rigCache.js'
 import { shotAt } from './timeline.js'
 import { createLabels } from './labels.js'
+
+export { createRigCache }
 
 const chassisViews = new Set(['chassis', 'front', 'rear', 'pedal', 'steering', 'hydraulic', 'disc'])
 const rad = Math.PI / 180
@@ -58,12 +58,13 @@ function frame(camera, bounds, yaw, pitch, zoom) {
   camera.updateProjectionMatrix()
 }
 
-// Component and wheel resources are private to the tour, while the complete
-// vehicle borrows the garage's paint and geometry buffers. Dispose separately.
+// The shell borrows garage buffers and reflects the current vehicle build.
+// Only the two independent animation rigs survive between cached visits.
 export function* buildTour(studio) {
   const scene = new T.Scene()
   const camera = new T.PerspectiveCamera()
   const { renderer, environment, profile, carParts, wheels, fitment, shadow } = studio
+  const cache = studio.rigCache ?? createRigCache()
   const canvas = renderer.domElement
   const size = resolution(profile)
   const outlines = new Map()
@@ -90,19 +91,24 @@ export function* buildTour(studio) {
   contact.material = shadow.material.clone()
   contact.position.set(0, 0, 0)
   scene.add(contact)
-  let power, chassis, shell, labels, complete = false
+  let power, chassis, shell, labels, complete = false, disposed = false
   function dispose() {
+    if (disposed) return
+    disposed = true
     shell?.dispose()
-    if (power) disposeTree(power.root)
-    if (chassis) disposeTree(chassis.root)
+    cache.release(scene)
+    if (!studio.rigCache) cache.dispose()
     contact.material.dispose()
     floor?.material.dispose()
     scene.clear()
     renderer.renderLists.dispose()
   }
   try {
+    cache.check()
     yield [22, 'Separating body panels']
-    const assembly = assembleExploded(carParts, wheels, fitment, null, null, [], { animated: true })
+    const assembly = assembleExploded(carParts, wheels, fitment, null, null, [], {
+      animated: true, prepared: studio.prepared, bodyCache: studio.bodyCache,
+    })
     // Forward cancellation to the garage generator, including borrowed buffers.
     try {
       let step = assembly.next()
@@ -117,15 +123,14 @@ export function* buildTour(studio) {
     } finally {
       assembly.return()
     }
-    yield [45, 'Connecting pistons and gears']
-    power = createPowertrain()
-    yield [68, 'Fitting suspension, steering and brakes']
-    chassis = createChassis()
+    ;({ power, chassis } = yield* cache.acquire(scene))
     scene.add(shell.root, power.root, chassis.root)
     labels = createLabels(scene)
     yield [88, 'Lighting the studio']
+    cache.check()
     render(0, { yaw: 0, pitch: 0, zoom: 1 }, 0)
-    yield [96, 'Preparing playback']
+    if (!studio.prepared) yield [96, 'Preparing playback']
+    cache.check()
     complete = true
     return { render, dispose }
   } finally {
@@ -133,6 +138,7 @@ export function* buildTour(studio) {
   }
 
   function render(seconds, orbit, dt, markers, translations) {
+    if (disposed || cache.disposed) return
     const { cue, yaw, pitch, spread } = shotAt(seconds)
     const { view } = cue
     const w = canvas.clientWidth, h = canvas.clientHeight

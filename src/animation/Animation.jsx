@@ -59,14 +59,15 @@ export function Animation({ controls, primed, ready, unavailable, stage, languag
       if (import.meta.env.DEV) console.error(err)
       fail(true)
     }
-    Promise.all([import('./studio.js'), import('./TourPlayer.jsx')]).then(([studio, ui]) => {
+    Promise.all([import('./studio.js'), import('./TourPlayer.jsx'), viewer.prepareTour()]).then(([studio, ui]) => {
       if (stale) return
       report([15, 'Preparing the engine bay'])
-      cancel = runStartup(studio.buildTour(viewer.tourStudio()), report, result => {
+      const context = viewer.tourStudio(studio.createRigCache)
+      cancel = runStartup(studio.buildTour(context), report, result => {
         tour = result
         report([100, 'Ready'])
         setPlayer({ Viewer: ui.TourPlayer, tour })
-      }, error)
+      }, error, context.prepared ? 6 : 0)
     }).catch(error)
     return () => {
       stale = true

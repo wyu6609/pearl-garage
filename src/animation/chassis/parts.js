@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { packGeometry, restoreGeometry } from '../motionGeometry.js'
 
 // As in Pearl's model builders, positive X is aft, Y up and Z towards the
 // driver's side. Dimensions and pivots below are in millimetres.
@@ -24,10 +25,21 @@ export function group(parent, name, origin = [0, 0, 0]) {
 
 // One vertex-colour draw per rigid part. The origin is its real pivot, so all
 // animations can be computed directly from time with no previous-frame state.
-export function parts(parent, name, origin = [0, 0, 0]) {
+// Identically named left and right components have different geometry.
+// Bind by creation order, independent of the order in which batches finish.
+export function createParts(prepared, capture) {
+  let next = 0
+  return (parent, name, origin = [0, 0, 0]) => {
+    const id = next++
+    return parts(parent, name, origin, prepared?.parts[id], capture, id)
+  }
+}
+
+function parts(parent, name, origin, prepared, capture, id) {
   const node = group(parent, name, origin)
   const pieces = []
   function add(color, geometry) {
+    if (prepared) return
     const g = geometry.index ? geometry.toNonIndexed() : geometry
     g.deleteAttribute('uv')
     g.translate(-origin[0], -origin[1], -origin[2])
@@ -38,25 +50,29 @@ export function parts(parent, name, origin = [0, 0, 0]) {
     pieces.push(g)
   }
   function rod(color, a, b, radius, segments = 20, endRadius = radius) {
+    if (prepared) return
     const axis = V(b).sub(V(a))
     const g = new T.CylinderGeometry(endRadius, radius, axis.length(), segments)
     g.applyQuaternion(new T.Quaternion().setFromUnitVectors(up, axis.normalize()))
     add(color, g.translate(...V(a).lerp(V(b), 0.5).toArray()))
   }
   function box(color, point, size, bevel = 0, angle = 0) {
+    if (prepared) return
     const g = bevel ? new RoundedBoxGeometry(...size, 2, bevel) : new T.BoxGeometry(...size)
     add(color, g.rotateZ(angle).translate(...point))
   }
   function tube(color, path, radius, segments = 28) {
     const curve = new T.CatmullRomCurve3(path.map(V))
-    add(color, new T.TubeGeometry(curve, segments, radius, 9))
+    if (!prepared) add(color, new T.TubeGeometry(curve, segments, radius, 9))
     return curve
   }
   function finish(metalness = 0.45, roughness = 0.37, side = T.FrontSide) {
     const mat = new T.MeshStandardMaterial({ vertexColors: true, metalness, roughness, side })
-    node.add(new T.Mesh(mergeGeometries(pieces), mat))
+    const geometry = prepared ? restoreGeometry(prepared) : mergeGeometries(pieces)
+    if (capture) capture.parts[id] = packGeometry(geometry)
+    node.add(new T.Mesh(geometry, mat))
     pieces.length = 0
     return node
   }
-  return { node, add, rod, box, tube, finish }
+  return { node, add, rod, box, tube, finish, ready: !!prepared }
 }

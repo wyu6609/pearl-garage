@@ -1,10 +1,10 @@
 import * as T from 'three'
 import { hub, axis } from '../../model/steering.js'
-import { parts, V, steel, bright, cast, rubber, copper, brass } from './parts.js'
+import { V, steel, bright, cast, rubber, copper, brass } from './parts.js'
 
 // Cardan coupling as in PearlMotion.cpp. The second journal stays normal to
 // both the driven shaft and the first journal, even at an oblique angle.
-function coupling(parent, center, from, to, input, output) {
+function coupling(parts, parent, center, from, to, input, output) {
   const a = from.clone().cross(to).normalize(),
     b = to.clone().cross(a)
   const cross = parts(parent, 'Universal joint', center)
@@ -43,7 +43,7 @@ function coupling(parent, center, from, to, input, output) {
   }
 }
 
-export function steering(parent) {
+export function steering(parent, parts) {
   const center = hub.clone().multiplyScalar(1000)
   const top = center.clone().addScaledVector(axis, -306)
   const bottom = V([-1101, 544, 358]),
@@ -53,13 +53,15 @@ export function steering(parent) {
   const wheel = parts(parent, 'Handwheel', center.toArray())
   const intermediate = parts(parent, 'Intermediate shaft', top.toArray())
   const gear = parts(parent, 'Pinion', pinion.toArray())
-  const first = coupling(parent, top.toArray(), axis, middleAxis, wheel, intermediate)
-  const second = coupling(parent, bottom.toArray(), middleAxis, lowerAxis, intermediate, gear)
+  const first = coupling(parts, parent, top.toArray(), axis, middleAxis, wheel, intermediate)
+  const second = coupling(parts, parent, bottom.toArray(), middleAxis, lowerAxis, intermediate, gear)
   const face = new T.Quaternion().setFromUnitVectors(V([0, 0, 1]), axis)
   const rimPoint = (x, y, z) => V([x, y, z]).applyQuaternion(face).add(center).toArray()
   const at = (d) => center.clone().addScaledVector(axis, -d).toArray()
-  wheel.add(rubber, new T.TorusGeometry(174, 18, 14, 72).applyQuaternion(face).translate(...at(0)))
-  wheel.add(steel, new T.TorusGeometry(157, 2.5, 8, 72).applyQuaternion(face).translate(...at(5)))
+  if (!wheel.ready) {
+    wheel.add(rubber, new T.TorusGeometry(174, 18, 14, 72).applyQuaternion(face).translate(...at(0)))
+    wheel.add(steel, new T.TorusGeometry(157, 2.5, 8, 72).applyQuaternion(face).translate(...at(5)))
+  }
   wheel.rod(cast, at(38), at(-20), 70, 36, 62)
   wheel.rod(bright, at(-20), at(-24), 24, 28)
   wheel.rod(rubber, at(-24), at(-25), 20, 28)
@@ -90,16 +92,18 @@ export function steering(parent) {
     pinion.clone().addScaledVector(lowerAxis, -19).toArray(),
     11,
   )
-  const toothAxis = new T.Quaternion().setFromUnitVectors(V([0, 1, 0]), lowerAxis)
-  for (let i = 0; i < 12; i++)
-    gear.add(
-      brass,
-      new T.BoxGeometry(4, 22, 3)
-        .translate(11, 0, 0)
-        .rotateY((i * Math.PI) / 6)
-        .applyQuaternion(toothAxis)
-        .translate(...pinion.toArray()),
-    )
+  if (!gear.ready) {
+    const toothAxis = new T.Quaternion().setFromUnitVectors(V([0, 1, 0]), lowerAxis)
+    for (let i = 0; i < 12; i++)
+      gear.add(
+        brass,
+        new T.BoxGeometry(4, 22, 3)
+          .translate(11, 0, 0)
+          .rotateY((i * Math.PI) / 6)
+          .applyQuaternion(toothAxis)
+          .translate(...pinion.toArray()),
+      )
+  }
   wheel.finish(0.25)
   intermediate.finish(0.7)
   gear.finish(0.61)

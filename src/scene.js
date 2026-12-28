@@ -1,4 +1,6 @@
 import * as THREE from 'three'
+import { advanceBuild } from './viewerLoading.js'
+import { createViewPreparation, idleBuild } from './viewPreparation.js'
 import { deviceProfile, graphicsSettings, saveGraphics, renderStats, resolution } from './renderQuality.js'
 import { closedTrim, disposeTree, parkedWheels, releaseParkBuffers } from './model/renderResources.js'
 import { orbitDetail } from './model/orbitDetail.js'
@@ -194,7 +196,7 @@ function groundShadow(carrier = false, foot = false, trailer = false) {
   return plane
 }
 
-export function* buildScene(canvas) {
+export function* buildScene(canvas, direct = false) {
   let graphics = graphicsSettings()
   const device = deviceProfile(graphics.preset)
   const gl = canvas.getContext('webgl2', {
@@ -205,6 +207,14 @@ export function* buildScene(canvas) {
   if (!gl) throw new Error('WebGL 2 unavailable')
   const renderer = new THREE.WebGLRenderer({ canvas, context: gl, alpha: true, antialias: device.antialias })
   let profile = deviceProfile(graphics.preset, renderer.capabilities.maxTextureSize)
+  let preparation = createViewPreparation(profile)
+  let rigCache, stopWarming
+  function releasePreparation() {
+    stopWarming?.()
+    preparation.dispose()
+    rigCache?.dispose()
+    rigCache = null
+  }
   graphics.recommended = profile.recommended
   // Pearl uses contact decals. No depth atlas or moving shadow pass is needed.
   renderer.shadowMap.enabled = renderer.shadowMap.autoUpdate = false
@@ -261,6 +271,8 @@ export function* buildScene(canvas) {
       driveRatio = resolution(profile)
       inspectionRatio = resolution(profile)
       if (previous.tier !== profile.tier) {
+        releasePreparation()
+        preparation = createViewPreparation(profile)
         mirrors.setScale(profile.mirrorScale)
         vapor.dispose()
         vapor = createVapor(scene, body, profile.particles)
@@ -426,6 +438,7 @@ export function* buildScene(canvas) {
     stats?.dispose()
     detail?.release()
     releaseInspection()
+    releasePreparation()
     stage?.dispose()
     damage?.dispose()
     restoreParts?.()
@@ -459,6 +472,9 @@ export function* buildScene(canvas) {
   const onRestore = () => { restored = true }
   canvas.addEventListener('webglcontextrestored', onRestore)
   try {
+    // Direct links need these parts immediately. Overlap their construction
+    // with the shell on desktops that can afford both working sets.
+    if (direct && preparation.full && !document.hidden) preparation.start(false)
     bakeStudio()
     scene.environmentIntensity = 0.81
     ;({ body, updateDashboard, ensureEngine } = yield* assemblePearl({ deferEngine: true }))
@@ -627,7 +643,7 @@ export function* buildScene(canvas) {
     // The viewer finishes equipment changes on entry and freezes the build
     // until Done. Once the entry blend ends, only the inspection rig moves.
     if (building && exploded) {
-      const step = building.next()
+      const step = advanceBuild(building, preparation.mechanics ? 6 : 0)
       if (!step.done) return step.value
       building = null
       inspection = step.value
@@ -924,7 +940,9 @@ export function* buildScene(canvas) {
         body.getObjectByName('engine-bay').visible = true
         const towParts = towing ? trailer.inspectionRoots(rideHeight) : null
         const platform = tentMounted ? roofKit.inspectionRoots : []
-        building = assembleExploded(carParts, wheels, fitment, towParts, paint.tint, platform)
+        building = assembleExploded(carParts, wheels, fitment, towParts, paint.tint, platform, {
+          prepared: preparation.mechanics, bodyCache: preparation.bodyCache,
+        })
         return 'engine'
       }
       // Recompute the parked framing for the full-screen canvas. Both
@@ -1122,11 +1140,43 @@ export function* buildScene(canvas) {
     highway ??= make(scene.environment, profile)
     return highway.createAudio
   }
+  function* warmPanels(warmBody) {
+    if (trailKit?.fitment?.inspectionRoots.length || roofKit) return
+    if (ensureEngine) {
+      yield* ensureEngine.warm(indexParts)
+      ensureEngine = null
+      yield
+    }
+    yield* warmBody(carParts, preparation.bodyCache, trim.sources)
+  }
+  function warmViews() {
+    if (!preparation.enabled || gl.isContextLost()) return
+    stopWarming?.()
+    preparation.start(!!trailKit?.fitment?.guard)
+    let cancelled = false, cancelPanels
+    function cancel() {
+      if (cancelled) return
+      cancelled = true
+      cancelPanels?.()
+      stopWarming = null
+    }
+    stopWarming = cancel
+    import('./model/exploded.js').then(module => {
+      if (cancelled) return
+      assembleExploded = module.assembleExploded
+      if (preparation.full) cancelPanels = idleBuild(warmPanels(module.warmBody))
+    }).catch(() => {})
+    // No player, audio or additional WebGL context is created while parked.
+    Promise.all([import('./animation/studio.js'), import('./animation/TourPlayer.jsx')]).catch(() => {})
+    return cancel
+  }
   return {
     draw,
+    warmViews,
+    prepareTour: () => preparation.wait(true),
     // The animation borrows the idle WebGL context and stock shell. The next
     // garage frame reapplies the selected camera, panels and equipment.
-    tourStudio() {
+    tourStudio(createRigCache) {
       width = height = 0
       trim.show(false)
       pose({})
@@ -1138,7 +1188,9 @@ export function* buildScene(canvas) {
         ensureEngine = null
       }
       body.getObjectByName('engine-bay').visible = true
+      if (preparation.full) rigCache ??= createRigCache(preparation.takeMotion())
       return { renderer, environment: scene.environment, profile, carParts, wheels, shadow, grid,
+        prepared: preparation.mechanics, bodyCache: preparation.bodyCache, rigCache,
         fitment: trailKit?.fitment, adaptive: graphics.adaptive }
     },
     getGraphics: () => graphics,
@@ -1150,9 +1202,11 @@ export function* buildScene(canvas) {
     },
     async prepareInspection() {
       if (!assembleExploded) ({ assembleExploded } = await import('./model/exploded.js'))
+      await preparation.wait()
     },
     releaseInspection,
     releaseContext() {
+      releasePreparation()
       detail.release()
       // Drop the old renderer's disposal listeners while the context is
       // still lost. CPU attributes and transforms survive and upload again
@@ -1167,6 +1221,7 @@ export function* buildScene(canvas) {
       lighting = null
     },
     restoreContext() {
+      preparation = createViewPreparation(profile)
       bakeStudio()
       mirrors.invalidate()
       rearCamera?.update(null)
