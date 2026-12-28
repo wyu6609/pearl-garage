@@ -4,6 +4,7 @@ import { resolution } from '../renderQuality.js'
 import { createRigCache } from './rigCache.js'
 import { shotAt } from './timeline.js'
 import { createLabels } from './labels.js'
+import { createGlassCar, tourLayout } from './glassCar.js'
 
 export { createRigCache }
 
@@ -91,10 +92,11 @@ export function* buildTour(studio) {
   contact.material = shadow.material.clone()
   contact.position.set(0, 0, 0)
   scene.add(contact)
-  let power, chassis, shell, labels, complete = false, disposed = false
+  let power, chassis, shell, glass, labels, complete = false, disposed = false
   function dispose() {
     if (disposed) return
     disposed = true
+    glass?.dispose()
     shell?.dispose()
     cache.release(scene)
     if (!studio.rigCache) cache.dispose()
@@ -126,6 +128,8 @@ export function* buildTour(studio) {
     ;({ power, chassis } = yield* cache.acquire(scene))
     scene.add(shell.root, power.root, chassis.root)
     labels = createLabels(scene)
+    glass = createGlassCar(renderer, shell, power, chassis)
+    scene.add(glass.backdrop)
     yield [88, 'Lighting the studio']
     cache.check()
     render(0, { yaw: 0, pitch: 0, zoom: 1 }, 0)
@@ -147,11 +151,17 @@ export function* buildTour(studio) {
     if (canvas.width !== Math.floor(w * ratio) || canvas.height !== Math.floor(h * ratio)) {
       renderer.setDrawingBufferSize(w, h, ratio)
     }
-    camera.aspect = w / h
+    const layout = tourLayout(view, w, h)
+    camera.clearViewOffset()
+    camera.aspect = layout ? layout.width / layout.height : w / h
     const a = (yaw + orbit.yaw) * rad
     const e = T.MathUtils.clamp(pitch + orbit.pitch, -84, 84) * rad
     const car = view === 'car'
-    if (floor) floor.material.uniforms.pixelRatio.value = ratio
+    if (floor) {
+      floor.material.uniforms.pixelRatio.value = ratio
+      floor.material.uniforms.strength.value = car ? 1.85 : .55
+    }
+    glass.backdrop.visible = !car
     shell.root.visible = contact.visible = car
     power.root.visible = !chassisViews.has(view) || view === 'rear'
     chassis.root.visible = chassisViews.has(view)
@@ -167,27 +177,36 @@ export function* buildTour(studio) {
     } else {
       const rig = chassisViews.has(view) ? chassis : power
       const name = view === 'rearDrive' ? 'rear' : view
-      if (!outlines.has(cue)) outlines.set(cue, measure(rig, name, cue))
+      if (layout && !outlines.has(cue)) outlines.set(cue, measure(rig, name, cue))
       rig.update(name, seconds, spread)
       if (view === 'rear') power.update('rear', seconds)
-      const bounds = outlines.get(cue)
-      frame(camera, bounds, a, e, orbit.zoom)
-      if (view === 'shaft') {
-        // Track along the rotating shaft, ending on the carrier hub.
-        const target = back.set(-1.583, .511, -.045 + .246 * spread)
-        const distance = Math.max(.98, (2.06 - 1.18 * spread) / camera.aspect)
-        camera.position.set(-Math.cos(a) * Math.cos(e), Math.sin(e), Math.sin(a) * Math.cos(e))
-          .multiplyScalar(distance).add(target)
-        camera.lookAt(target)
-        camera.far = Math.max(camera.far, distance * 4)
-        camera.updateProjectionMatrix()
+      if (layout) {
+        const bounds = outlines.get(cue)
+        frame(camera, bounds, a, e, orbit.zoom)
+        if (view === 'shaft') {
+          // Track along the rotating shaft, ending on the carrier hub.
+          const target = back.set(-1.583, .511, -.045 + .246 * spread)
+          const distance = Math.max(.98, (2.06 - 1.18 * spread) / camera.aspect)
+          camera.position.set(-Math.cos(a) * Math.cos(e), Math.sin(e), Math.sin(a) * Math.cos(e))
+            .multiplyScalar(distance).add(target)
+          camera.lookAt(target)
+          camera.far = Math.max(camera.far, distance * 4)
+        }
+        camera.setViewOffset(layout.width, layout.height, -layout.x, -layout.y, w, h)
+        if (floor) {
+          floor.scale.setScalar(bounds.size / 4.6)
+          floor.position.set(bounds.center.x, bounds.bottom - bounds.size * .035, bounds.center.z)
+        }
+      } else {
+        shell.frame(camera, a, e, orbit.zoom, { mode: 'all', amount: 0 })
+        if (floor) {
+          floor.scale.setScalar(1)
+          floor.position.set(0, -.004, 0)
+        }
       }
-      if (floor) {
-        floor.scale.setScalar(bounds.size / 4.6)
-        floor.position.set(bounds.center.x, bounds.bottom - bounds.size * .035, bounds.center.z)
-      }
+      glass.draw(view, layout, camera, orbit, w, h)
     }
     renderer.render(scene, camera)
-    if (markers && !markers.hidden) labels(markers, view, camera, w, h, translations)
+    if (markers && !markers.hidden) labels(markers, view, camera, w, h, translations, layout)
   }
 }

@@ -58,16 +58,25 @@ export function createLabels(scene) {
     const suspension = axle && scene.getObjectByName(axle)
     groups.set(view, list.map(([name, label, xyz]) => ({
       node: suspension ? suspension.getObjectsByProperty('name',name).at(-1) : scene.getObjectByName(name),
-      label, point: new Vector3(...xyz),
+      label, point: new Vector3(...xyz), screen: new Vector3(),
     })))
   }
-  return function position(container, view, camera, w, h, translations) {
+  return function position(container, view, camera, w, h, translations, layout) {
     const visible = groups.get(view)
     const compact = w < 570
     const pad = compact ? 8 : 18
     const width = compact ? 105 : 128
     const used = []
-    const top = 56, bottom = h - (h < 350 ? 49 : 20)
+    const x0 = layout?.x ?? 0, y0 = layout?.y ?? 0
+    const centerX = (w + x0) / 2
+    const height = layout?.height ?? h
+    const top = Math.max(35, y0 + 4)
+    const bottom = h - (y0 ? Math.min(64, h * .18) : h < 350 ? 58 : 20)
+    for (const anchor of visible ?? []) {
+      if (!anchor.node) continue
+      pointer.copy(anchor.point).applyMatrix4(anchor.node.matrixWorld).project(camera)
+      anchor.screen.set((pointer.x + 1) * w / 2, (1 - pointer.y) * h / 2, pointer.z)
+    }
     for (let i = 0; i < container.children.length; i++) {
       const tag = container.children[i]
       const anchor = visible?.[i]
@@ -75,34 +84,35 @@ export function createLabels(scene) {
         tag.hidden = true
         continue
       }
-      pointer.copy(anchor.point).applyMatrix4(anchor.node.matrixWorld).project(camera)
-      const x = (pointer.x + 1) * w / 2, y = (1 - pointer.y) * h / 2
-      if (x < 0 || x > w || y < 0 || y > h || Math.abs(pointer.z) > 1) {
+      const { x, y, z } = anchor.screen
+      if (x < x0 || x > w || y < y0 || y > h || Math.abs(z) > 1) {
         tag.hidden = true
         continue
       }
       // Attach to the nearest edge of a label, keeping the label inside the
       // safe area. Put the two gear names on opposite sides of their orbit.
-      const left = view === 'split' || view === 'shaft' ? !i : x < w / 2
-      const dx = Math.min(w * .13, h * .26)
-      const posX = Math.max(pad, Math.min(w - pad - width, x + (left ? -dx - width : dx)))
-      const direction = view === 'split' ? (i ? -1 : 1) : Math.max(-1, Math.min(1, (y / h - .5) * 6))
-      const preferred = view === 'split' ? h * (i ? .23 : .55)
-        : view === 'shaft' ? h * [.23, .77, .68][i] : y + direction * Math.min(65, h * .14)
+      const left = view === 'split' || view === 'shaft' ? !i : x < centerX
+      const dx = Math.min((w - x0) * .18, height * .38)
+      const labelX = onLeft => Math.max(x0 + pad, Math.min(w - pad - width, x + (onLeft ? -dx - width : dx)))
+      const direction = Math.max(-1, Math.min(1, ((y - y0) / height - .5) * 6))
+      const preferred = view === 'split' ? y0 + height * (i ? .18 : .72)
+        : view === 'shaft' ? y0 + height * [.23, .77, .68][i] : y + direction * Math.min(65, height * .14)
       // Near a narrow screen edge the callout can sit directly over its
       // marker. Move to the nearest clear row without leaving the viewport.
-      let posY, best = Infinity
-      for (let step = 0; step < 7; step++) {
-        const offset = Math.ceil(step / 2) * (step % 2 ? 35 : -35)
-        const candidate = Math.max(top, Math.min(bottom, preferred + offset))
-        if (x > posX - 12 && x < posX + width + 12 && Math.abs(candidate - y) < 32) continue
-        if (used.some(p => Math.abs(posX - p.x) < width + 5 && Math.abs(candidate - p.y) < 32)) continue
-        const distance = Math.abs(candidate - preferred)
-        if (distance < best) {
+      let posX = labelX(left), posY
+      const limit = 2 * Math.ceil((bottom - top) / 34) + 1
+      const start = Math.max(top, Math.min(bottom, preferred))
+      for (let side = 0; side < 2 && posY === undefined; side++) {
+        if (side) posX = labelX(!left)
+        for (let step = 0; step < limit; step++) {
+          const offset = Math.ceil(step / 2) * (step % 2 ? 34 : -34)
+          const candidate = Math.max(top, Math.min(bottom, start + offset))
+          if (visible.some(({ screen: p }) => p.x > posX - 9 && p.x < posX + width + 9 &&
+            Math.abs(candidate - p.y) < 23)) continue
+          if (used.some(p => Math.abs(posX - p.x) < width + 5 && Math.abs(candidate - p.y) < 32)) continue
           posY = candidate
-          best = distance
+          break
         }
-        if (!step) break
       }
       if (posY === undefined) {
         tag.hidden = true

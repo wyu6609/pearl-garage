@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import * as T from 'three'
-import { buildTour } from './studio.js'
+import { buildTour, createRigCache } from './studio.js'
 import { duration, shots } from './timeline.js'
 
-test('camera cuts project each visible part label into the studio on desktop and phones', () => {
+function setup(rigCache) {
   const hood = new T.Mesh(new T.BoxGeometry(1, 0.02, 1), new T.MeshBasicMaterial())
   hood.userData.panel = 'hood'
   hood.position.set(-1, 1, 0)
@@ -13,6 +13,9 @@ test('camera cuts project each visible part label into the studio on desktop and
   const renderer = {
     domElement: canvas,
     renderLists: { dispose() {} },
+    glassDraws: 0,
+    getRenderTarget() { return this.target ?? null },
+    setRenderTarget(target) { this.target = target },
     setDrawingBufferSize(w, h) {
       canvas.width = w
       canvas.height = h
@@ -21,10 +24,20 @@ test('camera cuts project each visible part label into the studio on desktop and
       scene.updateMatrixWorld(true)
       camera.updateMatrixWorld()
       assert.ok(camera.projectionMatrix.elements.every(Number.isFinite))
+      if (this.target) {
+        this.glass = scene
+        this.glassTarget = this.target
+        this.glassCamera = camera
+        this.glassDraws++
+      } else {
+        this.main = scene
+        this.camera = camera
+      }
     },
   }
   const build = buildTour({
     renderer,
+    rigCache,
     shadow: new T.Mesh(),
     profile: { ceiling: 1, pixels: 2e6 },
     carParts: [hood],
@@ -32,7 +45,11 @@ test('camera cuts project each visible part label into the studio on desktop and
   })
   let step = build.next()
   while (!step.done) step = build.next()
-  const tour = step.value
+  return { tour: step.value, canvas, renderer }
+}
+
+test('camera cuts project each visible part label into the studio on desktop and phones', () => {
+  const { tour, canvas, renderer } = setup()
   const markers = {
     children: Array.from({ length: 3 }, () => ({
       style: {},
@@ -45,7 +62,9 @@ test('camera cuts project each visible part label into the studio on desktop and
     for (const [w, h] of [
       [1280, 640],
       [1468, 787],
+      [320, 208],
       [360, 380],
+      [390, 484],
       [720, 219],
     ]) {
       Object.assign(canvas, { clientWidth: w, clientHeight: h })
@@ -53,6 +72,12 @@ test('camera cuts project each visible part label into the studio on desktop and
       for (const [i, shot] of shots.entries()) {
         const time = (shot.start + (shots[i + 1]?.start ?? duration)) / 2
         tour.render(time, { yaw: 0, pitch: 0, zoom: 1 }, 0, markers)
+        const backdrop = renderer.main.getObjectByName('Glass vehicle')
+        assert.equal(backdrop.visible, shot.view !== 'car')
+        if (shot.view !== 'car') {
+          const mounted = renderer.glass.children.filter(m => m.visible && m.material.isMeshMatcapMaterial)
+          assert.equal(mounted.length > 0, !!renderer.camera.view?.enabled, shot.title)
+        }
         const visible = markers.children.filter((m) => !m.hidden)
         assert.ok(shot.view === 'car' ? !visible.length : visible.length >= 2, shot.title + ' ' + w)
         const boxes = []
@@ -74,4 +99,98 @@ test('camera cuts project each visible part label into the studio on desktop and
   } finally {
     tour.dispose()
   }
+})
+
+test('glass shows installed parts, keeps the live mechanism separate and survives backward seeks', () => {
+  const { renderer, tour, canvas } = setup()
+  const home = { yaw: 0, pitch: 0, zoom: 1 }
+  const render = (seconds, orbit = home) => {
+    tour.render(seconds, orbit, 0)
+    assert.equal(renderer.getRenderTarget(), null)
+  }
+  const glass = renderer.main.getObjectByName('Glass vehicle')
+  const shell = renderer.main.getObjectByName('Exploded view')
+  const engine = renderer.main.getObjectByName('Piston 2').getObjectByProperty('isMesh', true)
+  const rear = renderer.main.getObjectByName('Rear rotor').getObjectByProperty('isMesh', true)
+  const proxy = mesh => renderer.glass.getObjectByProperty('geometry', mesh.geometry)
+  try {
+    assert.ok(shell.visible && !glass.visible)
+    render(10)
+    render(11.5)
+    assert.ok(glass.visible && !shell.visible)
+    const piston = proxy(engine)
+    const mounted = piston.matrixWorld.clone()
+    const accent = piston.material
+    assert.notEqual(accent, engine.material)
+    assert.ok(accent.color.r > accent.color.b)
+    assert.ok(proxy(rear).material.transparent && !proxy(rear).material.depthWrite)
+    const panel = renderer.glass.getObjectByName('shell')
+    assert.ok(panel.material.transparent && !panel.material.depthWrite)
+    const installed = panel.matrixWorld.clone()
+    render(16)
+    assert.ok(!engine.matrixWorld.equals(mounted))
+    assert.equal(renderer.glassDraws, 1)
+    render(16, { ...home, zoom: 2.8 })
+    assert.ok(glass.material.depthWrite)
+    assert.equal(renderer.glassDraws, 1)
+    render(16, { ...home, yaw: 30 })
+    assert.equal(renderer.glassDraws, 2)
+    canvas.clientWidth = 390
+    render(16)
+    assert.equal(renderer.glassDraws, 3)
+    assert.ok(piston.matrixWorld.equals(mounted))
+    render(90)
+    assert.equal(proxy(rear).material, accent)
+    assert.notEqual(piston.material, accent)
+    render(125)
+    const brake = renderer.glass.children.filter(m => m.material === accent)
+    assert.equal(brake.length, 2)
+    assert.ok(brake.every(m => m.matrixWorld.elements[12] < 0 && m.matrixWorld.elements[14] > 0))
+    render(66)
+    assert.equal(renderer.glassCamera, renderer.camera)
+    assert.ok(!proxy(rear).visible && !piston.visible)
+    assert.ok(panel.visible && panel.matrixWorld.equals(installed))
+    render(44.5)
+    assert.ok(piston.visible && !proxy(rear).visible)
+    render(146)
+    assert.ok(shell.visible && !glass.visible && !renderer.camera.view.enabled)
+    render(12)
+    assert.ok(piston.matrixWorld.equals(mounted) && panel.matrixWorld.equals(installed))
+    assert.equal(piston.material, accent)
+  } finally {
+    tour.dispose()
+  }
+})
+
+test('exiting the tour frees the glass pass without disposing the cached drivetrain', () => {
+  const cache = createRigCache()
+  const home = { yaw: 0, pitch: 0, zoom: 1 }
+  const { renderer, tour } = setup(cache)
+  let released = 0, freed = 0
+  try {
+    tour.render(51.6, home, 0)
+    const motor = renderer.main.getObjectByName('MG2 rotor').getObjectByProperty('isMesh', true)
+    const mounted = renderer.glass.getObjectByProperty('geometry', motor.geometry)
+    const glass = renderer.main.getObjectByName('Glass vehicle')
+    for (const item of [glass.geometry, glass.material, renderer.glassTarget, mounted.material])
+      item.addEventListener('dispose', () => freed++)
+    motor.geometry.addEventListener('dispose', () => released++)
+    tour.dispose()
+    tour.dispose()
+    assert.equal(freed, 4)
+    assert.equal(released, 0)
+    const again = setup(cache)
+    try {
+      again.tour.render(57.5, home, 0)
+      const restored = again.renderer.glass.getObjectByProperty('geometry', motor.geometry)
+      assert.ok(restored.visible && restored.matrixWorld.equals(mounted.matrixWorld))
+      assert.ok(!restored.material.depthWrite)
+    } finally {
+      again.tour.dispose()
+    }
+  } finally {
+    tour.dispose()
+    cache.dispose()
+  }
+  assert.equal(released, 1)
 })
